@@ -3521,7 +3521,12 @@ local function CheckMailAlerts()
         local del = tonumber(c.mail_lost)
         local deleting = del and del > now and del <= threshold
         if deleting then
-            lost[#lost + 1] = { name = c.name or "?", class = c.class, exp = del }
+            -- Said once when the soonest of all is that deletion: then this
+            -- line carries the count the other would have (expiries are
+            -- rounded to the minute, so a return and a deletion due in the
+            -- same minute match; Codex review of #576).
+            lost[#lost + 1] = { name = c.name or "?", class = c.class, exp = del,
+                                count = (exp == del) and count or nil }
         end
         -- The soonest of all, unless it is that same deletion, said above.
         if exp and exp > now and exp <= threshold and not (deleting and exp == del) then
@@ -3548,7 +3553,9 @@ local function CheckMailAlerts()
     if #lost > 0 then
         Print("|cffff2020Mail that will be deleted, not returned:|r")
         for _, a in ipairs(lost) do
-            Print(string.format("  %s — |cffff2020deleted in %s|r, items and gold with it", Who(a), In(a.exp)))
+            local many = (a.count and a.count > 1) and (a.count .. " mail, ") or ""
+            Print(string.format("  %s — %s|cffff2020deleted in %s|r, items and gold with it",
+                Who(a), many, In(a.exp)))
         end
     end
     if #alerts == 0 and #revisit == 0 then return end

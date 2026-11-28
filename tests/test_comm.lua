@@ -1678,6 +1678,9 @@ do
               mail_lost = WoW.now + 86400 + 60 },
         d = { guid = "d", name = "Dee", mail_count = 1, mail_expiry = WoW.now + 86400 + 60,
               mail_lost = WoW.now + 30 * 86400 },
+        -- A return at 12:00:05 and a deletion at 12:00:45, rounded alike.
+        f = { guid = "f", name = "Fay", mail_count = 2, mail_expiry = WoW.now + 4 * 86400 + 60,
+              mail_lost = WoW.now + 4 * 86400 + 60 },
     }
     local function LineOf(s)
         for i, line in ipairs(WoW.chatOut) do if line:find(s, 1, true) then return i, line end end
@@ -1695,11 +1698,23 @@ do
     local bobs = 0
     for _, line in ipairs(WoW.chatOut) do if line:find("Bob", 1, true) then bobs = bobs + 1 end end
     check(bob and bob < soon and bobs == 1, "  an alt whose soonest mail is the deletion: once, as deleted")
+    local _, bobLine = LineOf("Bob")
+    check(bobLine and not bobLine:find("mail,", 1, true), "    one mail: no count")
+    local _, fayLine = LineOf("Fay")
+    local fays = 0
+    for _, line in ipairs(WoW.chatOut) do if line:find("Fay", 1, true) then fays = fays + 1 end end
+    check(fays == 1 and fayLine:find("2 mail, ", 1, true) ~= nil and fayLine:find("deleted in", 1, true) ~= nil,
+          "  a return and a deletion due in the same minute: one line, with the count (Codex review of #576)")
     local ann = LineOf("Ann")
     local annLines = 0
     for _, line in ipairs(WoW.chatOut) do if line:find("Ann", 1, true) then annLines = annLines + 1 end end
     eq(annLines, 2, "  an alt with a deletion and an earlier return: both")
     check(chatHas("deleted in 5d") and chatHas("expires in 3d"), "    each with its own time")
+    for _, line in ipairs(WoW.chatOut) do
+        if line:find("Ann", 1, true) and line:find("deleted", 1, true) then
+            check(not line:find("mail,", 1, true), "    the count on the return's line alone, not twice")
+        end
+    end
     local dee, deeLine = LineOf("Dee")
     check(dee and dee > soon and not deeLine:find("deleted", 1, true),
           "  a deletion beyond the alert window: only the return in the window")
