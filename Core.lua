@@ -3553,9 +3553,12 @@ local function CheckMailAlerts()
     if #lost > 0 then
         Print("|cffff2020Mail that will be deleted, not returned:|r")
         for _, a in ipairs(lost) do
-            local many = (a.count and a.count > 1) and (a.count .. " mail, ") or ""
-            Print(string.format("  %s — %s|cffff2020deleted in %s|r, items and gold with it",
-                Who(a), many, In(a.exp)))
+            -- The count covers every mail, returned ones too: said apart from
+            -- the deletion, so it doesn't read as "all of them are deleted"
+            -- (Codex review of #576).
+            local many = (a.count and a.count > 1) and (" (the soonest of " .. a.count .. " mail)") or ""
+            Print(string.format("  %s — |cffff2020deleted in %s|r, items and gold with it%s",
+                Who(a), In(a.exp), many))
         end
     end
     if #alerts == 0 and #revisit == 0 then return end

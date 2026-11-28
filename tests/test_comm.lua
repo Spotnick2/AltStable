@@ -1699,12 +1699,17 @@ do
     for _, line in ipairs(WoW.chatOut) do if line:find("Bob", 1, true) then bobs = bobs + 1 end end
     check(bob and bob < soon and bobs == 1, "  an alt whose soonest mail is the deletion: once, as deleted")
     local _, bobLine = LineOf("Bob")
-    check(bobLine and not bobLine:find("mail,", 1, true), "    one mail: no count")
+    check(bobLine and not bobLine:find("mail", 1, true), "    one mail: no count")
     local _, fayLine = LineOf("Fay")
     local fays = 0
     for _, line in ipairs(WoW.chatOut) do if line:find("Fay", 1, true) then fays = fays + 1 end end
-    check(fays == 1 and fayLine:find("2 mail, ", 1, true) ~= nil and fayLine:find("deleted in", 1, true) ~= nil,
-          "  a return and a deletion due in the same minute: one line, with the count (Codex review of #576)")
+    check(fays == 1 and fayLine:find("deleted in 4d", 1, true) ~= nil,
+          "  a return and a deletion due in the same minute: one line (Codex review of #576)")
+    check(fayLine and fayLine:find("(the soonest of 2 mail)", 1, true) ~= nil,
+          "    with the count, said as the soonest of them all")
+    check(fayLine and not fayLine:find("mail, ", 1, true)
+          and fayLine:find("deleted in 4d|r", 1, true) ~= nil,
+          "    outside the red deletion, not as if every mail were deleted")
     local ann = LineOf("Ann")
     local annLines = 0
     for _, line in ipairs(WoW.chatOut) do if line:find("Ann", 1, true) then annLines = annLines + 1 end end
@@ -1712,7 +1717,7 @@ do
     check(chatHas("deleted in 5d") and chatHas("expires in 3d"), "    each with its own time")
     for _, line in ipairs(WoW.chatOut) do
         if line:find("Ann", 1, true) and line:find("deleted", 1, true) then
-            check(not line:find("mail,", 1, true), "    the count on the return's line alone, not twice")
+            check(not line:find("mail", 1, true), "    the count on the return's line alone, not twice")
         end
     end
     local dee, deeLine = LineOf("Dee")
