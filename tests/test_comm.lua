@@ -1663,6 +1663,56 @@ do
     check(not chatHas("Mailer"), "  a visit that finds the box empty ends it")
     AltStableConfig = savedCfg
 end
+-- Mail the game will DELETE at expiry, not return (#517): listed first, in
+-- red; checked on its own, so a return already due doesn't hide it; and an
+-- alt whose soonest mail is that deletion isn't listed twice.
+do
+    local savedCfg, savedDB = AltStableConfig, AltStableDB
+    AltStableConfig = { mailAlertsEnabled = true, peerWatermarks = {} }
+    AltStableDB = {
+        a = { guid = "a", name = "Ann", mail_count = 2, mail_expiry = WoW.now + 3 * 86400 + 60,
+              mail_lost = WoW.now + 5 * 86400 + 60 },
+        b = { guid = "b", name = "Bob", mail_count = 1, mail_expiry = WoW.now + 2 * 86400 + 60,
+              mail_lost = WoW.now + 2 * 86400 + 60 },
+        c = { guid = "c", name = "Cid", mail_count = 2, mail_expiry = WoW.now - 100,
+              mail_lost = WoW.now + 86400 + 60 },
+        d = { guid = "d", name = "Dee", mail_count = 1, mail_expiry = WoW.now + 86400 + 60,
+              mail_lost = WoW.now + 30 * 86400 },
+    }
+    local function LineOf(s)
+        for i, line in ipairs(WoW.chatOut) do if line:find(s, 1, true) then return i, line end end
+    end
+    WoW.chatOut = {}
+    T.CheckMailAlerts()
+    local head, headLine = LineOf("will be deleted")
+    local soon = LineOf("Mail expiring soon")
+    check(head and soon and head < soon, "mail lost (#517): its heading comes first")
+    check(headLine and headLine:find("|cffff2020", 1, true) ~= nil, "  in red")
+    local cid, cidLine = LineOf("Cid")
+    check(cid and cid < soon and cidLine:find("deleted in 1d", 1, true) ~= nil,
+          "  a deletion due tomorrow is listed, though a return is already past due")
+    local bob = LineOf("Bob")
+    local bobs = 0
+    for _, line in ipairs(WoW.chatOut) do if line:find("Bob", 1, true) then bobs = bobs + 1 end end
+    check(bob and bob < soon and bobs == 1, "  an alt whose soonest mail is the deletion: once, as deleted")
+    local ann = LineOf("Ann")
+    local annLines = 0
+    for _, line in ipairs(WoW.chatOut) do if line:find("Ann", 1, true) then annLines = annLines + 1 end end
+    eq(annLines, 2, "  an alt with a deletion and an earlier return: both")
+    check(chatHas("deleted in 5d") and chatHas("expires in 3d"), "    each with its own time")
+    local dee, deeLine = LineOf("Dee")
+    check(dee and dee > soon and not deeLine:find("deleted", 1, true),
+          "  a deletion beyond the alert window: only the return in the window")
+    check(chatHas("Cid") and chatHas("visit the mailbox again"), "  and the past-due return still says visit again")
+
+    AltStableDB = { e = { guid = "e", name = "Eve", mail_count = 1, mail_expiry = WoW.now - 100,
+                          mail_lost = WoW.now + 86400 + 60 } }
+    WoW.chatOut = {}
+    T.CheckMailAlerts()
+    check(chatHas("Eve") and chatHas("deleted in 1d"), "a deletion alone (nothing else to say) is still said")
+    check(not chatHas("Mail expiring soon"), "  with no empty 'expiring soon' heading")
+    AltStableConfig, AltStableDB = savedCfg, savedDB
+end
 -- So does a mailbox of only mail with nothing to lose, or no days left.
 inbox = { { daysLeft = 5, itemCount = 2 } }
 T.ScanMail()
@@ -4629,6 +4679,17 @@ do
     AltStableConfig = { sheetShowHidden = false }
     AltStable.SetConfigValue("sheetShowHidden", nil)
     eq(AltStableConfig.prefsStamps, nil, "  and unset is no change from its default")
+
+    -- A column hidden by default (Location, #508 part 2) is shown by its key:
+    -- the same true-only set travels, so showing it syncs like hiding another.
+    AltStableConfig = { syncSettings = true, prefsStamps = { columns = 800 },
+                        sheetHiddenColumns = { ["summary.zone"] = true } }
+    local zoneLine = AltStable.PrefsSyncLines()[1]
+    eq(zoneLine, "==PREFS1==:columns:800;sheetHiddenColumns=summary.zone",
+       "a Location shown goes out as its key")
+    AltStableConfig = { syncSettings = true, prefsStamps = { columns = 100 }, sheetHiddenColumns = {} }
+    eq(AltStable.ApplyPrefsSyncLine(zoneLine), "columns", "  is taken by the other account")
+    eq(AltStableConfig.sheetHiddenColumns["summary.zone"], true, "  which then shows it too")
 
     -- The hidden columns (#378): their own group, sorted names, only the
     -- hidden ones; junk refused, the empty set a real choice.

@@ -1740,6 +1740,12 @@ function GetInventoryItemDurability(slot)
     return nil, nil
 end
 function GetRealZoneText() return WoW.zone end
+function GetMinimapZoneText() return WoW.subzone or WoW.zone or "" end
+-- The probe's readings (Tools/AltStableProbe/Synced.lua) too: the map id, and
+-- the XP lock Forever doesn't have (IsXPUserDisabled false, measured).
+C_Map = C_Map or {}
+C_Map.GetBestMapForUnit = C_Map.GetBestMapForUnit or function() return WoW.mapID end
+function IsXPUserDisabled() return WoW.xpDisabled == true end
 function GetZoneText() return WoW.zone or "" end
 function GetSubZoneText() return WoW.subzone or "" end
 function InboxItemCanDelete(index) return WoW.inboxCanDelete[index] == true end

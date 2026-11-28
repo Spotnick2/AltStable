@@ -4478,6 +4478,16 @@ do
         return nil
     end
     local ON, OFF = T.ColumnChecks()
+    -- The saved keys, sorted: after a Show all, only those of the columns
+    -- hidden by default, which their keys show (#508 part 2).
+    local function ShownKeys()
+        local keys = {}
+        for k, v in pairs(AltStableConfig.sheetHiddenColumns or {}) do
+            if v == true then keys[#keys + 1] = k end
+        end
+        table.sort(keys)
+        return table.concat(keys, ",")
+    end
     AltStableConfig.sheetHiddenColumns = nil
     AltStableDB.a.bags_slots, AltStableDB.a.bags_free = 28, 20
     AltStableDB.a.bind = "The Crossroads"
@@ -4511,7 +4521,24 @@ do
     local nameEntry = T.MenuEntry("__name")
     check("  and can't be picked", nameEntry and nameEntry._disabled)
     eq("  Bags checked", MenuHas("Bags"), ON .. "Bags")
-    check("  Show all is greyed out while nothing is hidden", T.MenuEntry("__all")._disabled)
+    -- Location and Guild Rank start hidden (#508 part 2): Show all is open.
+    eq("  Location listed, unticked: hidden by default", MenuHas("Location"), OFF .. "Location")
+    eq("  Guild Rank too", MenuHas("Guild Rank"), OFF .. "Guild Rank")
+    eq("  Durability ticked: shown", MenuHas("Durability"), ON .. "Durability")
+    check("  Show all open while a column is hidden by default", not T.MenuEntry("__all")._disabled)
+    check("  (Location not in the grid)", not HasColumn("zone"))
+    T.MenuClick("zone")
+    eq("  picking Location shows it", MenuHas("Location"), ON .. "Location")
+    check("    in the grid", HasColumn("zone"))
+    eq("    stored as its key: the default reversed", AltStableConfig.sheetHiddenColumns["summary.zone"], true)
+    T.MenuClick("bags_free")
+    check("  hiding another column leaves it shown",
+          AltStableConfig.sheetHiddenColumns["summary.zone"] == true and HasColumn("zone") and not HasColumn("bags_free"))
+    T.MenuClick("bags_free")
+    T.MenuClick("zone")
+    eq("  picked again, hidden again", MenuHas("Location"), OFF .. "Location")
+    eq("    its key gone", AltStableConfig.sheetHiddenColumns["summary.zone"], nil)
+    check("    out of the grid", not HasColumn("zone"))
     local labels = T.MenuLabels()
     check("  the columns in the tab's order: Class first, Played last before Show all",
           labels[3] == ON .. "Class" and labels[#labels - 1] == ON .. "Played", labels[3])
@@ -4615,7 +4642,9 @@ do
     eq("  a hidden Ruleset is listed unticked when the groups go off", MenuHas("Ruleset"), OFF .. "Ruleset")
     AltStableConfig.sheetGroupByRealm = nil
     AltStable.RefreshSheet()
-    AltStableConfig.sheetHiddenColumns = {}
+    -- Everything shown: no hidden one saved, and the two hidden by default
+    -- turned on (their keys say shown).
+    AltStableConfig.sheetHiddenColumns = { ["summary.zone"] = true, ["summary.guildRank"] = true }
     AltStable.RefreshSheet()
     check("  a sync clearing the only saved one greys out Show all", T.MenuEntry("__all")._disabled)
     T.MenuEscape()
@@ -4633,7 +4662,7 @@ do
 
     -- Every column hidden: Name alone, and the menu still opens from it.
     AltStable.ShowAllColumns()
-    eq("Options' Show all clears every tab", next(AltStableConfig.sheetHiddenColumns), nil)
+    eq("Options' Show all clears every tab: only the shown-by-key ones left", ShownKeys(), "summary.guildRank,summary.zone")
     Open("summary")
     check("  and Bags is back", HasColumn("bags_free") and HasColumn("level"))
     local all = {}
@@ -4696,14 +4725,14 @@ do
     AltStable.SetColumnShown("gear", "gear_head", false)
     local sa = T.OptShowAllColumns
     sa:GetScript("OnClick")(sa)
-    eq("Options' Show all columns clears the set", next(AltStableConfig.sheetHiddenColumns), nil)
+    eq("Options' Show all columns clears the set but for the shown-by-key ones", ShownKeys(), "summary.guildRank,summary.zone")
 
     -- A tab switch with the menu open: a pick there changes nothing and closes it.
     Open("summary")
     OpenColumns()
     Open("gear")
     T.MenuClick("money")
-    eq("a pick after a tab switch changes nothing", next(AltStableConfig.sheetHiddenColumns), nil)
+    eq("a pick after a tab switch changes nothing", ShownKeys(), "summary.guildRank,summary.zone")
     eq("  and the menu closes", T.MenuIsShown(), false)
     AltStableConfig.sheetHiddenColumns = nil
 

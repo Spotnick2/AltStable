@@ -3512,39 +3512,53 @@ local function CheckMailAlerts()
 
     local now = time()
     local threshold = now + MAIL_ALERT_DAYS * 86400
-    local alerts, revisit = {}, {}
+    local alerts, revisit, lost = {}, {}, {}
     for _, c in pairs(AltStableDB) do
         local exp = tonumber(c.mail_expiry)
         local count = tonumber(c.mail_count) or 0
-        if exp and exp > now and exp <= threshold then
+        -- Mail the game will DELETE at expiry, not return (#517): checked on
+        -- its own, so a return already due can't hide a deletion due tomorrow.
+        local del = tonumber(c.mail_lost)
+        local deleting = del and del > now and del <= threshold
+        if deleting then
+            lost[#lost + 1] = { name = c.name or "?", class = c.class, exp = del }
+        end
+        -- The soonest of all, unless it is that same deletion, said above.
+        if exp and exp > now and exp <= threshold and not (deleting and exp == del) then
             alerts[#alerts + 1] = { name = c.name or "?", class = c.class, exp = exp, count = count }
         elseif exp and exp <= now and count > 1 then
             revisit[#revisit + 1] = { name = c.name or "?", class = c.class, count = count }
         end
     end
-    if #alerts == 0 and #revisit == 0 then return end
+    if #alerts == 0 and #revisit == 0 and #lost == 0 then return end
+    table.sort(lost, function(a, b) return a.exp < b.exp end)
     table.sort(alerts, function(a, b) return a.exp < b.exp end)
     table.sort(revisit, function(a, b) return a.name < b.name end)
 
+    local function In(at)
+        local left = at - now
+        if left >= 86400 then return math.floor(left / 86400) .. "d" end
+        if left >= 3600 then return math.floor(left / 3600) .. "h" end
+        return math.max(1, math.floor(left / 60)) .. "m"
+    end
+    local function Who(a)
+        return ((AltStable.ClassColor and AltStable.ClassColor(a.class)) or "|cffffffff") .. a.name .. "|r"
+    end
+
+    if #lost > 0 then
+        Print("|cffff2020Mail that will be deleted, not returned:|r")
+        for _, a in ipairs(lost) do
+            Print(string.format("  %s — |cffff2020deleted in %s|r, items and gold with it", Who(a), In(a.exp)))
+        end
+    end
+    if #alerts == 0 and #revisit == 0 then return end
     Print("|cffffcc00Mail expiring soon:|r")
     for _, a in ipairs(alerts) do
-        local left = a.exp - now
-        local when
-        if left >= 86400 then
-            when = math.floor(left / 86400) .. "d"
-        elseif left >= 3600 then
-            when = math.floor(left / 3600) .. "h"
-        else
-            when = math.max(1, math.floor(left / 60)) .. "m"
-        end
-        local color = (AltStable.ClassColor and AltStable.ClassColor(a.class)) or "|cffffffff"
-        Print(string.format("  %s%s|r — %d mail, expires in %s",
-            color, a.name, a.count, when))
+        Print(string.format("  %s — %d mail, expires in %s", Who(a), a.count, In(a.exp)))
     end
     for _, a in ipairs(revisit) do
-        local color = (AltStable.ClassColor and AltStable.ClassColor(a.class)) or "|cffffffff"
-        Print(string.format("  %s%s|r — %d mail, the soonest has expired: visit the mailbox again",
-            color, a.name, a.count))
+        Print(string.format("  %s — %d mail, the soonest has expired: visit the mailbox again",
+            Who(a), a.count))
     end
 end
 AltStable.CheckMailAlerts = CheckMailAlerts

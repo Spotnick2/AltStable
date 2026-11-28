@@ -2355,7 +2355,15 @@ local function RenderDetailSlots(char, figureCx, topY, figureHalf, bottomY, size
             b.icon:SetDesaturated(false)
             b.icon:SetAlpha(1)
             local qr, qg, qb = QualityRGB(char["gearq_" .. slot.key])
-            b.border:SetColorTexture(qr, qg, qb, 0.9)
+            -- A worn-down item (#508): its border in the durability colour,
+            -- orange below 50 %, red below 25 %. Otherwise its quality's.
+            local dur = tonumber(char["dur_" .. slot.key])
+            if dur and AltStable.DurabilityColor and dur < (AltStable.DURABILITY_ORANGE or 50) then
+                local dr, dg, db = AltStable.DurabilityColor(dur)
+                b.border:SetColorTexture(dr, dg, db, 1)
+            else
+                b.border:SetColorTexture(qr, qg, qb, 0.9)
+            end
             b.ilvl:SetText(ilvl > 0 and tostring(ilvl) or "")
             b.ilvl:SetTextColor(qr, qg, qb)
         else

@@ -39,6 +39,11 @@ end
 --                   what the cell SHOWS. nil sorts last, in both directions.
 --   orderWords      { ascending, descending } for the header tooltip, when
 --                   "lowest first" / "highest first" would read wrong.
+--
+-- Showing (#508 part 2):
+--   defaultHidden=true  off until chosen in the Columns menu. Its key in
+--                   sheetHiddenColumns then means SHOWN (SheetUI's ColumnOn):
+--                   a key always reverses the column's default.
 
 -- Fractional, so 61.78 sorts above 61.50: what the level tooltip shows.
 local function LevelSortValue(char)
@@ -106,17 +111,35 @@ AltStable.Columns = {
       end },
 
     -- Info (always visible — shown in name tooltip but kept as columns too)
-    { label="Guild",       field="guild",       width=110, align="LEFT",  type="text",       group="always", sortText=true },
+    -- Its hover names the rank too (#515).
+    { label="Guild",       field="guild",       width=110, align="LEFT",  type="guild",      group="always", sortText=true },
+    -- Guild rank (#515), hidden until chosen: by guild, then the guild's own
+    -- order of ranks (0 = the guild master).
+    { label="Guild Rank",  field="guildRank",   width=80,  align="LEFT",  type="text",       group="always",
+      sortText=true, defaultHidden=true,
+      sortValue=function(c)
+          if not c.guildRank then return nil end
+          return (c.guild or "") .. "\031" .. string.format("%03d", tonumber(c.guildRankIndex) or 999)
+      end },
     { label="Rested XP",   field="restPercent", width=70,  align="RIGHT", type="restXP",     group="always",
       sortValue=RestedSortValue },
     { label="Gold",        field="money",       width=150, align="RIGHT", type="money",      group="always" },
     -- Bag space (#346): free / total in the bags that take anything. Sorted by
     -- the free slots, so the fullest bags come first or last.
     { label="Bags",        field="bags_free",   width=55,  align="RIGHT", type="bags",       group="always" },
+    -- Durability (#508): the lowest worn item, red below 25 %, orange below
+    -- 50 %. Unknown (nothing read yet) sorts last.
+    { label="Durability",  field="durMin",      width=70,  align="RIGHT", type="durability", group="always",
+      orderWords={ "most worn first", "least worn first" } },
     -- Hearthstone (#371): the inn the character is bound to, as the client
     -- names it (GetBindLocation, in the client's language).
     { label="Hearthstone", field="bind",        width=130, align="LEFT",  type="text",       group="always",
       sortText=true },
+    -- Location (#395): where the character was last played, "Subzone, Zone",
+    -- in the client's language. Hidden until chosen.
+    { label="Location",    field="zone",        width=150, align="LEFT",  type="location",   group="always",
+      sortText=true, defaultHidden=true,
+      sortValue=function(c) return AltStable.LocationText and AltStable.LocationText(c) or nil end },
     { label="Last Online", field="lastUpdate",  width=85,  align="RIGHT", type="lastOnline", group="always",
       orderWords={ "oldest first", "most recent first" },
       -- What it shows: online counts as now, a logoff seen this session as then.
