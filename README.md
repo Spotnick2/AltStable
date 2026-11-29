@@ -247,6 +247,21 @@ bags it carries or keeps in the bank or the mail.
 
 The **Hearthstone** column shows the inn each character is bound to.
 
+The **Durability** column shows each character's most worn item, "83%", orange below 50 % and red
+below 25 %; hover it for every slot below 100 %. Two more columns are off until you tick them in
+**Columns**: **Location**, where the character was last ("The Drag, Orgrimmar"), and **Guild
+Rank**, sorted in the guild's own rank order. Hover a name for its lowest durability and where it
+was left, or the guild for the rank. These are read when the character logs in and as you play, so
+a character not played since installing this version shows a dash.
+
+The **Skills** tab has every profession and secondary skill. **Lockpicking** and **Comprehension**
+appear once one of your characters has them, so Lockpicking needs a rogue.
+
+The **Reputations** tab has a column per faction. To read the factions' full names instead,
+**Columns** > **One row per faction** turns it around: a row per faction, and a column per
+character by first name. Click a character's header to sort by its standing, or right-click it for
+the character's menu. The choice is kept on this computer.
+
 Hover the gold in the game's bag window to see the total across your characters and how much
 each one holds, richest first. (Bagnon and Baganator replace that window and have their own.)
 
@@ -269,7 +284,9 @@ The same entry is in the minimap's **AddOn Compartment**.
 Right-click a character to invite it to your group (an alt logged in on your other account), hide
 it, mark it a favourite, forget it, or see its **Appearance**
 (face, hair, skin and the rest, recorded when it sits in a barber's chair). At login, AltStable
-also warns you about mail that's about to expire on any alt, as of its last mailbox visit.
+also warns you about mail that's about to expire on any alt, as of its last mailbox visit. A red
+section comes first: for each alt, when its next mail the game will delete (items and gold with it)
+rather than return is due.
 
 ### Can I see characters from my other WoW accounts?
 
@@ -344,6 +361,8 @@ read-only. Each character needs one login with this version to be read.
 ![A character opened from the Armory: its portrait with the equipped gear around it, and its gold, rested XP, talents, Legacy talents, health, mana, attributes and combat stats](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/roster-character.jpg)
 
 *Click a character for its paper doll and stats. The Audit tab beside Char lists its enchants.*
+
+A worn-down slot's border on the paper doll turns orange below 50 % durability and red below 25 %.
 
 ![A camp in the Armory: four characters around a campfire at Karazhan under a full moon, from portraits made by AltStable Companion, with the camp list beside it and the sidebar collapsed](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/roster.jpg)
 
