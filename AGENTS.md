@@ -56,7 +56,12 @@ Lua files at the repo root, loaded in the order listed in `AltStable.toc` (order
 `Libs/` (LibStub, CallbackHandler-1.0, LibDataBroker-1.1, LibDeflate, ChatThrottleLib) →
 `Compat.lua` → `Glass.lua` → `Theme.lua` → `Skin.lua` → `Prompt.lua` → `Core.lua` →
 `Scanner.lua` → `Reputations.lua` → `Config.lua` → `Toasts.lua` → `Columns.lua` →
-`Cooldowns.lua` → `RowRenderer.lua` → `CharacterMenu.lua` → `Appearance.lua` → `SheetUI.lua` → `Capture.lua` → `AutoCapture.lua` → `GoldTooltip.lua` → `PublicAPI.lua` → `Broker.lua` → `Export.lua`.
+`Cooldowns.lua` → `RowRenderer.lua` → `CharacterMenu.lua` → `ItemActions.lua` → `Appearance.lua` → `SheetUI.lua` → `Capture.lua` → `AutoCapture.lua` → `GoldTooltip.lua` → `PublicAPI.lua` → `Broker.lua` → `Export.lua`.
+
+`ItemActions.lua` (`AltStable.Items`, #584) is every item's hover, clicks, menu and link popup.
+A view that shows an item hands it a spec (`{ link, itemString, id, unit, slot }`) and uses
+`Items.Tooltip` / `Items.Click`. It doesn't build its own `SetHyperlink("item:" .. id)` (which
+drops a suffix) or call `HandleModifiedItemClick`.
 
 `PublicAPI.lua` is what OTHER addons build on (`docs/PUBLIC-API.md`): copies of a fixed set
 of fields, never live tables. Changing what a field means, or removing one, bumps

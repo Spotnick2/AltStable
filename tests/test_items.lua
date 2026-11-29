@@ -1,0 +1,250 @@
+------------------------------------------------------------
+-- test_items.lua: one hover, link and menu for every item (#584)
+--
+-- ItemActions.lua on its own: which string an item is drawn and linked from,
+-- the clicks, the hover, and the popup. The search drives the same code the
+-- way a player does (tests/test_search.lua: the sends, the echoes, the
+-- whisper box, the copy line); this file has what the search can't reach: an
+-- item known by a link or an item string, a live slot, a view with no window.
+------------------------------------------------------------
+
+dofile("tests/wow_stubs.lua")
+
+local passed, failed = 0, 0
+local function check(name, ok, detail)
+    if ok then passed = passed + 1
+    else failed = failed + 1; print("  FAIL: " .. name .. (detail and ("  -- " .. detail) or "")) end
+end
+local function eq(name, got, want)
+    check(name, got == want, "got " .. tostring(got) .. ", want " .. tostring(want))
+end
+
+AltStable, AltStableDB, AltStableConfig = {}, {}, {}
+dofile("Compat.lua")
+dofile("tests/libglass.lua"); LoadGlass("AltStable")
+dofile("tests/libshowcase.lua"); LoadShowcase("AltStable")
+dofile("Theme.lua")
+dofile("Skin.lua")
+dofile("Prompt.lua")
+assert(loadfile("Core.lua"))()
+dofile("Scanner.lua")
+dofile("Reputations.lua")
+dofile("Config.lua")
+dofile("Toasts.lua")
+dofile("Columns.lua")
+dofile("Cooldowns.lua")
+dofile("RowRenderer.lua")
+dofile("CharacterMenu.lua")
+dofile("ItemActions.lua")
+dofile("SheetUI.lua")
+WoW.flushTimers()
+
+local I = AltStable.Items
+check("the module is loaded", I ~= nil)
+if not I then
+    print(("test_items: %d passed, %d failed"):format(passed, failed))
+    os.exit(1)
+end
+local function Pop() return I._test.Popup() end
+local function PopUp() return Pop() ~= nil and Pop():IsShown() end
+
+local SUFFIX = "item:14091::::::::::::1:12721"
+WoW.items = {
+    [14091] = { name = "Beaded Robe", quality = 2, icon = 1 },
+    [2589]  = { name = "Linen Cloth", quality = 1, icon = 2 },
+}
+WoW.itemStrings = { [SUFFIX] = { name = "Beaded Robe of the Monkey", quality = 2 } }
+local uiHidden = AltStable.IsGameUIHidden
+AltStable.IsGameUIHidden = function() return false end
+
+------------------------------------------------------------
+-- Which string: a link, then the item string, then item:<id>
+------------------------------------------------------------
+do
+    local link = "|cff1eff00|Hitem:14091::::::::42:1487:::1:12721|h[Beaded Robe of the Monkey]|h|r"
+    eq("a link wins", I.Hyperlink({ link = link, itemString = SUFFIX, id = 14091 }), link)
+    eq("then the item string, suffix and all", I.Hyperlink({ link = "", itemString = SUFFIX, id = 14091 }), SUFFIX)
+    eq("then item:<id>", I.Hyperlink({ id = 14091 }), "item:14091")
+    eq("nothing to go by: nil", I.Hyperlink({}), nil)
+    eq("the id from an item string", I.IdOf({ itemString = SUFFIX }), 14091)
+    eq("the id from a link", I.IdOf({ link = link }), 14091)
+    eq("a zero id is no id", I.IdOf({ id = 0, itemString = SUFFIX }), 14091)
+    eq("the name of the suffix, not the base item", I.NameOf({ itemString = SUFFIX, id = 14091 }),
+       "Beaded Robe of the Monkey")
+    eq("a name the view gives wins", I.NameOf({ id = 14091, name = "Given" }), "Given")
+    eq("an unknown item: its number", I.NameOf({ id = 777 }), "item 777")
+    eq("a stored link is the chat link as it is", I.LinkOf({ link = link }), link)
+    eq("an item string: the client's link for it", I.LinkOf({ itemString = SUFFIX }),
+       "|H" .. SUFFIX .. "|h[Beaded Robe of the Monkey]|h")
+end
+
+------------------------------------------------------------
+-- The clicks
+------------------------------------------------------------
+do
+    local owner = WoW.makeFrame("Button")
+    local realShowMenu, menu = AltStable.ShowMenu, nil
+    AltStable.ShowMenu = function(list, onPick) menu = { list = list, pick = onPick }; return true end
+    WoW.keys, WoW.dressedUp, WoW.chatBox, WoW.chatActive = {}, {}, nil, nil
+
+    local spec = { itemString = SUFFIX, id = 14091 }
+    eq("a plain click is the view's", I.Click(owner, "LeftButton", spec), false)
+    check("  nothing done with it", menu == nil and WoW.chatBox == nil and #WoW.dressedUp == 0)
+
+    GameTooltip:SetOwner(owner)
+    eq("the right button: taken", I.Click(owner, "RightButton", spec), true)
+    check("  the menu, titled with the suffix", menu and menu.list[1].text == "Beaded Robe of the Monkey")
+    check("  the hover gives way to it", not GameTooltip:IsOwned(owner))
+    eq("  the spec remembers where it was", spec.owner, owner)
+
+    local shown
+    menu = nil
+    I.Click(owner, "RightButton", spec, { show = function(list) shown = list; return true end })
+    check("a view's own menu shower is used when given", shown ~= nil and menu == nil)
+
+    WoW.keys.shift = true
+    eq("Shift: taken", I.Click(owner, "LeftButton", spec), true)
+    eq("  the link in chat, with its suffix", WoW.chatBox and WoW.chatBox.inserted[1],
+       "|H" .. SUFFIX .. "|h[Beaded Robe of the Monkey]|h")
+    WoW.keys.shift = nil
+
+    WoW.keys.ctrl = true
+    eq("Ctrl: taken", I.Click(owner, "LeftButton", spec), true)
+    eq("  the dressing room, with its suffix", WoW.dressedUp[1], "|H" .. SUFFIX .. "|h[Beaded Robe of the Monkey]|h")
+    WoW.keys.ctrl = nil
+
+    eq("no item: nothing taken", I.Click(owner, "RightButton", nil), false)
+    AltStable.ShowMenu = realShowMenu
+end
+
+------------------------------------------------------------
+-- The hover
+------------------------------------------------------------
+do
+    local owner = WoW.makeFrame("Button")
+    local realSet, realInv = GameTooltip.SetHyperlink, GameTooltip.SetInventoryItem
+    local drawn, inv
+    -- As the client draws a cached item: its name line. An unknown one draws nothing.
+    GameTooltip.SetHyperlink = function(self, s)
+        drawn = s
+        local name = AltStable.API.GetItemInfo(s)
+        if name then GameTooltip:AddLine(name) end
+    end
+    GameTooltip.SetInventoryItem = function(self, unit, slot)
+        inv = unit .. ":" .. slot
+        if WoW.equipped then GameTooltip:AddLine("Worn thing") end
+    end
+
+    WoW.tooltipLines = { "left over from another hover" }
+    eq("the item drew: said", I.Tooltip(owner, { itemString = SUFFIX, id = 14091 }), true)
+    eq("  from the item string", drawn, SUFFIX)
+    eq("  its lines only", table.concat(WoW.tooltipLines, " / "), "Beaded Robe of the Monkey")
+    check("  owned by the item", GameTooltip:IsOwned(owner))
+
+    WoW.equipped = true
+    I.Tooltip(owner, { unit = "player", slot = 5, link = "|Hitem:2589|h[Linen Cloth]|h" })
+    eq("a live slot: the slot", inv, "player:5")
+    eq("  only", table.concat(WoW.tooltipLines, " / "), "Worn thing")
+    WoW.equipped = nil
+    drawn = nil
+    I.Tooltip(owner, { unit = "player", slot = 5, link = "|Hitem:2589|h[Linen Cloth]|h" })
+    eq("an empty live slot: the stored link", drawn, "|Hitem:2589|h[Linen Cloth]|h")
+
+    eq("an item the client doesn't know: nothing drew", I.Tooltip(owner, { id = 777 }), false)
+
+    GameTooltip.SetHyperlink = function() error("a finicky string") end
+    eq("a string the tooltip refuses: nothing drew, no error", I.Tooltip(owner, { id = 14091 }), false)
+    GameTooltip.SetHyperlink = realSet
+    GameTooltip.SetHyperlink = function(self, s)
+        local name = AltStable.API.GetItemInfo(s)
+        if name then GameTooltip:AddLine(name) end
+    end
+
+    I.ShowTooltip(owner, { id = 2589 })
+    eq("the whole hover: the item, then the hint",
+       table.concat(WoW.tooltipLines, " / "), "Linen Cloth / " .. I.HINT)
+    check("  shown", GameTooltip:IsShown())
+    I.ShowTooltip(owner, { id = 777 }, nil, { { "Some ring", 1, 1, 1 }, { "Ring - ilvl 40" } })
+    eq("nothing drew: the view's own lines, then the hint",
+       table.concat(WoW.tooltipLines, " / "), "Some ring / Ring - ilvl 40 / " .. I.HINT)
+    eq("nothing drew and nothing to say: no empty box", I.ShowTooltip(owner, { id = 777 }), false)
+    check("  hidden", not GameTooltip:IsShown())
+    GameTooltip.SetHyperlink, GameTooltip.SetInventoryItem = realSet, realInv
+end
+
+------------------------------------------------------------
+-- The popup: by the item, above a hidden UI, and a word goes by itself
+------------------------------------------------------------
+do
+    local owner = WoW.makeFrame("Button")
+    WoW.inGuild = true
+    WoW.chatSent = {}
+    I.Copy({ itemString = SUFFIX, owner = owner })
+    check("the copy line opens", PopUp() and Pop().mode == "copy")
+    local point, rel = Pop():GetPoint()
+    eq("  under the item it is about", rel, owner)
+    eq("  titled with the suffix", Pop().title:GetText(), "Beaded Robe of the Monkey")
+    eq("  parented to nothing (a hidden UI can't hide it)", Pop():GetParent(), nil)
+    eq("  above the sheet and the menus' level", Pop():GetFrameStrata(), "FULLSCREEN_DIALOG")
+    WoW.flushTimers()
+    check("  the copy line waits for the player", PopUp())
+    Pop().close:GetScript("OnClick")(Pop().close)
+    check("  the close button closes it", not PopUp())
+    check("  and the keyboard is let go", not Pop().box:HasFocus())
+
+    I.Say({ id = 2589 }, "A word")
+    point, rel = Pop():GetPoint()
+    eq("no item to hang by: high in the middle", rel, UIParent)
+    check("a word alone: no box", PopUp() and not Pop().box:IsShown())
+
+    -- A send's words: kept up while chat may still echo, gone a moment after.
+    local spec = { id = 2589, owner = owner }
+    I.Send(spec, "GUILD")
+    eq("sending: said", I.PopupText(), "Sending Linen Cloth to guild...")
+    -- The word's own timer first (STATUS_HOLD < SEND_WAIT), as the clock runs.
+    local pending, later = WoW.timers, {}
+    WoW.timers = {}
+    for _, e in ipairs(pending) do
+        if e.delay <= I._test.STATUS_HOLD then e.fn() else later[#later + 1] = e end
+    end
+    for _, e in ipairs(later) do WoW.timers[#WoW.timers + 1] = e end
+    check("  still up while chat may echo", PopUp() and I.PopupText() == "Sending Linen Cloth to guild...")
+    WoW.flushTimers()
+    eq("no echo in time: said, not closed under it", I.PopupText(), "Chat didn't confirm sending Linen Cloth to guild.")
+    WoW.flushTimers()
+    check("  then gone", not PopUp())
+
+    -- Another view's popup isn't the search's to close.
+    local window, other = WoW.makeFrame(), WoW.makeFrame()
+    I.Copy({ id = 2589, window = window })
+    I.CloseFor(other)
+    check("a window closes only its own popup", PopUp())
+    I.CloseFor(window)
+    check("  its own, it does", not PopUp())
+    I.Send({ id = 2589, window = window }, "GUILD")
+    I.Release(other)
+    check("  and only its own send stops", I.sending ~= nil)
+    I.Release(window)
+    check("  its own, it does", I.sending == nil and not PopUp())
+    I.Send({ id = 2589 }, "GUILD")
+    I.Release(window)
+    check("a send no window started goes on", I.sending ~= nil)
+    WoW.flushTimers(); WoW.flushTimers()
+
+    -- The menu with no view's shower: the shared one.
+    local realShowMenu, menu = AltStable.ShowMenu, nil
+    AltStable.ShowMenu = function(list, onPick) menu = { list = list, pick = onPick }; return true end
+    I.OpenMenu({ itemString = SUFFIX, owner = owner })
+    check("the menu, on the shared frame", menu ~= nil and menu.list[1].text == "Beaded Robe of the Monkey")
+    menu.pick("copy")
+    check("  Copy the link: the copy line", PopUp() and Pop().mode == "copy")
+    eq("  of the suffix", Pop().box:GetText(),
+       '/script DEFAULT_CHAT_FRAME:AddMessage("\\124H' .. SUFFIX .. '\\124h[Beaded Robe of the Monkey]\\124h");')
+    I.Close()
+    AltStable.ShowMenu = realShowMenu
+    WoW.inGuild = nil
+end
+
+AltStable.IsGameUIHidden = uiHidden
+print(("test_items: %d passed, %d failed"):format(passed, failed))
+if failed > 0 then os.exit(1) end
