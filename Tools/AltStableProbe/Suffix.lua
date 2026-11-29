@@ -33,10 +33,19 @@ local function Lines(data)
     return out
 end
 
+-- A comparison only counts with lines on both sides: a lookup that threw or
+-- answered nothing is INCONCLUSIVE, never "0 differ" (Codex review of #583).
 local function Compare(tag, bag, slot, itemString)
     local okA, real = pcall(C_TooltipInfo.GetBagItem, bag, slot)
     local okB, built = pcall(C_TooltipInfo.GetHyperlink, itemString)
     local a, b = Lines(okA and real), Lines(okB and built)
+    if not okA or not okB or #a == 0 or #b == 0 then
+        local why = ("%s TIP INCONCLUSIVE real=%s (%d lines) built=%s (%d lines)"):format(tag,
+            okA and Show(type(real)) or ("error " .. tostring(real)), #a,
+            okB and Show(type(built)) or ("error " .. tostring(built)), #b)
+        Out(why)
+        return why
+    end
     local diff = 0
     for i = 1, math.max(#a, #b) do
         if a[i] ~= b[i] then
@@ -80,6 +89,11 @@ local function ReadSet(label, bags)
     for k, n in pairs(v or {}) do stored[#stored + 1] = k .. "=" .. n end
     table.sort(stored)
     Out(("%s STORED %s: %s"):format(label, section, v and table.concat(stored, " ") or "unknown (nil)"))
+    if found == 0 then
+        local none = ("INCONCLUSIVE: no suffixed item in the %s. Put one there and Run again."):format(label)
+        Out(none)
+        return none
+    end
     return ("%d suffixed in the %s; %s"):format(found, label, table.concat(results, "; "))
 end
 
@@ -90,10 +104,10 @@ Probe:Command("suffix", function() ReadBags() end, "log the suffixed items in th
 
 Probe:Steps("suffix", {
     title = "Random-suffix items in the Warband tab (#578)",
-    rev = 1,
+    rev = 2,
     { text = "Carry at least one green item with a suffix (\"of the Monkey\", \"of Healing\") in your bags. "
           .. "Two copies of the same suffix from different sources would be ideal, but one is fine. "
-          .. "Press Run.",
+          .. "Press Run. If it says INCONCLUSIVE, fix what it names and Run again.",
       button = "Read bags", run = function() return ReadBags() end },
     { text = "BANK: open your bank (a suffixed item inside helps), then press Run with it open. "
           .. "(Skip if there's no bank nearby.)",

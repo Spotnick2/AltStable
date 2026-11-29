@@ -278,7 +278,8 @@ local function withBags(field)
     return AltStableWarbandDB[G]
 end
 for _, bad in ipairs({ "1000:012745,1", HEALING .. ",5", HEALING .. ",1;" .. HEALING .. ",1", "1000,1",
-                       "1000:--,1", "1000::12745,1", HEALING .. ",0", HEALING }) do
+                       "1000:--,1", "1000::12745,1", HEALING .. ",0", HEALING,
+                       ";", HEALING .. ",1;", ";" .. HEALING .. ",1", HEALING .. ",1;;" .. AGILITY .. ",1" }) do
     local r = withBags(bad)
     check("bad detail '" .. bad .. "' is unknown", T.VariantsOf(r, "bags") == nil)
     check("  the bags still arrive", r and r.bags and r.bags[AXE] == 2)
