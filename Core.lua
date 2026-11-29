@@ -1330,6 +1330,7 @@ function AltStable.ForgetCharacter(guid, when)
     local seen = AltStableDB[guid].lastUpdate
     AltStableDB[guid] = nil
     AltStable.MarkCharacterForgotten(guid, when or time(), name, seen)
+    if AltStable.GoldHistory then AltStable.GoldHistory.Forget(guid) end   -- #507: past totals too
 
     -- Drop the display preferences with the record. The hidden list keeps
     -- orphans on purpose, because "the record usually comes back on the next
@@ -1808,6 +1809,8 @@ local function MergeIncoming(c, sender)
         KeepFullerName(existing, priorName)
         AltStableDB[c.guid] = existing
         Provenance.GearMerged(c.guid, gearBefore, existing)
+        -- Gold history (#507): dated by the record's own lastUpdate.
+        if AltStable.GoldHistory then AltStable.GoldHistory.Note(c.guid) end
         -- A record we did not have counts whatever its stamp: a first scan
         -- still waiting on an item is sent with no lastUpdate at all.
         if not held or (tonumber(existing.lastUpdate) or 0) > priorStamp then advanced = true end
@@ -4447,6 +4450,7 @@ frame:SetScript("OnEvent", function(self, event, ...)
             local money = AltStable.API.PlainNumber(GetMoney())
             if money ~= nil then
                 AltStableDB[guid].money = money
+                if AltStable.GoldHistory then AltStable.GoldHistory.Note(guid, time()) end   -- #507
                 if AltStable.RefreshSheet then AltStable.RefreshSheet() end
             end
         end

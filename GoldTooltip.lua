@@ -70,9 +70,27 @@ end
 --
 -- The total is "?" when no counted character's gold can be read: unknown,
 -- never 0 (#466). A real zero still reads as one.
+-- A change in copper, signed and coloured: gains green, losses red, none grey.
+local function Change(tt, label, copper)
+    if copper > 0 then
+        tt:AddDoubleLine(label, "+" .. Money(copper), .8, .8, .8, .35, 1, .35)
+    elseif copper < 0 then
+        tt:AddDoubleLine(label, "\226\136\146" .. Money(-copper), .8, .8, .8, 1, .35, .35)   -- U+2212
+    else
+        tt:AddDoubleLine(label, "0", .8, .8, .8, .55, .55, .55)
+    end
+end
+
 function AltStable.AddGoldTooltipLines(tt, totals, rows)
     local total = (totals.characters - totals.unknown > 0) and Money(totals.money) or "?"
     tt:AddDoubleLine("Gold on all characters", total, 1, .82, 0, 1, 1, 1)
+    -- How it moved (#507): GoldHistory.lua, nothing until it has a point.
+    local ch = AltStable.GoldHistory and AltStable.GoldHistory.Changes()
+    if ch then
+        Change(tt, "This session", ch.session)
+        Change(tt, "Today", ch.today)
+        Change(tt, ch.weekLabel, ch.week)
+    end
     tt:AddLine(" ")
     for _, r in ipairs(rows) do
         local cc = (r.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[r.class]) or { r = .9, g = .9, b = .9 }

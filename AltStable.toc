@@ -6,7 +6,7 @@
 ## X-Curse-Project-ID: 1708797
 ## X-Wago-ID: aNeraj62
 ## Version: @project-version@
-## SavedVariables: AltStableDB AltStableConfig AltStablePortraits
+## SavedVariables: AltStableDB AltStableConfig AltStablePortraits AltStableGoldHistory
 ## OptionalDeps: GlassUI
 ## AddonCompartmentFunc: AltStable_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: AltStable_OnAddonCompartmentEnter
@@ -44,6 +44,7 @@ Appearance.lua
 SheetUI.lua
 Capture.lua
 AutoCapture.lua
+GoldHistory.lua
 GoldTooltip.lua
 PublicAPI.lua
 Broker.lua

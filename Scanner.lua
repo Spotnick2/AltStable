@@ -1063,6 +1063,7 @@ function AltStable.ScanCharacter()
     --------------------------------------------------------
 
     char.money = plain(GetMoney())
+    if AltStable.GoldHistory then AltStable.GoldHistory.Note(guid, time()) end   -- #507
 
     -- Merchant's Favor (#270): Forever's profession currency, per character.
     char.favor = API.CurrencyQuantity(AltStable.FAVOR_CURRENCY)

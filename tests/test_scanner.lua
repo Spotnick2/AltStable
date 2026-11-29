@@ -2684,4 +2684,16 @@ do
     end
 end
 
+-- Gold history (#507): the scan notes the gold it just read, dated now.
+do
+    local noted
+    AltStable.GoldHistory = { Note = function(guid, at) noted = { guid, at, AltStableDB[guid].money } end }
+    AltStableDB = {}
+    AltStable.ScanCharacter()
+    check("the scan notes its gold in the history", noted and noted[1] == UnitGUID("player"))
+    eq("  dated now", noted and noted[2], time())
+    check("  after the gold is stored", noted and noted[3] ~= nil)
+    AltStable.GoldHistory = nil
+end
+
 WoW.finish("test_scanner", passed, failed)
