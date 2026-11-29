@@ -1890,6 +1890,19 @@ do
         wb.Refresh()
         eq("  (still 3)", wb.hoverEntry and wb.hoverEntry.total, 3)
         eq("  and when the bank's copies went to the mail", drawn, 6)
+        -- Two old banks: the tooltip warns once for both. Refreshing the first
+        -- leaves the warning, so nothing to draw; refreshing the last clears it.
+        local oldStamp = WoW.now - 30 * 86400
+        AltStableWarbandDB["Player-1-X"] = { bags = {}, bank = { [101] = 1 }, bankStamp = oldStamp }
+        AltStableWarbandDB[OTHER] = { bags = {}, bank = { [101] = 2 }, bankStamp = oldStamp }
+        wb.Refresh()
+        eq("  (two old banks, 3 in all: drawn)", drawn, 7)
+        AltStableWarbandDB[OTHER].bankStamp = WoW.now
+        wb.Refresh()
+        eq("  one old bank refreshed while another still warns: not drawn", drawn, 7)
+        AltStableWarbandDB["Player-1-X"].bankStamp = WoW.now
+        wb.Refresh()
+        eq("  the last old bank refreshed: drawn", drawn, 8)
         AltStableDB[OTHER], AltStableWarbandDB[OTHER] = nil, nil
         GameTooltip.SetHyperlink = realSet
         -- ...and drops it when the item is gone.
