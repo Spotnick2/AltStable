@@ -39,6 +39,7 @@ Columns.lua
 Cooldowns.lua
 RowRenderer.lua
 CharacterMenu.lua
+ItemActions.lua
 Appearance.lua
 SheetUI.lua
 Capture.lua

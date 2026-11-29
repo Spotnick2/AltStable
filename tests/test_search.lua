@@ -35,6 +35,7 @@ dofile("Toasts.lua")
 dofile("Columns.lua")
 dofile("RowRenderer.lua")
 dofile("CharacterMenu.lua")
+dofile("ItemActions.lua")
 dofile("SheetUI.lua")
 dofile("Capture.lua")
 dofile("PublicAPI.lua")
@@ -527,8 +528,13 @@ do
 end
 
 ------------------------------------------------------------
--- Shift: the link into chat
+-- Shift: the link into chat. The link, the sends, the copy line and the menu
+-- are every item's now (ItemActions.lua, #584); these drive them through the
+-- search, as a player does. tests/test_items.lua has the rest.
 ------------------------------------------------------------
+local Items = AltStable.Items
+local function Pop() return Items._test.Popup() end
+local function PopUp() return Pop() ~= nil and Pop():IsShown() end
 do
     World()
     local realInsertLink = ChatFrameUtil.InsertLink
@@ -545,6 +551,7 @@ do
     eq("Shift+Enter with no draft opens chat with the link", box and box.inserted[1], "|Hitem:101|h[Linen Cloth]|h")
     eq("  the keyboard goes to chat", WoW.focus, box)
     check("  the search stays open", Window():IsShown())
+    check("  no popup", not PopUp())
 
     local draft = WoW.makeFrame("EditBox")
     draft.inserted = {}
@@ -556,25 +563,32 @@ do
 
     WoW.chatActive, WoW.chatRefuses, WoW.chatBox = nil, true, nil
     Enter()
-    eq("chat refusing to open: said", Window().status:GetText(), "Chat isn't available.")
+    eq("chat refusing to open: said", Items.PopupText(), "Chat isn't available.")
     check("  nothing inserted", #WoW.chatBox.inserted == 0)
+    check("  by the selected row", Pop():GetPoint() ~= nil)
     WoW.chatRefuses = nil
+    Items.Close()
 
-    local realHidden = AltStable.IsGameUIHidden
     AltStable.IsGameUIHidden = function() return true end
     WoW.chatBox = nil
     Enter()
     -- Presentation mode: chat is hidden, so the link to copy (owner, 2026-11-28).
-    local aside = Window().aside
-    check("the game UI hidden: the copy line instead", aside:IsShown() and aside.mode == "copy")
-    eq("  as a chat line that prints the link", aside:GetText(),
+    check("the game UI hidden: the copy line instead", PopUp() and Pop().mode == "copy")
+    eq("  as a chat line that prints the link", Pop().box:GetText(),
        '/script DEFAULT_CHAT_FRAME:AddMessage("\\124Hitem:101\\124h[Linen Cloth]\\124h");')
-    check("  selected, for Ctrl+C", aside._highlighted == true and aside:HasFocus())
-    check("  in the search box's place", not Window().box:IsShown())
+    check("  selected, for Ctrl+C", Pop().box._highlighted == true and Pop().box:HasFocus())
+    eq("  titled with the item", Pop().title:GetText(), "Linen Cloth")
     check("  chat untouched", WoW.chatBox == nil)
-    aside:GetScript("OnEscapePressed")(aside)
-    check("Escape: the search box is back", Window().box:IsShown() and not aside:IsShown())
-    check("  with the keyboard", Window().box:HasFocus())
+    check("  the search box stays", Window().box:IsShown())
+    -- In game the window is lifted off a hidden UIParent and stays in view; here
+    -- it was opened under UIParent, which the sheet's showcase may have hidden.
+    local uiWasShown = UIParent:IsShown()
+    UIParent:Show()
+    Pop().box:GetScript("OnEscapePressed")(Pop().box)
+    if not uiWasShown then UIParent:Hide() end
+    check("Escape: the popup goes", not PopUp())
+    check("  the keyboard back to the search box (Codex review of #585)",
+          not Pop().box:HasFocus() and Window().box:HasFocus())
     AltStable.IsGameUIHidden = function() return false end
 
     -- A link the client hasn't cached: asked for, and said.
@@ -584,15 +598,30 @@ do
     Type("mageweave")
     WoW.itemLoadRequests = {}
     Enter()
-    eq("an uncached link: said", Window().status:GetText(), "Item link loading, try again.")
+    eq("an uncached link: said", Items.PopupText(), "Item link loading, try again.")
     check("  and asked for", Requested(108))
+    Items.Close()
 
     local row = Window().rows[1]
     WoW.chatBox, WoW.chatActive = nil, nil
     Type("linen")
-    row:GetScript("OnClick")(row)
+    row:GetScript("OnClick")(row, "LeftButton")
     eq("Shift-click links too", WoW.chatBox and WoW.chatBox.inserted[1], "|Hitem:101|h[Linen Cloth]|h")
     shift = false
+    WoW.keys.ctrl = true
+    WoW.dressedUp = {}
+    row:GetScript("OnClick")(row, "LeftButton")
+    eq("Ctrl-click: the dressing room", WoW.dressedUp[1], "|Hitem:101|h[Linen Cloth]|h")
+    WoW.keys.ctrl = nil
+    -- A modified click on another row moves the light with the selection
+    -- (Codex review of #585): Enter acts on the lit row.
+    Type("cloth")
+    local r1, r2 = Window().rows[1], Window().rows[2]
+    check("(two rows)", r1.entry ~= nil and r2.entry ~= nil and S.selected == 1 and r1.sel:IsShown())
+    WoW.keys.ctrl = true
+    r2:GetScript("OnClick")(r2, "LeftButton")
+    WoW.keys.ctrl = nil
+    check("Ctrl-click on another row: that row is lit", S.selected == 2 and r2.sel:IsShown() and not r1.sel:IsShown())
     ChatFrameUtil.InsertLink = realInsertLink
     AltStable.IsGameUIHidden = uiHidden
     Window():Hide()
@@ -620,6 +649,7 @@ do
         row:GetScript("OnClick")(row, "RightButton")
     end
     local function LastSent() return WoW.chatSent and WoW.chatSent[#WoW.chatSent] end
+    local function Said() return Items.PopupText() end
     WoW.chatSent, WoW.chatBox, WoW.target, WoW.chatLockdown = {}, nil, nil, nil
     WoW.inGuild, WoW.inGroup, WoW.inRaid = nil, nil, nil
 
@@ -629,7 +659,7 @@ do
     row:GetScript("OnEnter")(row)
     local hint = false
     for _, l in ipairs(WoW.tooltipLines) do
-        if l == "Right-click: send or copy the link" then hint = true end
+        if l == Items.HINT then hint = true end
     end
     check("the hover says what a right-click does", hint)
     row:GetScript("OnLeave")(row)
@@ -657,37 +687,39 @@ do
     eq("  to the guild", LastSent() and LastSent().chatType, "GUILD")
     -- Not "sent" until chat echoes it: SendChatMessage returns nothing
     -- (Codex review of #561).
-    eq("  said as sending", Window().status:GetText(), "Sending Linen Cloth to guild...")
+    eq("  said as sending", Said(), "Sending Linen Cloth to guild...")
+    check("  in the popup, words only", PopUp() and Pop().mode == "status" and not Pop().box:IsShown())
     check("  no chat box needed", WoW.chatBox == nil)
     -- A chat event as the client sends it (CHAT_MSG_*): the text, the other
     -- player's name, ..., the sender's GUID 12th.
     local function Echo(event, text, who, guid)
-        local ev = Window().events
+        local ev = Items.events
         ev:GetScript("OnEvent")(ev, event, text, who, "", "", who, "", 0, 0, "", 0, 1, guid)
     end
     Echo("CHAT_MSG_GUILD", "|cffffffff|Hitem:102::::|h[Wool Cloth]|h|r", "Kaleid", ME)
-    eq("another item's echo: still sending", Window().status:GetText(), "Sending Linen Cloth to guild...")
+    eq("another item's echo: still sending", Said(), "Sending Linen Cloth to guild...")
     -- Someone else linking the same item isn't our send (Codex review of #561).
     Echo("CHAT_MSG_GUILD", "mine too |Hitem:101::::|h[Linen Cloth]|h", "Brom", ALT)
-    eq("a guildmate linking the same item: still sending", Window().status:GetText(),
-       "Sending Linen Cloth to guild...")
+    eq("a guildmate linking the same item: still sending", Said(), "Sending Linen Cloth to guild...")
     Echo("CHAT_MSG_GUILD", "|Hitem:101::::|h[Linen Cloth]|h", "Kaleid", nil)
-    eq("  no sender to tell by: still sending", Window().status:GetText(), "Sending Linen Cloth to guild...")
+    eq("  no sender to tell by: still sending", Said(), "Sending Linen Cloth to guild...")
     Echo("CHAT_MSG_GUILD", "look |cffffffff|Hitem:101::::|h[Linen Cloth]|h|r", "Kaleid", ME)
-    eq("its echo, said by this character: sent", Window().status:GetText(), "Sent to guild: Linen Cloth.")
-    AltStable.NotifyItemDataChanged(); WoW.flushTimers()
-    eq("  still said after a refresh of the data", Window().status:GetText(), "Sent to guild: Linen Cloth.")
+    eq("its echo, said by this character: sent", Said(), "Sent to guild: Linen Cloth.")
+    AltStable.NotifyItemDataChanged()
+    eq("  still said after a refresh of the data", Said(), "Sent to guild: Linen Cloth.")
     Echo("CHAT_MSG_GUILD", "|Hitem:101|h[Linen Cloth]|h", "Kaleid", ME)
-    eq("  heard once", Window().status:GetText(), "Sent to guild: Linen Cloth.")
+    eq("  heard once", Said(), "Sent to guild: Linen Cloth.")
+    WoW.flushTimers()
+    check("  the word goes a moment later", not PopUp())
     RightClick(); menu.pick("GUILD")
     WoW.flushTimers()
-    eq("no echo in time: said", Window().status:GetText(), "Chat didn't confirm sending Linen Cloth to guild.")
+    eq("no echo in time: said", Said(), "Chat didn't confirm sending Linen Cloth to guild.")
     RightClick(); menu.pick("GUILD")
     local realSecret = rawget(_G, "issecretvalue")
     rawset(_G, "issecretvalue", function() return true end)
     Echo("CHAT_MSG_GUILD", "|Hitem:101|h[Linen Cloth]|h", "Kaleid", ME)
     rawset(_G, "issecretvalue", realSecret)
-    eq("a secret echo isn't compared", Window().status:GetText(), "Sending Linen Cloth to guild...")
+    eq("a secret echo isn't compared", Said(), "Sending Linen Cloth to guild...")
     WoW.flushTimers()
     RightClick(); menu.pick("PARTY")
     eq("Send to party", LastSent() and LastSent().chatType, "PARTY")
@@ -712,118 +744,108 @@ do
     RightClick()
     check("a creature targeted: no whisper to it", Entry("target") == nil)
     WoW.target = nil
+    WoW.flushTimers()
 
     -- Whisper to a typed name.
     local sent = #WoW.chatSent
     RightClick(); menu.pick("whisper")
-    local aside = Window().aside
-    check("Whisper to...: a name box", aside:IsShown() and aside.mode == "name" and aside:GetText() == "")
-    check("  in the search box's place, with the keyboard", not Window().box:IsShown() and aside:HasFocus())
-    eq("  and says what for", Window().status:GetText(), "Whisper Linen Cloth to: type a name, then Enter.")
-    -- A refresh while it is open keeps the instructions (Codex review of #561).
-    AltStable.NotifyItemDataChanged(); WoW.flushTimers()
-    eq("  still, after a refresh of the data", Window().status:GetText(),
-       "Whisper Linen Cloth to: type a name, then Enter.")
-    Type("linen"); S._test.Rerun()
-    eq("  and after a rerun", Window().status:GetText(), "Whisper Linen Cloth to: type a name, then Enter.")
-    aside:SetText("  Kaleid Sumner ")
-    aside:GetScript("OnTextChanged")(aside, true)
-    eq("  a name typed stays (not read-only)", aside:GetText(), "  Kaleid Sumner ")
-    aside:GetScript("OnEnterPressed")(aside)
+    local pbox = Pop().box
+    check("Whisper to...: a name box", PopUp() and Pop().mode == "name" and pbox:GetText() == "")
+    check("  with the keyboard", pbox:HasFocus())
+    eq("  and says what for", Said(), "Whisper Linen Cloth to: type a name, then Enter.")
+    -- A refresh while it is open keeps it (Codex review of #561).
+    AltStable.NotifyItemDataChanged(); Type("linen"); S._test.Rerun()
+    check("  still open after a refresh and a rerun", PopUp() and Pop().mode == "name")
+    pbox:SetText("  Kaleid Sumner ")
+    pbox:GetScript("OnTextChanged")(pbox, true)
+    eq("  a name typed stays (not read-only)", pbox:GetText(), "  Kaleid Sumner ")
+    pbox:GetScript("OnEnterPressed")(pbox)
     eq("Enter whispers the name, trimmed", LastSent() and LastSent().target, "Kaleid Sumner")
     eq("  the link", LastSent() and LastSent().text, "|Hitem:101|h[Linen Cloth]|h")
-    check("  the search box is back", Window().box:IsShown() and not aside:IsShown())
-    eq("  said as sending", Window().status:GetText(), "Sending Linen Cloth to Kaleid Sumner...")
+    check("  the box goes", not pbox:IsShown())
+    eq("  said as sending", Said(), "Sending Linen Cloth to Kaleid Sumner...")
     Echo("CHAT_MSG_WHISPER_INFORM", "|Hitem:101::::|h[Linen Cloth]|h", "Brom Ironfoot", ME)
-    eq("  a whisper of it to someone else: still sending", Window().status:GetText(),
-       "Sending Linen Cloth to Kaleid Sumner...")
+    eq("  a whisper of it to someone else: still sending", Said(), "Sending Linen Cloth to Kaleid Sumner...")
     Echo("CHAT_MSG_WHISPER_INFORM", "|Hitem:101::::|h[Linen Cloth]|h", nil, ME)
-    eq("  no recipient to tell by: still sending", Window().status:GetText(),
-       "Sending Linen Cloth to Kaleid Sumner...")
+    eq("  no recipient to tell by: still sending", Said(), "Sending Linen Cloth to Kaleid Sumner...")
     Echo("CHAT_MSG_WHISPER_INFORM", "|cffffffff|Hitem:101::::|h[Linen Cloth]|h|r", "kaleid sumner-Realm", ME)
-    eq("  whispered to them (either case, a realm added): sent", Window().status:GetText(),
-       "Sent to Kaleid Sumner: Linen Cloth.")
+    eq("  whispered to them (either case, a realm added): sent", Said(), "Sent to Kaleid Sumner: Linen Cloth.")
     -- Someone not online: the system message chat would show (hidden in
     -- presentation mode) says so here.
     rawset(_G, "ERR_CHAT_PLAYER_NOT_FOUND_S", "No player named '%s' is currently playing.")
     local function Listening(ev)
-        local t = Window().events._events
+        local t = Items.events._events
         return t ~= nil and t[ev] ~= nil and t[ev] ~= false
     end
     RightClick(); menu.pick("whisper")
-    aside:SetText("Nobody Here")
-    aside:GetScript("OnEnterPressed")(aside)
+    pbox:SetText("Nobody Here")
+    pbox:GetScript("OnEnterPressed")(pbox)
     check("a whisper listens for its echo and for not-found",
           Listening("CHAT_MSG_WHISPER_INFORM") and Listening("CHAT_MSG_SYSTEM"))
     Echo("CHAT_MSG_SYSTEM", "No player named 'Someone Else' is currently playing.")
-    eq("another name's error: still sending", Window().status:GetText(), "Sending Linen Cloth to Nobody Here...")
+    eq("another name's error: still sending", Said(), "Sending Linen Cloth to Nobody Here...")
     Echo("CHAT_MSG_SYSTEM", "No player named 'nobody here' is currently playing.")
-    eq("not online: said", Window().status:GetText(), "No player named Nobody Here is playing.")
+    eq("not online: said", Said(), "No player named Nobody Here is playing.")
     check("  and no longer listening", not Listening("CHAT_MSG_WHISPER_INFORM") and not Listening("CHAT_MSG_SYSTEM"))
     RightClick(); menu.pick("GUILD")
     check("a guild send listens for its echo only", Listening("CHAT_MSG_GUILD") and not Listening("CHAT_MSG_SYSTEM"))
     Echo("CHAT_MSG_SYSTEM", "No player named 'Nobody Here' is currently playing.")
-    eq("a guild send hears no whisper error", Window().status:GetText(), "Sending Linen Cloth to guild...")
+    eq("a guild send hears no whisper error", Said(), "Sending Linen Cloth to guild...")
     WoW.flushTimers()
     sent = #WoW.chatSent
     RightClick(); menu.pick("whisper")
-    aside:GetScript("OnEnterPressed")(aside)
+    pbox:GetScript("OnEnterPressed")(pbox)
     eq("no name: nothing sent", #WoW.chatSent, sent)
     RightClick(); menu.pick("whisper")
-    S.message = "Sent to guild: Linen Cloth."      -- an earlier answer, left behind
-    aside:SetText("Kaleid Sumner")
-    aside:GetScript("OnEscapePressed")(aside)
-    check("  an earlier answer doesn't come back", Window().status:GetText() ~= "Sent to guild: Linen Cloth.")
+    pbox:SetText("Kaleid Sumner")
+    pbox:GetScript("OnEscapePressed")(pbox)
     eq("Escape: nothing sent", #WoW.chatSent, sent)
-    check("  the search box is back", Window().box:IsShown() and not aside:IsShown())
-    check("  the instructions gone", Window().status:GetText() ~= "Whisper Linen Cloth to: type a name, then Enter.")
+    check("  the popup goes", not PopUp())
     RightClick(); menu.pick("whisper")
-    aside:GetScript("OnEditFocusLost")(aside)
-    check("a click elsewhere puts the search box back", Window().box:IsShown() and not aside:IsShown())
+    pbox:GetScript("OnEditFocusLost")(pbox)
+    check("a click elsewhere closes it", not PopUp())
 
     -- Copy: the chat line, selected and read-only.
     RightClick(); menu.pick("copy")
-    check("Copy the link: the copy line", aside:IsShown() and aside.mode == "copy")
-    AltStable.NotifyItemDataChanged(); WoW.flushTimers()
-    eq("  its instructions, through a refresh", Window().status:GetText(),
-       "Selected: press Ctrl+C. Pasted into chat, it shows the link.")
-    eq("  the chat line", aside:GetText(),
+    check("Copy the link: the copy line", PopUp() and Pop().mode == "copy")
+    eq("  its instructions", Said(), "Selected: press Ctrl+C. Pasted into chat, it shows the link.")
+    eq("  the chat line", pbox:GetText(),
        '/script DEFAULT_CHAT_FRAME:AddMessage("\\124Hitem:101\\124h[Linen Cloth]\\124h");')
-    aside._highlighted = nil
-    aside:SetText("oops")
-    aside:GetScript("OnTextChanged")(aside, true)
-    check("  typed over: put back, selected", aside:GetText():find("^/script") and aside._highlighted)
-    aside._highlighted = nil
-    aside:GetScript("OnKeyUp")(aside, "LCTRL")
-    check("  still selected after a key", aside._highlighted == true)
-    aside:GetScript("OnEnterPressed")(aside)
-    check("  Enter puts the search box back", Window().box:IsShown() and not aside:IsShown())
+    pbox._highlighted = nil
+    pbox:SetText("oops")
+    pbox:GetScript("OnTextChanged")(pbox, true)
+    check("  typed over: put back, selected", pbox:GetText():find("^/script") and pbox._highlighted)
+    pbox._highlighted = nil
+    pbox:GetScript("OnKeyUp")(pbox, "LCTRL")
+    check("  still selected after a key", pbox._highlighted == true)
+    pbox:GetScript("OnEnterPressed")(pbox)
+    check("  Enter closes it", not PopUp())
     eq("  nothing sent", #WoW.chatSent, sent)
     eq("the chat line escapes quotes and backslashes",
-       S.ScriptLine('|cff|Hitem:1|h[A "B" \\C]|h|r'),
+       Items.ScriptLine('|cff|Hitem:1|h[A "B" \\C]|h|r'),
        '/script DEFAULT_CHAT_FRAME:AddMessage("\\124cff\\124Hitem:1\\124h[A \\"B\\" \\\\C]\\124h\\124r");')
 
-    -- A copy line left open when the window closes: the keyboard let go, and
-    -- the search box next time.
+    -- A copy line left open when the window closes: it goes with it, and the
+    -- keyboard is let go.
     RightClick(); menu.pick("copy")
     Window():Hide()
-    check("closed while copying: the keyboard let go", WoW.focus ~= aside and WoW.focus ~= Window().box)
+    check("closed while copying: the popup gone, the keyboard let go",
+          not PopUp() and WoW.focus ~= pbox and WoW.focus ~= Window().box)
     AltStable.ShowSearch("linen"); WoW.flushTimers()
     Window():Hide()
     check("closed while searching: the keyboard let go", WoW.focus ~= Window().box)
     AltStable.ShowSearch("linen"); WoW.flushTimers()
-    check("closed and reopened: the search box", Window().box:IsShown() and not aside:IsShown())
     RightClick(); menu.pick("copy")
     AltStable.ShowSearch("wool"); WoW.flushTimers()
-    check("/alts search while copying: the search box takes it", Window().box:IsShown()
-          and Window().box:GetText() == "wool")
+    check("/alts search while copying: the search box takes it", not PopUp()
+          and Window().box:HasFocus() and Window().box:GetText() == "wool")
     Type("linen"); WoW.flushTimers()
 
     -- Chat locked down: said, nothing sent.
     WoW.chatLockdown = true
     RightClick(); menu.pick("GUILD")
     eq("chat locked down: nothing sent", #WoW.chatSent, sent)
-    eq("  and said", Window().status:GetText(), "Chat can't be sent right now.")
+    eq("  and said", Said(), "Chat can't be sent right now.")
     WoW.chatLockdown = nil
 
     -- An uncached link: asked for, nothing sent.
@@ -860,7 +882,7 @@ do
     AltStable.ShowSearch("linen"); WoW.flushTimers()
     RightClick(); menu.pick("GUILD")
     Window():Hide()
-    check("the window closed while sending: no longer listening", S.sending == nil)
+    check("the window closed while sending: no longer listening", Items.sending == nil and not PopUp())
     AltStable.ShowSearch("linen"); WoW.flushTimers()
     sent = #WoW.chatSent
 
@@ -881,12 +903,15 @@ do
     menu.pick("GUILD")
     eq("  Send to guild still goes", LastSent() and LastSent().chatType, "GUILD")
     eq("  (one more sent)", #WoW.chatSent, sent + 1)
+    eq("  the popup above the hidden UI", Pop():GetParent(), nil)
+    eq("    and the menus", Pop():GetFrameStrata(), "FULLSCREEN_DIALOG")
 
     AltStable.ShowMenu = realShowMenu
     AltStable.IsGameUIHidden = uiHidden
     if AltStable.CloseCharacterMenu then AltStable.CloseCharacterMenu() end
     WoW.inGuild, WoW.inGroup, WoW.inRaid = nil, nil, nil
     Window():Hide()
+    WoW.flushTimers()
 end
 
 ------------------------------------------------------------

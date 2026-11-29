@@ -104,6 +104,7 @@ WoW.onReset[#WoW.onReset + 1] = function()
     -- The synced-fields reads (#508, #395, #515, #517).
     WoW.durability, WoW.inboxCanDelete = {}, {}
     WoW.zone, WoW.subzone, WoW.guildInfo, WoW.inGuild = nil, nil, nil, nil
+    WoW.keys, WoW.dressedUp = {}, {}
     WoW.tooltipPostCalls = {}
     WoW.loaded, WoW.loadCalls, WoW.sent = {}, {}, {}
     -- Tickers are NOT cleared: they are registered once at load, like the
@@ -1615,6 +1616,20 @@ do
         return getUnitNameBeforeTarget(unit, ...)
     end
 end
+
+-- The modifier keys and the click bindings (#584): WoW.keys = { shift = true,
+-- ctrl = true }. IsModifiedClick answers the default bindings, CHATLINK on
+-- Shift and DRESSUP on Ctrl, through the key globals as they are at the call
+-- (a test may replace IsShiftKeyDown). DressUpLink records what it was given.
+WoW.keys, WoW.dressedUp = {}, {}
+function IsShiftKeyDown() return WoW.keys.shift == true end
+function IsControlKeyDown() return WoW.keys.ctrl == true end
+function IsModifiedClick(action)
+    if action == "CHATLINK" then return IsShiftKeyDown() == true end
+    if action == "DRESSUP" then return IsControlKeyDown() == true end
+    return false
+end
+function DressUpLink(link) WoW.dressedUp[#WoW.dressedUp + 1] = link; return true end
 
 SlashCmdList = {}
 UISpecialFrames = {}
