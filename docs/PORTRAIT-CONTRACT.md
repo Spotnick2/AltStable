@@ -385,7 +385,8 @@ addon drops flags that don't match the stamp, so an older record reads as absent
 
 A capture with no `drawnLook` is compared by `look`, and its `h` on the head (1) or back (15)
 where the roster has an item isn't compared (#575). The rule turns on that missing field, not on
-a date or a version, since a record carries neither:
+the capture's date: a record has its `stamp` and `epoch` but no addon version, and an older
+release can still write captures after a newer one ships.
 - Such a capture is almost always from before #485. Every equipped helm and cloak read as `h`
   then, so that `h` means nothing. #485 and #497 shipped in the same release (v1.15.0).
 - A few captures have a real `h` and no `drawnLook`: a dev build between the #485 and #497
