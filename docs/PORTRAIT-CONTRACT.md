@@ -381,8 +381,20 @@ enhancement and armory renders; it never affects conversion.
 said `1` and every capture's `look` said `h` for an equipped helm and cloak. Since #485 they come
 from what the game draws (a hidden helm or cloak is a transmog appearance there), with a
 `drawn` stamp beside them (the values that reading wrote, e.g. `h1c0`) and `drawnAt` (when). The
-addon drops flags that don't match the stamp, so an older record reads as absent (shown). Their meaning here is unchanged. A capture taken before #485 may read as
-changed once on its head or back.
+addon drops flags that don't match the stamp, so an older record reads as absent (shown). Their meaning here is unchanged.
+
+A capture taken before #485 said `h` for every equipped helm and cloak, so its `h` means
+nothing. #485 and #497 shipped in the same release (v1.15.0), so a capture with no `drawnLook`
+predates #485. A reader comparing such a capture by `look` doesn't compare its `h` on the head
+(1) or back (15) where the roster has an item (#575). These still count:
+- `h` against `0`: the helm or cloak was taken off, dated by `gearAt`;
+- an item against `h`: hidden since, dated by `gearReadAt`;
+- every `h` in a `drawnLook`.
+
+Reading it as "shown again" would never settle. That difference is dated by `gearReadAt`, which
+moves at every login, so it always lands after the capture: a newer render takes over from a
+character who didn't change (measured in the Companion, AltStableCompanion#96). The addon's own
+"changed" status compares the same way.
 
 **The drawn look (since #497).**
 - **`gearlook_<key>`** (the keys as `gearid_<key>`) is the item the slot is **drawn** as where it
@@ -484,7 +496,11 @@ date won, which swapped sharp, enhanced captures for renders of the same look).
      9 wrist, 10 hands, 15 back, 16 main hand, 17 off hand (keys as in
      `AltStable.GEAR_SLOTS`). The shirt (4) and tabard (19) are not in the roster, so
      they are not compared. Compare slot by slot, as the addon does: a slot one side
-     lacks is not a change.
+     lacks is not a change. A capture's `h` on the head or back where the roster has
+     an item is not compared: the capture predates #485, and that `h` means nothing
+     (section 3, "`hidehelm` / `hidecloak` before AltStable #485"). A capture with a
+     `drawnLook` is compared by it instead, every `h` included (section 3, "The drawn
+     look (since #497)"; AltStableCompanion#95).
    - **Appearance.** `AltStableDB[guid].lookAt` (when the barber appearance last
      changed; recorded only in the barber's chair) is later than the capture's
      `epoch`. The first recording also sets it, so a character whose appearance was

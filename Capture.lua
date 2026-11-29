@@ -539,7 +539,14 @@ end
 -- The names of the slots two looks disagree on, in slot order. This, not the
 -- strings being different, is what "changed" means: a stored look written by
 -- another version of this code differs as a string without any slot differing.
-local function LookDiff(a, b)
+--
+-- oldH: `a` is a capture's `look` with no `drawnLook` beside it, so it was
+-- taken before #485, when every equipped helm and cloak read as hidden. Its
+-- `h` on the head or back against an item worn now is not compared: it meant
+-- nothing (#575, the Companion's rule since AltStableCompanion#96). Against
+-- an empty slot it still counts (taken off), and so does an item against `h`
+-- (hidden since).
+local function LookDiff(a, b, oldH)
     local function parse(s)
         local t = {}
         for slot, v in tostring(s or ""):gmatch("(%d+):(%w+)") do t[tonumber(slot)] = v end
@@ -547,7 +554,9 @@ local function LookDiff(a, b)
     end
     local pa, pb, out = parse(a), parse(b), {}
     for _, slot in ipairs(LOOK_SLOTS) do
-        if pa[slot] ~= nil and pb[slot] ~= nil and pa[slot] ~= pb[slot] then out[#out + 1] = SLOT_NAMES[slot] end
+        local va, vb = pa[slot], pb[slot]
+        local meaningless = oldH and (slot == HEAD or slot == BACK) and va == "h" and vb ~= "0"
+        if va ~= nil and vb ~= nil and va ~= vb and not meaningless then out[#out + 1] = SLOT_NAMES[slot] end
     end
     return out
 end
@@ -1056,7 +1065,7 @@ function PortraitStatus()
         -- stays the equipped look, as documented.
         if drawn then status.dueLook = "o" .. tostring(outfitNow) .. "|" .. drawn end
     else
-        diff = (pair and pair.look and look) and LookDiff(pair.look, look) or {}
+        diff = (pair and pair.look and look) and LookDiff(pair.look, look, true) or {}
     end
     local entry = CutoutEntry(guid, PlayerName())
     local madeFrom = entry and tonumber(entry.epoch)
