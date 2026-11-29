@@ -983,45 +983,70 @@ if AT_WB then
     for _, fn in ipairs(ttCalls) do fn(htt, { id = 9999 }) end
     eq("a comparison tooltip for a different item gets nothing", #hoverLines, 0)
 
-    -- A cell follows Show like every item tooltip (the owner, 2026-11-20):
-    -- every character, whatever the tab filters, and the tab's own count when
-    -- it differs. Kaleid's 21 is the tab's; Birch, on the other faction and
-    -- outside the tab's filter, holds 4 more.
+    -- A cell lists the characters the tab shows and nobody else (#579, the
+    -- owner, 2026-11-28): its own holders and count, whatever the item
+    -- tooltips' layout. Kaleid's 21 is the tab's; Birch, on the other faction
+    -- and outside the tab's filter, holds 4 more in the store.
     local BIRCH = "Player-1-BIRCH"
     AltStableDB[GUID].faction, AltStableDB[GUID].realm = "Alliance", "Forever PvE"
     AltStableDB[BIRCH] = { guid = BIRCH, name = "Birch", class = "ROGUE", faction = "Horde", realm = "Forever PvE" }
     AltStableWarbandDB[BIRCH] = { bags = { [2318] = 4 } }
-    local function hover()
+    local function hover(entry)
         hoverLines = {}
-        AT_WB.hoverEntry = { id = 2318, total = 21, holders = { { name = "Kaleid", bags = 8, bank = 13 } } }
+        AT_WB.hoverEntry = entry or { id = 2318, total = 21, holders = { { name = "Kaleid", bags = 8, bank = 13 } } }
         for _, fn in ipairs(ttCalls) do fn(htt, { id = 2318 }) end
         return table.concat(hoverLines, " / ")
     end
     local t = hover()
-    check("a cell lists every character, not only the tab's", t:find("Birch", 1, true) ~= nil
-          and t:find("Total:|25", 1, true) ~= nil, t)
-    check("  and says what the tab itself shows", t:find("21 shown in this tab", 1, true) ~= nil, t)
+    check("a cell lists only the tab's characters, with the tab's count",
+          not t:find("Birch", 1, true) and t:find("Total:|21", 1, true) ~= nil
+          and t:find("Kaleid", 1, true) ~= nil, t)
+    check("  and no line about the tab's count", not t:find("shown in this tab", 1, true), t)
     AltStable.SetConfigValue("tooltipSameFaction", true)
     t = hover()
-    check("  Separate groups: Birch under the other faction", t:find("Other faction \194\183 Horde|4", 1, true) ~= nil, t)
+    check("  Separate groups: still only the tab's, no other-faction group",
+          not t:find("Birch", 1, true) and not t:find("Other faction", 1, true)
+          and t:find("Total:|21", 1, true) ~= nil, t)
     AltStable.SetConfigValue("tooltipScope", "side")
     t = hover()
-    check("  Summarize: everyone's Total, Birch as the line, and the tab's count",
-          t:find("Total:|25", 1, true) ~= nil and t:find("+4 on Horde characters", 1, true) ~= nil
-          and t:find("21 shown in this tab", 1, true) ~= nil, t)
+    check("  Summarize: no line for characters the tab doesn't show",
+          not t:find("+4", 1, true) and t:find("Total:|21", 1, true) ~= nil, t)
     AltStable.SetConfigValue("tooltipIgnore", { [2318] = true })
     t = hover()
     check("  an item with no counts still gets them in a cell (hovering it is asking)", t:find("Total:", 1, true) ~= nil, t)
     AltStable.SetConfigValue("tooltipIgnore", nil)
     AltStable.SetConfigValue("tooltipScope", nil)
     AltStable.SetConfigValue("tooltipSameFaction", nil)
+    -- Two of the tab's characters, in the item tooltips' sort order.
+    local two = { id = 2318, total = 51, holders = {
+        { name = "Zed", class = "WARRIOR", bags = 30 }, { name = "Kaleid", class = "MAGE", bags = 8, bank = 13 } } }
+    t = hover(two)
+    check("  by name: Kaleid, then Zed", (t:find("Kaleid", 1, true) or 1e9) < (t:find("Zed", 1, true) or 0), t)
+    AltStable.SetConfigValue("tooltipSort", "count")
+    t = hover(two)
+    check("  by count: Zed's 30, then Kaleid", (t:find("Zed", 1, true) or 1e9) < (t:find("Kaleid", 1, true) or 0), t)
+    AltStable.SetConfigValue("tooltipSort", nil)
+    -- An old bank snapshot still says so.
+    t = hover({ id = 2318, total = 13, holders = { { name = "Kaleid", bank = 13, bankStamp = WoW.now - 30 * 86400 } } })
+    check("  an old bank in the tab's holders is flagged", t:find("Bank data may be out of date", 1, true) ~= nil, t)
     AltStableWarbandDB[BIRCH] = nil
-    t = hover()
-    check("the same count as the tab: no tab line", not t:find("shown in this tab", 1, true), t)
     AltStableDB[BIRCH] = nil
     AltStable.SetConfigValue("warbandItemTooltips", false)
     t = hover()
     check("  and the global opt-in off still leaves the cell its breakdown", t:find("Total:|21", 1, true) ~= nil, t)
+    -- The item's tooltips elsewhere still name everyone (Birch included).
+    AltStableDB[BIRCH] = { guid = BIRCH, name = "Birch", class = "ROGUE", faction = "Horde", realm = "Forever PvE" }
+    AltStableWarbandDB[BIRCH] = { bags = { [2318] = 4 } }
+    AltStable.SetConfigValue("warbandItemTooltips", true)
+    AT_WB.hoverEntry = nil
+    hoverLines = {}
+    for _, fn in ipairs(ttCalls) do fn(htt, { id = 2318 }) end
+    t = table.concat(hoverLines, " / ")
+    check("an item tooltip outside the tab still lists every character",
+          t:find("Birch", 1, true) ~= nil and t:find("Total:|25", 1, true) ~= nil, t)
+    AltStable.SetConfigValue("warbandItemTooltips", false)
+    AltStableWarbandDB[BIRCH] = nil
+    AltStableDB[BIRCH] = nil
     AT_WB.hoverEntry = nil
 else
     check("the panel state is exposed for testing", false)
@@ -1816,8 +1841,8 @@ do
     end
     if cell then
         cell:GetScript("OnEnter")(cell)
-        -- Drawn again when the cell's count changes (its "shown in this tab"
-        -- line, #407 review), and only then.
+        -- Drawn again when the cell's holders or counts change (#579; #407
+        -- review), and only then.
         local drawn = 0
         local realSet = GameTooltip.SetHyperlink
         GameTooltip.SetHyperlink = function(self, link, ...)
@@ -1830,7 +1855,16 @@ do
         wb.Refresh()
         check("a refresh keeps the tooltip on the same item", wb.hoverEntry ~= nil and wb.hoverEntry.id == 101)
         eq("  with its refreshed count", wb.hoverEntry and wb.hoverEntry.total, 3)
-        eq("  and draws it again, so its tab line says 3", drawn, 1)
+        eq("  and draws it again, with the new count", drawn, 1)
+        -- The same total, held by someone else now: drawn again too.
+        local OTHER = "Player-1-OTHER"
+        AltStableDB[OTHER] = { guid = OTHER, name = "Other", class = "MAGE" }
+        AltStableWarbandDB["Player-1-X"] = { bags = { [101] = 1 } }
+        AltStableWarbandDB[OTHER] = { bags = { [101] = 2 } }
+        wb.Refresh()
+        eq("  (still 3 in the cell)", wb.hoverEntry and wb.hoverEntry.total, 3)
+        eq("  and when the same count is held by others", drawn, 2)
+        AltStableDB[OTHER], AltStableWarbandDB[OTHER] = nil, nil
         GameTooltip.SetHyperlink = realSet
         -- ...and drops it when the item is gone.
         AltStableWarbandDB["Player-1-X"] = { bags = { [102] = 1 } }

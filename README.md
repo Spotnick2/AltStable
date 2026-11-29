@@ -28,7 +28,8 @@ doesn't move it anywhere, and whether you can pass it on still depends on the ga
 The **Warband Bank** tab lays out every item in all your characters' bags, banks and mailboxes like a
 warband bank, with tabs you can arrange yourself. Show one tab at a time, or three side by side.
 Hover an item to see who holds how many, split between bags, bank and mail. You can show everyone on your
-current ruleset or a chosen one, of your faction, the other or both, or only the character you are on.
+current ruleset or a chosen one, of your faction, the other or both, or only the character you are on;
+the hover then lists only those characters.
 Both filters are kept between sessions, and a reset button puts them back. Shift-click an item
 to link it in chat, as in your bags, or Ctrl-click it for the dressing room. The tab keeps only
 each item's ID, so a random-suffix or enchanted item links as its base item.

@@ -1085,24 +1085,27 @@ end
 
 -- The counts block, the core's (AltStable.AppendItemCounts), shared with the
 -- Options preview. Kept by this name for the tests' seam.
-local function AppendBreakdown(tt, total, holders, split, inTab)
-    return AltStable.AppendItemCounts(tt, total, holders, split, inTab)
+local function AppendBreakdown(tt, total, holders, split)
+    return AltStable.AppendItemCounts(tt, total, holders, split)
 end
 
 -- One item's breakdown, as the item tooltips' layout asks (#403): every
--- character, grouped by whether they match. `inTab`, for a Warband cell.
-local function ItemBreakdown(tt, id, inTab)
+-- character, grouped by whether they match.
+local function ItemBreakdown(tt, id)
     local total, holders = CountItem(id)
     if total <= 0 then return end
-    AltStable.AppendItemCountsFor(tt, total, holders, inTab)
+    AltStable.AppendItemCountsFor(tt, total, holders)
 end
 
--- A Warband cell's breakdown: the same as everywhere else (Show, the owner,
--- 2026-11-20), whatever the tab filters, with the tab's own count beside it
--- when they differ. The items with no counts and the global opt-in don't
--- apply here: hovering a cell is asking.
+-- A Warband cell's breakdown: the characters the tab shows and nobody else
+-- (#579, the owner, 2026-11-28), so the hover and the cell agree. The tab's
+-- filters already chose who, so it's one list, in the item tooltips' sort
+-- order. Before, a cell followed the item tooltips' layout (#407), and since
+-- those layouts (#410) always list or summarize the other characters, a
+-- filtered tab's hover still named everyone. The items with no counts and the
+-- global opt-in don't apply here: hovering a cell is asking.
 local function CellBreakdown(tt, e)
-    ItemBreakdown(tt, e.id, e.total)
+    AppendBreakdown(tt, e.total, e.holders, nil)
 end
 
 -- A tooltip re-renders itself from the item link when the async item info
@@ -1201,15 +1204,29 @@ end
 -- nothing. Clearing unconditionally closed it under a resting mouse on every
 -- refresh - item info arriving 0.2 s after the hover, a bag update, a sync
 -- (review of #154).
+-- What a cell's tooltip says (#579): its holders and their counts, in a fixed
+-- order. A refresh rebuilds every entry, so the tables always differ.
+local function HoverText(e)
+    local parts = {}
+    for _, h in ipairs(e.holders or {}) do
+        parts[#parts + 1] = table.concat({ tostring(h.name), tostring(h.realm), h.bags or 0,
+                                           h.bank or 0, h.mail or 0, tostring(h.bankStamp),
+                                           tostring(h.mailStamp), h.mailMore or 0 }, ",")
+    end
+    table.sort(parts)
+    return (e.total or 0) .. "|" .. table.concat(parts, ";")
+end
+
 local function ReconcileHover()
     local e, cell = AT_WB.hoverEntry, AT_WB.hoverCell
     if not e then return end
     local now = cell and cell:IsShown() and cell.entry
     if now and now.id == e.id then
         AT_WB.hoverEntry = now
-        -- The tooltip's "N shown in this tab" is the cell's count: when that
-        -- changed, draw it again for the same item (#407 review).
-        if now.total ~= e.total then CellOnEnter(cell) end
+        -- The tooltip is the cell's own holders and counts (#579): when they
+        -- changed, draw it again for the same item (#407 review), and only
+        -- then, so a resting mouse doesn't flicker on every refresh.
+        if HoverText(now) ~= HoverText(e) then CellOnEnter(cell) end
     else
         ClearHover()
     end

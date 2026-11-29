@@ -5688,7 +5688,7 @@ local function CreateFrameIfNeeded()
             tip:AddLine("Requires Level 5", 1, 1, 1)
             tip:AddLine("Sell Price: 6" .. COPPER, 1, 1, 1)
             if main:GetChecked() then
-                AltStable.AppendItemCountsFor(tip, 60, PV_HOLDERS, nil, ME, PV_DB)
+                AltStable.AppendItemCountsFor(tip, 60, PV_HOLDERS, ME, PV_DB)
             end
             tip:Show()
             -- A recipe (#542), from the same lore characters and two more.
