@@ -154,7 +154,13 @@ end
 
 local ScheduleRepaint, ArmTimeout
 
-local function Pump()
+-- The client can answer a load inside the request itself: ITEM_DATA_LOAD_RESULT
+-- fires before RequestLoadItemDataByID returns, and its handler pumps again.
+-- Nested once per queued item, a long queue overflowed the C stack (seen in
+-- game, 2026-11-29). An answer during the loop only frees a place, which the
+-- loop already running takes.
+local pumping
+local function PumpLoop()
     while S.outstanding < MAX_PENDING and #S.queue > 0 do
         local id = table.remove(S.queue, 1)
         if S.names[id] == nil and not S.pending[id] then
@@ -163,6 +169,14 @@ local function Pump()
             C_Item.RequestLoadItemDataByID(id)
         end
     end
+end
+
+local function Pump()
+    if pumping then return end
+    pumping = true
+    local ok, err = pcall(PumpLoop)
+    pumping = nil          -- never left set: the search would stop asking
+    if not ok then error(err, 0) end
     if S.outstanding > 0 then ArmTimeout() end
 end
 
