@@ -1033,6 +1033,14 @@ pair("1:h;5:101;7:200;15:h")
 eq("a pre-#485 capture's h on a helm and cloak shown now: not a change (#575)", T.PortraitStatus().reason, "none")
 wear({ [1] = 11, [5] = 101, [7] = 200, [15] = 20 })
 eq("  nor with another helm worn under it", T.PortraitStatus().reason, "none")
+-- The rule turns on the missing drawnLook: a real h without one (a dev build
+-- between #485 and #497, a drawn look nobody could read) reads the same way,
+-- and a helm shown since goes unseen. The accepted cost (Codex review of #581).
+AltStablePortraits.renders[1].epoch, AltStablePortraits.renders[2].epoch = os.time(), os.time() + 1
+st = T.PortraitStatus()
+check("  a capture with a real h and no drawnLook, taken after #485: the helm shown since goes unseen",
+      st.due == false and #st.changedSlots == 0, st.reason)
+pair("1:h;5:101;7:200;15:h")
 wear({ [5] = 101, [7] = 200, [15] = 20 })
 st = T.PortraitStatus()
 eq("  the helm taken off since: changed", st.reason, "changed")

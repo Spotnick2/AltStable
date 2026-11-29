@@ -540,12 +540,15 @@ end
 -- strings being different, is what "changed" means: a stored look written by
 -- another version of this code differs as a string without any slot differing.
 --
--- oldH: `a` is a capture's `look` with no `drawnLook` beside it, so it was
--- taken before #485, when every equipped helm and cloak read as hidden. Its
--- `h` on the head or back against an item worn now is not compared: it meant
--- nothing (#575, the Companion's rule since AltStableCompanion#96). Against
--- an empty slot it still counts (taken off), and so does an item against `h`
--- (hidden since).
+-- oldH: `a` is a capture's `look` with no `drawnLook` beside it. Its `h` on
+-- the head or back against an item worn now is not compared (#575, the
+-- Companion's rule since AltStableCompanion#96). Such a capture is almost
+-- always from before #485, when every equipped helm and cloak read as `h` and
+-- that `h` meant nothing. Nothing on the record tells it apart from one with a
+-- real `h`: a dev build between #485 and #497, or a capture whose drawn look
+-- couldn't be read. So a helm or cloak shown since such a capture goes unseen,
+-- the accepted cost. Against an empty slot the `h` still counts (taken off),
+-- and so does an item against `h` (hidden since).
 local function LookDiff(a, b, oldH)
     local function parse(s)
         local t = {}
