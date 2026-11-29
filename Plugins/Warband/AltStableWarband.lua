@@ -1085,24 +1085,57 @@ end
 
 -- The counts block, the core's (AltStable.AppendItemCounts), shared with the
 -- Options preview. Kept by this name for the tests' seam.
-local function AppendBreakdown(tt, total, holders, split, inTab)
-    return AltStable.AppendItemCounts(tt, total, holders, split, inTab)
+local function AppendBreakdown(tt, total, holders, split, now)
+    return AltStable.AppendItemCounts(tt, total, holders, split, now)
 end
 
 -- One item's breakdown, as the item tooltips' layout asks (#403): every
--- character, grouped by whether they match. `inTab`, for a Warband cell.
-local function ItemBreakdown(tt, id, inTab)
+-- character, grouped by whether they match.
+local function ItemBreakdown(tt, id)
     local total, holders = CountItem(id)
     if total <= 0 then return end
-    AltStable.AppendItemCountsFor(tt, total, holders, inTab)
+    AltStable.AppendItemCountsFor(tt, total, holders)
 end
 
--- A Warband cell's breakdown: the same as everywhere else (Show, the owner,
--- 2026-11-20), whatever the tab filters, with the tab's own count beside it
--- when they differ. The items with no counts and the global opt-in don't
--- apply here: hovering a cell is asking.
+-- A Warband cell's breakdown: the characters the tab shows and nobody else
+-- (#579, the owner, 2026-11-28), so the hover and the cell agree. The tab's
+-- filters already chose who, so it's one list, in the item tooltips' sort
+-- order. Before, a cell followed the item tooltips' layout (#407), and since
+-- those layouts (#410) always list or summarize the other characters, a
+-- filtered tab's hover still named everyone. The items with no counts and the
+-- global opt-in don't apply here: hovering a cell is asking.
+--
+-- What a cell's tooltip says (#579): its holders and their counts, in a fixed
+-- order, and the warnings under them. The warnings, not the stamps, and once
+-- for the whole list as the tooltip prints them: a bank confirmed again (a new
+-- stamp, the same items) says the same thing (Codex reviews of #580). The
+-- rules are AppendItemCounts' NoteFreshness (Core.lua), at `now`.
+local function HoverText(e, now)
+    local stale = AltStable.ITEM_STALE_AFTER or 7 * 86400
+    now = now or time()
+    local function old(n, stamp) return (n or 0) > 0 and stamp ~= nil and (now - stamp) > stale end
+    local parts, bankOld, mailOld, mailMore = {}, false, false, false
+    for _, h in ipairs(e.holders or {}) do
+        parts[#parts + 1] = table.concat({ tostring(h.name), tostring(h.realm), h.bags or 0,
+                                           h.bank or 0, h.mail or 0 }, ",")
+        bankOld = bankOld or old(h.bank, h.bankStamp)
+        mailOld = mailOld or old(h.mail, h.mailStamp)
+        mailMore = mailMore or (h.mailMore or 0) > 0
+    end
+    table.sort(parts)
+    return table.concat({ e.total or 0, tostring(bankOld), tostring(mailOld), tostring(mailMore),
+                          table.concat(parts, ";") }, "|")
+end
+
+-- Each render (the post-call re-fires on every one) records what it said, so
+-- a refresh compares against the tooltip as drawn: a snapshot that turned old
+-- since is a new warning to show (Codex review of #580).
 local function CellBreakdown(tt, e)
-    ItemBreakdown(tt, e.id, e.total)
+    -- One clock read for the text and its key, so a snapshot can't turn old
+    -- between the two (Codex review of #580).
+    local now = time()
+    AppendBreakdown(tt, e.total, e.holders, nil, now)
+    AT_WB.hoverShown = HoverText(e, now)
 end
 
 -- A tooltip re-renders itself from the item link when the async item info
@@ -1148,6 +1181,7 @@ local function CellOnEnter(self)
     if not e then return end      -- an empty slot
     AT_WB.hoverEntry = e
     AT_WB.hoverCell = self
+    AT_WB.hoverShown = nil
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     -- SetHyperlink drives the item tooltip; OnTooltipSetItem then appends the
     -- breakdown. Guard it so a finicky bare-item string never aborts the hover.
@@ -1171,7 +1205,7 @@ local function CellOnEnter(self)
 end
 
 local function CellOnLeave()
-    AT_WB.hoverEntry, AT_WB.hoverCell = nil, nil
+    AT_WB.hoverEntry, AT_WB.hoverCell, AT_WB.hoverShown = nil, nil, nil
     GameTooltip:Hide()
 end
 
@@ -1191,7 +1225,7 @@ end
 
 local function ClearHover()
     if AT_WB.hoverEntry then
-        AT_WB.hoverEntry, AT_WB.hoverCell = nil, nil
+        AT_WB.hoverEntry, AT_WB.hoverCell, AT_WB.hoverShown = nil, nil, nil
         if GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
     end
 end
@@ -1207,9 +1241,11 @@ local function ReconcileHover()
     local now = cell and cell:IsShown() and cell.entry
     if now and now.id == e.id then
         AT_WB.hoverEntry = now
-        -- The tooltip's "N shown in this tab" is the cell's count: when that
-        -- changed, draw it again for the same item (#407 review).
-        if now.total ~= e.total then CellOnEnter(cell) end
+        -- The tooltip is the cell's own holders, counts and warnings (#579):
+        -- when they'd say something other than the tooltip as drawn, draw it
+        -- again for the same item (#407 review), and only then, so a resting
+        -- mouse doesn't flicker on every refresh.
+        if HoverText(now) ~= AT_WB.hoverShown then CellOnEnter(cell) end
     else
         ClearHover()
     end

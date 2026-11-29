@@ -6018,14 +6018,14 @@ end
 
 -- The counts block AltStable adds to an item tooltip, for the real tooltips
 -- (Warband) and the Options preview alike. `split` from SplitItemHolders, with
--- `scope` (TooltipScope) added; nil is One list. `inTab`: a Warband cell's own
--- count, said in grey when the Total differs. `now`: time(), unless given.
+-- `scope` (TooltipScope) added; nil is One list (a Warband cell's, #579).
+-- `now`: time(), unless given.
 --   One list, or nobody apart:  Total: N, then everyone
 --   Separate groups:            the matching ones under what they share, the
 --                               others under their header, then the Total
 --   Summarize:                  Total: N, the matching ones, then one grey
 --                               line for the others ("+39 on Horde characters")
-function AltStable.AppendItemCounts(tt, total, holders, split, inTab, now)
+function AltStable.AppendItemCounts(tt, total, holders, split, now)
     if not total or total <= 0 or not holders or #holders == 0 then return end
     now = now or time()
     local notes = {}
@@ -6052,15 +6052,14 @@ function AltStable.AppendItemCounts(tt, total, holders, split, inTab, now)
     if notes.stale then tt:AddLine("Bank data may be out of date", .55, .55, .55) end
     if notes.mailStale then tt:AddLine("Mail data may be out of date", .55, .55, .55) end
     if notes.mailMore then tt:AddLine("Some mail not read yet: a mailbox shows 50 at a time", .55, .55, .55) end
-    if inTab and inTab ~= total then tt:AddLine(inTab .. " shown in this tab", .55, .55, .55) end
     tt:Show()
 end
 
 -- The whole block for one set of holders, as the settings ask.
-function AltStable.AppendItemCountsFor(tt, total, holders, inTab, playerGuid, db, now)
+function AltStable.AppendItemCountsFor(tt, total, holders, playerGuid, db, now)
     local split = AltStable.SplitItemHolders(holders, playerGuid, db)
     split.scope = AltStable.TooltipScope()
-    AltStable.AppendItemCounts(tt, total, holders, split, inTab, now)
+    AltStable.AppendItemCounts(tt, total, holders, split, now)
 end
 
 -- Items whose tooltips get no character counts at all (#403), e.g. the
