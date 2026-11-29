@@ -6,7 +6,10 @@
 --   { link, itemString, id, unit, slot, name, owner }
 -- The best one it has wins: a live slot (unit + slot), then a full link, then
 -- the synced item string (which keeps a Forever suffix, #578), then item:<id>.
--- `owner` is the frame the player pointed at: the popup hangs by it.
+-- `owner` is the frame the player pointed at: the popup hangs by it. Two more
+-- a view may set: `window`, the window whose closing takes the popup and a
+-- send with it (Items.Release); `focus`, the box the keyboard goes back to when
+-- the popup is left by a key.
 --
 -- What it gives every item the same way:
 --   * the item's tooltip, with one hint line (Items.Tooltip, Items.AddHint);
@@ -74,6 +77,15 @@ end
 
 local pop
 local Close
+
+-- The keyboard back to where it was, after the popup was left by a key
+-- (Escape, Enter): the spec's `focus`, a box still on screen (the item
+-- search's, which typing and its arrows need; Codex review of #585). Not
+-- after a click elsewhere: that click chose where the keyboard goes.
+local function GiveBack(spec)
+    local box = spec and spec.focus
+    if box and box.IsVisible and box:IsVisible() then box:SetFocus() end
+end
 
 local function QualityColor(spec)
     local h = I.Hyperlink(spec)
@@ -154,9 +166,14 @@ local function Build()
     box:SetScript("OnEnterPressed", function(self)
         local spec, name = f.spec, (f.mode == "name") and (self:GetText() or ""):match("^%s*(.-)%s*$")
         Close()
+        GiveBack(spec)
         if spec and name and name ~= "" then I.Send(spec, "WHISPER", name) end
     end)
-    box:SetScript("OnEscapePressed", function() Close() end)
+    box:SetScript("OnEscapePressed", function()
+        local spec = f.spec
+        Close()
+        GiveBack(spec)
+    end)
     -- A click elsewhere ends it, as Escape does.
     box:SetScript("OnEditFocusLost", function() if f.mode ~= "status" then Close() end end)
     f.box = box
@@ -184,9 +201,10 @@ I.Close = function() Close() end
 local function Open(spec, mode, text, status)
     Build()
     pop.mode, pop.spec, pop.fixed = mode, spec, (mode == "copy") and text or nil
+    pop.base = status or ""
     pop.title:SetText(I.NameOf(spec))
     pop.title:SetTextColor(QualityColor(spec))
-    pop.status:SetText(status or "")
+    pop.status:SetText(pop.base)
     pop.box:SetShown(mode ~= "status")
     if mode ~= "status" then
         pop.box._restoring = true; pop.box:SetText(text or ""); pop.box._restoring = nil
@@ -201,13 +219,16 @@ local function Open(spec, mode, text, status)
     end
 end
 
--- A word about this item. Into the open box's status line when the box is up
--- for it; otherwise the popup shows the word alone, and goes a few seconds
--- after the last one (not while a send still waits for its echo).
+-- A word about this item. The popup shows it alone, and goes a few seconds
+-- after the last one (not while a send still waits for its echo). With a box
+-- up (a copy line, a name being typed), the box stays and the word goes under
+-- its own line: when the box is this item's, or when the word is `late`, a
+-- send's outcome arriving after the player moved on to another item (Codex
+-- review of #585: it hid the name they were typing).
 local said = 0
-function I.Say(spec, text)
-    if pop and pop:IsShown() and pop.mode ~= "status" and pop.spec == spec then
-        pop.status:SetText(text)
+function I.Say(spec, text, late)
+    if pop and pop:IsShown() and pop.mode ~= "status" and (pop.spec == spec or late) then
+        pop.status:SetText(pop.base ~= "" and (pop.base .. "\n" .. text) or text)
         Layout()
         return
     end
@@ -319,7 +340,7 @@ end
 
 local function Heard(p, text)
     StopListening()
-    I.Say(p.spec, text)
+    I.Say(p.spec, text, true)
 end
 
 -- Readable: a string that isn't secret. A secret one can't even be compared
@@ -466,6 +487,12 @@ function I.Click(owner, button, spec, opts)
     end
     if IsModifiedClick("CHATLINK") then I.Link(spec); return true end
     if IsModifiedClick("DRESSUP") then
+        -- The dressing room is a child of UIParent: with the game UI hidden it
+        -- would open unseen (Codex review of #585).
+        if AltStable.IsGameUIHidden and AltStable.IsGameUIHidden() then
+            I.Say(spec, "The dressing room is hidden in presentation mode.")
+            return true
+        end
         local link = LinkOf(spec)
         local dress = rawget(_G, "DressUpLink")
         if link and dress then pcall(dress, link) end

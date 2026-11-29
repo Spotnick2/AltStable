@@ -618,7 +618,8 @@ end
 
 function S.SpecOf(e, owner)
     if not e then return nil end
-    e._spec = e._spec or { id = e.id, window = frame }
+    -- focus: Escape or Enter in the popup gives the keyboard back to the search.
+    e._spec = e._spec or { id = e.id, window = frame, focus = frame and frame.box }
     e._spec.name = S.names[e.id]
     e._spec.owner = owner or RowOf(e) or frame
     return e._spec
@@ -835,8 +836,11 @@ local function MakeRow(i)
     -- plain click is the search's own: the item, in the Warband tab.
     row:SetScript("OnClick", function(self, button)
         if not self.entry then return end
+        -- Painted when the click moves the selection: a Shift or Ctrl click
+        -- that returns early must not leave the old row lit (Codex review of #585).
+        local moved = S.selected ~= self.index
         S.selected = self.index
-        if button == "RightButton" then Paint() end
+        if moved or button == "RightButton" then Paint() end
         if AltStable.Items.Click(self, button, S.SpecOf(self.entry, self), { show = S.ShowOwnedMenu }) then
             return
         end

@@ -113,6 +113,17 @@ do
     eq("  the dressing room, with its suffix", WoW.dressedUp[1], "|H" .. SUFFIX .. "|h[Beaded Robe of the Monkey]|h")
     WoW.keys.ctrl = nil
 
+    -- The dressing room hangs on UIParent: with the game UI hidden it would
+    -- open unseen (Codex review of #585).
+    AltStable.IsGameUIHidden = function() return true end
+    WoW.keys.ctrl, WoW.dressedUp = true, {}
+    eq("Ctrl with the game UI hidden: taken", I.Click(owner, "LeftButton", spec), true)
+    check("  no dressing room opened unseen", #WoW.dressedUp == 0)
+    eq("  said why", I.PopupText(), "The dressing room is hidden in presentation mode.")
+    WoW.keys.ctrl = nil
+    I.Close()
+    AltStable.IsGameUIHidden = function() return false end
+
     eq("no item: nothing taken", I.Click(owner, "RightButton", nil), false)
     AltStable.ShowMenu = realShowMenu
 end
@@ -213,6 +224,40 @@ do
     eq("no echo in time: said, not closed under it", I.PopupText(), "Chat didn't confirm sending Linen Cloth to guild.")
     WoW.flushTimers()
     check("  then gone", not PopUp())
+
+    -- A send's outcome after the player moved on to another item: the name
+    -- they're typing stays (Codex review of #585).
+    I.Send({ id = 2589, owner = owner }, "GUILD")
+    local b = { id = 14091, owner = owner }
+    I.AskName(b)
+    WoW.flushTimers()
+    check("a late outcome keeps the other item's name box",
+          PopUp() and Pop().mode == "name" and Pop().spec == b and Pop().box:IsShown())
+    eq("  the word under the box's own line", I.PopupText(),
+       "Whisper Beaded Robe to: type a name, then Enter.\nChat didn't confirm sending Linen Cloth to guild.")
+    check("  the box keeps the keyboard", Pop().box:HasFocus())
+    WoW.flushTimers()
+    check("  and stays for the player", PopUp() and Pop().mode == "name")
+    I.Say({ id = 2589 }, "A word")
+    check("a word the player asked for about another item: its own popup", PopUp() and Pop().mode == "status")
+    I.Close()
+
+    -- Left by a key, the keyboard goes back to the view's box, when it's on screen.
+    local search = WoW.makeFrame("EditBox")
+    search:Show()
+    I.Copy({ id = 2589, owner = owner, focus = search })
+    Pop().box:GetScript("OnEscapePressed")(Pop().box)
+    check("Escape: closed, the keyboard back to the view's box", not PopUp() and search:HasFocus())
+    I.AskName({ id = 2589, owner = owner, focus = search })
+    Pop().box:GetScript("OnEnterPressed")(Pop().box)
+    check("Enter with no name: closed, the keyboard back", not PopUp() and search:HasFocus())
+    I.Copy({ id = 2589, owner = owner, focus = search })
+    Pop().close:GetScript("OnClick")(Pop().close)
+    check("the close button: the keyboard isn't taken back", not search:HasFocus())
+    search:Hide()
+    I.Copy({ id = 2589, owner = owner, focus = search })
+    Pop().box:GetScript("OnEscapePressed")(Pop().box)
+    check("a view's box no longer shown: not given the keyboard", not search:HasFocus())
 
     -- Another view's popup isn't the search's to close.
     local window, other = WoW.makeFrame(), WoW.makeFrame()
