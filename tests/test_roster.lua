@@ -2724,6 +2724,17 @@ do
             AltStableDB.messy.gearstr_mainhand = "item:10:1900"
             T.Refresh()
             eq("  a string that matches the record's enchant is used", (hover("mainhand")), "item:10:1900")
+            -- Not drawn yet (this SetHyperlink draws nothing): the slot's own
+            -- words, the enchant too, then the hint.
+            do
+                local b = T.DetailSlotFrame("mainhand")
+                b:GetScript("OnEnter")(b)
+                local text = table.concat(WoW.tooltipLines or {}, "|")
+                check("  not drawn yet: the name and the enchant in words, then the hint",
+                      text:find("Crusader", 1, true) ~= nil
+                      and WoW.tooltipLines[#WoW.tooltipLines] == AltStable.Items.HINT, text)
+                b:GetScript("OnLeave")(b)
+            end
             -- Every item's hint and clicks (ItemActions.lua, #584), from the
             -- same string: the synced alt's own enchant, not the base item.
             do

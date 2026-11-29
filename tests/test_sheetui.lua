@@ -393,6 +393,31 @@ do
 end
 
 ------------------------------------------------------------
+-- An item's popup goes with the sheet (#584, Codex review of #586): it is
+-- parented to nothing, so a copy line opened in presentation mode would stay
+-- up, with the keyboard, once the sheet closed and the game UI came back.
+------------------------------------------------------------
+do
+    local Items = AltStable.Items
+    AltStable.EnsureSheetVisible()
+    local pane = CreateFrame("Frame", nil, AltStableSheet)
+    local cell = CreateFrame("Button", nil, pane)
+    local uiHidden = AltStable.IsGameUIHidden
+    AltStable.IsGameUIHidden = function() return true end
+    WoW.keys = { shift = true }
+    Items.Click(cell, "LeftButton", { link = "|Hitem:2589|h[Linen Cloth]|h" })
+    WoW.keys = {}
+    AltStable.IsGameUIHidden = uiHidden
+    local pop = Items._test.Popup()
+    check("(Shift-click in a sheet pane, the UI hidden: the copy line)",
+          pop ~= nil and pop:IsShown() and pop.mode == "copy")
+    AltStable.ShowSheet()
+    check("  the sheet did close", AltStableSheet:IsShown() == false)
+    check("closing the sheet takes an item's popup with it", pop ~= nil and not pop:IsShown())
+    check("  and the keyboard", pop ~= nil and not pop.box:HasFocus())
+end
+
+------------------------------------------------------------
 -- The menu does not outlive the window that raised it (#69)
 ------------------------------------------------------------
 

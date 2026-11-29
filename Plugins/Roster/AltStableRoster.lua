@@ -2038,13 +2038,15 @@ local function BuildSlot(parent)
         -- point at - only the link we stored when they were. The link carries
         -- the enchant, so the tooltip it builds already names it. Every item's
         -- hover (ItemActions.lua, #584), with what a click does under it.
-        local ok = spec and AltStable.Items.Tooltip(self, spec)
-        if not ok then
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:AddLine(self.itemName or self.slotLabel or "", 1, 1, 1)
-            if self.enchWords then GameTooltip:AddLine(self.enchWords, 0.1, 1, 0.1) end
+        -- Not cached yet: the name and the enchant in words, then the hint.
+        local words = { { self.itemName or self.slotLabel or "", 1, 1, 1 } }
+        if self.enchWords then words[2] = { self.enchWords, 0.1, 1, 0.1 } end
+        if spec then
+            AltStable.Items.ShowTooltip(self, spec, "ANCHOR_RIGHT", words)
+            return
         end
-        if spec then AltStable.Items.AddHint() end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        for _, l in ipairs(words) do GameTooltip:AddLine(l[1], l[2], l[3], l[4]) end
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)

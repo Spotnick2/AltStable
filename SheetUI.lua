@@ -3135,6 +3135,11 @@ local function CreateFrameIfNeeded()
         -- sheet of glass over the whole game that eats every click until
         -- something else closes it.
         if AltStable.CloseCharacterMenu then AltStable.CloseCharacterMenu() end
+        -- An item's popup (the copy line, a name being typed) and a send the
+        -- sheet started go with it too: the popup is parented to nothing, so
+        -- it would stay up, with the keyboard, after the game UI comes back
+        -- (#584, Codex review of #586).
+        if AltStable.Items then AltStable.Items.Release(frame) end
         if AltStableCameraPresentation and AltStableCameraPresentation.Exit then
             AltStableCameraPresentation:Exit("sheet-hide")
         end

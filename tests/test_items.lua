@@ -124,6 +124,55 @@ do
     I.Close()
     AltStable.IsGameUIHidden = function() return false end
 
+    -- A live slot: the item worn now, read at the click and kept for the
+    -- menu's pick (Codex review of #586): the stored link waits for the
+    -- equipment debounce, the hover shows the new piece already.
+    local OLD, NEW = "|Hitem:2589|h[Linen Cloth]|h", "|Hitem:14091|h[Beaded Robe]|h"
+    local realEquipped = WoW.equipped
+    WoW.equipped = { [5] = NEW }
+    local worn = { unit = "player", slot = 5, link = OLD, name = "Linen Cloth" }
+    WoW.keys.shift, WoW.chatBox, WoW.chatActive = true, nil, nil
+    I.Click(owner, "LeftButton", worn)
+    eq("Shift on a live slot: the piece worn now", WoW.chatBox and WoW.chatBox.inserted[1], NEW)
+    WoW.keys.shift = nil
+    menu = nil
+    I.Click(owner, "RightButton", worn)
+    eq("  the menu: titled with it", menu and menu.list[1].text, "Beaded Robe")
+    WoW.equipped[5] = OLD
+    menu.pick("copy")
+    eq("  a later pick: still that piece, swapped since", Pop().box:GetText(), I.ScriptLine(NEW))
+    I.Close()
+    WoW.equipped[5] = nil
+    WoW.keys.shift, WoW.chatBox, WoW.chatActive = true, nil, nil
+    I.Click(owner, "LeftButton", worn)
+    eq("  an empty slot: the stored piece, as the hover", WoW.chatBox and WoW.chatBox.inserted[1], OLD)
+    WoW.keys.shift = nil
+    WoW.equipped = realEquipped
+
+    -- The window: the item's top frame, so closing it takes the popup.
+    local win = WoW.makeFrame()
+    local inner = WoW.makeFrame("Frame", win)
+    local cell = WoW.makeFrame("Button", inner)
+    local s = { link = OLD }
+    AltStable.IsGameUIHidden = function() return true end
+    WoW.keys.shift = true
+    I.Click(cell, "LeftButton", s)
+    WoW.keys.shift = nil
+    AltStable.IsGameUIHidden = function() return false end
+    eq("a click learns the item's window: its top frame", s.window, win)
+    I.Release(win)
+    check("  whose closing takes the popup", not PopUp())
+    WoW.equipped = { [5] = NEW }
+    AltStable.IsGameUIHidden = function() return true end
+    WoW.keys.shift = true
+    I.Click(cell, "LeftButton", { unit = "player", slot = 5, link = OLD })
+    WoW.keys.shift = nil
+    AltStable.IsGameUIHidden = function() return false end
+    check("  (a live slot's copy line)", PopUp() and Pop().box:GetText() == I.ScriptLine(NEW))
+    I.Release(win)
+    check("  a live slot's popup goes with the window too", not PopUp())
+    WoW.equipped = realEquipped
+
     eq("no item: nothing taken", I.Click(owner, "RightButton", nil), false)
     AltStable.ShowMenu = realShowMenu
 end
@@ -182,6 +231,37 @@ do
     eq("nothing drew and no lines given: its name, then the hint",
        table.concat(WoW.tooltipLines, " / "), "item 777 / " .. I.HINT)
     eq("no item at all: nothing", I.ShowTooltip(owner, nil), false)
+
+    -- The client rebuilds a tooltip from its item data (TOOLTIP_DATA_UPDATE),
+    -- clearing the lines added after the setter; the post-call puts the hint
+    -- back (Codex review of #586).
+    local function Build(tt, name)
+        tt:ClearLines()
+        tt:AddLine(name)
+        for _, fn in ipairs(WoW.tooltipPostCalls[Enum.TooltipDataType.Item] or {}) do fn(tt, { id = 2589 }) end
+    end
+    GameTooltip.SetHyperlink = function(self, s)
+        local name = AltStable.API.GetItemInfo(s)
+        if name then Build(self, name) end
+    end
+    I.ShowTooltip(owner, { id = 2589 })
+    eq("the hint by the post-call: once", table.concat(WoW.tooltipLines, " / "), "Linen Cloth / " .. I.HINT)
+    Build(GameTooltip, "Linen Cloth")
+    eq("  rebuilt by the client: still there", table.concat(WoW.tooltipLines, " / "), "Linen Cloth / " .. I.HINT)
+    local other = WoW.makeFrame("Button")
+    GameTooltip:SetOwner(other)
+    Build(GameTooltip, "Linen Cloth")
+    eq("another frame's item tooltip: no hint", table.concat(WoW.tooltipLines, " / "), "Linen Cloth")
+    I.ShowTooltip(owner, { id = 2589 })
+    local shop = { lines = {} }
+    function shop:ClearLines() self.lines = {} end
+    function shop:AddLine(t) self.lines[#self.lines + 1] = t end
+    function shop:IsOwned(f) return f == owner end
+    Build(shop, "Worn Robe")
+    eq("a comparison tooltip: no hint", table.concat(shop.lines, " / "), "Worn Robe")
+    I.Tooltip(owner, { id = 2589 })
+    eq("a view drawing the item itself (Warband): no hint from here",
+       table.concat(WoW.tooltipLines, " / "), "Linen Cloth")
     GameTooltip.SetHyperlink, GameTooltip.SetInventoryItem = realSet, realInv
 end
 

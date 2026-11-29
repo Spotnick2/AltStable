@@ -13,12 +13,13 @@ local HINT = "the grey line \"Shift-click: link. Right-click: send or copy.\""
 
 Probe:Steps("items", {
     title = "One hover, link and menu for every item (#584)",
-    rev = 1,
+    rev = 2,
     { text = "Open Find an item (/alts search) and type an item you have. Right-click a row: the "
           .. "item's menu. Pick \"Copy the link\". Does a small box open under the row, titled with "
           .. "the item, with the line selected and \"Selected: press Ctrl+C...\" under it?",
       ask = true, screenshot = "search copy popup" },
-    { text = "Press Escape. Is the box gone, and the search window still open?", ask = true },
+    { text = "Press Escape. Is the box gone, the search window still open, and can you type in "
+          .. "the search box again without clicking it?", ask = true },
     { text = "Open the Warband Bank tab and hover a slot. Is " .. HINT .. " the LAST line, under "
           .. "the character counts?", ask = true, screenshot = "warband hover" },
     { text = "Right-click that slot. Does the item's menu open (Link in chat, Send to..., Whisper "
@@ -29,8 +30,10 @@ Probe:Steps("items", {
           .. "box open by the slot, visible over the hidden UI?", ask = true, screenshot = "presentation copy" },
     { text = "Still in presentation mode: right-click a slot. Is \"Link in chat\" greyed, with the "
           .. "reason when you hover it?", ask = true },
-    { text = "Armory tab: hover a slot on a character's paper doll. Is " .. HINT .. " at the bottom? "
-          .. "Right-click it: the item's menu?", ask = true },
+    { text = "Still in presentation mode: Ctrl-click a slot. Does a small box by it say the dressing "
+          .. "room is hidden in presentation mode (and no dressing room opens)?", ask = true },
+    { text = "Turn the camera presentation back off. Armory tab: hover a slot on a character's paper "
+          .. "doll. Is " .. HINT .. " at the bottom? Right-click it: the item's menu?", ask = true },
     { text = "Account Summary: hover a gear cell of an ALT (not the character you're on). Does the "
           .. "tooltip show the item as worn, with its enchant and any suffix in the name, and " .. HINT
           .. " at the bottom? Right-click it: the menu?", ask = true, screenshot = "gear cell" },
