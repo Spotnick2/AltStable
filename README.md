@@ -284,8 +284,9 @@ The same entry is in the minimap's **AddOn Compartment**.
 Right-click a character to invite it to your group (an alt logged in on your other account), hide
 it, mark it a favourite, forget it, or see its **Appearance**
 (face, hair, skin and the rest, recorded when it sits in a barber's chair). At login, AltStable
-also warns you about mail that's about to expire on any alt, as of its last mailbox visit. Mail
-the game will delete, with its items and gold, rather than return is listed first, in red.
+also warns you about mail that's about to expire on any alt, as of its last mailbox visit. A red
+section comes first: for each alt, when its next mail the game will delete (items and gold with it)
+rather than return is due.
 
 ### Can I see characters from my other WoW accounts?
 
@@ -419,9 +420,7 @@ live in the game's saved data and in the Companion's `AltStableCutouts` folder, 
 which an update touches.
 
 Updating while the game is running? Type `/reload` (or restart) afterwards: until then a
-window can show bright green where the glass should be. A version that adds a file needs a full
-restart instead, since WoW only loads a new file when it starts; the changelog says when (1.18.0
-does).
+window can show bright green where the glass should be.
 
 The Companion has its own **Check for updates** under **Help → About**.
 

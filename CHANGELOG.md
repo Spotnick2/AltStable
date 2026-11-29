@@ -8,8 +8,8 @@ the Skills tab, and fixes for missing column lines and the camera presentation's
 came from players' comments on CurseForge. Built for client 1.60.1.71139, the live build. v1.18.0
 syncs with everything v1.17.0 does.
 
-**Restart the game after updating**, rather than `/reload`: this version adds a file, and WoW only
-loads a new file when it starts.
+**Updating with the game running?** This version adds a file to the addon, so to be safe, restart
+the game rather than `/reload`.
 
 ### AltStable Companion
 
@@ -31,8 +31,9 @@ It can also keep your characters in a Google Sheet in your own Google Drive. Get
   guild's own order. Both are off by default: tick them in **Columns**. The Guild cell's hover names
   the rank too, and the character name's hover adds its lowest durability and where it was left.
 - **Mail the game will delete** ([#517](https://github.com/Spotnick2/AltStable/issues/517)): the
-  login warning about expiring mail now lists first, in red, the mail that will be deleted with its
-  items and gold rather than returned to its sender. It's read at each mailbox visit.
+  login warning about expiring mail now starts with a red section: for each character, when its
+  next mail the game will delete (items and gold with it), rather than return to its sender, is
+  due. It's read at each mailbox visit.
 - Each character's durability, location and rank are read the next time it logs in, and sync like
   the rest. Until then its cell shows a dash.
 - **Reputations, one row per faction** ([#566](https://github.com/Spotnick2/AltStable/issues/566)):
