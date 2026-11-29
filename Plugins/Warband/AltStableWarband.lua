@@ -1317,8 +1317,8 @@ end
 
 -- The counts block, the core's (AltStable.AppendItemCounts), shared with the
 -- Options preview. Kept by this name for the tests' seam.
-local function AppendBreakdown(tt, total, holders, split)
-    return AltStable.AppendItemCounts(tt, total, holders, split)
+local function AppendBreakdown(tt, total, holders, split, now)
+    return AltStable.AppendItemCounts(tt, total, holders, split, now)
 end
 
 -- One item's breakdown, as the item tooltips' layout asks (#403): every
@@ -1342,8 +1342,9 @@ end
 -- for the whole list as the tooltip prints them: a bank confirmed again (a new
 -- stamp, the same items) says the same thing (Codex reviews of #580). The
 -- rules are AppendItemCounts' NoteFreshness (Core.lua), at `now`.
-local function HoverText(e)
-    local now, stale = time(), AltStable.ITEM_STALE_AFTER or 7 * 86400
+local function HoverText(e, now)
+    local stale = AltStable.ITEM_STALE_AFTER or 7 * 86400
+    now = now or time()
     local function old(n, stamp) return (n or 0) > 0 and stamp ~= nil and (now - stamp) > stale end
     local parts, bankOld, mailOld, mailMore = {}, false, false, false
     for _, h in ipairs(e.holders or {}) do
@@ -1362,8 +1363,11 @@ end
 -- a refresh compares against the tooltip as drawn: a snapshot that turned old
 -- since is a new warning to show (Codex review of #580).
 local function CellBreakdown(tt, e)
-    AppendBreakdown(tt, e.total, e.holders, nil)
-    AT_WB.hoverShown = HoverText(e)
+    -- One clock read for the text and its key, so a snapshot can't turn old
+    -- between the two (Codex review of #580).
+    local now = time()
+    AppendBreakdown(tt, e.total, e.holders, nil, now)
+    AT_WB.hoverShown = HoverText(e, now)
 end
 
 -- A tooltip re-renders itself from the item link when the async item info

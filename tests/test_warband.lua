@@ -1938,6 +1938,22 @@ do
         WoW.now = WoW.now + 20
         wb.Refresh()
         eq("  the same snapshot past the cutoff: drawn with its warning", drawn, 10)
+        -- The clock ticks during the render, from exactly at the cutoff to past
+        -- it: the text and its saved key use one reading, so the next refresh
+        -- still brings the warning (Codex review of #580).
+        AltStableWarbandDB["Player-1-X"].bankStamp = WoW.now - 7 * 86400
+        wb.Refresh()
+        local realTime, firstRead = time, true
+        time = function()
+            if firstRead then firstRead = false; return WoW.now end
+            return WoW.now + 1
+        end
+        cell:GetScript("OnEnter")(cell)
+        time = realTime
+        local before = drawn
+        WoW.now = WoW.now + 1
+        wb.Refresh()
+        eq("  a render whose clock ticked past the cutoff is drawn again", drawn, before + 1)
         AltStableDB[OTHER], AltStableWarbandDB[OTHER] = nil, nil
         GameTooltip.SetHyperlink = realSet
         -- ...and drops it when the item is gone.
