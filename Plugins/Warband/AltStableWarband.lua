@@ -135,15 +135,117 @@ local function ItemIDFromLink(link)
     return tonumber(link:match("item:(%d+)"))
 end
 
+local function mapsEqual(a, b)
+    if a == b then return true end
+    if not a or not b then return false end
+    for k, v in pairs(a) do if b[k] ~= v then return false end end
+    for k in pairs(b) do if a[k] == nil then return false end end
+    return true
+end
+
+-- "key,count;key,count", sorted: the sync's map field (below), and the ID
+-- map's fingerprint a section's variants are kept against.
+local function EncodeMap(map)
+    local ids = {}
+    for id in pairs(map or {}) do ids[#ids + 1] = id end
+    table.sort(ids)   -- deterministic output for tests/diffs/compression
+    local parts = {}
+    for _, id in ipairs(ids) do parts[#parts + 1] = id .. "," .. map[id] end
+    return table.concat(parts, ";")
+end
+
+------------------------------------------------------------
+-- Random-suffix variants (#578)
+--
+-- The maps above count by item ID, and every reader of them (the tooltips,
+-- Find an item, reagents, the Bags column) keeps doing so. On Forever a random
+-- suffix is a bonus ID in the item string, never the classic suffix field
+-- (Scanner.lua's measured note: "Beaded Wraps of the Sorcerer" is
+-- item:14094::::::::10:1482:::1:12745). So a section also keeps its suffixed
+-- copies by key, "<id>:<bonus>[:<bonus>...]" - the item and its bonus IDs, and
+-- nothing that differs between two copies of one suffix (context, modifiers,
+-- unique, enchant, gems). A copy with no bonus ID is plain and has no key.
+--
+-- Per section (bags, bank, mail), `<section>V` = { [key] = count } holds the
+-- variant copies only; the plain ones are the ID count minus them. nil is
+-- unknown (never read by this version, a read with a link it couldn't read,
+-- detail an older client dropped), {} is "read, none". `<section>VOf` is the
+-- section's stamp and its ID map's encoding when the detail was written:
+-- VariantsOf hands the detail out only while both still match, so any write
+-- an older version makes to the section (it keeps the fields it doesn't know)
+-- voids it rather than showing a copy that moved (Codex, plan rounds 4-6).
+------------------------------------------------------------
+
+local SECTION_STAMP = { bags = "bagsStamp", bank = "bankStamp", mail = "mailStamp" }
+
+local function VariantFingerprint(db, section)
+    return (db[SECTION_STAMP[section]] or 0) .. "|" .. EncodeMap(db[section])
+end
+
+local function VariantsOf(db, section)
+    if type(db) ~= "table" then return nil end
+    local v = db[section .. "V"]
+    if type(v) ~= "table" or db[section .. "VOf"] ~= VariantFingerprint(db, section) then return nil end
+    return v
+end
+
+-- After the section's map and stamp are written.
+local function SetVariants(db, section, v)
+    db[section .. "V"] = v
+    db[section .. "VOf"] = v and VariantFingerprint(db, section) or nil
+end
+
+-- A link's key: key (nil for a plain item) and whether the link could be read
+-- at all. An unreadable link (nil, not a string, secret, malformed) makes the
+-- whole read's detail unknown, never "plain".
+local function VariantKey(link)
+    if type(link) ~= "string" then return nil, false end
+    local isSecret = AltStable.API.IsSecretValue
+    if isSecret and isSecret(link) then return nil, false end
+    local body = link:match("item:([^|]+)")
+    if not body then return nil, false end
+    local f, n = {}, 0
+    for v in (body .. ":"):gmatch("([^:]*):") do n = n + 1; f[n] = v end
+    local id = f[1] and f[1]:match("^[1-9]%d*$")
+    if not id then return nil, false end
+    local count = tonumber(f[13]) or 0
+    if count < 1 then return nil, true end
+    local parts = { id }
+    for i = 14, 13 + count do
+        local b = f[i] and f[i]:match("^[1-9]%d*$")
+        if not b then return nil, false end
+        parts[#parts + 1] = b
+    end
+    return table.concat(parts, ":"), true
+end
+AT_WB.VariantKey = VariantKey   -- tests
+
+-- The item string the client resolves for a key: the measured layout with the
+-- per-character fields (level, spec) blank, as GearItemString hands the Roster
+-- a synced alt's gear (#486, seen in game). Fed to the client's own
+-- SetHyperlink / GetItemInfo, never written as a |H link by hand.
+local function VariantItemString(key)
+    local id, rest = key:match("^(%d+):(.+)$")
+    if not id then return "item:" .. key end
+    local _, n = rest:gsub("%d+", "")
+    return "item:" .. id .. string.rep(":", 12) .. n .. ":" .. rest
+end
+AT_WB.VariantItemString = VariantItemString   -- tests
+
+-- The id a key belongs to.
+local function KeyID(key) return tonumber(key:match("^(%d+)")) end
+
 -- Read one slot. Returns:
---   itemID, count   for an occupied, well-formed slot
---   nil             for an empty slot
---   nil, "bad"      occupied but the count is unreadable (caller aborts the scan)
+--   itemID, count, key, readable   for an occupied, well-formed slot
+--   nil                             for an empty slot
+--   nil, "bad"                      occupied but the count is unreadable (caller aborts the scan)
 local function ReadSlot(bag, slot)
     local itemID
     if CGetItemID then itemID = CGetItemID(bag, slot) end
+    local link = CGetItemLink and CGetItemLink(bag, slot)
     if not itemID or itemID == 0 then
-        itemID = ItemIDFromLink(CGetItemLink and CGetItemLink(bag, slot))
+        local isSecret = AltStable.API.IsSecretValue
+        if not (isSecret and isSecret(link)) then itemID = ItemIDFromLink(link) end
     end
     if not itemID or itemID == 0 then return nil end
 
@@ -154,18 +256,21 @@ local function ReadSlot(bag, slot)
     end
     count = tonumber(count)
     if not count or count < 1 then return nil, "bad" end
-    return itemID, count
+    local key, readable = VariantKey(link)
+    if key and KeyID(key) ~= itemID then key, readable = nil, false end
+    return itemID, count, key, readable
 end
 
--- Sum a set of containers into { [itemID] = count }. Returns nil if any
--- occupied slot is unreadable, so a mid-transition scan aborts instead of
--- recording garbage.
+-- Sum a set of containers into { [itemID] = count }, and its variants (above).
+-- Returns nil if any occupied slot is unreadable, so a mid-transition scan
+-- aborts instead of recording garbage. The variants are nil (unknown) when any
+-- occupied slot's link couldn't be read: the counts still stand.
 -- `slotsOf(bag)`, when given, says how many slots to read, 0 for a container
 -- that is legitimately empty, or nil when it isn't loaded yet: then the whole
 -- read is nil, and nothing is recorded (#439).
 local function ScanContainerSet(ids, slotsOf)
     if not CGetNumSlots or not ids then return nil end
-    local map = {}
+    local map, variants, complete = {}, {}, true
     for _, bag in ipairs(ids) do
         local n
         if slotsOf then
@@ -176,24 +281,21 @@ local function ScanContainerSet(ids, slotsOf)
         end
         if n and n > 0 then
             for slot = 1, n do
-                local id, count = ReadSlot(bag, slot)
+                local id, count, key, readable = ReadSlot(bag, slot)
                 if id then
                     map[id] = (map[id] or 0) + count
+                    if not readable then
+                        complete = false
+                    elseif key then
+                        variants[key] = (variants[key] or 0) + count
+                    end
                 elseif count == "bad" then
                     return nil
                 end
             end
         end
     end
-    return map
-end
-
-local function mapsEqual(a, b)
-    if a == b then return true end
-    if not a or not b then return false end
-    for k, v in pairs(a) do if b[k] ~= v then return false end end
-    for k in pairs(b) do if a[k] == nil then return false end end
-    return true
+    return map, complete and variants or nil
 end
 
 local function GetDB(guid)
@@ -221,15 +323,30 @@ end
 -- freshness label reads (#432). Any other unchanged read is nothing to record,
 -- or cosmetic BAG_UPDATEs would churn the sync. A map with no stamp (a bank of
 -- unknown age received for our own character, #420) is dated by any read.
-local function ApplyScan(sectionKey, stampKey, newMap, confirm)
+-- `variants`: the read's suffixed copies (#578), nil when a link couldn't be
+-- read. An unchanged map with unknown detail drops the held detail without a
+-- new stamp, so nothing is sent for it; changed detail under an unchanged map
+-- (one suffix swapped for another) is a change, and is recorded.
+local function ApplyScan(sectionKey, stampKey, newMap, variants, confirm)
     if not newMap then return false end
     local guid = UnitGUID("player")
     if not guid then return false end
     local db = GetDB(guid)
-    if mapsEqual(db[sectionKey], newMap) and (db[stampKey] or 0) > 0 and not confirm then return true end
+    if mapsEqual(db[sectionKey], newMap) and (db[stampKey] or 0) > 0 and not confirm then
+        local held = VariantsOf(db, sectionKey)
+        if variants == nil then
+            if held ~= nil then
+                SetVariants(db, sectionKey, nil)
+                if AT_WB.isActive and AT_WB.RequestRefresh then AT_WB.RequestRefresh() end
+            end
+            return true
+        end
+        if held ~= nil and mapsEqual(held, variants) then return true end
+    end
 
     db[sectionKey] = newMap
     db[stampKey]   = time()
+    SetVariants(db, sectionKey, variants)
     Restamp(db)
     if AltStable.TouchCharacter then AltStable.TouchCharacter(guid) end
     if AT_WB.isActive and AT_WB.RequestRefresh then AT_WB.RequestRefresh() end
@@ -250,7 +367,9 @@ local function CarriedSlots(bag)
 end
 
 local function ScanBags()
-    if ApplyScan("bags", "bagsStamp", ScanContainerSet(CarriedBagIDs(), CarriedSlots), not bagsConfirmed) then
+    -- Both results bound: nested in the call, Lua keeps only the first.
+    local map, variants = ScanContainerSet(CarriedBagIDs(), CarriedSlots)
+    if ApplyScan("bags", "bagsStamp", map, variants, not bagsConfirmed) then
         bagsConfirmed = true
         return true
     end
@@ -277,9 +396,9 @@ local function ScanBank()
     if not isBankOpen then return false end
     local tabs = BankTabIDs()
     if not tabs then return false end             -- can't enumerate: not ready
-    local candidate = ScanContainerSet(tabs, AltStable.API.BankContainerSlots)
+    local candidate, variants = ScanContainerSet(tabs, AltStable.API.BankContainerSlots)
     if not candidate then return false end        -- not loaded, or malformed mid-transition: abort
-    if ApplyScan("bank", "bankStamp", candidate, bankConfirm) then
+    if ApplyScan("bank", "bankStamp", candidate, variants, bankConfirm) then
         bankConfirm, bankDirty = false, false
         return true
     end
@@ -389,32 +508,47 @@ end
 
 -- A scanned mail's attachments, summed by item id into `map`. False when the
 -- mail can't be counted: withheld, not read whole, or a count that isn't one.
-local function AddMailItems(m, map)
+-- `variants`, when given, gets the suffixed copies by key (#578) from each
+-- attachment's link; the second return is false when a link couldn't be read.
+local function AddMailItems(m, map, variants)
     if m.secret or not m.resolved then return false end
+    local complete = true
     for _, it in ipairs(m.items) do
         local id = tonumber(it.itemID)
         if id and id > 0 and not it.isCurrency then
             local count = tonumber(it.count)
             if not count or count < 1 then return false end
             map[id] = (map[id] or 0) + count
+            if variants then
+                local key, readable = VariantKey(it.link)
+                if not readable or (key and KeyID(key) ~= id) then
+                    complete = false
+                elseif key then
+                    variants[key] = (variants[key] or 0) + count
+                end
+            end
         end
     end
-    return true
+    return true, complete
 end
 
--- The loaded mails' attachments as { [itemID] = count }, and how many mails the
--- game holds back; nil when the inbox can't be read whole (yet).
+-- The loaded mails' attachments as { [itemID] = count }, how many mails the
+-- game holds back, and the suffixed copies (nil when a link couldn't be read);
+-- nil when the inbox can't be read whole (yet).
 local function ReadInbox()
     local LM = Mailbox()
     if not LM then return nil end
     local scan = LM.ScanInbox()
     -- resolved: every row back, none withheld, every attachment with its link.
     if not scan.resolved then return nil end
-    local map = {}
+    local map, variants, complete = {}, {}, true
     for _, m in ipairs(scan.mails) do
-        if not AddMailItems(m, map) then return nil end
+        local ok, whole = AddMailItems(m, map, variants)
+        if not ok then return nil end
+        complete = complete and whole
     end
-    return map, math.max(0, (tonumber(scan.total) or 0) - (tonumber(scan.loaded) or 0))
+    return map, math.max(0, (tonumber(scan.total) or 0) - (tonumber(scan.loaded) or 0)),
+           complete and variants or nil
 end
 
 -- One of our characters, from a mail's "First Surname" or "First Surname-Realm".
@@ -479,15 +613,27 @@ local function ScanMail(final)
     if not MailOn() or not isMailOpen or not inboxReady then return end
     local guid = UnitGUID("player")
     if not guid then return end
-    local map, more = ReadInbox()
+    local map, more, variants = ReadInbox()
     if not map then return end
     local db = GetDB(guid)
+    -- The suffixed copies too (#578), as ApplyScan: one suffix swapped for
+    -- another at equal counts is a change; unknown detail drops what was held
+    -- without a new stamp.
     if visitStamped and not final and db.mailStamp
        and mapsEqual(db.mail, map) and (db.mailMore or 0) == more then
-        return
+        local held = VariantsOf(db, "mail")
+        if variants == nil then
+            if held ~= nil then
+                SetVariants(db, "mail", nil)
+                if AT_WB.isActive and AT_WB.RequestRefresh then AT_WB.RequestRefresh() end
+            end
+            return
+        end
+        if held ~= nil and mapsEqual(held, variants) then return end
     end
     visitStamped = true
     db.mail, db.mailMore, db.mailStamp = map, more, time()
+    SetVariants(db, "mail", variants)
     Restamp(db)
     Touch(guid)
 end
@@ -652,10 +798,12 @@ local function OnBankClosed()
 end
 
 ------------------------------------------------------------
--- Sync — compact, single-line, no "\n". Only itemID+count integers ride the
--- wire (item links are reconstructed client-side, like the core gear scan).
+-- Sync — compact, single-line, no "\n". Only integers ride the wire: itemID +
+-- count, and a suffixed copy's id and bonus IDs (#578); never a link.
 --   v1|s=<stamp>|kt=<bankStamp>|bt=<bagsStamp>|b=id,count;id,count|k=id,count;...
---     [|mt=<mailStamp>|mm=<mails unread>|m=id,count;...|ot=<outboxStamp>|o=<guid>@<at>:id,count;.../...]
+--     [|mt=<mailStamp>|mm=<mails unread>|m=id,count;...|ot=<outboxStamp>|o=<guid>@<at>:id,count;.../...
+--      [|mv=key,count;...]]
+--     [|bv=key,count;...][|kv=key,count;...]
 --
 -- The mail fields (#312) come last and only while the sender's mail setting is
 -- on. A client without them reads s=, kt=, b= and k= by their first match, all
@@ -667,16 +815,15 @@ end
 -- client never sees it: its "b=" and "k=" matches find the real fields first
 -- ("bt=" holds no "b=" or "k="), so it keeps dating the bags by s=. A blob
 -- without it (an older sender) is dated by s= here too.
+--
+-- The suffixed copies (#578) come last: |bv= and |kv= after everything, |mv=
+-- after |o= among the mail fields, each "key,count;..." and only when that
+-- section's detail is known (empty for "read, none"). None of them holds an
+-- older client's first match ("b=", "k=", "s=", "|m=", "|o=", ...), and a key
+-- is digits and ":", so an older client reads the rest as before and drops
+-- them. A relay through one therefore arrives without them: unknown, never
+-- "none".
 ------------------------------------------------------------
-
-local function EncodeMap(map)
-    local ids = {}
-    for id in pairs(map or {}) do ids[#ids + 1] = id end
-    table.sort(ids)   -- deterministic output for tests/diffs/compression
-    local parts = {}
-    for _, id in ipairs(ids) do parts[#parts + 1] = id .. "," .. map[id] end
-    return table.concat(parts, ";")
-end
 
 -- Parse "id,count;id,count" into { [id]=count }. Returns nil on any malformed
 -- entry so a corrupt blob cannot half-replace good data.
@@ -690,6 +837,35 @@ local function ParseMap(s)
         map[id] = count
     end
     return map
+end
+
+-- A section's suffixed copies (#578), checked against the ID map they were
+-- sent with: "" is {} (read, none); nil on anything off, which is unknown.
+-- Each key is "<id>:<bonus>[:<bonus>...]" of positive integers with no leading
+-- zero (one item, one spelling); counts positive, no key twice, and no id
+-- with more variants than its count. Split, not one pattern: Lua 5.1 can't
+-- repeat a capture group (Codex, plan round 2).
+local function ParseVariants(s, idMap)
+    if s == nil or type(idMap) ~= "table" then return nil end
+    local v, sums = {}, {}
+    if s == "" then return v end
+    for entry in s:gmatch("[^;]+") do
+        local key, count = entry:match("^([^,]+),([1-9]%d*)$")
+        if not key or v[key] then return nil end
+        local n = 0
+        for part in (key .. ":"):gmatch("([^:]*):") do
+            if not part:match("^[1-9]%d*$") then return nil end
+            n = n + 1
+        end
+        if n < 2 then return nil end
+        v[key] = tonumber(count)
+        local id = KeyID(key)
+        sums[id] = (sums[id] or 0) + v[key]
+    end
+    for id, total in pairs(sums) do
+        if total > (idMap[id] or 0) then return nil end
+    end
+    return v
 end
 
 -- The outbox: "<guid>@<at>:<map>" entries joined by "/", oldest first.
@@ -741,7 +917,12 @@ local function SerializePlayer(guid, sinceTS)
             .. "|m=" .. EncodeMap(db.mail)
             .. "|ot=" .. (db.outboxStamp or 0)
             .. "|o=" .. EncodeOutbox(db.outbox)
+        local mv = VariantsOf(db, "mail")
+        if mv then blob = blob .. "|mv=" .. EncodeMap(mv) end
     end
+    local bv, kv = VariantsOf(db, "bags"), VariantsOf(db, "bank")
+    if bv then blob = blob .. "|bv=" .. EncodeMap(bv) end
+    if kv then blob = blob .. "|kv=" .. EncodeMap(kv) end
     return blob
 end
 
@@ -819,9 +1000,10 @@ local function DeserializePlayer(guid, blob)
     local mail, mailStamp, mailMore = existing and existing.mail, existing and existing.mailStamp,
                                       existing and existing.mailMore
     local mt, mailStr = tonumber(rest:match("|mt=(%d+)")), rest:match("|m=([^|]*)")
+    local mailTaken = false
     if mt and mt > 0 and mailStr and mt >= (mailStamp or 0) then
         local m = ParseMap(mailStr)
-        if m then mail, mailStamp, mailMore = m, mt, tonumber(rest:match("|mm=(%d+)")) or 0 end
+        if m then mail, mailStamp, mailMore, mailTaken = m, mt, tonumber(rest:match("|mm=(%d+)")) or 0, true end
     end
     local outbox, outboxStamp = existing and existing.outbox, existing and existing.outboxStamp
     local ot, outStr = tonumber(rest:match("|ot=(%d+)")), rest:match("|o=([^|]*)")
@@ -830,16 +1012,47 @@ local function DeserializePlayer(guid, blob)
         if o then outbox, outboxStamp = (#o > 0) and o or nil, ot end
     end
 
+    -- Each section's suffixed copies (#578) follow its map's decision above:
+    --   * the held map kept: the held detail stays;
+    --   * the incoming map taken, with its field: that detail ("" is none);
+    --   * taken without the field (an older sender, or a relay through one):
+    --     the held detail stays only when the stamp and the map are the held
+    --     ones - our own record come back unchanged. Anything else is unknown.
+    -- The same-second case (an older client swapping a suffix at an equal stamp
+    -- and equal counts) can't be told apart; keeping the held detail is the
+    -- declared tie-breaker (Codex, plan round 2).
+    local wrapped = "|" .. rest .. "|"
+    local FIELD = { bags = "bv", bank = "kv", mail = "mv" }
+    local function Detail(section, kept, map, stamp, heldStamp)
+        local held = existing and VariantsOf(existing, section)
+        if kept then return held end
+        local s = wrapped:match("|" .. FIELD[section] .. "=([^|]*)|")
+        if s ~= nil then return ParseVariants(s, map) end
+        if existing and (heldStamp or 0) == (stamp or 0) and mapsEqual(existing[section], map) then return held end
+        return nil
+    end
+    local bagsV = Detail("bags", existing ~= nil and bags == existing.bags, bags, bagsStamp,
+                         existing and (existing.bagsStamp or existing.stamp))
+    local bankV = Detail("bank", existing ~= nil and bank == existing.bank, bank, bankStamp,
+                         existing and existing.bankStamp)
+    local mailV = Detail("mail", not mailTaken, mail, mailStamp, existing and existing.mailStamp)
+
     -- Nothing new: a full response re-sends every character, and the sheet is
     -- redrawn per character while the panel is open - each redraw rebuilds the
     -- whole aggregate, its buckets and its rows. Compare what we would store,
     -- not just the stamp, so an unchanged record costs nothing.
+    local function sameDetail(section, v)
+        local held = VariantsOf(existing, section)
+        if held == nil or v == nil then return held == v end
+        return mapsEqual(held, v)
+    end
     if existing and (existing.bagsStamp or existing.stamp or 0) == bagsStamp
        and (existing.bankStamp or 0) == bankStamp
        and mapsEqual(existing.bags, bags) and mapsEqual(existing.bank, bank)
        and existing.mailStamp == mailStamp and existing.mailMore == mailMore
        and mapsEqual(existing.mail, mail)
-       and existing.outboxStamp == outboxStamp and EncodeOutbox(existing.outbox) == EncodeOutbox(outbox) then
+       and existing.outboxStamp == outboxStamp and EncodeOutbox(existing.outbox) == EncodeOutbox(outbox)
+       and sameDetail("bags", bagsV) and sameDetail("bank", bankV) and sameDetail("mail", mailV) then
         return
     end
 
@@ -860,6 +1073,10 @@ local function DeserializePlayer(guid, blob)
     db.bankStamp = bankStamp
     db.mail, db.mailStamp, db.mailMore = mail, mailStamp, mailMore
     db.outbox, db.outboxStamp = outbox, outboxStamp
+    -- After the maps and stamps: the detail is kept against them.
+    SetVariants(db, "bags", bagsV)
+    SetVariants(db, "bank", bankV)
+    SetVariants(db, "mail", mailV)
     Restamp(db)
     if AT_WB.isActive and AT_WB.RequestRefresh then AT_WB.RequestRefresh() end
     return advanced
@@ -916,24 +1133,37 @@ local function Included(guid, c, filter)
     return true
 end
 
--- One character's counts by item: { [itemID] = { bags, bank, mail } }. Mail is
--- its last inbox read plus what is on its way to it (`incoming`), both only
+-- One character's counts by cell: { [itemID or key] = { id, key, bags, bank,
+-- mail } }. A suffixed copy is its own cell by key (#578); the plain copies are
+-- each section's ID count less that section's variants, so a holder's counts
+-- are right in each cell. Mail is its last inbox read plus what is on its way
+-- to it (`incoming`, by ID only: the outbox carries no detail), both only
 -- while the mail setting is on.
 local function PerItem(guid, wb, incoming, mailOn)
     local per = {}
-    local function add(map, key)
-        if type(map) ~= "table" then return end
-        for id, n in pairs(map) do
-            local p = per[id]
-            if not p then p = { bags = 0, bank = 0, mail = 0 }; per[id] = p end
-            p[key] = p[key] + n
+    local function add(k, id, section, n)
+        if n <= 0 then return end
+        local p = per[k]
+        if not p then
+            p = { id = id, key = type(k) == "string" and k or nil, bags = 0, bank = 0, mail = 0 }
+            per[k] = p
         end
+        p[section] = p[section] + n
     end
-    if wb then add(wb.bags, "bags"); add(wb.bank, "bank") end
-    if mailOn then
-        if wb then add(wb.mail, "mail") end
-        add(incoming[guid], "mail")
+    local function addSection(section, map, extra)
+        local inVariants = {}
+        for key, n in pairs((wb and type(map) == "table" and VariantsOf(wb, section)) or {}) do
+            local id = KeyID(key)
+            add(key, id, section, n)
+            inVariants[id] = (inVariants[id] or 0) + n
+        end
+        if type(map) == "table" then
+            for id, n in pairs(map) do add(id, id, section, n - (inVariants[id] or 0)) end
+        end
+        for id, n in pairs(extra or {}) do add(id, id, section, n) end
     end
+    if wb then addSection("bags", wb.bags); addSection("bank", wb.bank) end
+    if mailOn then addSection("mail", wb and wb.mail, incoming[guid]) end
     return per
 end
 
@@ -946,9 +1176,9 @@ local function gather(filter)
         if type(c) == "table" and c.name and Included(guid, c, filter) then
             local wb = AltStableWarbandDB[guid]
             if type(wb) ~= "table" then wb = nil end
-            for id, v in pairs(PerItem(guid, wb, incoming, mailOn)) do
-                local a = agg[id]
-                if not a then a = { total = 0, holders = {} }; agg[id] = a end
+            for k, v in pairs(PerItem(guid, wb, incoming, mailOn)) do
+                local a = agg[k]
+                if not a then a = { id = v.id, key = v.key, total = 0, holders = {} }; agg[k] = a end
                 a.total = a.total + v.bags + v.bank + v.mail
                 a.holders[#a.holders + 1] = {
                     name = c.name, class = c.class, realm = c.realm,
@@ -1131,8 +1361,11 @@ local function EnsureTooltipHook()
         -- tooltips (Shift, or alwaysCompareItems) render the EQUIPPED items
         -- through this same post-call, and would otherwise be labelled with the
         -- hovered item's holders - bypassing the opt-in below as well.
+        -- The cell's own tooltip only: a comparison tooltip of the same base
+        -- item (another suffix, worn) would get the wrong suffix's holders
+        -- (#578, Codex on the plan).
         local e = AT_WB.hoverEntry
-        if e and id == e.id then CellBreakdown(tt, e); return end
+        if e and id == e.id and tt == rawget(_G, "GameTooltip") then CellBreakdown(tt, e); return end
         if e then return end
         -- Global enrichment: on unless the player turned it off, or (never
         -- having chosen) another addon already shows counts (#304, Core.lua);
@@ -1151,10 +1384,12 @@ local function CellOnEnter(self)
     if not e then return end      -- an empty slot
     AT_WB.hoverEntry = e
     AT_WB.hoverCell = self
+    AT_WB.hoverFallback = nil
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     -- SetHyperlink drives the item tooltip; OnTooltipSetItem then appends the
     -- breakdown. Guard it so a finicky bare-item string never aborts the hover.
-    local ok = pcall(function() GameTooltip:SetHyperlink("item:" .. e.id) end)
+    -- A suffixed copy's own item string (#578), so its tooltip is its stats.
+    local ok = pcall(function() GameTooltip:SetHyperlink(e.itemString or ("item:" .. e.id)) end)
     if ok and AT_WB._ttHooked == nil then
         -- No TooltipDataProcessor on this client, so nothing appends for us:
         -- add the breakdown here, where the grid's whole point lives.
@@ -1170,40 +1405,38 @@ local function CellOnEnter(self)
         if qc then r, g, b = qc.r, qc.g, qc.b end
         GameTooltip:AddLine(e.name or ("Item " .. e.id), r, g, b)
         CellBreakdown(GameTooltip, e)
+        -- Drawn again when the item's info arrives (ReconcileHover, #578).
+        AT_WB.hoverFallback = true
     end
 end
 
 local function CellOnLeave()
-    AT_WB.hoverEntry, AT_WB.hoverCell = nil, nil
+    AT_WB.hoverEntry, AT_WB.hoverCell, AT_WB.hoverFallback = nil, nil, nil
     GameTooltip:Hide()
 end
 
 -- A click hands the item's link to the game's own handler (#556), as the bags
--- do: Shift puts it in the chat box, Ctrl opens the dressing room. Only the ID
--- is stored and synced, so the link is the base item's (no suffix, no
--- enchant). An item not cached yet has no link: the GetItemInfo call itself
--- asks the server for it (RequestMeta), so this click does nothing and the
--- next one works. Never a made-up link string.
+-- do: Shift puts it in the chat box, Ctrl opens the dressing room. A suffixed
+-- copy's link is the client's own for its item string (#578), with its suffix;
+-- an enchant isn't kept, so an enchanted item links without it. An item not
+-- cached yet has no link: the GetItemInfo call itself asks the server for it,
+-- so this click does nothing and the next one works. Never a made-up link
+-- string, and never the base item's for a suffixed copy (Codex on the plan).
 local function CellOnClick(self)
     local e = self.entry
     if not e then return end      -- an empty slot
-    local link = GetItemInfo and select(2, GetItemInfo(e.id))
+    local link = GetItemInfo and select(2, GetItemInfo(e.itemString or e.id))
     local handle = rawget(_G, "HandleModifiedItemClick")
     if type(link) == "string" and handle then handle(link) end
 end
 
 local function ClearHover()
     if AT_WB.hoverEntry then
-        AT_WB.hoverEntry, AT_WB.hoverCell = nil, nil
+        AT_WB.hoverEntry, AT_WB.hoverCell, AT_WB.hoverFallback = nil, nil, nil
         if GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
     end
 end
 
--- After a layout: the tooltip stays while the cell under the mouse still holds
--- the same item (its entry refreshed), and goes the moment it holds another or
--- nothing. Clearing unconditionally closed it under a resting mouse on every
--- refresh - item info arriving 0.2 s after the hover, a bag update, a sync
--- (review of #154).
 -- What a cell's tooltip says (#579): its holders and their counts, in a fixed
 -- order, and the warnings under them. A refresh rebuilds every entry, so the
 -- tables always differ. The warnings, not the stamps, and once for the whole
@@ -1226,16 +1459,22 @@ local function HoverText(e)
                           table.concat(parts, ";") }, "|")
 end
 
+-- After a layout: the tooltip stays while the cell under the mouse still holds
+-- the same item (its entry refreshed), and goes the moment it holds another or
+-- nothing. Clearing unconditionally closed it under a resting mouse on every
+-- refresh - item info arriving 0.2 s after the hover, a bag update, a sync
+-- (review of #154). The same item is the same id and the same suffix (#578).
 local function ReconcileHover()
     local e, cell = AT_WB.hoverEntry, AT_WB.hoverCell
     if not e then return end
     local now = cell and cell:IsShown() and cell.entry
-    if now and now.id == e.id then
+    if now and now.id == e.id and now.key == e.key then
         AT_WB.hoverEntry = now
         -- The tooltip is the cell's own holders and counts (#579): when they
         -- changed, draw it again for the same item (#407 review), and only
-        -- then, so a resting mouse doesn't flicker on every refresh.
-        if HoverText(now) ~= HoverText(e) then CellOnEnter(cell) end
+        -- then, so a resting mouse doesn't flicker on every refresh. A
+        -- fallback drawn before the item's info arrived is drawn again too.
+        if AT_WB.hoverFallback or HoverText(now) ~= HoverText(e) then CellOnEnter(cell) end
     else
         ClearHover()
     end
@@ -1388,30 +1627,43 @@ end
 
 -- Every unique item, resolved to what the view needs. An item whose metadata
 -- has not arrived sits in misc until GET_ITEM_INFO_RECEIVED refreshes it.
+-- A suffixed copy (#578) is named by its own item string ("Scalping Tomahawk
+-- of Healing"); until the client answers for it, by its base item, with the id
+-- marked pending so the event still refreshes the tab even when the base name
+-- was cached (Codex on the plan).
 local function BuildEntries(agg)
     local list = {}
-    for id, a in pairs(agg) do
+    for _, a in pairs(agg) do
+        local id = a.id
         local icon, classID
         if GetItemInfoInstant then
             local _, _, _, _, ic, cid = GetItemInfoInstant(id)
             icon, classID = ic, cid
         end
+        local itemString = a.key and VariantItemString(a.key) or nil
         local name, _, quality = nil, nil, nil
-        if GetItemInfo then name, _, quality = GetItemInfo(id) end
+        if itemString and GetItemInfo then name, _, quality = GetItemInfo(itemString) end
+        if itemString and not name then RequestMeta(id) end
+        if not name and GetItemInfo then name, _, quality = GetItemInfo(id) end
         if not name then RequestMeta(id) end
         if not icon and GetItemIconByID then icon = GetItemIconByID(id) end
         list[#list + 1] = {
-            id = id, total = a.total, holders = a.holders, icon = icon, name = name,
+            id = id, key = a.key, itemString = itemString,
+            total = a.total, holders = a.holders, icon = icon, name = name,
             quality = quality, classID = classID, cat = M.CategoryOf(classID),
         }
     end
-    -- Grouped by kind inside a tab, then best first, then by name.
+    -- Grouped by kind inside a tab, then best first, then by name; the id and
+    -- the suffix last, so two copies named alike never swap places.
     table.sort(list, function(x, y)
         local cx, cy = x.classID or 99, y.classID or 99
         if cx ~= cy then return cx < cy end
         local qx, qy = x.quality or -1, y.quality or -1
         if qx ~= qy then return qx > qy end
-        return (x.name or ("zzz" .. x.id)) < (y.name or ("zzz" .. y.id))
+        local nx, ny = x.name or ("zzz" .. x.id), y.name or ("zzz" .. y.id)
+        if nx ~= ny then return nx < ny end
+        if x.id ~= y.id then return x.id < y.id end
+        return (x.key or "") < (y.key or "")
     end)
     return list
 end
@@ -2315,7 +2567,12 @@ local function FocusStillValid(agg)
     if not f then return true end
     if not (AltStable.HasNamedRecord and AltStable.HasNamedRecord(f.guid)) then return false end
     if AltStable.IsCharacterHidden and AltStable.IsCharacterHidden(f.guid) then return false end
-    return agg == nil or agg[f.itemID] ~= nil
+    if agg == nil then return true end
+    -- By the base id: a holder of suffixed copies only has no plain cell (#578).
+    for _, a in pairs(agg) do
+        if a.id == f.itemID then return true end
+    end
+    return false
 end
 
 -- The page the lit item is on, from this refresh's distribution: the first of
@@ -2784,6 +3041,9 @@ local function BootstrapPlugin()
             OwnCharacterGuid = OwnCharacterGuid, Incoming = Incoming, MailOn = MailOn,
             EncodeOutbox = EncodeOutbox, ParseOutbox = ParseOutbox, AppendBreakdown = AppendBreakdown,
             OpenDialog = OpenDialog, SaveDialog = SaveDialog,
+            VariantKey = VariantKey, VariantItemString = VariantItemString, VariantsOf = VariantsOf,
+            ParseVariants = ParseVariants, BuildEntries = BuildEntries,
+            FocusStillValid = FocusStillValid, ReconcileHover = ReconcileHover,
         },
     })
 
@@ -2858,7 +3118,10 @@ frame:SetScript("OnEvent", function(self, event, arg1, arg2)
         OnBankTabsChanged(arg1)
     elseif event == "GET_ITEM_INFO_RECEIVED" then
         local id, success = arg1, arg2
-        if id and success and requestedIDs[id] then
+        -- Ours to wait for: an item we asked about, or the one a resting mouse
+        -- shows as a fallback, which a cached name never asked about (#578).
+        local hovered = AT_WB.hoverFallback and AT_WB.hoverEntry and AT_WB.hoverEntry.id == id
+        if id and success and (requestedIDs[id] or hovered) then
             requestedIDs[id] = nil
             if AT_WB.isActive then
                 if self._metaTimer then self._metaTimer:Cancel() end

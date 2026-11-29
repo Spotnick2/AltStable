@@ -97,6 +97,7 @@ WoW.onReset[#WoW.onReset + 1] = function()
         AltStable._test.ResetLiveRuleset()
     end
     WoW.items, WoW.skillLines, WoW.factions, WoW.factionByID = {}, {}, {}, {}
+    WoW.itemStrings = {}
     WoW.containers, WoW.bankTabs, WoW.accountTabs = {}, {}, {}
     WoW.currencies = {}
     WoW.bindLocation = nil
@@ -1098,6 +1099,19 @@ C_Item = {
     -- select("#", ...) must be 0, which is what the live client does and what
     -- the adapter has to preserve.
     GetItemInfo = function(v)
+        -- An item string with a suffix's bonus ID (#578): what the client
+        -- answers for it is unmeasured (the issue's in-game check), so a test
+        -- names it in WoW.itemStrings[<string>] = { name, quality, link };
+        -- otherwise the base item answers, the plan's assumed fallback.
+        local s = type(v) == "string" and WoW.itemStrings and WoW.itemStrings[v]
+        if s then
+            if s.miss then return end
+            local base = WoW.items[itemID(v) or -1] or {}
+            return s.name, s.link or ("|H" .. v .. "|h[" .. s.name .. "]|h"), s.quality or base.quality,
+                   base.ilvl, base.minLevel or 0, base.itemType, base.subType, base.stackCount or 1,
+                   base.equipLoc, base.icon, base.sellPrice or 0, base.classID, base.subClassID,
+                   base.bindType or 0, base.expacID or 0, base.setID, base.isReagent or false, ""
+        end
         local it = WoW.items[itemID(v) or -1]
         if not it then return end
         local id = itemID(v)
