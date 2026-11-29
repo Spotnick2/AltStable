@@ -1,5 +1,74 @@
 # Changelog
 
+## v1.18.0 - 2026-11-28
+
+**Durability, location and guild rank for every alt**, and a login warning before the game deletes
+an alt's mail. Also **Reputations with one row per faction**, **Lockpicking and Comprehension** on
+the Skills tab, and fixes for missing column lines and the camera presentation's toggle. Most of it
+came from players' comments on CurseForge. Built for client 1.60.1.71139, the live build. v1.18.0
+syncs with everything v1.17.0 does.
+
+**Restart the game after updating**, rather than `/reload`: this version adds a file, and WoW only
+loads a new file when it starts.
+
+### AltStable Companion
+
+The Armory's character portraits come from **AltStable Companion**, a free Windows app that turns
+your `/alts portrait` captures into the transparent cutouts the scene draws (and can enhance them).
+It can also keep your characters in a Google Sheet in your own Google Drive. Get it from
+[AltStable Companion releases](https://github.com/Spotnick2/AltStableCompanion/releases).
+**Companion v1.3.2** is the current version.
+
+### New
+
+- **Durability** in the Account Summary ([#508](https://github.com/Spotnick2/AltStable/issues/508)),
+  after Bags: each character's most worn item, "83%", orange below 50 % and red below 25 %. Hover
+  it for every slot below 100 %, lowest first. The Armory's paper doll colours a worn slot's border
+  the same way.
+- **Location** ([#395](https://github.com/Spotnick2/AltStable/issues/395)): where each character
+  was last, "The Drag, Orgrimmar". **Guild Rank**
+  ([#515](https://github.com/Spotnick2/AltStable/issues/515)): its rank's name, sorted in the
+  guild's own order. Both are off by default: tick them in **Columns**. The Guild cell's hover names
+  the rank too, and the character name's hover adds its lowest durability and where it was left.
+- **Mail the game will delete** ([#517](https://github.com/Spotnick2/AltStable/issues/517)): the
+  login warning about expiring mail now lists first, in red, the mail that will be deleted with its
+  items and gold rather than returned to its sender. It's read at each mailbox visit.
+- Each character's durability, location and rank are read the next time it logs in, and sync like
+  the rest. Until then its cell shows a dash.
+- **Reputations, one row per faction** ([#566](https://github.com/Spotnick2/AltStable/issues/566)):
+  in the Reputations tab, **Columns** > **One row per faction** puts the factions down the side,
+  whole names, and the characters across the top by first name. Pick it again to switch back; it's
+  kept on this computer.
+  - Click a character's header to sort the factions by its standing, right-click it for the
+    character's menu.
+  - The Columns menu hides and brings back factions, and **Show all factions** brings them all
+    back.
+- **Lockpicking and Comprehension** on the Skills tab
+  ([#565](https://github.com/Spotnick2/AltStable/issues/565)), after Riding. Each column appears
+  once a character has the skill, so Lockpicking shows only when you have a rogue. Each character's
+  rank is read the next time it logs in.
+
+### Changed
+
+- **Loremaster's quest data is updated** ([#552](https://github.com/Spotnick2/AltStable/issues/552))
+  to the newest Questie data. Craftsman's Writs are repeatable now, so they no longer count and
+  their row is gone. About 50 quests were added, mostly the Ironforge and Orgrimmar versions of
+  Ahn'Qiraj-era quests, and a few others removed. **Each alt's quest lists stay hidden until it
+  logs in again**, since they were counted with the old data. Its counts still show, and their
+  hover says they're from the old data.
+
+### Fixed
+
+- **Some column lines were missing** in the grid tabs, always the same ones, at a lower UI scale
+  or on a large screen ([#563](https://github.com/Spotnick2/AltStable/issues/563)). Every line is
+  now one pixel wide on the screen, whatever the scale.
+- **Unticking World camera presentation** now lets go of the camera at once
+  ([#564](https://github.com/Spotnick2/AltStable/issues/564)): the game UI comes back and the camera
+  returns to your view, with the window still open. Before, it kept orbiting until the window
+  closed.
+- **Scrolling a long list down** drew the wrong rows and left the bottom blank, in a grid tab with
+  more rows than the window shows.
+
 ## v1.17.0 - 2026-11-28
 
 **Find any item on every character**: type part of an item's name and see who holds it, where, and
