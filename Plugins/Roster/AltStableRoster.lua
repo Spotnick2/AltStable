@@ -1983,6 +1983,18 @@ local SLOT_SIZE, SLOT_STEP = 34, 48
 -- the value starts past it.
 local AUDIT_LABEL_W = 62
 
+-- A slot's item as every item view hands it over (ItemActions.lua, #584): the
+-- link this account stored, else the item string that syncs (gearstr_, #281):
+-- an alt from the other account has no link, since gearlink_ is local-only,
+-- and showed only its enchant (#486). The item string carries the enchant,
+-- gems and the bonus that holds a Forever suffix. Nil with neither.
+local function SlotSpec(b)
+    local link = (b.link and b.link ~= "" and b.link) or nil
+    local str = (b.itemString and b.itemString ~= "" and b.itemString) or nil
+    if not (link or str) then return nil end
+    return { link = link, itemString = str, name = b.itemName }
+end
+
 local function BuildSlot(parent)
     local b = CreateFrame("Button", nil, parent)
     b:SetSize(SLOT_SIZE, SLOT_SIZE)
@@ -2017,29 +2029,32 @@ local function BuildSlot(parent)
     b.ench:Hide()
 
     b:SetScript("OnEnter", function(self)
-        -- The link this account stored, else the item string that syncs
-        -- (gearstr_, #281): an alt from the other account has no link, since
-        -- gearlink_ is local-only, and showed only its enchant (#486). The item
-        -- string carries the enchant, gems and the bonus that holds a Forever
-        -- suffix, so its tooltip is the item's.
-        local link = (self.link and self.link ~= "" and self.link)
-                     or (self.itemString and self.itemString ~= "" and self.itemString) or nil
+        local spec = SlotSpec(self)
         -- With neither (data from before #281), the enchant in words: the
         -- paper doll can cut long ones short, the weapons row especially (#94).
-        if not link and not self.enchWords then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        -- SetHyperlink rather than SetInventoryItem: the item belongs to a
+        if not spec and not self.enchWords then return end
+        -- The stored link rather than SetInventoryItem: the item belongs to a
         -- character who is not logged in, so there is no inventory slot to
         -- point at - only the link we stored when they were. The link carries
-        -- the enchant, so the tooltip it builds already names it.
-        local ok = link and pcall(GameTooltip.SetHyperlink, GameTooltip, link)
+        -- the enchant, so the tooltip it builds already names it. Every item's
+        -- hover (ItemActions.lua, #584), with what a click does under it.
+        local ok = spec and AltStable.Items.Tooltip(self, spec)
         if not ok then
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:AddLine(self.itemName or self.slotLabel or "", 1, 1, 1)
             if self.enchWords then GameTooltip:AddLine(self.enchWords, 0.1, 1, 0.1) end
         end
+        if spec then AltStable.Items.AddHint() end
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    -- Every item's clicks (#584): Shift links it, Ctrl the dressing room, the
+    -- right button the menu. Nothing to link without a link or item string.
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b:SetScript("OnClick", function(self, button)
+        local spec = SlotSpec(self)
+        if spec then AltStable.Items.Click(self, button, spec) end
+    end)
     return b
 end
 

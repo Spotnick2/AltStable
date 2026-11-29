@@ -501,11 +501,16 @@ function I.AddHint(tt)
 end
 
 -- The whole hover in one call, for a view with nothing to add: the item, or
--- its fallback lines ({ text, r, g, b }) when it drew nothing, then the hint.
+-- when it drew nothing (not cached yet) the view's fallback lines ({ text, r,
+-- g, b }), else its name in its quality's colour; then the hint.
 function I.ShowTooltip(owner, spec, anchor, fallback)
+    if not spec then return false end
     local drew = I.Tooltip(owner, spec, anchor)
     if not drew then
-        if not (fallback and #fallback > 0) then GameTooltip:Hide(); return false end
+        if not (fallback and #fallback > 0) then
+            local r, g, b = QualityColor(spec)
+            fallback = { { I.NameOf(spec), r, g, b } }
+        end
         for _, l in ipairs(fallback) do GameTooltip:AddLine(l[1], l[2] or 1, l[3] or 1, l[4] or 1) end
     end
     I.AddHint()

@@ -39,6 +39,7 @@ dofile("Config.lua")
 -- The plugin bootstraps itself a second after load (IsLoggedIn is true under
 -- the stubs), which is what registers it with the core.
 dofile("Plugins/Warband/WarbandTabs.lua")
+dofile("ItemActions.lua")
 dofile("Plugins/Warband/AltStableWarband.lua")
 WoW.flushTimers()
 
@@ -1829,28 +1830,47 @@ do
     local cell
     for _, c in ipairs(wb.cells) do if c:IsShown() and c.entry and c.entry.id == 101 then cell = c end end
     check("the linen is on screen", cell ~= nil)
-    -- A click hands the item's link to the game's handler (#556): Shift links
-    -- it in chat, Ctrl opens the dressing room - the handler decides.
+    -- A cell's clicks are every item's (ItemActions.lua, #584; Shift-click
+    -- since #556): Shift links it in chat, Ctrl opens the dressing room, the
+    -- right button the menu.
     if cell then
-        local handed = {}
-        local heldHandle = rawget(_G, "HandleModifiedItemClick")
-        rawset(_G, "HandleModifiedItemClick", function(link) handed[#handed + 1] = link end)
+        local Items = AltStable.Items
+        local uiHidden = AltStable.IsGameUIHidden
+        AltStable.IsGameUIHidden = function() return false end
+        local realShowMenu, menu = AltStable.ShowMenu, nil
+        AltStable.ShowMenu = function(list, onPick) menu = { list = list, pick = onPick }; return true end
+        WoW.chatBox, WoW.chatActive, WoW.keys, WoW.dressedUp = nil, nil, {}, {}
         check("a cell takes clicks", cell:GetScript("OnClick") ~= nil)
-        eq("  on the left button's release, as the bags do", cell._clicks and cell._clicks[1], "LeftButtonUp")
+        local clicks = table.concat(cell._clicks or {}, ",")
+        check("  the left button's release, as the bags do", clicks:find("LeftButtonUp", 1, true) ~= nil)
+        check("  and the right's, for the menu", clicks:find("RightButtonUp", 1, true) ~= nil)
         cell:GetScript("OnClick")(cell, "LeftButton")
-        eq("a click hands the game one link", #handed, 1)
-        check("  the item's own", handed[1] ~= nil and handed[1]:find("|Hitem:101|h[Linen]|h", 1, true) ~= nil,
-              tostring(handed[1]))
-        -- Not cached yet: no link, so nothing is handed (no made-up link).
+        check("a plain click does nothing", WoW.chatBox == nil and menu == nil and #WoW.dressedUp == 0)
+        WoW.keys.shift = true
+        cell:GetScript("OnClick")(cell, "LeftButton")
+        local box = WoW.chatBox
+        eq("Shift-click: the item's link in chat", box and box.inserted[1], "|Hitem:101|h[Linen]|h")
+        WoW.keys.shift = nil
+        WoW.keys.ctrl = true
+        cell:GetScript("OnClick")(cell, "LeftButton")
+        eq("Ctrl-click: the dressing room", WoW.dressedUp[1], "|Hitem:101|h[Linen]|h")
+        WoW.keys.ctrl = nil
+        cell:GetScript("OnClick")(cell, "RightButton")
+        eq("right-click: the item's menu", menu and menu.list[1].text, "Linen")
+        -- Not cached yet: no link, so nothing goes to chat (no made-up link).
         local realEntry = cell.entry
         cell.entry = { id = 999, total = 1 }
+        WoW.keys.shift = true
         cell:GetScript("OnClick")(cell, "LeftButton")
-        eq("an item not cached yet hands nothing", #handed, 1)
+        eq("an item not cached yet links nothing", #box.inserted, 1)
+        eq("  and says so", Items.PopupText(), "Item link loading, try again.")
+        Items.Close()
         cell.entry = nil
         cell:GetScript("OnClick")(cell, "LeftButton")
-        eq("an empty slot hands nothing", #handed, 1)
+        eq("an empty slot links nothing", #box.inserted, 1)
+        WoW.keys.shift = nil
         cell.entry = realEntry
-        rawset(_G, "HandleModifiedItemClick", heldHandle)
+        AltStable.ShowMenu, AltStable.IsGameUIHidden = realShowMenu, uiHidden
     end
     if cell then
         -- Drawn again when the cell's holders or counts change (#579; #407
@@ -1871,6 +1891,10 @@ do
         end
         cell:GetScript("OnEnter")(cell)
         check("  a cached item's hover is its tooltip, not the fallback", not wb.hoverFallback)
+        local lines = WoW.tooltipLines
+        eq("  the item first", lines[1], "Linen")
+        eq("  what a click does last, under the counts (#584)", lines[#lines], AltStable.Items.HINT)
+        check("    the counts between", #lines > 2)
         drawn = 0
         wb.Refresh()
         eq("a refresh with the same count leaves the tooltip as drawn", drawn, 0)

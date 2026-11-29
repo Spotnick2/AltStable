@@ -167,8 +167,10 @@ do
     I.ShowTooltip(owner, { id = 777 }, nil, { { "Some ring", 1, 1, 1 }, { "Ring - ilvl 40" } })
     eq("nothing drew: the view's own lines, then the hint",
        table.concat(WoW.tooltipLines, " / "), "Some ring / Ring - ilvl 40 / " .. I.HINT)
-    eq("nothing drew and nothing to say: no empty box", I.ShowTooltip(owner, { id = 777 }), false)
-    check("  hidden", not GameTooltip:IsShown())
+    I.ShowTooltip(owner, { id = 777 })
+    eq("nothing drew and no lines given: its name, then the hint",
+       table.concat(WoW.tooltipLines, " / "), "item 777 / " .. I.HINT)
+    eq("no item at all: nothing", I.ShowTooltip(owner, nil), false)
     GameTooltip.SetHyperlink, GameTooltip.SetInventoryItem = realSet, realInv
 end
 

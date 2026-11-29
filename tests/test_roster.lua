@@ -48,6 +48,7 @@ dofile("Config.lua")
 dofile("RowRenderer.lua")
 -- The card's right-click raises the shared character menu (#69).
 dofile("CharacterMenu.lua")
+dofile("ItemActions.lua")
 ------------------------------------------------------------
 -- It has to register when loaded ON DEMAND
 ------------------------------------------------------------
@@ -2723,6 +2724,35 @@ do
             AltStableDB.messy.gearstr_mainhand = "item:10:1900"
             T.Refresh()
             eq("  a string that matches the record's enchant is used", (hover("mainhand")), "item:10:1900")
+            -- Every item's hint and clicks (ItemActions.lua, #584), from the
+            -- same string: the synced alt's own enchant, not the base item.
+            do
+                local b = T.DetailSlotFrame("mainhand")
+                b:GetScript("OnEnter")(b)
+                eq("  the hover says what a click does", WoW.tooltipLines[#WoW.tooltipLines],
+                   AltStable.Items.HINT)
+                b:GetScript("OnLeave")(b)
+                local heldItem, uiHidden = WoW.items[10], AltStable.IsGameUIHidden
+                WoW.items[10] = { name = "Sword", quality = 2 }
+                AltStable.IsGameUIHidden = function() return false end
+                WoW.chatBox, WoW.chatActive, WoW.keys = nil, nil, { shift = true }
+                local clicks = table.concat(b._clicks or {}, ",")
+                check("  a slot hears both buttons", clicks:find("LeftButtonUp", 1, true) ~= nil
+                      and clicks:find("RightButtonUp", 1, true) ~= nil)
+                b:GetScript("OnClick")(b, "LeftButton")
+                eq("  Shift-click links the item string's item", WoW.chatBox and WoW.chatBox.inserted[1],
+                   "|Hitem:10|h[Sword]|h")
+                WoW.keys = {}
+                local realShowMenu, menu = AltStable.ShowMenu, nil
+                AltStable.ShowMenu = function(list) menu = list; return true end
+                b:GetScript("OnClick")(b, "RightButton")
+                eq("  right-click: its menu", menu and menu[1].text, "Sword")
+                local empty = T.DetailSlotFrame("feet")
+                menu = nil
+                empty:GetScript("OnClick")(empty, "RightButton")
+                check("  an empty slot has none", menu == nil)
+                AltStable.ShowMenu, AltStable.IsGameUIHidden, WoW.items[10] = realShowMenu, uiHidden, heldItem
+            end
             AltStableDB.messy.gearmod_mainhand = "1900:1:5:0:0"
             T.Refresh()
             eq("  nor one with other gems than the record's", (hover("mainhand")), nil)

@@ -2048,15 +2048,15 @@ local function BuildPane()
     pane.title:SetPoint("LEFT", pane.icon, "RIGHT", 6, 0)
     pane.title:SetPoint("RIGHT", pane.head, "RIGHT", 0, 0)
     pane.title:SetJustifyH("LEFT")
-    pane.head:SetScript("OnClick", function()
-        local handle = rawget(_G, "HandleModifiedItemClick")
-        if pane.link and handle then handle(pane.link) end
+    -- The made item's hover and clicks are every item's (ItemActions.lua,
+    -- #584): Shift links it, Ctrl the dressing room, the right button the menu.
+    pane.head:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    pane.head:SetScript("OnClick", function(self, button)
+        if pane.link then AltStable.Items.Click(self, button, { link = pane.link }) end
     end)
     pane.head:SetScript("OnEnter", function(self)
         if not pane.link then return end
-        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-        pcall(GameTooltip.SetHyperlink, GameTooltip, pane.link)
-        GameTooltip:Show()
+        AltStable.Items.ShowTooltip(self, { link = pane.link }, "ANCHOR_LEFT")
     end)
     pane.head:SetScript("OnLeave", PaneOnLeave)
 
