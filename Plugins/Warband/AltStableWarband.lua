@@ -849,7 +849,9 @@ local function ParseVariants(s, idMap)
     if s == nil or type(idMap) ~= "table" then return nil end
     local v, sums = {}, {}
     if s == "" then return v end
-    for entry in s:gmatch("[^;]+") do
+    -- Every entry, empty ones included: only the empty field itself is
+    -- "none", never ";" or a stray separator (Codex review of #583).
+    for entry in (s .. ";"):gmatch("([^;]*);") do
         local key, count = entry:match("^([^,]+),([1-9]%d*)$")
         if not key or v[key] then return nil end
         local n = 0
@@ -1334,8 +1336,34 @@ end
 -- those layouts (#410) always list or summarize the other characters, a
 -- filtered tab's hover still named everyone. The items with no counts and the
 -- global opt-in don't apply here: hovering a cell is asking.
+--
+-- What a cell's tooltip says (#579): its holders and their counts, in a fixed
+-- order, and the warnings under them. The warnings, not the stamps, and once
+-- for the whole list as the tooltip prints them: a bank confirmed again (a new
+-- stamp, the same items) says the same thing (Codex reviews of #580). The
+-- rules are AppendItemCounts' NoteFreshness (Core.lua), at `now`.
+local function HoverText(e)
+    local now, stale = time(), AltStable.ITEM_STALE_AFTER or 7 * 86400
+    local function old(n, stamp) return (n or 0) > 0 and stamp ~= nil and (now - stamp) > stale end
+    local parts, bankOld, mailOld, mailMore = {}, false, false, false
+    for _, h in ipairs(e.holders or {}) do
+        parts[#parts + 1] = table.concat({ tostring(h.name), tostring(h.realm), h.bags or 0,
+                                           h.bank or 0, h.mail or 0 }, ",")
+        bankOld = bankOld or old(h.bank, h.bankStamp)
+        mailOld = mailOld or old(h.mail, h.mailStamp)
+        mailMore = mailMore or (h.mailMore or 0) > 0
+    end
+    table.sort(parts)
+    return table.concat({ e.total or 0, tostring(bankOld), tostring(mailOld), tostring(mailMore),
+                          table.concat(parts, ";") }, "|")
+end
+
+-- Each render (the post-call re-fires on every one) records what it said, so
+-- a refresh compares against the tooltip as drawn: a snapshot that turned old
+-- since is a new warning to show (Codex review of #580).
 local function CellBreakdown(tt, e)
     AppendBreakdown(tt, e.total, e.holders, nil)
+    AT_WB.hoverShown = HoverText(e)
 end
 
 -- A tooltip re-renders itself from the item link when the async item info
@@ -1384,7 +1412,7 @@ local function CellOnEnter(self)
     if not e then return end      -- an empty slot
     AT_WB.hoverEntry = e
     AT_WB.hoverCell = self
-    AT_WB.hoverFallback = nil
+    AT_WB.hoverFallback, AT_WB.hoverShown = nil, nil
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     -- SetHyperlink drives the item tooltip; OnTooltipSetItem then appends the
     -- breakdown. Guard it so a finicky bare-item string never aborts the hover.
@@ -1411,7 +1439,7 @@ local function CellOnEnter(self)
 end
 
 local function CellOnLeave()
-    AT_WB.hoverEntry, AT_WB.hoverCell, AT_WB.hoverFallback = nil, nil, nil
+    AT_WB.hoverEntry, AT_WB.hoverCell, AT_WB.hoverFallback, AT_WB.hoverShown = nil, nil, nil, nil
     GameTooltip:Hide()
 end
 
@@ -1432,31 +1460,9 @@ end
 
 local function ClearHover()
     if AT_WB.hoverEntry then
-        AT_WB.hoverEntry, AT_WB.hoverCell, AT_WB.hoverFallback = nil, nil, nil
+        AT_WB.hoverEntry, AT_WB.hoverCell, AT_WB.hoverFallback, AT_WB.hoverShown = nil, nil, nil, nil
         if GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
     end
-end
-
--- What a cell's tooltip says (#579): its holders and their counts, in a fixed
--- order, and the warnings under them. A refresh rebuilds every entry, so the
--- tables always differ. The warnings, not the stamps, and once for the whole
--- list as the tooltip prints them: a bank confirmed again (a new stamp, the
--- same items) says the same thing (Codex reviews of #580). The rules are
--- AppendItemCounts' NoteFreshness (Core.lua).
-local function HoverText(e)
-    local now, stale = time(), AltStable.ITEM_STALE_AFTER or 7 * 86400
-    local function old(n, stamp) return (n or 0) > 0 and stamp ~= nil and (now - stamp) > stale end
-    local parts, bankOld, mailOld, mailMore = {}, false, false, false
-    for _, h in ipairs(e.holders or {}) do
-        parts[#parts + 1] = table.concat({ tostring(h.name), tostring(h.realm), h.bags or 0,
-                                           h.bank or 0, h.mail or 0 }, ",")
-        bankOld = bankOld or old(h.bank, h.bankStamp)
-        mailOld = mailOld or old(h.mail, h.mailStamp)
-        mailMore = mailMore or (h.mailMore or 0) > 0
-    end
-    table.sort(parts)
-    return table.concat({ e.total or 0, tostring(bankOld), tostring(mailOld), tostring(mailMore),
-                          table.concat(parts, ";") }, "|")
 end
 
 -- After a layout: the tooltip stays while the cell under the mouse still holds
@@ -1470,11 +1476,12 @@ local function ReconcileHover()
     local now = cell and cell:IsShown() and cell.entry
     if now and now.id == e.id and now.key == e.key then
         AT_WB.hoverEntry = now
-        -- The tooltip is the cell's own holders and counts (#579): when they
-        -- changed, draw it again for the same item (#407 review), and only
-        -- then, so a resting mouse doesn't flicker on every refresh. A
-        -- fallback drawn before the item's info arrived is drawn again too.
-        if AT_WB.hoverFallback or HoverText(now) ~= HoverText(e) then CellOnEnter(cell) end
+        -- The tooltip is the cell's own holders, counts and warnings (#579):
+        -- when they'd say something other than the tooltip as drawn, draw it
+        -- again for the same item (#407 review), and only then, so a resting
+        -- mouse doesn't flicker on every refresh. A fallback drawn before the
+        -- item's info arrived is drawn again too (#578).
+        if AT_WB.hoverFallback or HoverText(now) ~= AT_WB.hoverShown then CellOnEnter(cell) end
     else
         ClearHover()
     end

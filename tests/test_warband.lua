@@ -1858,10 +1858,15 @@ do
         -- from its link: a name line, so the hover isn't the fallback (#578).
         local drawn = 0
         local realSet = GameTooltip.SetHyperlink
+        -- As the client draws a cached item: the link replaces the tooltip's
+        -- lines, then the item post-calls run (where the breakdown is added).
         GameTooltip.SetHyperlink = function(self, link, ...)
             if link == "item:101" then drawn = drawn + 1 end
             local r = { realSet(self, link, ...) }
+            GameTooltip:ClearLines()
             GameTooltip:AddLine("Linen")
+            local id = tonumber(tostring(link):match("item:(%d+)"))
+            for _, fn in ipairs(ttCalls or {}) do fn(GameTooltip, { id = id }) end
             return unpack(r)
         end
         cell:GetScript("OnEnter")(cell)
@@ -1921,6 +1926,18 @@ do
         AltStableWarbandDB["Player-1-X"].bankStamp = WoW.now
         wb.Refresh()
         eq("  the last old bank refreshed: drawn", drawn, 8)
+        -- Hovered just before the only bank snapshot turns old; an unrelated
+        -- refresh after the cutoff, nothing changed: the warning now applies,
+        -- and the tooltip as drawn didn't have it (Codex review of #580).
+        AltStableWarbandDB[OTHER] = nil
+        AltStableWarbandDB["Player-1-X"].bankStamp = WoW.now - 7 * 86400 + 10
+        wb.Refresh()
+        eq("  (the other holder gone: drawn)", drawn, 9)
+        wb.Refresh()
+        eq("  a refresh before the cutoff: not drawn", drawn, 9)
+        WoW.now = WoW.now + 20
+        wb.Refresh()
+        eq("  the same snapshot past the cutoff: drawn with its warning", drawn, 10)
         AltStableDB[OTHER], AltStableWarbandDB[OTHER] = nil, nil
         GameTooltip.SetHyperlink = realSet
         -- ...and drops it when the item is gone.
