@@ -41,6 +41,7 @@ AltStable.PUBLIC_API_FEATURES = {
     ownAccountChannel = true,   -- SendToOwnAccounts and the rest, OwnAccountPeersChanged
     gear = true,                -- GetCharacterGear, GearChanged (AS-003)
     ruleset = true,             -- ruleset, rulesetName on GetCharacters (#405)
+    openOnTab = true,           -- OpenSheetOn (#440, SheetUI.lua)
 }
 
 -- Whose character a record is (Core.lua, "Ownership provenance"): kind, the

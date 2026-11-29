@@ -45,6 +45,7 @@ if F and F.ownAccountChannel then ... end
 | `ownAccountChannel` | #281 | `SendToOwnAccounts`, `RegisterOwnAccountHandler`, `GetOwnAccountPeers`, `"OwnAccountPeersChanged"` |
 | `gear` | #281 (AS-003) | `GetCharacterGear`, `"GearChanged"` |
 | `ruleset` | #405 | The `ruleset` and `rulesetName` fields on `GetCharacters` |
+| `openOnTab` | #440 | `OpenSheetOn` |
 
 An older AltStable has no table, or no flag. Treat that as "not available", not as an error.
 
@@ -152,6 +153,22 @@ About the item string:
 
 `ToggleSheet` is what a click on an info-bar block should do: open the sheet, or close it if
 it is open. `OpenSheet` only ever opens. Neither asks other accounts for a sync.
+
+## `AltStable.OpenSheetOn(tabId, opts)` → `ok, reason`
+
+Opens the sheet on a module's tab (#440; flag `openOnTab`). `tabId` is the module's key:
+`"warband"`, `"instances"`, `"roster"`, `"professions"`, `"legacy"` or `"loremaster"`.
+
+| `opts` field | |
+|---|---|
+| `keepGameUI` | `true`: the sheet opens with the game UI up. Use it for a button on a Blizzard window (the bank, the mailbox): the showcase hiding the UI would hide that window, and hiding the bank ends the visit. |
+
+It returns:
+- `true` when the tab opened;
+- `true, "loading"` when the module was switched on but not loaded. It loads now, and the tab opens once it registers, about a second later;
+- `false, "disabled"` when the player switched the module off in Options. AltStable says so in chat;
+- `false, "unknown"` for a key it doesn't know;
+- `false, "not loaded"` when the load failed, and AltStable says why in chat.
 
 ## `AltStable.GetPortraitStatus()` → `{ due, reason, changedSlots }`
 

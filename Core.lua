@@ -4726,13 +4726,36 @@ function AltStable.LoadEnabledPlugins()
     end
 end
 
+-- Load one enabled plugin's addon now (OpenSheetOn, #440). True when it is
+-- loaded; a failure is said in chat, as at login.
+function AltStable.LoadPlugin(key)
+    for _, p in ipairs(AltStable.LOD_PLUGINS) do
+        if p.key == key then
+            if IsPluginLoaded(p.addon) then return true end
+            local ok, err = LoadPluginAddon(p.addon)
+            if not ok then
+                DEFAULT_CHAT_FRAME:AddMessage(
+                    "|cff00ccff[AltStable]|r could not load "..p.label.." ("..p.addon.."): "..tostring(err))
+                return false
+            end
+            return true
+        end
+    end
+    return false
+end
+
 -- Toggle a plugin from the Options panel. Persists the choice; enabling
 -- loads the addon on the spot (its BootstrapPlugin registers the tab live).
+-- A loaded plugin hears it (OnEnabledChanged): switched off, it stays loaded
+-- until a /reload, and what it put on Blizzard's windows goes now (#440).
 function AltStable.SetPluginEnabled(key, enabled)
     AltStableConfig = AltStableConfig or {}
     AltStableConfig.plugins = AltStableConfig.plugins or {}
     AltStableConfig.plugins[key] = enabled and true or false
     AltStable.OnConfigChanged("plugins")
+    for _, p in ipairs(AltStable.plugins or {}) do
+        if p.id == key and p.OnEnabledChanged then p.OnEnabledChanged(enabled and true or false) end
+    end
     if enabled then
         for _, p in ipairs(AltStable.LOD_PLUGINS) do
             if p.key == key and not IsPluginLoaded(p.addon) then
@@ -4870,6 +4893,8 @@ function AltStable.RegisterPlugin(plugin)
     if AltStable.AddPluginButton then
         AltStable.AddPluginButton(plugin)
     end
+    -- An OpenSheetOn that loaded it (#440) opens its tab now.
+    if AltStable._PluginRegistered then AltStable._PluginRegistered(plugin.id) end
 end
 
 ------------------------------------------------------------

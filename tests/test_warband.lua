@@ -2322,17 +2322,19 @@ do
     check("  shown while the module is on", btn:IsShown())
     T.OnBankClosed()
 
-    -- A click opens the Warband tab, through the core's _OpenPluginTab.
-    local asked
-    AltStable._OpenPluginTab = function(...) asked = { ... }; return true end
+    -- A click opens the Warband tab, through the public OpenSheetOn, with
+    -- the game UI kept up: the showcase hiding it would hide the bank, whose
+    -- OnHide ends the visit (Codex review of #587).
+    local askedId, askedOpts
+    AltStable.OpenSheetOn = function(id, opts) askedId, askedOpts = id, opts; return true end
     btn:GetScript("OnClick")(btn)
-    check("a click opens the Warband tab", asked and asked[1] == "warband" and asked[2] == "bank",
-          asked and table.concat(asked, ","))
-    AltStable._OpenPluginTab = function() return false end
-    WoW.chatOut = {}
-    eq("  a tab that can't open: false", W.OpenFromBank(), false)
-    check("  and says so in chat", (WoW.chatOut[1] or ""):find("isn't available", 1, true) ~= nil, WoW.chatOut[1])
-    AltStable._OpenPluginTab = nil
+    eq("a click opens the Warband tab", askedId, "warband")
+    eq("  keeping the game UI up", askedOpts and askedOpts.keepGameUI, true)
+    eq("  as the bank's open", askedOpts and askedOpts.args and askedOpts.args[1], "bank")
+    eq("  true when it opened", W.OpenFromBank(), true)
+    AltStable.OpenSheetOn = function() return false, "disabled" end
+    eq("  a tab that can't open: false (OpenSheetOn says why)", W.OpenFromBank(), false)
+    AltStable.OpenSheetOn = nil
     eq("  no core function: false too", W.OpenFromBank(), false)
 
     -- The tab's OnOpen for the bank: the saved view, not the search's.
@@ -2362,6 +2364,11 @@ do
     AltStableConfig.plugins = { warband = true }
     T.OnBankOpened()
     check("  back on: the button again", btn:IsShown())
+    -- Switched with the bank open (Codex review of #587): at once.
+    plugin.OnEnabledChanged(false)
+    check("  switched off with the bank open: gone at once", not btn:IsShown())
+    plugin.OnEnabledChanged(true)
+    check("  and back", btn:IsShown())
     T.OnBankClosed()
     BankFrame = nil
 end

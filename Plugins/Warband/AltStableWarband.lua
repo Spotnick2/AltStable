@@ -774,11 +774,12 @@ end
 -- module switched off in Options stays loaded until a /reload, its button
 -- gone already. A bag addon that replaces the bank hides BankFrame, and the
 -- button with it. On AT_WB, not a local: this file is at Lua 5.1's 200 locals.
+-- Through the public door (SheetUI's OpenSheetOn), with the game UI kept up:
+-- the showcase hiding it would hide the bank, whose OnHide ends the visit
+-- (Codex review of #587). A module switched off is said there, in chat.
 function AT_WB.OpenFromBank()
-    local ok = AltStable._OpenPluginTab and AltStable._OpenPluginTab(ADDON_ID, "bank")
-    if not ok and DEFAULT_CHAT_FRAME then
-        DEFAULT_CHAT_FRAME:AddMessage("|cff00ccff[AltStable]|r The Warband tab isn't available.")
-    end
+    if not AltStable.OpenSheetOn then return false end
+    local ok = AltStable.OpenSheetOn(ADDON_ID, { keepGameUI = true, args = { "bank" } })
     return ok and true or false
 end
 
@@ -3074,6 +3075,11 @@ local function BootstrapPlugin()
         -- The item search opening this tab on an item (#503, the core's
         -- _OpenPluginTab): called before the activating click, or alone when
         -- the tab is already up.
+        -- Switched off or on in Options with the bank open (#440): the
+        -- bank's button follows at once.
+        OnEnabledChanged = function(on)
+            if AT_WB.bankBtn then AT_WB.bankBtn:SetShown(on) end
+        end,
         OnOpen        = function(kind, guid, itemID)
             if kind == "item" then AT_WB.Focus(guid, itemID)
             elseif kind == "bank" then
