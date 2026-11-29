@@ -2693,6 +2693,18 @@ do
     check("the scan notes its gold in the history", noted and noted[1] == UnitGUID("player"))
     eq("  dated now", noted and noted[2], time())
     check("  after the gold is stored", noted and noted[3] ~= nil)
+    -- moneyAt: when the gold changed, synced for the other account's history.
+    local me, t0 = AltStableDB[UnitGUID("player")], time()
+    eq("  a first scan stamps moneyAt", me.moneyAt, t0)
+    WoW.now = WoW.now + 50
+    AltStable.ScanCharacter()
+    eq("  the same gold: the stamp stays", me.moneyAt, t0)
+    local realMoney = GetMoney
+    GetMoney = function() return 777 end
+    AltStable.ScanCharacter()
+    eq("  new gold: stamped now", me.moneyAt, t0 + 50)
+    GetMoney = realMoney
+    WoW.now = t0
     AltStable.GoldHistory = nil
 end
 

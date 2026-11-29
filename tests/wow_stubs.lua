@@ -1824,7 +1824,23 @@ function GetTime() return 0 end
 -- same state with different clocks, and one assertion quietly stopped testing
 -- anything because every seeded expiry had become "the past". Tests pin their
 -- own WoW.now where a value matters.
-function time() return WoW.now end
+--
+-- time(table) builds a moment from a date, as the game's does (the gold
+-- history's midnight, #507), in UTC like `date` below, so the two agree.
+local function TimeOfDate(tb)
+    local y, m, d = tb.year, tb.month, tb.day
+    y = (m <= 2) and (y - 1) or y
+    local era = math.floor(y / 400)
+    local yoe = y - era * 400
+    local doy = math.floor((153 * ((m + 9) % 12) + 2) / 5) + d - 1
+    local doe = yoe * 365 + math.floor(yoe / 4) - math.floor(yoe / 100) + doy
+    return (era * 146097 + doe - 719468) * 86400
+        + (tb.hour or 12) * 3600 + (tb.min or 0) * 60 + (tb.sec or 0)
+end
+function time(tb)
+    if type(tb) == "table" then return TimeOfDate(tb) end
+    return WoW.now
+end
 -- GetServerTime() -> time:number (forever-api-1.60.1.70245.md). The same
 -- clock: LibAccountSync stamps keys and stream ids with it.
 function GetServerTime() return WoW.now end

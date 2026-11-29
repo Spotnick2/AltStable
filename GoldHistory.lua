@@ -19,8 +19,11 @@
 -- never merged across this login. Older than 8 days, one per local day (the
 -- day's last); older than 400 days, gone. The chart (#507, part 2) reads days.
 --
--- A synced alt's point is dated by its record's lastUpdate, not by when it
--- arrived here: an alt played yesterday on the other account moved yesterday.
+-- A synced alt's point is dated by when its gold changed there (`moneyAt`,
+-- synced with the record), not by when it arrived here: an alt that earned
+-- gold yesterday on the other account moved yesterday. From a peer without
+-- `moneyAt` (before #507), its lastUpdate, which can be later: a logout
+-- stamps it.
 ------------------------------------------------------------
 
 local G = {}
@@ -45,10 +48,17 @@ local function Store()
     return s
 end
 
--- Local midnight before `t`, from the clock's own reading of it.
+-- Local midnight before `t`: built from the calendar date, so the offset is
+-- the one in force at midnight. Subtracting the clock time from `t` used the
+-- offset of `t`, an hour off on the day the clocks change (Codex review of
+-- #588). A midnight the clocks skip comes back as the first moment after it.
 local function Midnight(t)
     local d = date("*t", t)
-    return t - ((d.hour or 0) * 3600 + (d.min or 0) * 60 + (d.sec or 0))
+    local m = time({ year = d.year, month = d.month, day = d.day, hour = 0, min = 0, sec = 0 })
+    if type(m) ~= "number" or m > t then
+        return t - ((d.hour or 0) * 3600 + (d.min or 0) * 60 + (d.sec or 0))
+    end
+    return m
 end
 G.Midnight = Midnight
 
@@ -67,7 +77,7 @@ function G.Note(guid, at)
     if type(c) ~= "table" then return false end
     local money = Plain(c.money)
     if money == nil then return false end
-    at = tonumber(at) or tonumber(c.lastUpdate) or time()
+    at = tonumber(at) or tonumber(c.moneyAt) or tonumber(c.lastUpdate) or time()
     local chars = Store().chars
     local pts = chars[guid]
     if type(pts) ~= "table" then pts = {}; chars[guid] = pts end
@@ -75,7 +85,10 @@ function G.Note(guid, at)
     if last then
         if last[2] == money then return false end
         if at < last[1] then at = last[1] end   -- never before the last point
-        if math.floor(at / SLOT) == math.floor(last[1] / SLOT) and last[1] >= SESSION_START then
+        -- Never into the first point: it is the balance the character was
+        -- first seen with, which every earlier total reads (Codex review of
+        -- #588: 10g then 15g in one slot lost the 5g gain).
+        if #pts > 1 and math.floor(at / SLOT) == math.floor(last[1] / SLOT) and last[1] >= SESSION_START then
             last[1], last[2] = at, money
             return true
         end

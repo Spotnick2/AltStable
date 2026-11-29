@@ -1645,6 +1645,9 @@ local function ClearSyncedStateFields(t)
     -- summing the last number it saw, as though it were current. Same rule as
     -- the prefixes below: an accepted record is the whole truth about these.
     t.money = nil
+    -- When it last changed (#507, the gold history's date): from a peer before
+    -- #507 there is none, and the history falls back to lastUpdate.
+    t.moneyAt = nil
     t.prof1Skill = nil; t.prof2Skill = nil
     t.prof1Max   = nil; t.prof2Max   = nil
     -- Helm/cloak display toggles. A current peer always sends both (the scanner writes 1 or 0
@@ -1809,7 +1812,7 @@ local function MergeIncoming(c, sender)
         KeepFullerName(existing, priorName)
         AltStableDB[c.guid] = existing
         Provenance.GearMerged(c.guid, gearBefore, existing)
-        -- Gold history (#507): dated by the record's own lastUpdate.
+        -- Gold history (#507): dated by the record's moneyAt (else lastUpdate).
         if AltStable.GoldHistory then AltStable.GoldHistory.Note(c.guid) end
         -- A record we did not have counts whatever its stamp: a first scan
         -- still waiting on an item is sent with no lastUpdate at all.
@@ -4449,6 +4452,9 @@ frame:SetScript("OnEvent", function(self, event, ...)
             -- whole sheet build with it (see "Secret values" in Compat.lua).
             local money = AltStable.API.PlainNumber(GetMoney())
             if money ~= nil then
+                -- moneyAt: when it changed, synced, so the other account's
+                -- gold history dates it right (#507, Codex review of #588).
+                if AltStableDB[guid].money ~= money then AltStableDB[guid].moneyAt = time() end
                 AltStableDB[guid].money = money
                 if AltStable.GoldHistory then AltStable.GoldHistory.Note(guid, time()) end   -- #507
                 if AltStable.RefreshSheet then AltStable.RefreshSheet() end
