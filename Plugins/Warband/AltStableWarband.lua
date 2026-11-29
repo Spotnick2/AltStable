@@ -1204,14 +1204,21 @@ end
 -- nothing. Clearing unconditionally closed it under a resting mouse on every
 -- refresh - item info arriving 0.2 s after the hover, a bag update, a sync
 -- (review of #154).
--- What a cell's tooltip says (#579): its holders and their counts, in a fixed
--- order. A refresh rebuilds every entry, so the tables always differ.
+-- What a cell's tooltip says (#579): its holders, their counts and the
+-- warnings those raise, in a fixed order. A refresh rebuilds every entry, so
+-- the tables always differ. The warnings, not the stamps: a bank confirmed
+-- again (a new stamp, the same items) says the same thing (Codex review of
+-- #580). The rules are AppendItemCounts' NoteFreshness (Core.lua).
 local function HoverText(e)
+    local now, stale = time(), AltStable.ITEM_STALE_AFTER or 7 * 86400
+    local function old(n, stamp) return (n or 0) > 0 and stamp ~= nil and (now - stamp) > stale end
     local parts = {}
     for _, h in ipairs(e.holders or {}) do
         parts[#parts + 1] = table.concat({ tostring(h.name), tostring(h.realm), h.bags or 0,
-                                           h.bank or 0, h.mail or 0, tostring(h.bankStamp),
-                                           tostring(h.mailStamp), h.mailMore or 0 }, ",")
+                                           h.bank or 0, h.mail or 0,
+                                           tostring(old(h.bank, h.bankStamp)),
+                                           tostring(old(h.mail, h.mailStamp)),
+                                           tostring((h.mailMore or 0) > 0) }, ",")
     end
     table.sort(parts)
     return (e.total or 0) .. "|" .. table.concat(parts, ";")

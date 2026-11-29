@@ -1864,6 +1864,32 @@ do
         wb.Refresh()
         eq("  (still 3 in the cell)", wb.hoverEntry and wb.hoverEntry.total, 3)
         eq("  and when the same count is held by others", drawn, 2)
+        -- A bank confirmed again: a new stamp, the same items, no warning
+        -- either way. Nothing the tooltip says changed (Codex review of #580).
+        AltStableWarbandDB[OTHER].bank, AltStableWarbandDB[OTHER].bankStamp = { [5] = 1 }, WoW.now
+        wb.Refresh()
+        AltStableWarbandDB[OTHER].bankStamp = WoW.now + 60
+        wb.Refresh()
+        eq("  but not when only a bank's stamp moved", drawn, 2)
+        -- The item moved to that bank: drawn again (the counts moved).
+        AltStableWarbandDB[OTHER].bank, AltStableWarbandDB[OTHER].bags = { [101] = 2 }, {}
+        wb.Refresh()
+        eq("  (the same 3 in the cell)", wb.hoverEntry and wb.hoverEntry.total, 3)
+        eq("  and when a holder's count moved to its bank", drawn, 3)
+        -- Only the stamp again, but now old enough to warn: drawn again.
+        AltStableWarbandDB[OTHER].bankStamp = WoW.now - 30 * 86400
+        wb.Refresh()
+        eq("  and when that bank turns old enough to warn", drawn, 4)
+        -- From a fresh bank to fresh mail, the bags, the total and the
+        -- warnings alike: drawn again for the counts alone.
+        AltStableWarbandDB[OTHER].bankStamp = WoW.now
+        wb.Refresh()
+        eq("  (the warning gone: drawn)", drawn, 5)
+        AltStableWarbandDB[OTHER].bank, AltStableWarbandDB[OTHER].mail = {}, { [101] = 2 }
+        AltStableWarbandDB[OTHER].mailStamp = WoW.now
+        wb.Refresh()
+        eq("  (still 3)", wb.hoverEntry and wb.hoverEntry.total, 3)
+        eq("  and when the bank's copies went to the mail", drawn, 6)
         AltStableDB[OTHER], AltStableWarbandDB[OTHER] = nil, nil
         GameTooltip.SetHyperlink = realSet
         -- ...and drops it when the item is gone.
