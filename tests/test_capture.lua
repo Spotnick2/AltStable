@@ -1026,6 +1026,39 @@ wear({ [1] = 12, [5] = 101, [7] = 200 })
 eq("swapping a helm that stays hidden is not a change", T.PortraitStatus().reason, "none")
 AltStableDB[GUID].hidehelm = nil
 
+-- A capture from before #485 (no drawnLook) says `h` for every worn helm and
+-- cloak: that `h` against an item worn now meant nothing (#575).
+wear({ [1] = 10, [5] = 101, [7] = 200, [15] = 20 })
+pair("1:h;5:101;7:200;15:h")
+eq("a pre-#485 capture's h on a helm and cloak shown now: not a change (#575)", T.PortraitStatus().reason, "none")
+wear({ [1] = 11, [5] = 101, [7] = 200, [15] = 20 })
+eq("  nor with another helm worn under it", T.PortraitStatus().reason, "none")
+-- The rule turns on the missing drawnLook: a real h without one (a dev build
+-- between #485 and #497, a drawn look nobody could read) reads the same way,
+-- and a helm shown since goes unseen. The accepted cost (Codex review of #581).
+AltStablePortraits.renders[1].epoch, AltStablePortraits.renders[2].epoch = os.time(), os.time() + 1
+st = T.PortraitStatus()
+check("  a capture with a real h and no drawnLook, taken after #485: the helm shown since goes unseen",
+      st.due == false and #st.changedSlots == 0, st.reason)
+pair("1:h;5:101;7:200;15:h")
+wear({ [5] = 101, [7] = 200, [15] = 20 })
+st = T.PortraitStatus()
+eq("  the helm taken off since: changed", st.reason, "changed")
+eq("    on the Head", table.concat(st.changedSlots, ","), "Head")
+wear({ [1] = 10, [5] = 101, [7] = 200 })
+st = T.PortraitStatus()
+eq("  the cloak taken off since: changed", st.reason, "changed")
+eq("    on the Back", table.concat(st.changedSlots, ","), "Back")
+wear({ [1] = 10, [5] = 102, [7] = 200, [15] = 20 })
+st = T.PortraitStatus()
+eq("  another slot still counts", table.concat(st.changedSlots, ","), "Chest")
+pair("1:10;5:101;7:200;15:20")
+wear({ [1] = 10, [5] = 101, [7] = 200, [15] = 20 })
+AltStableDB[GUID].hidecloak = 1
+st = T.PortraitStatus()
+eq("  an item in the capture, hidden since: still changed", table.concat(st.changedSlots, ","), "Back")
+AltStableDB[GUID].hidecloak = nil
+
 -- Inventory not readable yet: no verdict about the look.
 wear({})
 eq("with the look unreadable, an existing capture is not 'changed'", T.PortraitStatus().reason, "none")
@@ -1228,6 +1261,12 @@ do
     nowLook[3] = 271754
     wear({ [3] = 5555, [5] = 4242, [9] = 300 })
     eq("new shoulders under the same transmog: still current", T.PortraitStatus().reason, "none")
+    withDrawn("1:h;3:271754;5:4242;9:h", 2)
+    nowLook[1] = 5050
+    st = T.PortraitStatus()
+    eq("an h in a drawnLook is compared: a helm shown since is a change (#575)", st.reason, "changed")
+    eq("  on the Head", table.concat(st.changedSlots, ","), "Head")
+    nowLook[1] = nil
     withDrawn(nil, nil)
     eq("a capture without a drawn look: the equipped compare, as before", T.PortraitStatus().reason, "changed")
     AltStable.Drawn = realDrawnStage
