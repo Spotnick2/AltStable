@@ -296,6 +296,59 @@ local function FormatSecondarySkill(value, max)
     return FormatMax(value, max) .. "/" .. (max or "")
 end
 
+-- Durability and location as the sheet says them (#508, #395): the cells,
+-- the hovers, the sort and the Roster's slot tint share these. Unknown is a
+-- dim dash, never 0 or 100.
+local DASH = "|cff888888\226\128\148|r"
+AltStable.DURABILITY_RED, AltStable.DURABILITY_ORANGE = 25, 50   -- below these
+
+-- The colour of a durability percent: r, g, b, and as a |c code.
+function AltStable.DurabilityColor(pct)
+    pct = tonumber(pct)
+    if not pct then return 0.53, 0.53, 0.53, "|cff888888" end
+    if pct < AltStable.DURABILITY_RED then return 1, 0.13, 0.13, "|cffff2020" end
+    if pct < AltStable.DURABILITY_ORANGE then return 1, 0.5, 0, "|cffff8000" end
+    return 1, 1, 1, "|cffffffff"
+end
+
+-- "83%" in its colour, or the dash.
+function AltStable.DurabilityText(char)
+    local pct = char and tonumber(char.durMin)
+    if not pct then return DASH end
+    local _, _, _, code = AltStable.DurabilityColor(pct)
+    return code .. pct .. "%|r"
+end
+
+-- The headline, and the damaged slots lowest first ("Hands: 50%", coloured).
+-- No slot below 100: every item whole, no list.
+function AltStable.DurabilityTooltip(char)
+    if not (char and tonumber(char.durMin)) then return "Durability: not read yet", nil end
+    local slots = {}
+    for _, slot in ipairs(AltStable.GEAR_SLOTS or {}) do
+        local p = tonumber(char["dur_" .. slot.key])
+        if p then slots[#slots + 1] = { label = slot.label, pct = p } end
+    end
+    table.sort(slots, function(a, b)
+        if a.pct ~= b.pct then return a.pct < b.pct end
+        return a.label < b.label
+    end)
+    local lines = {}
+    for _, s in ipairs(slots) do
+        local _, _, _, code = AltStable.DurabilityColor(s.pct)
+        lines[#lines + 1] = s.label .. ": " .. code .. s.pct .. "%|r"
+    end
+    return "Lowest durability: " .. AltStable.DurabilityText(char), (#lines > 0) and lines or nil
+end
+
+-- "Gallows' End Tavern, Tirisfal Glades", the zone alone, or nil.
+function AltStable.LocationText(char)
+    local zone = char and char.zone
+    if type(zone) ~= "string" or zone == "" then return nil end
+    local sub = char.subzone
+    if type(sub) == "string" and sub ~= "" and sub ~= zone then return sub .. ", " .. zone end
+    return zone
+end
+
 -- Money and "last seen", exposed on AltStable rather than kept local.
 --
 -- The Roster is a SEPARATE addon and cannot reach a local in here, so the
@@ -784,7 +837,8 @@ local function MakeColumnWidgets(row, col, height)
     if col.type=="classIcon" or col.type=="raceIcon" or col.type=="ruleset"
     or col.field=="level" or col.type=="restXP"
     or col.field=="restPercent" or col.type=="profSkill" or col.type=="bags"
-    or col.type=="played" or col.type=="spec" or col.type=="cooldown" then
+    or col.type=="played" or col.type=="spec" or col.type=="cooldown"
+    or col.type=="durability" or col.type=="guild" then
         local tip = CreateFrame("Button", nil, row)
         tip:SetSize(col.width, height)
         -- The Bags tooltip (#346) is built on hover, not at render: the
@@ -806,6 +860,8 @@ local function MakeColumnWidgets(row, col, height)
         end
         tip:SetScript("OnEnter", function()
             if tip.refresh then tip.refresh(tip) end
+            -- Nothing to say (a character with no guild): no empty box.
+            if not (tip.line1 or tip.cdLines) then return end
             GameTooltip:SetOwner(tip, "ANCHOR_RIGHT")
             GameTooltip:ClearLines()
             if tip.line1 then GameTooltip:AddLine(tip.line1, 1,1,1) end
@@ -1356,6 +1412,26 @@ function AltStable.RenderRow(row, char, index, columns)
             -- character stands, or a dash. Its tooltip is built on hover.
             value = AltStable.Cooldowns.Cell(char, col.cdKey)
             if tip then tip.cdChar = char end
+        elseif col.type=="durability"   then
+            -- Durability (#508): the lowest worn item, its colour; the hover
+            -- lists every slot below 100, lowest first.
+            value = AltStable.DurabilityText(char)
+            if tip then
+                tip.line1, tip.cdLines = AltStable.DurabilityTooltip(char)
+                tip.line2, tip.line3 = nil, nil
+            end
+        elseif col.type=="location"     then
+            -- Location (#395): "Subzone, Zone", a dim dash until read.
+            value = AltStable.LocationText(char) or DASH
+        elseif col.type=="guild"        then
+            -- The guild, and its rank in the hover (#515).
+            value = tostring(char.guild or "")
+            if tip then
+                local g = char.guild
+                tip.line1 = (type(g) == "string" and g ~= "")
+                    and ("Guild: " .. g .. (char.guildRank and (" \194\183 " .. char.guildRank) or "")) or nil
+                tip.line2, tip.line3, tip.cdLines = nil, nil, nil
+            end
         elseif col.type=="money"        then value = FormatMoney(char[col.field])
         elseif col.type=="bags"         then
             value = AltStable.FormatBagSpace(char)
@@ -1539,6 +1615,12 @@ function AltStable.CreateFrozenRow(parent, height, nameColWidth)
             local copper = c.money % 100
             GameTooltip:AddLine(string.format("Gold: %d%s %ds %dc", gold,GOLD_ICON,silver,copper), 0.9,0.85,0.1)
         end
+        -- Durability and where the character was left (#508, #395), when known.
+        if tonumber(c.durMin) then
+            GameTooltip:AddLine("Lowest durability: " .. AltStable.DurabilityText(c), 0.9,0.9,0.9)
+        end
+        local where = AltStable.LocationText and AltStable.LocationText(c)
+        if where then GameTooltip:AddLine("Left in: " .. where, 0.7,0.7,0.7) end
         GameTooltip:AddLine("Right-click for favourite, hide, forget", 0.5,0.5,0.5)
         if c.lastUpdate then
             -- The shared rule, not a second copy of it. This one used to stop

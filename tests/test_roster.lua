@@ -2853,6 +2853,25 @@ do
         local common = { AltStable.QualityRGB(1) }
         check("  which is not the Common colour",
               want[1] ~= common[1] or want[2] ~= common[2] or want[3] ~= common[3])
+
+        -- A worn-down item (#508): its border in the durability colour below
+        -- 50 %, red below 25 %; its quality's colour above.
+        local function Border()
+            T.Refresh(); T.DrillDown("heir"); T.TabClick("Char")
+            return T.DetailSlotFrame("chest").border._colorTexture or {}
+        end
+        local red, orange = { AltStable.DurabilityColor(20) }, { AltStable.DurabilityColor(40) }
+        AltStableDB.heir.dur_chest = 20
+        got = Border()
+        check("a slot at 20 % draws red", got[1] == red[1] and got[2] == red[2] and got[3] == red[3],
+              ("%s,%s,%s"):format(tostring(got[1]), tostring(got[2]), tostring(got[3])))
+        AltStableDB.heir.dur_chest = 40
+        got = Border()
+        check("  at 40 %, orange", got[1] == orange[1] and got[2] == orange[2] and got[3] == orange[3])
+        check("  (red and orange differ)", red[2] ~= orange[2])
+        AltStableDB.heir.dur_chest = 70
+        got = Border()
+        check("  at 70 %, its quality's colour", got[1] == want[1] and got[2] == want[2] and got[3] == want[3])
         AltStableDB.heir = nil
         T.Refresh()
         T.DrillDown("geared")

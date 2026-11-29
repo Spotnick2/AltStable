@@ -2141,8 +2141,8 @@ do
     for _, x in ipairs(AltStable.Columns) do if x.field == "bind" then col = x end end
     check("a Hearthstone column exists", col ~= nil)
     check("  sorted as text", col and col.sortText)
-    check("  on Account Summary, after Bags",
-          io.open("SheetUI.lua"):read("*a"):find('"bags_free","bind","lastUpdate"', 1, true) ~= nil)
+    check("  on Account Summary, after Bags and Durability",
+          io.open("SheetUI.lua"):read("*a"):find('"bags_free","durMin","bind","zone","lastUpdate"', 1, true) ~= nil)
     if col then
         local row = AltStable.CreateRow(nil, 20, { col })
         AltStable.RenderRow(row, { guid = "Player-Hs-1", name = "H", bind = "The Crossroads" }, 1, { col })
@@ -2175,7 +2175,7 @@ do
     for _, x in ipairs(AltStable.Columns) do if x.field == "played" then col = x end end
     check("a Played column exists", col ~= nil)
     check("  on Account Summary, after Last Online",
-          io.open("SheetUI.lua"):read("*a"):find('"bind","lastUpdate","played"', 1, true) ~= nil)
+          io.open("SheetUI.lua"):read("*a"):find('"zone","lastUpdate","played"', 1, true) ~= nil)
     if col then
         eq("  sorted by the time played", col.sortValue({ played = 50 }), 50)
         eq("  unknown sorts as nothing (last)", col.sortValue({}), nil)
@@ -2536,6 +2536,77 @@ do
     eq("  and no rank", c and c.guildRank, nil)
     AltStableDB = {}
     WoW.reset()
+end
+
+------------------------------------------------------------
+-- The display (#508 part 2): the cells, their hovers, the sort, the name's hover
+------------------------------------------------------------
+do
+    local function Col(field) for _, x in ipairs(AltStable.Columns) do if x.field == field then return x end end end
+    local dcol, lcol, gcol, rcol = Col("durMin"), Col("zone"), Col("guild"), Col("guildRank")
+    check("a Durability column, shown by default", dcol ~= nil and not dcol.defaultHidden)
+    check("a Location column, hidden by default", lcol ~= nil and lcol.defaultHidden == true)
+    check("a Guild Rank column, hidden by default", rcol ~= nil and rcol.defaultHidden == true)
+    local cols = { dcol, lcol, gcol, rcol }
+    local row = AltStable.CreateRow(nil, 20, cols)
+    local function Render(char) AltStable.RenderRow(row, char, 1, cols) end
+    local function Hover(i)
+        WoW.tooltipLines = {}
+        local t = row.cellTips[i]
+        t:GetScript("OnEnter")(t)
+        return table.concat(WoW.tooltipLines, "|")
+    end
+    local function strip(s) return (s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+    local DASH = "|cff888888\226\128\148|r"
+
+    Render({ guid = "g", name = "N", durMin = 20, dur_hands = 20, dur_head = 60,
+             zone = "Tirisfal Glades", subzone = "Gallows' End Tavern",
+             guild = "Parse Partout", guildRank = "Officer", guildRankIndex = 1 })
+    eq("durability: the lowest, red below 25", row.cells[1]:GetText(), "|cffff202020%|r")
+    eq("  its hover: the lowest, then each slot below 100, lowest first", strip(Hover(1)),
+       "Lowest durability: 20%| |Hands: 20%|Head: 60%")
+    eq("location: subzone, zone", row.cells[2]:GetText(), "Gallows' End Tavern, Tirisfal Glades")
+    eq("the guild cell: the guild", row.cells[3]:GetText(), "Parse Partout")
+    eq("  its hover names the rank (#515)", Hover(3), "Guild: Parse Partout \194\183 Officer")
+    eq("the rank cell", row.cells[4]:GetText(), "Officer")
+
+    Render({ guid = "g", name = "N", durMin = 40, zone = "Orgrimmar", guild = "Parse Partout" })
+    eq("durability below 50: orange", row.cells[1]:GetText(), "|cffff800040%|r")
+    eq("location: the zone alone", row.cells[2]:GetText(), "Orgrimmar")
+    eq("the guild hover with no rank known: the guild alone", Hover(3), "Guild: Parse Partout")
+    Render({ guid = "g", name = "N", durMin = 100 })
+    eq("whole: white", row.cells[1]:GetText(), "|cffffffff100%|r")
+    eq("  its hover: the headline alone", strip(Hover(1)), "Lowest durability: 100%")
+    Render({ guid = "g", name = "N", guild = "" })
+    eq("unknown durability: a dim dash, never 100", row.cells[1]:GetText(), DASH)
+    eq("  its hover says so", Hover(1), "Durability: not read yet")
+    eq("unknown location: the dash", row.cells[2]:GetText(), DASH)
+    GameTooltip:Hide()
+    eq("no guild: no hover", Hover(3), "")
+    check("  not even an empty box", not GameTooltip:IsOwned(row.cellTips[3]))
+
+    check("the rank sorts by guild, then the guild's own order",
+          rcol.sortValue({ guild = "G", guildRank = "Officer", guildRankIndex = 1 })
+          < rcol.sortValue({ guild = "G", guildRank = "Member", guildRankIndex = 5 }))
+    check("  guild first", rcol.sortValue({ guild = "A", guildRank = "Member", guildRankIndex = 9 })
+          < rcol.sortValue({ guild = "B", guildRank = "GM", guildRankIndex = 0 }))
+    eq("  no rank: last (nil)", rcol.sortValue({ guild = "G" }), nil)
+    eq("the location sorts by what it shows", lcol.sortValue({ zone = "Orgrimmar", subzone = "The Drag" }),
+       "The Drag, Orgrimmar")
+
+    local nrow = AltStable.CreateFrozenRow(WoW.makeFrame(), 18, 100)
+    AltStable.RenderFrozenCharRow(nrow, { guid = "g", name = "N", class = "MAGE", durMin = 30,
+                                         zone = "Orgrimmar", subzone = "The Drag" }, 1)
+    WoW.tooltipLines = {}
+    nrow.nameTipBtn:GetScript("OnEnter")(nrow.nameTipBtn)
+    local nt = strip(table.concat(WoW.tooltipLines, "|"))
+    check("the name's hover gives the lowest durability", nt:find("Lowest durability: 30%", 1, true) ~= nil, nt)
+    check("  and where the character was left", nt:find("Left in: The Drag, Orgrimmar", 1, true) ~= nil, nt)
+    AltStable.RenderFrozenCharRow(nrow, { guid = "g", name = "N", class = "MAGE" }, 1)
+    WoW.tooltipLines = {}
+    nrow.nameTipBtn:GetScript("OnEnter")(nrow.nameTipBtn)
+    nt = table.concat(WoW.tooltipLines, "|")
+    check("  neither when unknown", not nt:find("durability", 1, true) and not nt:find("Left in", 1, true), nt)
 end
 
 WoW.finish("test_scanner", passed, failed)

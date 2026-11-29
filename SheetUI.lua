@@ -83,7 +83,7 @@ local SECTIONS = {
         preferH = 400,
         fields = {
             "class","race","level","talentSpec","ilvl",
-            "guild","restPercent","money","bags_free","bind","lastUpdate","played",
+            "guild","guildRank","restPercent","money","bags_free","durMin","bind","zone","lastUpdate","played",
         },
     },
     {
@@ -831,8 +831,15 @@ local function HiddenColumns()
     local t = AltStableConfig and AltStableConfig.sheetHiddenColumns
     return type(t) == "table" and t or {}
 end
+-- A key means "the player reversed this column's default" (#508 part 2): for
+-- most columns, hidden; for one hidden by default (col.defaultHidden:
+-- Location, Guild Rank), shown. Still a set of true keys, as the column menu
+-- and the settings sync (PREFS) store and compare it: a false is dropped by
+-- both, so it could never say "shown".
 local function ColumnOn(section, col)
-    return HiddenColumns()[section.id .. "." .. col.field] ~= true
+    local flipped = HiddenColumns()[section.id .. "." .. col.field] == true
+    if col.defaultHidden then return flipped end
+    return not flipped
 end
 
 -- A character's faction as the groups use it: the scanner's English tag
@@ -995,7 +1002,11 @@ end
 function AltStable.SetColumnShown(sectionId, field, shown)
     local copy = {}
     for k, v in pairs(HiddenColumns()) do if v == true then copy[k] = true end end
-    copy[sectionId .. "." .. field] = (not shown) and true or nil
+    -- The key reverses the default (ColumnOn): shown, for a column hidden by default.
+    local col = ColumnFor(field)
+    local flipped
+    if col and col.defaultHidden then flipped = shown else flipped = not shown end
+    copy[sectionId .. "." .. field] = flipped and true or nil
     AltStable.SetConfigValue("sheetHiddenColumns", copy)
     if AltStable.RefreshSheet then AltStable.RefreshSheet() end
 end
@@ -1007,6 +1018,15 @@ function AltStable.ShowAllColumns(sectionId)
         local prefix = sectionId .. "."
         for k, v in pairs(HiddenColumns()) do
             if v == true and k:sub(1, #prefix) ~= prefix then copy[k] = true end
+        end
+    end
+    -- A column hidden by default is shown by its key (ColumnOn).
+    for _, section in ipairs(SECTIONS) do
+        if (not sectionId or section.id == sectionId) and section.fields then
+            for _, field in ipairs(section.fields) do
+                local col = ColumnFor(field)
+                if col and col.defaultHidden then copy[section.id .. "." .. field] = true end
+            end
         end
     end
     AltStable.SetConfigValue("sheetHiddenColumns", copy)
@@ -1065,9 +1085,17 @@ local function ColumnMenuEntries(section)
     -- From what is saved for the tab, not what the menu lists: a hidden
     -- Ruleset stays saved while the realm groups are on and it isn't listed
     -- (Codex review of #494), and Show all clears it all the same.
+    -- A key of a column hidden by default means shown: not a hidden one. And
+    -- such a column with no key is hidden, though nothing is saved for it.
     local anyHidden, prefix = false, section.id .. "."
     for k, v in pairs(HiddenColumns()) do
-        if v == true and k:sub(1, #prefix) == prefix then anyHidden = true end
+        if v == true and k:sub(1, #prefix) == prefix then
+            local col = ColumnFor(k:sub(#prefix + 1))
+            if not (col and col.defaultHidden) then anyHidden = true end
+        end
+    end
+    for _, col in ipairs(EligibleColumns(section)) do
+        if col.defaultHidden and not ColumnOn(section, col) then anyHidden = true end
     end
     out[#out + 1] = { id = "__all", text = "Show all columns", disabled = not anyHidden,
                       why = (not anyHidden) and "Every column of this tab is shown." or nil }
