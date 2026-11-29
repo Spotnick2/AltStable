@@ -766,6 +766,56 @@ local function OnBagUpdateDelayed()
     if isBankOpen and bankDirty then ReadBankPass() end
 end
 
+-- The bank window's shortcut to this tab (#440): a plain button on
+-- Blizzard's BankFrame, left of its search box, that opens the Warband tab
+-- on the saved view. Not secure and no hooks: the bank frame isn't
+-- protected, and a click in combat opens the sheet as the minimap button
+-- does. Built at the first bank visit, and shown while the module is on: a
+-- module switched off in Options stays loaded until a /reload, its button
+-- gone already. A bag addon that replaces the bank hides BankFrame, and the
+-- button with it. On AT_WB, not a local: this file is at Lua 5.1's 200 locals.
+function AT_WB.OpenFromBank()
+    local ok = AltStable._OpenPluginTab and AltStable._OpenPluginTab(ADDON_ID, "bank")
+    if not ok and DEFAULT_CHAT_FRAME then
+        DEFAULT_CHAT_FRAME:AddMessage("|cff00ccff[AltStable]|r The Warband tab isn't available.")
+    end
+    return ok and true or false
+end
+
+function AT_WB.EnsureBankButton()
+    local bf = rawget(_G, "BankFrame")
+    if not bf then return nil end
+    if not AT_WB.bankBtn then
+        AT_WB.bankBtn = CreateFrame("Button", nil, bf)
+        AT_WB.bankBtn:SetSize(26, 26)
+        local icon = AT_WB.bankBtn:CreateTexture(nil, "ARTWORK")
+        icon:SetAllPoints()
+        icon:SetTexture((AltStable.MEDIA_PATH or "Interface\\AddOns\\AltStable\\Media\\")
+                        .. "Icons\\warband.tga")
+        AT_WB.bankBtn.icon = icon
+        AT_WB.bankBtn:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+        AT_WB.bankBtn:SetScript("OnClick", function() AT_WB.OpenFromBank() end)
+        AT_WB.bankBtn:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+            GameTooltip:AddLine("AltStable: Warband Bank")
+            GameTooltip:AddLine("Every character's bags, bank and mail.", 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        AT_WB.bankBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    end
+    -- Placed at every visit: the search box is the bank template's, and a
+    -- frame without one gets the same spot from the corner.
+    AT_WB.bankBtn:ClearAllPoints()
+    local box = bf.BankItemSearchBox
+    if box then
+        AT_WB.bankBtn:SetPoint("RIGHT", box, "LEFT", -12, 0)
+    else
+        AT_WB.bankBtn:SetPoint("TOPRIGHT", bf, "TOPRIGHT", -180, -30)
+    end
+    AT_WB.bankBtn:SetShown(not AltStable.IsPluginEnabled or AltStable.IsPluginEnabled(ADDON_ID))
+    return AT_WB.bankBtn
+end
+
 local function OnBankOpened()
     isBankOpen = true
     bankConfirm = true
@@ -774,6 +824,7 @@ local function OnBankOpened()
     bankDirty = true       -- until a read succeeds, so the next batch's end retries
     ScanBank()          -- immediate...
     ScheduleBank()      -- ...plus a follow-up in case slot counts aren't ready yet
+    AT_WB.EnsureBankButton()   -- last: the scan never waits on it
 end
 
 -- A tab bought without closing the bank: its BAG_UPDATE would be classified as
@@ -3024,7 +3075,13 @@ local function BootstrapPlugin()
         -- _OpenPluginTab): called before the activating click, or alone when
         -- the tab is already up.
         OnOpen        = function(kind, guid, itemID)
-            if kind == "item" then AT_WB.Focus(guid, itemID) end
+            if kind == "item" then AT_WB.Focus(guid, itemID)
+            elseif kind == "bank" then
+                -- The bank window's button (#440): the saved view, not a
+                -- search's one-item view left up.
+                AT_WB.ClearFocus()
+                if AT_WB.isActive then AT_WB.Refresh() end
+            end
         end,
         OnSerialize   = function(g, s) return SerializePlayer(g, s) end,
         OnDeserialize = function(g, b) return DeserializePlayer(g, b) end,

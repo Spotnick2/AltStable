@@ -2293,4 +2293,77 @@ do
     WoW.reset()
 end
 
+------------------------------------------------------------
+-- The bank window's button (#440)
+------------------------------------------------------------
+do
+    local W = plugin._wb
+    eq("no bank frame (a bag addon replaced it): no button", W.EnsureBankButton(), nil)
+    T.OnBankOpened()   -- and the visit goes on without one
+    T.OnBankClosed()
+
+    -- Built at the first visit, on the bank frame, left of its search box.
+    BankFrame = CreateFrame("Frame", "BankFrame", UIParent)
+    check("  none before a visit", W.bankBtn == nil)
+    T.OnBankOpened()
+    local btn = W.bankBtn
+    check("a bank visit builds the button", btn ~= nil)
+    check("  on the bank frame", btn and btn:GetParent() == BankFrame)
+    local p, rel, rp = btn:GetPoint(1)
+    check("  without a search box: from the top right corner", p == "TOPRIGHT" and rel == BankFrame and rp == "TOPRIGHT",
+          tostring(p) .. " " .. tostring(rp))
+    T.OnBankClosed()
+    BankFrame.BankItemSearchBox = CreateFrame("EditBox", nil, BankFrame)
+    T.OnBankOpened()
+    eq("  one button, however many visits", W.EnsureBankButton(), btn)
+    p, rel, rp = btn:GetPoint(1)
+    check("  left of the search box", p == "RIGHT" and rel == BankFrame.BankItemSearchBox and rp == "LEFT")
+    eq("  placed once per visit", btn:GetNumPoints(), 1)
+    check("  shown while the module is on", btn:IsShown())
+    T.OnBankClosed()
+
+    -- A click opens the Warband tab, through the core's _OpenPluginTab.
+    local asked
+    AltStable._OpenPluginTab = function(...) asked = { ... }; return true end
+    btn:GetScript("OnClick")(btn)
+    check("a click opens the Warband tab", asked and asked[1] == "warband" and asked[2] == "bank",
+          asked and table.concat(asked, ","))
+    AltStable._OpenPluginTab = function() return false end
+    WoW.chatOut = {}
+    eq("  a tab that can't open: false", W.OpenFromBank(), false)
+    check("  and says so in chat", (WoW.chatOut[1] or ""):find("isn't available", 1, true) ~= nil, WoW.chatOut[1])
+    AltStable._OpenPluginTab = nil
+    eq("  no core function: false too", W.OpenFromBank(), false)
+
+    -- The tab's OnOpen for the bank: the saved view, not the search's.
+    W.Focus("Player-1", 2318)
+    plugin.OnOpen("bank")
+    eq("opened from the bank: a search's one-item view is dropped", W.focus, nil)
+    W.Focus("Player-1", 2318)
+    plugin.OnOpen("item", "Player-1", 2589)
+    eq("  the item search still focuses its item", W.focus and W.focus.itemID, 2589)
+    W.ClearFocus()
+
+    -- The hover says what it opens.
+    btn:GetScript("OnEnter")(btn)
+    check("the hover names the tab", WoW.tooltipLines[1] == "AltStable: Warband Bank", WoW.tooltipLines[1])
+    btn:GetScript("OnLeave")(btn)
+
+    -- Switched off in Options: gone at the next visit, the module still loaded.
+    -- Core.lua isn't loaded here: its rule, as written there.
+    AltStable.IsPluginEnabled = function(key)
+        return not (AltStableConfig and AltStableConfig.plugins and AltStableConfig.plugins[key] == false)
+    end
+    AltStableConfig = AltStableConfig or {}
+    AltStableConfig.plugins = { warband = false }
+    T.OnBankOpened()
+    check("the module switched off: no button", not btn:IsShown())
+    T.OnBankClosed()
+    AltStableConfig.plugins = { warband = true }
+    T.OnBankOpened()
+    check("  back on: the button again", btn:IsShown())
+    T.OnBankClosed()
+    BankFrame = nil
+end
+
 WoW.finish("test_warband", passed, failed)
