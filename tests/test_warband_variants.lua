@@ -40,6 +40,7 @@ dofile("Config.lua")
 dofile("tests/libmailbox.lua")
 LoadMailbox()
 dofile("Plugins/Warband/WarbandTabs.lua")
+dofile("ItemActions.lua")
 dofile("Plugins/Warband/AltStableWarband.lua")
 WoW.flushTimers()
 
@@ -378,18 +379,21 @@ cell = cellFor(HEALING)
 eq("its info arriving names the cell", cell and cell.itemName, "Scalping Tomahawk of Healing")
 
 if cell then
-    -- The click: the client's own link for the string; nothing on a miss.
-    local handed = {}
-    local heldHandle = rawget(_G, "HandleModifiedItemClick")
-    rawset(_G, "HandleModifiedItemClick", function(l) handed[#handed + 1] = l end)
+    -- The click (Shift): the client's own link for the string; nothing on a miss.
+    local uiHidden = AltStable.IsGameUIHidden
+    AltStable.IsGameUIHidden = function() return false end
+    WoW.chatBox, WoW.chatActive, WoW.keys = nil, nil, { shift = true }
     cell:GetScript("OnClick")(cell, "LeftButton")
-    check("a click hands the suffixed link", handed[1] ~= nil and handed[1]:find(HEALING_STRING, 1, true) ~= nil,
+    local handed = WoW.chatBox and WoW.chatBox.inserted or {}
+    check("a Shift-click links the suffix", handed[1] ~= nil and handed[1]:find(HEALING_STRING, 1, true) ~= nil,
           tostring(handed[1]))
     WoW.itemStrings[HEALING_STRING] = { miss = true }
     cell:GetScript("OnClick")(cell, "LeftButton")
     eq("  and nothing on a miss, never the base item's", #handed, 1)
+    AltStable.Items.Close()
     WoW.itemStrings[HEALING_STRING] = { name = "Scalping Tomahawk of Healing" }
-    rawset(_G, "HandleModifiedItemClick", heldHandle)
+    WoW.keys = {}
+    AltStable.IsGameUIHidden = uiHidden
 
     -- The hover: the suffixed string, and a fallback redrawn when the item's
     -- info arrives, even with nothing pending.

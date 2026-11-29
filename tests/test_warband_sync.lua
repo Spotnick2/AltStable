@@ -37,6 +37,7 @@ dofile("Scanner.lua")
 dofile("Reputations.lua")
 dofile("Config.lua")
 dofile("Plugins/Warband/WarbandTabs.lua")
+dofile("ItemActions.lua")
 dofile("Plugins/Warband/AltStableWarband.lua")
 WoW.flushTimers()   -- BootstrapPlugin registers the plugin with the core
 

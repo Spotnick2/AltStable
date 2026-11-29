@@ -1946,12 +1946,19 @@ local function BarOnEnter(self)
     GameTooltip:Show()
 end
 
+-- The next reward is an item like any other (ItemActions.lua, #584): its
+-- tooltip with what a click does, Shift links it, the right button its menu.
+local function RewardSpec(r) return r and r.itemID and { id = r.itemID, name = r.name } or nil end
+
 local function RewardOnEnter(self)
-    local r = self.reward
-    if not r then return BarOnEnter(self) end
-    GameTooltip:SetOwner(self, "ANCHOR_TOPRIGHT")
-    GameTooltip:SetHyperlink("item:" .. r.itemID)
-    GameTooltip:Show()
+    local spec = RewardSpec(self.reward)
+    if not spec then return BarOnEnter(self) end
+    AltStable.Items.ShowTooltip(self, spec, "ANCHOR_TOPRIGHT")
+end
+
+local function RewardOnClick(self, button)
+    local spec = RewardSpec(self.reward)
+    if spec then AltStable.Items.Click(self, button, spec) end
 end
 
 local itemAsked = {}
@@ -1985,6 +1992,8 @@ function L.BuildFooter(mainFrame)
     f.reward.icon:SetPoint("LEFT", f.reward, "LEFT", 0, 0)
     f.reward:SetScript("OnEnter", RewardOnEnter)
     f.reward:SetScript("OnLeave", HideTip)
+    f.reward:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    f.reward:SetScript("OnClick", RewardOnClick)
 
     -- A plain frame, not a StatusBar: the fill is drawn stretch by stretch.
     local bar = CreateFrame("Frame", nil, f)

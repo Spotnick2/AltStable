@@ -474,12 +474,41 @@ end
 -- The clicks and the hover
 ------------------------------------------------------------
 
+-- The window an item sits in: its top frame, under UIParent or lifted off it
+-- (LibShowcase lifts with SetParent(nil)). The sheet's views set no `window`
+-- of their own; this one lets the sheet's close take their popup with it
+-- (Items.Release, Codex review of #586).
+local function WindowOf(f)
+    local p = f.GetParent and f:GetParent()
+    while p and p ~= UIParent do
+        f = p
+        p = f.GetParent and f:GetParent()
+    end
+    return f
+end
+
+-- A live slot is read when the player acts on it, and that item is kept for
+-- the menu's pick that comes later: the stored link can be a piece swapped out
+-- since the last scan, which waits for the equipment debounce, while the hover
+-- already shows the new one (Codex review of #586). An empty slot keeps the
+-- stored item, as the hover does.
+local function Pinned(spec)
+    if not (spec.unit and spec.slot) then return spec end
+    local live = GetInventoryItemLink(spec.unit, spec.slot)
+    if not NonEmpty(live) then return spec end
+    return { link = live, owner = spec.owner, window = spec.window, focus = spec.focus }
+end
+
 -- The right button: the menu. Shift (CHATLINK): the link. Ctrl (DRESSUP): the
 -- dressing room. Returns true when it took the click, so the view keeps its
 -- own plain click (the search reveals the item; most do nothing).
 function I.Click(owner, button, spec, opts)
     if not spec then return false end
-    if owner then spec.owner = owner end
+    if owner then
+        spec.owner = owner
+        spec.window = spec.window or WindowOf(owner)
+    end
+    spec = Pinned(spec)
     if button == "RightButton" then
         if GameTooltip:IsOwned(owner) then GameTooltip:Hide() end
         I.OpenMenu(spec, opts)
@@ -501,14 +530,37 @@ function I.Click(owner, button, spec, opts)
     return false
 end
 
+-- The hint of a ShowTooltip hover, drawn by an item post-call: the client
+-- rebuilds a tooltip from its item data (TOOLTIP_DATA_UPDATE), which clears
+-- every line added after the setter, and the post-call runs on every build
+-- (Codex review of #586). Only on GameTooltip while `hintFor` owns it: not
+-- the comparison tooltips, not another view's hover. Warband draws its own,
+-- under its counts (CellBreakdown).
+local hintFor, hintDrawn
+local Draw
+local function HookHint()
+    if I._hintHooked ~= nil then return end
+    I._hintHooked = AltStable.HookItemTooltip and AltStable.HookItemTooltip(function(tt)
+        if hintFor and tt == GameTooltip and tt:IsOwned(hintFor) then
+            I.AddHint(tt)
+            hintDrawn = true
+        end
+    end) or false
+end
+
 -- The item's own tooltip on GameTooltip, owned by `owner`: the live slot, else
 -- the best string (pcalled: a finicky string must never abort a hover). Not
 -- shown, and no hint: the view adds its lines, then AddHint, then Show.
 -- Returns whether the item drew anything, so the view can draw its own words.
 function I.Tooltip(owner, spec, anchor)
+    hintFor = nil
     GameTooltip:SetOwner(owner, anchor or "ANCHOR_RIGHT")
     GameTooltip:ClearLines()      -- "drew anything" counts this item's lines only
     if not spec then return false end
+    return Draw(spec)
+end
+
+Draw = function(spec)
     local drew = false
     if spec.unit and spec.slot then
         drew = pcall(GameTooltip.SetInventoryItem, GameTooltip, spec.unit, spec.slot)
@@ -528,14 +580,23 @@ function I.AddHint(tt)
 end
 
 -- The whole hover in one call, for a view with nothing to add: the item, or
--- its fallback lines ({ text, r, g, b }) when it drew nothing, then the hint.
+-- when it drew nothing (not cached yet) the view's fallback lines ({ text, r,
+-- g, b }), else its name in its quality's colour; then the hint (by the
+-- post-call when the item drew, so a rebuild keeps it).
 function I.ShowTooltip(owner, spec, anchor, fallback)
-    local drew = I.Tooltip(owner, spec, anchor)
+    if not spec then return false end
+    HookHint()
+    I.Tooltip(owner, nil, anchor)
+    hintFor, hintDrawn = owner, false
+    local drew = Draw(spec)
     if not drew then
-        if not (fallback and #fallback > 0) then GameTooltip:Hide(); return false end
+        if not (fallback and #fallback > 0) then
+            local r, g, b = QualityColor(spec)
+            fallback = { { I.NameOf(spec), r, g, b } }
+        end
         for _, l in ipairs(fallback) do GameTooltip:AddLine(l[1], l[2] or 1, l[3] or 1, l[4] or 1) end
     end
-    I.AddHint()
+    if not hintDrawn then I.AddHint() end
     GameTooltip:Show()
     return true
 end

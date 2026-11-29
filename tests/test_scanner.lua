@@ -512,6 +512,7 @@ dofile("Theme.lua")
 dofile("Skin.lua")
 dofile("RowRenderer.lua")
 dofile("CharacterMenu.lua")
+dofile("ItemActions.lua")
 local iconOf = AltStable._test and AltStable._test.RaceIconText
 
 if iconOf then
@@ -2607,6 +2608,80 @@ do
     nrow.nameTipBtn:GetScript("OnEnter")(nrow.nameTipBtn)
     nt = table.concat(WoW.tooltipLines, "|")
     check("  neither when unknown", not nt:find("durability", 1, true) and not nt:find("Left in", 1, true), nt)
+end
+
+------------------------------------------------------------
+-- A gear cell: every item's hover and clicks (ItemActions.lua, #584). The
+-- stored link whole: cut down to item:<id> it dropped a Forever suffix (#578).
+------------------------------------------------------------
+do
+    local col
+    for _, x in ipairs(AltStable.Columns) do if x.field == "gear_wrist" then col = x end end
+    check("a wrist column", col ~= nil and col.type == "gearSlot")
+    if col then
+        local LINK = "|cff1eff00|Hitem:9846:851:::::::42:1487:::1:12761|h[Conjurer's Bracers of Shadow Wrath]|h|r"
+        local STR = "item:9846::::::::::::1:12761"
+        local row = AltStable.CreateRow(nil, 20, { col })
+        local alt = { guid = "Player-Gc-1", name = "G", gear_wrist = 30, gearq_wrist = 2, gearid_wrist = 9846,
+                      gearname_wrist = "Conjurer's Bracers of Shadow Wrath", gearlink_wrist = LINK }
+        local drawn
+        local realSet, realInv = GameTooltip.SetHyperlink, GameTooltip.SetInventoryItem
+        GameTooltip.SetHyperlink = function(_, s) drawn = s; GameTooltip:AddLine("drawn") end
+        GameTooltip.SetInventoryItem = function(_, u, s) drawn = u .. ":" .. s; GameTooltip:AddLine("worn") end
+        local function hover()
+            local tip = row.gearTips[1]
+            drawn, WoW.tooltipLines = nil, {}
+            tip:GetScript("OnEnter")(tip)
+            local lines = WoW.tooltipLines
+            tip:GetScript("OnLeave")(tip)
+            return drawn, lines
+        end
+        AltStable.RenderRow(row, alt, 1, { col })
+        local d, lines = hover()
+        eq("an alt's cell: the stored link whole, suffix and all", d, LINK)
+        eq("  with what a click does", lines[#lines], AltStable.Items.HINT)
+        alt.gearlink_wrist, alt.gearstr_wrist = nil, STR
+        AltStable.RenderRow(row, alt, 1, { col })
+        eq("a synced alt (no link): its item string", (hover()), STR)
+        alt.gearstr_wrist = "item:99"
+        AltStable.RenderRow(row, alt, 1, { col })
+        eq("  a string for another item isn't trusted: the id", (hover()), "item:9846")
+        local me = { guid = UnitGUID("player"), name = "Me", gear_wrist = 30, gearid_wrist = 9846, gearlink_wrist = LINK }
+        AltStable.RenderRow(row, me, 1, { col })
+        eq("the character you're on: the slot as worn", (hover()), "player:" .. col.slotID)
+        local empty = { guid = "Player-Gc-2", name = "E" }
+        AltStable.RenderRow(row, empty, 1, { col })
+        d, lines = hover()
+        check("an empty slot: no tooltip", d == nil and #lines == 0)
+        check("  and nothing to click", row.gearTips[1].itemSpec == nil)
+
+        -- The clicks, on an alt's cell.
+        alt.gearlink_wrist, alt.gearstr_wrist = LINK, nil
+        AltStable.RenderRow(row, alt, 1, { col })
+        local tip = row.gearTips[1]
+        local uiHidden = AltStable.IsGameUIHidden
+        AltStable.IsGameUIHidden = function() return false end
+        local realShowMenu, menu = AltStable.ShowMenu, nil
+        AltStable.ShowMenu = function(list) menu = list; return true end
+        WoW.chatBox, WoW.chatActive, WoW.keys = nil, nil, {}
+        local clicks = table.concat(tip._clicks or {}, ",")
+        check("a gear cell hears both buttons", clicks:find("LeftButtonUp", 1, true) ~= nil
+              and clicks:find("RightButtonUp", 1, true) ~= nil)
+        tip:GetScript("OnClick")(tip, "LeftButton")
+        check("  a plain click does nothing", WoW.chatBox == nil and menu == nil)
+        WoW.keys.shift = true
+        tip:GetScript("OnClick")(tip, "LeftButton")
+        eq("  Shift-click: the stored link in chat", WoW.chatBox and WoW.chatBox.inserted[1], LINK)
+        WoW.keys = {}
+        tip:GetScript("OnClick")(tip, "RightButton")
+        eq("  right-click: its menu, by the stored name", menu and menu[1].text, "Conjurer's Bracers of Shadow Wrath")
+        AltStable.RenderRow(row, empty, 1, { col })
+        menu = nil
+        tip:GetScript("OnClick")(tip, "RightButton")
+        check("  an empty slot's: none", menu == nil)
+        AltStable.ShowMenu, AltStable.IsGameUIHidden = realShowMenu, uiHidden
+        GameTooltip.SetHyperlink, GameTooltip.SetInventoryItem = realSet, realInv
+    end
 end
 
 WoW.finish("test_scanner", passed, failed)

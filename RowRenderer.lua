@@ -912,44 +912,41 @@ local function MakeColumnWidgets(row, col, height)
         hoverBg:Hide()
         tip.hoverBg = hoverBg
 
+        -- Every item's hover and clicks (ItemActions.lua, #584), from the
+        -- best the record has: the live slot for the character you're on
+        -- (enchants, gems and socket bonuses as worn), else the stored link
+        -- WHOLE (it was cut down to item:<id>, which dropped a Forever suffix,
+        -- #578, and the enchant), else the synced item string, else the id.
+        local function Words()
+            local lines = {}
+            if not (tip.slotIlvl and tip.slotIlvl > 0) then return lines end
+            local qColor = QUALITY_COLORS[tip.slotQuality or 1] or "|cffffffff"
+            if tip.itemName and tip.itemName ~= "" then
+                lines[#lines + 1] = { qColor .. tip.itemName .. "|r", 1, 1, 1 }
+            end
+            lines[#lines + 1] = { col.label .. " — ilvl " .. tip.slotIlvl, 0.8, 0.8, 0.8 }
+            return lines
+        end
         tip:SetScript("OnEnter", function()
             hoverBg:Show()
-            if tip.isCurrentPlayer and tip.slotID then
-                -- Live tooltip for the currently logged-in character's equipped item.
-                -- SetInventoryItem shows enchants, gems, and socket bonuses correctly.
-                GameTooltip:SetOwner(tip, "ANCHOR_RIGHT")
-                GameTooltip:SetInventoryItem("player", tip.slotID)
-                GameTooltip:Show()
-            elseif tip.itemLink and tip.itemLink ~= "" then
-                -- Local full item link only (carries this client's
-                -- gems/enchants).
-                local itemID = tip.itemLink:match("item:(%d+)")
-                if itemID then
-                    GameTooltip:SetOwner(tip, "ANCHOR_RIGHT")
-                    GameTooltip:SetHyperlink("item:"..itemID)
-                    GameTooltip:Show()
-                end
-            elseif tip.itemID and tip.itemID > 0 then
-                -- Synced characters carry no link, only the item id: the
-                -- base item's tooltip, without this character's enchants.
-                GameTooltip:SetOwner(tip, "ANCHOR_RIGHT")
-                GameTooltip:SetHyperlink("item:"..tip.itemID)
-                GameTooltip:Show()
-            elseif tip.slotIlvl and tip.slotIlvl > 0 then
-                -- Fallback for items without a stored link
-                local qColor = QUALITY_COLORS[tip.slotQuality or 1] or "|cffffffff"
+            local spec = tip.itemSpec
+            if spec then
+                AltStable.Items.ShowTooltip(tip, spec, "ANCHOR_RIGHT", Words())
+            elseif #Words() > 0 then
+                -- Nothing to name the item by: its name and level, no clicks.
                 GameTooltip:SetOwner(tip, "ANCHOR_RIGHT")
                 GameTooltip:ClearLines()
-                if tip.itemName and tip.itemName ~= "" then
-                    GameTooltip:AddLine(qColor..tip.itemName.."|r", 1,1,1)
-                end
-                GameTooltip:AddLine(col.label.." — ilvl "..tip.slotIlvl, 0.8,0.8,0.8)
+                for _, l in ipairs(Words()) do GameTooltip:AddLine(l[1], l[2], l[3], l[4]) end
                 GameTooltip:Show()
             end
         end)
         tip:SetScript("OnLeave", function()
             hoverBg:Hide()
             GameTooltip:Hide()
+        end)
+        tip:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        tip:SetScript("OnClick", function(self, button)
+            if self.itemSpec then AltStable.Items.Click(self, button, self.itemSpec) end
         end)
         w.gearTip = tip
     end
@@ -1262,13 +1259,31 @@ function AltStable.RenderRow(row, char, index, columns)
             local itemLink = char["gearlink_"..slotKey] or ""
             value = FormatGearIlvl(v, q)
             if row.gearTips[i] then
-                row.gearTips[i].slotIlvl         = v
-                row.gearTips[i].slotQuality       = q
-                row.gearTips[i].itemName          = itemName
-                row.gearTips[i].itemLink          = itemLink
-                row.gearTips[i].itemID            = tonumber(char["gearid_"..slotKey]) or 0
-                row.gearTips[i].slotID            = col.slotID
-                row.gearTips[i].isCurrentPlayer   = (char.guid == UnitGUID("player"))
+                local t = row.gearTips[i]
+                t.slotIlvl         = v
+                t.slotQuality      = q
+                t.itemName         = itemName
+                t.itemLink         = itemLink
+                t.itemID           = tonumber(char["gearid_"..slotKey]) or 0
+                t.slotID           = col.slotID
+                t.isCurrentPlayer  = (char.guid == UnitGUID("player"))
+                -- The synced item string (gearstr_, #281), only when it is the
+                -- worn item's (an older client relays stale ones; Codex, #488).
+                local str = char["gearstr_"..slotKey]
+                t.itemString = (t.itemID > 0 and AltStable.GearStringMatches
+                                and AltStable.GearStringMatches(str, t.itemID, char["gearmod_"..slotKey]))
+                               and str or nil
+                -- An item to act on only when the record names one: a live
+                -- slot alone may be empty.
+                local live = t.isCurrentPlayer and t.slotID
+                if itemLink ~= "" or t.itemString or t.itemID > 0 then
+                    t.itemSpec = { unit = live and "player" or nil, slot = live or nil,
+                                   link = itemLink ~= "" and itemLink or nil, itemString = t.itemString,
+                                   id = t.itemID > 0 and t.itemID or nil,
+                                   name = itemName ~= "" and itemName or nil }
+                else
+                    t.itemSpec = nil
+                end
             end
         elseif col.field=="restPercent" or col.type=="restXP" then
             local lvl = char.level or 0

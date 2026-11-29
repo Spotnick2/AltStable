@@ -42,6 +42,7 @@ dofile("Config.lua")
 dofile("tests/libmailbox.lua")
 local LM = LoadMailbox()
 dofile("Plugins/Warband/WarbandTabs.lua")
+dofile("ItemActions.lua")
 dofile("Plugins/Warband/AltStableWarband.lua")
 WoW.flushTimers()
 

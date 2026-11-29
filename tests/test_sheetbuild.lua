@@ -30,6 +30,7 @@ dofile("Columns.lua")
 dofile("Cooldowns.lua")
 dofile("RowRenderer.lua")
 dofile("CharacterMenu.lua")
+dofile("ItemActions.lua")
 dofile("SheetUI.lua")
 
 AltStableDB = {

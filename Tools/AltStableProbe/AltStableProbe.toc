@@ -26,3 +26,4 @@ Quests.lua
 Bank.lua
 Synced.lua
 Suffix.lua
+Items.lua

@@ -56,6 +56,7 @@ AltStableRecipeData = { source = "test", recipes = {
 } }
 
 AltStable.plugins = {}
+dofile("ItemActions.lua")
 dofile("Plugins/Professions/AltStableProfessions.lua")
 WoW.flushTimers()
 
@@ -2289,17 +2290,29 @@ do
         body.GetHeight = nil
     end
 
-    -- Shift-click on the name: the game's own handler, with the item's link.
-    local linked
-    local heldHandle = rawget(_G, "HandleModifiedItemClick")
-    rawset(_G, "HandleModifiedItemClick", function(link) linked = link end)
-    pane.head:GetScript("OnClick")(pane.head)
-    check("a click on the name hands its link to the game (shift-click links it)",
+    -- The name's clicks are every item's (ItemActions.lua, #584).
+    local uiHidden = AltStable.IsGameUIHidden
+    AltStable.IsGameUIHidden = function() return false end
+    local realShowMenu, menu = AltStable.ShowMenu, nil
+    AltStable.ShowMenu = function(list, onPick) menu = { list = list, pick = onPick }; return true end
+    WoW.chatBox, WoW.chatActive, WoW.keys, WoW.dressedUp = nil, nil, {}, {}
+    local clicks = table.concat(pane.head._clicks or {}, ",")
+    check("the name hears the right button too", clicks:find("RightButtonUp", 1, true) ~= nil)
+    pane.head:GetScript("OnClick")(pane.head, "LeftButton")
+    check("a plain click on the name does nothing", WoW.chatBox == nil and menu == nil)
+    WoW.keys.shift = true
+    pane.head:GetScript("OnClick")(pane.head, "LeftButton")
+    local linked = WoW.chatBox and WoW.chatBox.inserted[1]
+    check("Shift-click on the name links the made item",
           linked and linked:find("item:2455", 1, true), tostring(linked))
-    rawset(_G, "HandleModifiedItemClick", heldHandle)
+    WoW.keys.shift = nil
+    pane.head:GetScript("OnClick")(pane.head, "RightButton")
+    check("right-click: its menu", menu ~= nil and menu.list[1].title)
+    AltStable.ShowMenu, AltStable.IsGameUIHidden = realShowMenu, uiHidden
     WoW.tooltipLines = {}
     pane.head:GetScript("OnEnter")(pane.head)
     check("hovering it shows the item", WoW.tooltipShown)
+    eq("  with what a click does", WoW.tooltipLines[#WoW.tooltipLines], AltStable.Items.HINT)
 
     -- The pane's star stars it for the alt in focus, as the row's does.
     AltStableDB[A].scannedHere = true

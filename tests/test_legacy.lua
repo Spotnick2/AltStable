@@ -43,6 +43,7 @@ dofile("tests/libglass.lua"); LoadGlass("AltStable")
 dofile("Theme.lua")
 dofile("Skin.lua")
 dofile("CharacterMenu.lua")   -- the right-click menu frame the Bucket List reuses
+dofile("ItemActions.lua")
 dofile("RowRenderer.lua")     -- the gear palette (AltStable.QualityRGB) the points bar uses
 
 AltStable.plugins = {}
@@ -691,6 +692,33 @@ check("  5 / 65 Legacy Points", text:find("5|r |cffaaaaaa/ 65 Legacy Points", 1,
 local right = L.foot and L.foot.reward.text:GetText() or ""
 check("  and the points to the next reward", right:find("10 points to go", 1, true) ~= nil, right)
 eq("  a tick per reward", L.foot and #L.foot.bar.ticks, 4)
+
+-- The next reward is an item like any other (ItemActions.lua, #584).
+do
+    local rw = L.foot.reward
+    local r = rw.reward
+    check("(the next reward is known)", r ~= nil and r.itemID ~= nil)
+    local realSet, drawn = GameTooltip.SetHyperlink, nil
+    GameTooltip.SetHyperlink = function(_, s) drawn = s; GameTooltip:AddLine("the reward") end
+    WoW.tooltipLines = {}
+    rw:GetScript("OnEnter")(rw)
+    eq("its hover is the item's tooltip", drawn, r and ("item:" .. r.itemID))
+    eq("  with what a click does", WoW.tooltipLines[#WoW.tooltipLines], AltStable.Items.HINT)
+    GameTooltip.SetHyperlink = realSet
+    local clicks = table.concat(rw._clicks or {}, ",")
+    check("  it hears both buttons", clicks:find("LeftButtonUp", 1, true) ~= nil
+          and clicks:find("RightButtonUp", 1, true) ~= nil)
+    local realShowMenu, menu = AltStable.ShowMenu, nil
+    AltStable.ShowMenu = function(list) menu = list; return true end
+    rw:GetScript("OnClick")(rw, "RightButton")
+    check("  right-click: its menu", menu ~= nil and menu[1].title)
+    local held = rw.reward
+    rw.reward, menu = nil, nil
+    rw:GetScript("OnClick")(rw, "RightButton")
+    check("  all earned: no menu", menu == nil)
+    rw.reward = held
+    AltStable.ShowMenu = realShowMenu
+end
 
 -- The points bar in item-quality stretches (the owner): one per reward, then
 -- the rest, Common first. At 5 of 65 with rewards at 15/25/40/55: five

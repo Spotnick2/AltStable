@@ -1368,6 +1368,10 @@ local function CellBreakdown(tt, e)
     local now = time()
     AppendBreakdown(tt, e.total, e.holders, nil, now)
     AT_WB.hoverShown = HoverText(e, now)
+    -- What a click does (#584): here, in the post-call, so a re-render (the
+    -- item's info arriving) draws it again under the counts.
+    AltStable.Items.AddHint(tt)
+    if tt.Show then tt:Show() end
 end
 
 -- A tooltip re-renders itself from the item link when the async item info
@@ -1411,24 +1415,31 @@ local function EnsureTooltipHook()
     if hooked then AT_WB._ttHooked = true end
 end
 
+-- The cell's item as every item view hands it over (ItemActions.lua, #584): a
+-- suffixed copy by its own item string (#578), so its tooltip, link and menu
+-- are the suffix's. Kept on the entry; a refresh builds new entries.
+local function SpecOf(e)
+    e._spec = e._spec or { itemString = e.itemString, id = e.id, name = e.name }
+    return e._spec
+end
+
 local function CellOnEnter(self)
     local e = self.entry
     if not e then return end      -- an empty slot
     AT_WB.hoverEntry = e
     AT_WB.hoverCell = self
     AT_WB.hoverFallback, AT_WB.hoverShown = nil, nil
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    -- SetHyperlink drives the item tooltip; OnTooltipSetItem then appends the
-    -- breakdown. Guard it so a finicky bare-item string never aborts the hover.
-    -- A suffixed copy's own item string (#578), so its tooltip is its stats.
-    local ok = pcall(function() GameTooltip:SetHyperlink(e.itemString or ("item:" .. e.id)) end)
+    -- The item's tooltip (pcalled there: a finicky string never aborts the
+    -- hover); the post-call then appends the breakdown, and the hint after it
+    -- (CellBreakdown), so a re-render keeps both.
+    local ok = AltStable.Items.Tooltip(self, SpecOf(e))
     if ok and AT_WB._ttHooked == nil then
         -- No TooltipDataProcessor on this client, so nothing appends for us:
         -- add the breakdown here, where the grid's whole point lives.
         CellBreakdown(GameTooltip, e)
         return
     end
-    if not ok or GameTooltip:NumLines() == 0 then
+    if not ok then
         -- Fallback: no item tooltip available (uncached, no data yet) — show a
         -- quality-coloured name header and the breakdown directly.
         GameTooltip:ClearLines()
@@ -1447,19 +1458,17 @@ local function CellOnLeave()
     GameTooltip:Hide()
 end
 
--- A click hands the item's link to the game's own handler (#556), as the bags
--- do: Shift puts it in the chat box, Ctrl opens the dressing room. A suffixed
--- copy's link is the client's own for its item string (#578), with its suffix;
--- an enchant isn't kept, so an enchanted item links without it. An item not
--- cached yet has no link: the GetItemInfo call itself asks the server for it,
--- so this click does nothing and the next one works. Never a made-up link
--- string, and never the base item's for a suffixed copy (Codex on the plan).
-local function CellOnClick(self)
+-- Every item's clicks (ItemActions.lua, #584; Shift-click since #556): Shift
+-- links it in chat (the copy line with the UI hidden), Ctrl opens the dressing
+-- room, the right button the menu. A suffixed copy's link is the client's own
+-- for its item string (#578), with its suffix; an enchant isn't kept, so an
+-- enchanted item links without it. An item not cached yet has no link: it is
+-- asked for, and the popup says so. Never a made-up link string, and never the
+-- base item's for a suffixed copy (Codex on the plan).
+local function CellOnClick(self, button)
     local e = self.entry
     if not e then return end      -- an empty slot
-    local link = GetItemInfo and select(2, GetItemInfo(e.itemString or e.id))
-    local handle = rawget(_G, "HandleModifiedItemClick")
-    if type(link) == "string" and handle then handle(link) end
+    AltStable.Items.Click(self, button, SpecOf(e))
 end
 
 local function ClearHover()
@@ -1537,7 +1546,8 @@ local function getCell(i)
         cell.count:SetPoint("BOTTOMRIGHT", -1, 1)
         cell:SetScript("OnEnter", CellOnEnter)
         cell:SetScript("OnLeave", CellOnLeave)
-        cell:RegisterForClicks("LeftButtonUp")
+        -- A Button fires OnClick for the left button only, unless asked.
+        cell:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         cell:SetScript("OnClick", CellOnClick)
         AT_WB.cells[i] = cell
     end
