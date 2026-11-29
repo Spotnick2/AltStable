@@ -975,6 +975,9 @@ htt.AddDoubleLine = function(_, l, r) hoverLines[#hoverLines + 1] = tostring(l) 
 
 local AT_WB = plugin._wb
 if AT_WB then
+    -- The hovered cell's tooltip is GameTooltip; htt plays it here.
+    local realGameTooltip = GameTooltip
+    GameTooltip = htt
     AT_WB.hoverEntry = { id = 2318, total = 21, holders = { { name = "Kaleid", bags = 8, bank = 13 } } }
     for _, fn in ipairs(ttCalls) do fn(htt, { id = 2318 }) end
     check("the hovered cell's own tooltip gets its breakdown", #hoverLines > 0)
@@ -982,6 +985,15 @@ if AT_WB then
     hoverLines = {}
     for _, fn in ipairs(ttCalls) do fn(htt, { id = 9999 }) end
     eq("a comparison tooltip for a different item gets nothing", #hoverLines, 0)
+
+    -- #578: a comparison tooltip of the SAME base item (another suffix, worn)
+    -- is another frame, and gets nothing either.
+    local shopping = WoW.makeFrame()
+    local shopLines = {}
+    shopping.AddLine = function(_, text) shopLines[#shopLines + 1] = tostring(text) end
+    shopping.AddDoubleLine = function(_, l, r) shopLines[#shopLines + 1] = tostring(l) .. "|" .. tostring(r) end
+    for _, fn in ipairs(ttCalls) do fn(shopping, { id = 2318 }) end
+    eq("a comparison tooltip of the same item gets nothing", #shopLines, 0)
 
     -- A cell lists the characters the tab shows and nobody else (#579, the
     -- owner, 2026-11-28): its own holders and count, whatever the item
@@ -1048,6 +1060,7 @@ if AT_WB then
     AltStableWarbandDB[BIRCH] = nil
     AltStableDB[BIRCH] = nil
     AT_WB.hoverEntry = nil
+    GameTooltip = realGameTooltip
 else
     check("the panel state is exposed for testing", false)
 end
@@ -1840,9 +1853,9 @@ do
         rawset(_G, "HandleModifiedItemClick", heldHandle)
     end
     if cell then
-        cell:GetScript("OnEnter")(cell)
         -- Drawn again when the cell's holders or counts change (#579; #407
-        -- review), and only then.
+        -- review), and only then. The client draws a cached item's tooltip
+        -- from its link: a name line, so the hover isn't the fallback (#578).
         local drawn = 0
         local realSet = GameTooltip.SetHyperlink
         -- As the client draws a cached item: the link replaces the tooltip's
@@ -1856,6 +1869,9 @@ do
             for _, fn in ipairs(ttCalls or {}) do fn(GameTooltip, { id = id }) end
             return unpack(r)
         end
+        cell:GetScript("OnEnter")(cell)
+        check("  a cached item's hover is its tooltip, not the fallback", not wb.hoverFallback)
+        drawn = 0
         wb.Refresh()
         eq("a refresh with the same count leaves the tooltip as drawn", drawn, 0)
         AltStableWarbandDB["Player-1-X"] = { bags = { [101] = 3 } }    -- a bag update

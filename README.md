@@ -31,8 +31,10 @@ Hover an item to see who holds how many, split between bags, bank and mail. You 
 current ruleset or a chosen one, of your faction, the other or both, or only the character you are on;
 the hover then lists only those characters.
 Both filters are kept between sessions, and a reset button puts them back. Shift-click an item
-to link it in chat, as in your bags, or Ctrl-click it for the dressing room. The tab keeps only
-each item's ID, so a random-suffix or enchanted item links as its base item.
+to link it in chat, as in your bags, or Ctrl-click it for the dressing room. An item with a random
+suffix ("of Healing") is its own slot, with its own stats and link, once the character that holds
+it has opened its bags, bank or mailbox with this version. Mail on its way to an alt shows as the
+plain item until that alt opens its mailbox, and an enchanted item shows without its enchant.
 
 ![The Warband Bank tab's Combined view: Trade Goods, Consumables and Equipment side by side, gathered from every character's bags and banks, with the tooltip-count option, the ruleset and faction menus and the tab list down the side](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/warband-combined.jpg)
 

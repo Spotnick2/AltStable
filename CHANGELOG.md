@@ -69,6 +69,12 @@ It can also keep your characters in a Google Sheet in your own Google Drive. Get
   closed.
 - **Scrolling a long list down** drew the wrong rows and left the bottom blank, in a grid tab with
   more rows than the window shows.
+- **Random-suffix items in the Warband Bank tab** showed as their base item: "Scalping Tomahawk"
+  with its damage and no stats, where the bank held "Scalping Tomahawk of Healing"
+  ([#578](https://github.com/Spotnick2/AltStable/issues/578)). Each suffix is now its own slot, with
+  its own name, tooltip and Shift-click link. A character's items show this way once it has opened
+  its bags, bank or mailbox with this version, on its own account or synced from the other one.
+  Item counts elsewhere (tooltips, Find an item) still add up every copy of the item.
 - **The Warband Bank tab's hover** listed every character, even with the tab filtered to one
   faction or ruleset ([#579](https://github.com/Spotnick2/AltStable/issues/579)). It now lists
   the characters the tab shows, with the count the cell shows.
