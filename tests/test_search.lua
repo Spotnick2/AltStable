@@ -580,9 +580,15 @@ do
     eq("  titled with the item", Pop().title:GetText(), "Linen Cloth")
     check("  chat untouched", WoW.chatBox == nil)
     check("  the search box stays", Window().box:IsShown())
+    -- In game the window is lifted off a hidden UIParent and stays in view; here
+    -- it was opened under UIParent, which the sheet's showcase may have hidden.
+    local uiWasShown = UIParent:IsShown()
+    UIParent:Show()
     Pop().box:GetScript("OnEscapePressed")(Pop().box)
+    if not uiWasShown then UIParent:Hide() end
     check("Escape: the popup goes", not PopUp())
-    check("  the keyboard let go", not Pop().box:HasFocus())
+    check("  the keyboard back to the search box (Codex review of #585)",
+          not Pop().box:HasFocus() and Window().box:HasFocus())
     AltStable.IsGameUIHidden = function() return false end
 
     -- A link the client hasn't cached: asked for, and said.
@@ -607,6 +613,15 @@ do
     row:GetScript("OnClick")(row, "LeftButton")
     eq("Ctrl-click: the dressing room", WoW.dressedUp[1], "|Hitem:101|h[Linen Cloth]|h")
     WoW.keys.ctrl = nil
+    -- A modified click on another row moves the light with the selection
+    -- (Codex review of #585): Enter acts on the lit row.
+    Type("cloth")
+    local r1, r2 = Window().rows[1], Window().rows[2]
+    check("(two rows)", r1.entry ~= nil and r2.entry ~= nil and S.selected == 1 and r1.sel:IsShown())
+    WoW.keys.ctrl = true
+    r2:GetScript("OnClick")(r2, "LeftButton")
+    WoW.keys.ctrl = nil
+    check("Ctrl-click on another row: that row is lit", S.selected == 2 and r2.sel:IsShown() and not r1.sel:IsShown())
     ChatFrameUtil.InsertLink = realInsertLink
     AltStable.IsGameUIHidden = uiHidden
     Window():Hide()
