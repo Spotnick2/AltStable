@@ -1,0 +1,229 @@
+------------------------------------------------------------
+-- GoldHistory.lua - how the gold on all characters moves (#507)
+--
+-- Each character's gold is kept as points (when, how much), one only when it
+-- changed, in AltStableGoldHistory: account-wide and local, never synced. A
+-- total at any moment is the sum of each character's gold at that moment, so:
+--   - a character seen for the first time (a new alt, an alt from the other
+--     account arriving by sync) counts as having had that gold all along: its
+--     arrival is never income;
+--   - a forgotten character goes from every total, past ones too;
+--   - a hidden one is left out, as in the footer and the gold tooltip;
+--   - gold that can't be read (a secret) adds no point: the last known stays.
+--
+-- The changes shown (Changes): this session (since this login), today (since
+-- local midnight) and this week (since the weekly reset; the last 7 days when
+-- the client can't say when that was).
+--
+-- Points: one per 15-minute slot of the clock at most, the slot's last value,
+-- never merged across this login. Older than 8 days, one per local day (the
+-- day's last); older than 400 days, gone. The chart (#507, part 2) reads days.
+--
+-- A synced alt's point is dated by when its gold changed there (`moneyAt`,
+-- synced with the record), not by when it arrived here: an alt that earned
+-- gold yesterday on the other account moved yesterday. From a peer without
+-- `moneyAt` (before #507), its lastUpdate, which can be later: a logout
+-- stamps it.
+------------------------------------------------------------
+
+local G = {}
+AltStable.GoldHistory = G
+
+local SESSION_START = time()
+local SLOT = 900                  -- 15 minutes
+local FINE_DAYS = 8               -- kept to the slot this long
+local KEEP_DAYS = 400
+local WEEK = 7 * 86400
+
+local function Plain(v)
+    return AltStable.API and AltStable.API.PlainNumber and AltStable.API.PlainNumber(v) or nil
+end
+
+local function Store()
+    -- rawget: unset until the first point (a SavedVariable starts nil).
+    if type(rawget(_G, "AltStableGoldHistory")) ~= "table" then AltStableGoldHistory = {} end
+    local s = AltStableGoldHistory
+    s.version = s.version or 1
+    if type(s.chars) ~= "table" then s.chars = {} end
+    return s
+end
+
+-- Local midnight before `t`: built from the calendar date, so the offset is
+-- the one in force at midnight. Subtracting the clock time from `t` used the
+-- offset of `t`, an hour off on the day the clocks change (Codex review of
+-- #588). A midnight the clocks skip comes back as the first moment after it.
+local function Midnight(t)
+    local d = date("*t", t)
+    local m = time({ year = d.year, month = d.month, day = d.day, hour = 0, min = 0, sec = 0 })
+    if type(m) ~= "number" or m > t then
+        return t - ((d.hour or 0) * 3600 + (d.min or 0) * 60 + (d.sec or 0))
+    end
+    return m
+end
+G.Midnight = Midnight
+
+local function DayKey(t) return date("%Y%m%d", t) end
+
+-- Whether a character's gold counts in the totals: the footer's set.
+local function Counted(guid, c)
+    return type(c) == "table" and c.name
+        and not (AltStable.IsCharacterHidden and AltStable.IsCharacterHidden(guid))
+end
+
+-- Writes a character's current gold, when it changed since its last point.
+-- at: when it was so; the record's lastUpdate when not given.
+function G.Note(guid, at)
+    local c = guid and type(AltStableDB) == "table" and AltStableDB[guid]
+    if type(c) ~= "table" then return false end
+    local money = Plain(c.money)
+    if money == nil then return false end
+    at = tonumber(at) or tonumber(c.moneyAt) or tonumber(c.lastUpdate) or time()
+    local chars = Store().chars
+    local pts = chars[guid]
+    if type(pts) ~= "table" then pts = {}; chars[guid] = pts end
+    local last = pts[#pts]
+    if last then
+        if last[2] == money then return false end
+        if at < last[1] then at = last[1] end   -- never before the last point
+        -- Never into the first point: it is the balance the character was
+        -- first seen with, which every earlier total reads (Codex review of
+        -- #588: 10g then 15g in one slot lost the 5g gain).
+        if #pts > 1 and math.floor(at / SLOT) == math.floor(last[1] / SLOT) and last[1] >= SESSION_START then
+            last[1], last[2] = at, money
+            return true
+        end
+    end
+    pts[#pts + 1] = { at, money }
+    return true
+end
+
+-- A plain reading of a character's gold, before the record `c` stores it:
+-- sets moneyAt, when the gold last changed (synced, so the other account's
+-- history dates it). The money event and the scan both come here. A change is
+-- against the last readable balance: the record's, or the history's last
+-- point once a secret reading has cleared the record's. Then a balance read
+-- again unchanged keeps the date it had (Codex follow-up on #588: a gain
+-- before midnight, a secret scan, the same gold after midnight isn't today's).
+function G.StampMoney(guid, c, money, now)
+    money = Plain(money)
+    if type(c) ~= "table" or money == nil then return end
+    local known, knownAt = Plain(c.money), nil
+    if known == nil then
+        local s = rawget(_G, "AltStableGoldHistory")
+        local pts = type(s) == "table" and type(s.chars) == "table" and s.chars[guid]
+        local last = type(pts) == "table" and pts[#pts]
+        if last then known, knownAt = last[2], last[1] end
+    end
+    if money ~= known then
+        c.moneyAt = now
+    elseif c.moneyAt == nil then
+        c.moneyAt = knownAt or now
+    end
+end
+
+-- Every character's current gold, as Note does for one.
+function G.NoteAll()
+    for guid in pairs(type(AltStableDB) == "table" and AltStableDB or {}) do G.Note(guid) end
+end
+
+function G.Forget(guid)
+    local s = rawget(_G, "AltStableGoldHistory")
+    if type(s) == "table" and type(s.chars) == "table" then s.chars[guid] = nil end
+end
+
+-- A character's gold at `t`: its last point at or before then, else its first
+-- (held since before it was first seen). nil with no point.
+function G.ValueAt(guid, t)
+    local s = rawget(_G, "AltStableGoldHistory")
+    local pts = type(s) == "table" and type(s.chars) == "table" and s.chars[guid]
+    if type(pts) ~= "table" or #pts == 0 then return nil end
+    local v = pts[1][2]
+    for i = 1, #pts do
+        if pts[i][1] > t then break end
+        v = pts[i][2]
+    end
+    return v
+end
+
+-- The total at `t` over the counted characters with a point.
+function G.TotalAt(t)
+    local total, any = 0, false
+    for guid, c in pairs(type(AltStableDB) == "table" and AltStableDB or {}) do
+        if Counted(guid, c) then
+            local v = G.ValueAt(guid, t)
+            if v then total, any = total + v, true end
+        end
+    end
+    return any and total or nil
+end
+
+-- The weekly reset this week began with, and the label for it. The last 7
+-- days when the client gives nothing usable.
+function G.WeekStart(now)
+    local api = rawget(_G, "C_DateAndTime")
+    local left = api and api.GetSecondsUntilWeeklyReset and Plain(api.GetSecondsUntilWeeklyReset())
+    if left and left > 0 and left <= WEEK then return now + left - WEEK, "This week" end
+    return now - WEEK, "Last 7 days"
+end
+
+-- { session, today, week, weekLabel }, each the change in copper; nil with no
+-- history at all.
+function G.Changes(now)
+    now = now or time()
+    local current = G.TotalAt(now)
+    if current == nil then return nil end
+    local weekStart, weekLabel = G.WeekStart(now)
+    local function Since(t) return current - (G.TotalAt(t) or current) end
+    return {
+        session = Since(SESSION_START),
+        today = Since(Midnight(now)),
+        week = Since(weekStart),
+        weekLabel = weekLabel,
+    }
+end
+
+-- Older points thinned (one per local day past FINE_DAYS), the oldest dropped,
+-- and the characters no longer in AltStableDB (forgotten) dropped.
+function G.Compact(now)
+    now = now or time()
+    local chars = Store().chars
+    local fine, keep = now - FINE_DAYS * 86400, now - KEEP_DAYS * 86400
+    for guid, pts in pairs(chars) do
+        if type(AltStableDB) == "table" and AltStableDB[guid] == nil or type(pts) ~= "table" then
+            chars[guid] = nil
+        else
+            local out = {}
+            for i, p in ipairs(pts) do
+                local t = p[1]
+                local nextP = pts[i + 1]
+                local keepIt
+                if t >= fine then
+                    keepIt = true
+                elseif t >= keep then
+                    -- The day's last: the next point is another day, or fine.
+                    keepIt = not nextP or nextP[1] >= fine or DayKey(nextP[1]) ~= DayKey(t)
+                else
+                    -- The last one before the cut stays, so a total then reads it.
+                    keepIt = not nextP or nextP[1] >= keep
+                end
+                if keepIt then out[#out + 1] = p end
+            end
+            chars[guid] = out
+        end
+    end
+end
+
+G._test = {
+    SetSessionStart = function(t) SESSION_START = t end,
+    SessionStart = function() return SESSION_START end,
+}
+
+-- At login: thinned, then every record's current gold (the character played
+-- is noted again by its scan).
+local loginFrame = CreateFrame("Frame")
+loginFrame:RegisterEvent("PLAYER_LOGIN")
+loginFrame:SetScript("OnEvent", function(self)
+    self:UnregisterEvent("PLAYER_LOGIN")
+    G.Compact()
+    G.NoteAll()
+end)

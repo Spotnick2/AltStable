@@ -2684,4 +2684,57 @@ do
     end
 end
 
+-- Gold history (#507): the scan notes the gold it just read, dated now.
+do
+    local noted
+    local savedHistory = rawget(_G, "AltStableGoldHistory")
+    AltStableGoldHistory = nil
+    dofile("GoldHistory.lua")   -- the real one: its StampMoney sets moneyAt
+    local realNote = AltStable.GoldHistory.Note
+    AltStable.GoldHistory.Note = function(guid, at)
+        noted = { guid, at, AltStableDB[guid].money }
+        return realNote(guid, at)
+    end
+    AltStableDB = {}
+    AltStable.ScanCharacter()
+    check("the scan notes its gold in the history", noted and noted[1] == UnitGUID("player"))
+    eq("  dated now", noted and noted[2], time())
+    check("  after the gold is stored", noted and noted[3] ~= nil)
+    -- moneyAt: when the gold changed, synced for the other account's history.
+    local me, t0 = AltStableDB[UnitGUID("player")], time()
+    eq("  a first scan stamps moneyAt", me.moneyAt, t0)
+    WoW.now = WoW.now + 50
+    AltStable.ScanCharacter()
+    eq("  the same gold: the stamp stays", me.moneyAt, t0)
+    local realMoney = GetMoney
+    GetMoney = function() return 777 end
+    AltStable.ScanCharacter()
+    eq("  new gold: stamped now", me.moneyAt, t0 + 50)
+    -- A secret reading clears the gold; the same balance read again after
+    -- midnight is no change, so its date stays (Codex follow-up on #588).
+    GetMoney = function() return WoW.secret(777) end
+    WoW.now = t0 + 100
+    AltStable.ScanCharacter()
+    eq("  a secret reading: no gold", me.money, nil)
+    eq("    and the stamp stays", me.moneyAt, t0 + 50)
+    GetMoney = function() return 777 end
+    WoW.now = t0 + 86400
+    AltStable.ScanCharacter()
+    eq("  the same gold readable again: the stamp stays", me.moneyAt, t0 + 50)
+    GetMoney = function() return WoW.secret(800) end
+    AltStable.ScanCharacter()
+    me.moneyAt = nil            -- a record from before #507
+    GetMoney = function() return 777 end
+    AltStable.ScanCharacter()
+    eq("  no stamp yet: the history's date for that balance", me.moneyAt, t0 + 50)
+    GetMoney = function() return 900 end
+    WoW.now = t0 + 86500
+    AltStable.ScanCharacter()
+    eq("  readable again and changed: stamped now", me.moneyAt, t0 + 86500)
+    GetMoney = realMoney
+    WoW.now = t0
+    AltStable.GoldHistory = nil
+    AltStableGoldHistory = savedHistory
+end
+
 WoW.finish("test_scanner", passed, failed)
