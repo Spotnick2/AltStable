@@ -1062,10 +1062,10 @@ function AltStable.ScanCharacter()
     -- Money
     --------------------------------------------------------
 
-    local moneyBefore = char.money
-    char.money = plain(GetMoney())
+    local money = plain(GetMoney())
     -- When it changed (#507): synced, for the other account's gold history.
-    if char.money ~= nil and (char.money ~= moneyBefore or char.moneyAt == nil) then char.moneyAt = time() end
+    if AltStable.GoldHistory then AltStable.GoldHistory.StampMoney(guid, char, money, time()) end
+    char.money = money
     if AltStable.GoldHistory then AltStable.GoldHistory.Note(guid, time()) end   -- #507
 
     -- Merchant's Favor (#270): Forever's profession currency, per character.

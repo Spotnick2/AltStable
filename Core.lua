@@ -4454,7 +4454,7 @@ frame:SetScript("OnEvent", function(self, event, ...)
             if money ~= nil then
                 -- moneyAt: when it changed, synced, so the other account's
                 -- gold history dates it right (#507, Codex review of #588).
-                if AltStableDB[guid].money ~= money then AltStableDB[guid].moneyAt = time() end
+                if AltStable.GoldHistory then AltStable.GoldHistory.StampMoney(guid, AltStableDB[guid], money, time()) end
                 AltStableDB[guid].money = money
                 if AltStable.GoldHistory then AltStable.GoldHistory.Note(guid, time()) end   -- #507
                 if AltStable.RefreshSheet then AltStable.RefreshSheet() end

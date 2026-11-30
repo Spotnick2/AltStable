@@ -185,6 +185,23 @@ eq("  and stamps when it changed, for the other account", AltStableDB[ME].moneyA
 WoW.now = NOW + 50
 WoW.fire("PLAYER_MONEY")
 eq("  the same gold again: the stamp stays", AltStableDB[ME].moneyAt, NOW)
+-- A secret scan cleared the record's gold; the same balance by the event the
+-- next day is no change (Codex follow-up on #588).
+AltStableDB[ME].money = nil
+local nPts = #pts(ME)
+WoW.now = NOW + DAY
+WoW.fire("PLAYER_MONEY")
+eq("  after a secret reading, the same gold: the stamp stays", AltStableDB[ME].moneyAt, NOW)
+eq("    and no point", #pts(ME), nPts)
+AltStableDB[ME].money = nil
+GetMoney = function() return 991 end
+WoW.fire("PLAYER_MONEY")
+eq("  after a secret reading, new gold: stamped now", AltStableDB[ME].moneyAt, NOW + DAY)
+-- The record's own gold, when readable, is what a reading is compared with.
+local rec = { money = 5, moneyAt = 77 }
+G.StampMoney(ME, rec, 5, NOW + 2 * DAY)
+eq("  the record's gold first, not the history's last point", rec.moneyAt, 77)
+GetMoney = function() return 990 end
 WoW.now = NOW
 GetMoney = function() return 0 end
 

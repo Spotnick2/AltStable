@@ -97,6 +97,30 @@ function G.Note(guid, at)
     return true
 end
 
+-- A plain reading of a character's gold, before the record `c` stores it:
+-- sets moneyAt, when the gold last changed (synced, so the other account's
+-- history dates it). The money event and the scan both come here. A change is
+-- against the last readable balance: the record's, or the history's last
+-- point once a secret reading has cleared the record's. Then a balance read
+-- again unchanged keeps the date it had (Codex follow-up on #588: a gain
+-- before midnight, a secret scan, the same gold after midnight isn't today's).
+function G.StampMoney(guid, c, money, now)
+    money = Plain(money)
+    if type(c) ~= "table" or money == nil then return end
+    local known, knownAt = Plain(c.money), nil
+    if known == nil then
+        local s = rawget(_G, "AltStableGoldHistory")
+        local pts = type(s) == "table" and type(s.chars) == "table" and s.chars[guid]
+        local last = type(pts) == "table" and pts[#pts]
+        if last then known, knownAt = last[2], last[1] end
+    end
+    if money ~= known then
+        c.moneyAt = now
+    elseif c.moneyAt == nil then
+        c.moneyAt = knownAt or now
+    end
+end
+
 -- Every character's current gold, as Note does for one.
 function G.NoteAll()
     for guid in pairs(type(AltStableDB) == "table" and AltStableDB or {}) do G.Note(guid) end
