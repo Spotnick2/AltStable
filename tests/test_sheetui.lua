@@ -6803,6 +6803,64 @@ do
     check("  said in chat", chat("could not load Raid Lockouts"))
     C_AddOns.LoadAddOn = realLoad
 
+    -- An open waiting on a load is checked again when it runs (Codex
+    -- follow-up on #587). Stand-in modules, so no real one's state changes.
+    local lod = AltStable.LOD_PLUGINS
+    local nLod = #lod
+    for _, k in ipairs({ "late1", "late2", "late3" }) do
+        lod[#lod + 1] = { key = k, addon = "AltStableTest_" .. k, label = "Late " .. k }
+    end
+    local lateOpened = {}
+    local function RegisterLate(k)
+        AltStable.RegisterPlugin({ id = k, label = "Late " .. k, _isPlugin = true, OnActivate = function() end,
+            OnOpen = function() lateOpened[k] = (lateOpened[k] or 0) + 1 end })
+    end
+    AltStableConfig.plugins = {}
+
+    -- Switched off between the call and the register: not opened.
+    ok, why = AltStable.OpenSheetOn("late1")
+    check("switched off while loading: the call was accepted", ok == true and why == "loading", tostring(why))
+    AltStableConfig.plugins = { late1 = false }
+    RegisterLate("late1")
+    WoW.flushTimers()
+    eq("  switched off before it registered: not opened", lateOpened.late1, nil)
+    AltStableConfig.plugins = {}
+
+    -- A later open of a registered tab wins over one still loading.
+    AltStable.OpenSheetOn("late2")
+    opened = nil
+    ok = AltStable.OpenSheetOn("loremaster", { args = { "newer" } })
+    check("a newer open of a loaded tab: opened", ok == true and opened and opened[1] == "newer")
+    RegisterLate("late2")
+    WoW.flushTimers()
+    eq("  the older one, loaded after it, doesn't open", lateOpened.late2, nil)
+
+    -- Even when the older one's open is already set for the next frame.
+    AltStable.OpenSheetOn("late3")
+    RegisterLate("late3")          -- its open is scheduled now
+    opened = nil
+    AltStable.OpenSheetOn("loremaster", { args = { "newest" } })
+    WoW.flushTimers()
+    eq("  scheduled before the newer open: still dropped", lateOpened.late3, nil)
+    check("  the newer tab stays", opened and opened[1] == "newest")
+
+    -- A later load wins over an earlier load too.
+    lod[#lod + 1] = { key = "late4", addon = "AltStableTest_late4", label = "Late late4" }
+    lod[#lod + 1] = { key = "late5", addon = "AltStableTest_late5", label = "Late late5" }
+    AltStable.OpenSheetOn("late4")
+    AltStable.OpenSheetOn("late5")
+    RegisterLate("late4"); RegisterLate("late5")
+    WoW.flushTimers()
+    check("two loads: only the newer opens", lateOpened.late4 == nil and lateOpened.late5 == 1)
+    lod[#lod + 1] = { key = "late6", addon = "AltStableTest_late6", label = "Late late6" }
+    lod[#lod + 1] = { key = "late7", addon = "AltStableTest_late7", label = "Late late7" }
+    AltStable.OpenSheetOn("late6")
+    RegisterLate("late6")          -- scheduled
+    AltStable.OpenSheetOn("late7") -- a newer load, before that frame
+    WoW.flushTimers()
+    eq("  a newer load drops one already scheduled", lateOpened.late6, nil)
+    for i = #lod, nLod + 1, -1 do lod[i] = nil end
+
     -- A loaded module hears its toggle (the bank's button, #440).
     local heard = {}
     AltStable.RegisterPlugin({ id = "toggle440", label = "T", _isPlugin = true, OnActivate = function() end,

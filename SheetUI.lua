@@ -7659,7 +7659,11 @@ end
 --   - Not a plugin AltStable knows: false + "unknown".
 -- opts.keepGameUI: the sheet opens with the game UI up. opts.args: given to
 -- the plugin's OnOpen.
+-- The newest accepted open wins (Codex follow-up on #587): each one takes a
+-- number, and an open waiting on a load runs only if none came after it, and
+-- only if its module is still on.
 local pendingOpen
+local openSeq = 0
 local function OpenNow(id, opts)
     AltStable._keepGameUIOnOpen = opts.keepGameUI == true or nil
     local ok = AltStable._OpenPluginTab(id, unpack(opts.args or {}))
@@ -7683,12 +7687,16 @@ function AltStable.OpenSheetOn(tabId, opts)
         return false, "disabled"
     end
     if AltStable.HasPlugin and AltStable.HasPlugin(tabId) then
-        if OpenNow(tabId, opts) then return true end
+        if OpenNow(tabId, opts) then
+            openSeq, pendingOpen = openSeq + 1, nil
+            return true
+        end
         Say("The " .. entry.label .. " tab isn't available.")
         return false, "unavailable"
     end
     if AltStable.LoadPlugin and AltStable.LoadPlugin(tabId) then
-        pendingOpen = { id = tabId, opts = opts }
+        openSeq = openSeq + 1
+        pendingOpen = { id = tabId, opts = opts, seq = openSeq }
         return true, "loading"
     end
     return false, "not loaded"   -- LoadPlugin said why in chat
@@ -7701,6 +7709,8 @@ function AltStable._PluginRegistered(id)
     if not (p and p.id == id) then return end
     pendingOpen = nil
     C_Timer.After(0, function()
+        if p.seq ~= openSeq then return end   -- a newer open came after it
+        if AltStable.IsPluginEnabled and not AltStable.IsPluginEnabled(p.id) then return end
         if not OpenNow(p.id, p.opts) then Say("The tab isn't available.") end
     end)
 end

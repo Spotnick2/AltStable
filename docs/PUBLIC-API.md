@@ -170,6 +170,9 @@ It returns:
 - `false, "unknown"` for a key it doesn't know;
 - `false, "not loaded"` when the load failed, and AltStable says why in chat.
 
+A tab still loading opens only if the module is still switched on by then, and only if no later
+call opened a tab or started a load: the newest one wins.
+
 ## `AltStable.GetPortraitStatus()` → `{ due, reason, changedSlots }`
 
 Whether a new portrait capture is worth taking for the character being played (#128) -

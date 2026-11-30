@@ -3131,6 +3131,12 @@ local function BootstrapPlugin()
         },
     })
 
+    -- Switched on in Options with the bank open (Codex follow-up on #587): the
+    -- visit's BANKFRAME_OPENED came before this module loaded, so the button
+    -- is placed now.
+    local bf = rawget(_G, "BankFrame")
+    if bf and bf:IsShown() then AT_WB.EnsureBankButton() end
+
     -- Full-baseline pull when we hold no inventory at all: the peer watermark
     -- may already be ahead of data we never received, which a delta pull would
     -- never backfill. Inventory for a guid no character record mentions is

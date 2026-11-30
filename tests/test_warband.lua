@@ -2370,6 +2370,18 @@ do
     plugin.OnEnabledChanged(true)
     check("  and back", btn:IsShown())
     T.OnBankClosed()
+
+    -- Switched on in Options during a bank visit (Codex follow-up on #587):
+    -- the module loads after the visit's BANKFRAME_OPENED, so its register
+    -- places the button. Not while the bank is closed.
+    W.bankBtn = nil
+    BankFrame:Hide()
+    T.BootstrapPlugin()
+    check("registered with the bank closed: no button", W.bankBtn == nil)
+    BankFrame:Show()
+    T.BootstrapPlugin()
+    check("registered with the bank open: the button", W.bankBtn ~= nil and W.bankBtn:IsShown())
+    W.bankBtn = btn
     BankFrame = nil
 end
 
