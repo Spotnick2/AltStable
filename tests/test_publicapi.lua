@@ -107,6 +107,7 @@ eq("  guid", me.guid, ME)
 eq("internal fields do not", me.gearid_head, nil)
 -- #405: the ruleset, as a key to compare and a name to show.
 eq("the feature flag says so", AltStable.PUBLIC_API_FEATURES.ruleset, true)
+eq("OpenSheetOn has its flag (#440)", AltStable.PUBLIC_API_FEATURES.openOnTab, true)
 eq("  ruleset is RulesetOf's key", me.ruleset, AltStable.RulesetOf("Classic Beta PvE"))
 eq("  rulesetName is the player's word", me.rulesetName, "PvE")
 AltStableDB[ME].realm = "Forever PvP"

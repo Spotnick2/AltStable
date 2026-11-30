@@ -2462,6 +2462,20 @@ do
     eq("  and the next open is a real one", enters, 1)
     Cam.Enter = realEnter
 
+    -- An open that keeps the game UI up (OpenSheetOn's keepGameUI, #440):
+    -- hiding it would hide the bank, whose OnHide ends the visit (Codex
+    -- review of #587). Only that open: the setting is the setting.
+    AltStableConfig.hideGameUIOnPresentation = nil
+    sheet:Hide(); pcall(Cam.ForceRestore, Cam, "test"); SetUIVisibility(true)
+    AltStable._keepGameUIOnOpen = true
+    AltStable.EnsureSheetVisible()
+    AltStable._keepGameUIOnOpen = nil
+    check("an open that keeps the game UI: the showcase runs", Cam.active)
+    check("  with the game UI up", not Cam.uiHidden and UIParent:IsShown())
+    sheet:Hide(); pcall(Cam.ForceRestore, Cam, "test"); SetUIVisibility(true)
+    AltStable.EnsureSheetVisible()
+    check("  the next plain open hides it, as the setting says", Cam.uiHidden == true)
+
     AltStableConfig.hideGameUIOnPresentation = nil
     sheet:Hide()
     pcall(Cam.ForceRestore, Cam, "test")
@@ -6726,6 +6740,137 @@ do
     AltStable.SetCharacterHidden("h", false)
     AltStableDB, AltStableConfig.repLayout, AltStableConfig.sheetHiddenColumns = savedDB, savedLayout, savedHidden
     Open("summary")
+end
+
+------------------------------------------------------------
+-- OpenSheetOn (#440): the public door to a module's tab
+------------------------------------------------------------
+do
+    local function chat(s)
+        for _, l in ipairs(WoW.chatOut) do if tostring(l):find(s, 1, true) then return true end end
+        return false
+    end
+    local savedPlugins = AltStableConfig.plugins
+    local ok, why = AltStable.OpenSheetOn("nope")
+    check("a key AltStable doesn't know: false, unknown", ok == false and why == "unknown")
+
+    AltStableConfig.plugins = { loremaster = false }
+    WoW.chatOut = {}
+    ok, why = AltStable.OpenSheetOn("loremaster")
+    check("a module switched off: false, disabled", ok == false and why == "disabled", tostring(why))
+    check("  said in chat, by its name", chat("Loremaster is switched off"))
+
+    -- Switched on, not loaded: loaded now, opened once it registers.
+    AltStableConfig.plugins = { loremaster = true }
+    WoW.loaded.AltStableLoremaster, WoW.loadCalls = nil, {}
+    ok, why = AltStable.OpenSheetOn("loremaster", { args = { "quest", 42 } })
+    check("not loaded: loading", ok == true and why == "loading", tostring(why))
+    eq("  its addon loaded", WoW.loadCalls[1], "AltStableLoremaster")
+    local opened, keptUp, activated = nil, nil, 0
+    AltStable.RegisterPlugin({
+        id = "loremaster", label = "Loremaster", _isPlugin = true,
+        OnActivate = function() activated = activated + 1 end,
+        OnOpen = function(...) opened = { ... }; keptUp = AltStable._keepGameUIOnOpen end,
+    })
+    eq("  nothing opens in the registering frame", activated, 0)
+    WoW.flushTimers()
+    check("  its tab opens once it registered", activated == 1 and opened and opened[1] == "quest" and opened[2] == 42)
+    check("  the sheet shown", AltStable._test.frame:IsShown())
+    opened = nil
+    WoW.flushTimers()
+    check("  once", opened == nil)
+
+    -- Registered: opened at once; keepGameUI only for that open.
+    ok, why = AltStable.OpenSheetOn("loremaster", { keepGameUI = true, args = { "again" } })
+    check("registered: opened at once", ok == true and why == nil and opened and opened[1] == "again")
+    eq("  keepGameUI is up during that open", keptUp, true)
+    eq("  and gone after it", AltStable._keepGameUIOnOpen, nil)
+    AltStable.OpenSheetOn("loremaster")
+    eq("  an open without it doesn't keep the UI", keptUp, nil)
+
+    -- (What the showcase does with keepGameUI: tested with the showcase's
+    -- own block, where it still runs.)
+    local sheet = AltStable._test.frame
+
+    -- A load that fails: false, said in chat.
+    WoW.loaded.AltStableInstances = nil
+    local realLoad = C_AddOns.LoadAddOn
+    C_AddOns.LoadAddOn = function() return false, "DISABLED" end
+    WoW.chatOut = {}
+    AltStableConfig.plugins = { instances = true }
+    ok, why = AltStable.OpenSheetOn("instances")
+    check("a load that fails: false, not loaded", ok == false and why == "not loaded", tostring(why))
+    check("  said in chat", chat("could not load Raid Lockouts"))
+    C_AddOns.LoadAddOn = realLoad
+
+    -- An open waiting on a load is checked again when it runs (Codex
+    -- follow-up on #587). Stand-in modules, so no real one's state changes.
+    local lod = AltStable.LOD_PLUGINS
+    local nLod = #lod
+    for _, k in ipairs({ "late1", "late2", "late3" }) do
+        lod[#lod + 1] = { key = k, addon = "AltStableTest_" .. k, label = "Late " .. k }
+    end
+    local lateOpened = {}
+    local function RegisterLate(k)
+        AltStable.RegisterPlugin({ id = k, label = "Late " .. k, _isPlugin = true, OnActivate = function() end,
+            OnOpen = function() lateOpened[k] = (lateOpened[k] or 0) + 1 end })
+    end
+    AltStableConfig.plugins = {}
+
+    -- Switched off between the call and the register: not opened.
+    ok, why = AltStable.OpenSheetOn("late1")
+    check("switched off while loading: the call was accepted", ok == true and why == "loading", tostring(why))
+    AltStableConfig.plugins = { late1 = false }
+    RegisterLate("late1")
+    WoW.flushTimers()
+    eq("  switched off before it registered: not opened", lateOpened.late1, nil)
+    AltStableConfig.plugins = {}
+
+    -- A later open of a registered tab wins over one still loading.
+    AltStable.OpenSheetOn("late2")
+    opened = nil
+    ok = AltStable.OpenSheetOn("loremaster", { args = { "newer" } })
+    check("a newer open of a loaded tab: opened", ok == true and opened and opened[1] == "newer")
+    RegisterLate("late2")
+    WoW.flushTimers()
+    eq("  the older one, loaded after it, doesn't open", lateOpened.late2, nil)
+
+    -- Even when the older one's open is already set for the next frame.
+    AltStable.OpenSheetOn("late3")
+    RegisterLate("late3")          -- its open is scheduled now
+    opened = nil
+    AltStable.OpenSheetOn("loremaster", { args = { "newest" } })
+    WoW.flushTimers()
+    eq("  scheduled before the newer open: still dropped", lateOpened.late3, nil)
+    check("  the newer tab stays", opened and opened[1] == "newest")
+
+    -- A later load wins over an earlier load too.
+    lod[#lod + 1] = { key = "late4", addon = "AltStableTest_late4", label = "Late late4" }
+    lod[#lod + 1] = { key = "late5", addon = "AltStableTest_late5", label = "Late late5" }
+    AltStable.OpenSheetOn("late4")
+    AltStable.OpenSheetOn("late5")
+    RegisterLate("late4"); RegisterLate("late5")
+    WoW.flushTimers()
+    check("two loads: only the newer opens", lateOpened.late4 == nil and lateOpened.late5 == 1)
+    lod[#lod + 1] = { key = "late6", addon = "AltStableTest_late6", label = "Late late6" }
+    lod[#lod + 1] = { key = "late7", addon = "AltStableTest_late7", label = "Late late7" }
+    AltStable.OpenSheetOn("late6")
+    RegisterLate("late6")          -- scheduled
+    AltStable.OpenSheetOn("late7") -- a newer load, before that frame
+    WoW.flushTimers()
+    eq("  a newer load drops one already scheduled", lateOpened.late6, nil)
+    for i = #lod, nLod + 1, -1 do lod[i] = nil end
+
+    -- A loaded module hears its toggle (the bank's button, #440).
+    local heard = {}
+    AltStable.RegisterPlugin({ id = "toggle440", label = "T", _isPlugin = true, OnActivate = function() end,
+        OnEnabledChanged = function(on) heard[#heard + 1] = on end })
+    AltStable.SetPluginEnabled("toggle440", false)
+    AltStable.SetPluginEnabled("toggle440", true)
+    check("a plugin hears it switched off, then on", heard[1] == false and heard[2] == true)
+
+    AltStableConfig.plugins = savedPlugins
+    sheet:Hide()
 end
 
 WoW.finish("test_sheetui", passed, failed)

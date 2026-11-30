@@ -394,7 +394,10 @@ do
         o.shoulderMult    = tonumber(c.worldCameraShoulderMult) or 1.0
         o.orbit           = c.worldCameraContinuousOrbit == true
         o.orbitSpeed      = tonumber(c.worldCameraOrbitSpeed)
-        o.hideUI          = c.hideGameUIOnPresentation ~= false   -- Alt+Z-style clean showcase (default on)
+        -- Alt+Z-style clean showcase (default on), unless this open asked to
+        -- keep the game UI up: a shortcut on a Blizzard window, which hiding
+        -- the UI would close (the bank's OnHide ends the visit, #440).
+        o.hideUI          = c.hideGameUIOnPresentation ~= false and not AltStable._keepGameUIOnOpen
         o.salute          = c.enableWorldCameraSalute == true
         return c.enableWorldCameraPresentation ~= false
     end
@@ -7646,6 +7649,70 @@ function AltStable._OpenPluginTab(id, ...)
     if plugin.OnOpen then plugin.OnOpen(...) end
     btn:GetScript("OnClick")(btn)
     return true
+end
+
+-- The public door to a plugin's tab (#440), for a shortcut on a Blizzard
+-- window or another addon. PublicAPI.lua documents it.
+--   - A plugin switched off in Options: said in chat, false + "disabled".
+--   - Switched on but not loaded (off at login, or its load failed): loaded
+--     now, and opened once it registers (a second later, its bootstrap).
+--   - Not a plugin AltStable knows: false + "unknown".
+-- opts.keepGameUI: the sheet opens with the game UI up. opts.args: given to
+-- the plugin's OnOpen.
+-- The newest accepted open wins (Codex follow-up on #587): each one takes a
+-- number, and an open waiting on a load runs only if none came after it, and
+-- only if its module is still on.
+local pendingOpen
+local openSeq = 0
+local function OpenNow(id, opts)
+    AltStable._keepGameUIOnOpen = opts.keepGameUI == true or nil
+    local ok = AltStable._OpenPluginTab(id, unpack(opts.args or {}))
+    AltStable._keepGameUIOnOpen = nil
+    return ok
+end
+
+local function Say(msg)
+    if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cff00ccff[AltStable]|r " .. msg) end
+end
+
+function AltStable.OpenSheetOn(tabId, opts)
+    opts = type(opts) == "table" and opts or {}
+    local entry
+    for _, p in ipairs(AltStable.LOD_PLUGINS or {}) do
+        if p.key == tabId then entry = p end
+    end
+    if not entry then return false, "unknown" end
+    if AltStable.IsPluginEnabled and not AltStable.IsPluginEnabled(tabId) then
+        Say(entry.label .. " is switched off in AltStable's Options.")
+        return false, "disabled"
+    end
+    if AltStable.HasPlugin and AltStable.HasPlugin(tabId) then
+        if OpenNow(tabId, opts) then
+            openSeq, pendingOpen = openSeq + 1, nil
+            return true
+        end
+        Say("The " .. entry.label .. " tab isn't available.")
+        return false, "unavailable"
+    end
+    if AltStable.LoadPlugin and AltStable.LoadPlugin(tabId) then
+        openSeq = openSeq + 1
+        pendingOpen = { id = tabId, opts = opts, seq = openSeq }
+        return true, "loading"
+    end
+    return false, "not loaded"   -- LoadPlugin said why in chat
+end
+
+-- A plugin registered (Core's RegisterPlugin): the open that loaded it, now.
+-- Next frame, once its sidebar button exists.
+function AltStable._PluginRegistered(id)
+    local p = pendingOpen
+    if not (p and p.id == id) then return end
+    pendingOpen = nil
+    C_Timer.After(0, function()
+        if p.seq ~= openSeq then return end   -- a newer open came after it
+        if AltStable.IsPluginEnabled and not AltStable.IsPluginEnabled(p.id) then return end
+        if not OpenNow(p.id, p.opts) then Say("The tab isn't available.") end
+    end)
 end
 
 -- Takes the group's key (the item's `key`): the ruleset ("PvP") or the
