@@ -250,6 +250,34 @@ do
     AltStableWarbandDB[ALT].bags[107] = nil
 end
 
+-- The client answering a load inside the request itself (seen in game,
+-- 2026-11-29: a C stack overflow, the handler pumping again each time, one
+-- level deeper per queued item). Pumped by the loop already running instead.
+do
+    World()
+    for id = 4001, 4300 do AltStableWarbandDB[ALT].bags[id] = 1 end
+    local realRequest = C_Item.RequestLoadItemDataByID
+    local depth, deepest, asked = 0, 0, 0
+    C_Item.RequestLoadItemDataByID = function(id)
+        asked = asked + 1
+        depth = depth + 1
+        deepest = math.max(deepest, depth)
+        WoW.items[id] = { name = "Thing " .. id, classID = 7, quality = 1, icon = 1 }
+        local ev = Window().events
+        ev:GetScript("OnEvent")(ev, "ITEM_DATA_LOAD_RESULT", id, true)
+        depth = depth - 1
+    end
+    local ok, err = pcall(function() AltStable.ShowSearch(); WoW.flushTimers() end)
+    check("loads answered inside the request: no error", ok, tostring(err))
+    eq("  never more than one request deep", deepest, 1)
+    eq("  every one asked for", asked, 300)
+    eq("  and every name known", S.names[4300], "Thing 4300")
+    eq("  nothing left pending", S.outstanding + #S.queue, 0)
+    C_Item.RequestLoadItemDataByID = realRequest
+    Window():Hide()
+    for id = 4001, 4300 do AltStableWarbandDB[ALT].bags[id] = nil; WoW.items[id] = nil end
+end
+
 ------------------------------------------------------------
 -- Keeping current while open
 ------------------------------------------------------------
