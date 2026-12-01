@@ -2646,13 +2646,20 @@ do
     check("  and every divider is one pixel of the lifted sheet", ok, why)
 
     -- The scale changed while lifted, then the UI comes back: the drop puts
-    -- the parent and the old scale back, and the dividers follow that.
+    -- the parent back and, with keepLiftedScale (LibShowcase r16, #595), the
+    -- scale chosen while presented, not the one at the lift. The dividers
+    -- follow that.
+    eq("the showcase keeps a scale changed while lifted (keepLiftedScale)",
+       AltStable.Showcase and AltStable.Showcase.opts.keepLiftedScale, true)
     AltStable.SetScale(1.25)
+    check("  set while lifted, in lifted terms", near(sheet:GetScale(), 1.25 * 0.64), tostring(sheet:GetScale()))
     WoW.flushTimers()
     ok, why = allAt(pixel())
     check("AltStable's scale changed while lifted: the dividers follow", ok, why)
     pcall(Cam.ForceRestore, Cam, "test")
     check("the UI back, the sheet is under UIParent again", sheet:GetParent() == UIParent)
+    check("  at the scale chosen while presented, not the lift's (#595)", near(sheet:GetScale(), 1.25),
+          tostring(sheet:GetScale()))
     WoW.flushTimers()
     ok, why = allAt(pixel())
     check("  and its dividers are one pixel of the scale it has now", ok, why)

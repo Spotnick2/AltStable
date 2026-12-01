@@ -327,7 +327,7 @@ after LibGlass's, deployed through its own `Tools\deploy.ps1`, tests load it thr
   `AltStable.IsGameUIHidden`, `AltStable.LiftAboveHiddenUI` and
   `AltStable.SuppressExperimentalCVarPopup`. The options still live in `AltStableConfig` and are
   pushed into the instance's `opts` at every open.
-- **r3 or nothing.** The adapter needs MINOR 3+, fully loaded (`lib.ready == minor`). Anything less
+- **r16 or nothing.** The adapter needs MINOR 16+, fully loaded (`lib.ready == minor`): r16 brought `keepLiftedScale`, which AltStable turns on so a scale changed while presented is kept (#595). Anything less
   means no showcase (`IsSupported()` false), never a load error.
 - **Never a StaticPopup.** Showing one from addon code, or reparenting, raising or hooking one,
   taints Blizzard's shared dialog pool (MEASURED 70205: Quit then failed with

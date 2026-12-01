@@ -316,12 +316,13 @@ do
         end
     end
 
-    -- r3 or newer, fully loaded. r3 is the first MINOR that never touches
-    -- Blizzard's dialogs (and brings the UI back for them: onGameUIShown); an
-    -- older copy in another addon must not run our showcase. LibStub hands the
-    -- newest copy loaded, so an older one here means a newer never loaded.
-    -- Anything less: no showcase, never an error at load (IsSupported false).
-    local NEEDS_MINOR = 3
+    -- r16 or newer, fully loaded. r3 is the first MINOR that never touches
+    -- Blizzard's dialogs (and brings the UI back for them: onGameUIShown); r16
+    -- the first with keepLiftedScale, which older MINORs' New rejects as an
+    -- unknown option (#595). LibStub hands the newest copy loaded, so an older
+    -- one here means a newer never loaded. Anything less: no showcase, never
+    -- an error at load (IsSupported false).
+    local NEEDS_MINOR = 16
     local lib, minor
     if LibStub then lib, minor = LibStub:GetLibrary("LibShowcase-1.0", true) end
     local Showcase
@@ -331,6 +332,11 @@ do
             -- A function: AltStableConfig is replaced when the SavedVariables load.
             db = function() return AltStableConfig end,
             debug = CameraDebug,
+            -- AltStable's scale changed in Options while presented: the sheet
+            -- keeps it when the UI comes back, rather than the scale recorded
+            -- at the lift. While lifted it sets its scale in lifted terms
+            -- (AltStable.RestingScale, #593), which this expects (#595).
+            keepLiftedScale = true,
             -- The library has already restored everything: the camera, the UI.
             -- Close the sheet too, whatever the reason - Escape or Alt+Z
             -- ("ui-shown") so one Escape does the whole thing, and combat,

@@ -21,7 +21,7 @@ externals:
     tag: r13
   Libs/LibShowcase-1.0:
     url: https://github.com/Spotnick2/LibShowcase
-    tag: r15
+    tag: r16
   Libs/LibAccountSync-1.0:
     url: https://github.com/Spotnick2/LibAccountSync
     tag: r8
