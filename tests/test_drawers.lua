@@ -127,6 +127,7 @@ AltStable._DockedWindow = function()
     if docked then return win, closing == true, dockHost end
 end
 AltStable._DockRecheck = function() calls[#calls + 1] = "recheck" end
+AltStable._DockRaise = function() calls[#calls + 1] = "raise" end
 local asked, askedOpts = {}, nil
 AltStable.OpenSheetOn = function(id, o) asked[#asked + 1] = id; askedOpts = o; return true end
 AltStable._OpenSection = function(id, o) asked[#asked + 1] = id; askedOpts = o; return true end
@@ -362,6 +363,13 @@ Reset()
 CharacterFrame:GetScript("OnSizeChanged")(CharacterFrame)
 eq("the character window resized while docked: room rechecked", calls[1], "recheck")
 BankFrame:GetScript("OnSizeChanged")(BankFrame)
+eq("  not for a window it isn't on", #calls, 1)
+-- The window raised (the panel manager's relayout): the drawer raised with it,
+-- back over whatever came up since it docked (#597, Codex on #598).
+Reset()
+CharacterFrame:Raise()
+eq("the character window raised while docked: the drawer raised", calls[1], "raise")
+BankFrame:Raise()
 eq("  not for a window it isn't on", #calls, 1)
 
 -- The bank opening with it out: closed, and the bank, left out too, doesn't

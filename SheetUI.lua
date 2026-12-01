@@ -2884,6 +2884,21 @@ function dock.Size(w)
 end
 dock.MIN_W = 400   -- the least room a drawer docks in, whatever the tab's floor
 
+-- To the top of its strata, the sheet just above the clip frame. Fresh under
+-- UIParent the clip frame sat at the bottom of the strata, and Blizzard's
+-- windows sit there too (CharacterFrame at level 1), so every addon frame in
+-- it drew over the drawer: RestedXP's arrow at 1, its Active Targets title at
+-- 4 (measured, /fp steps as stack, #597). Raised to 50 in game, both went
+-- under it, and the sheet's 434 descendants followed its level (3..211 to
+-- 52..260). Again whenever the host is raised (Drawers.lua): the panel
+-- manager raises it on a relayout, the stats pane's for one (Codex on #598).
+function dock.Raise()
+    local clip = dock.clip
+    if not (dock.on and clip and frame) then return end
+    clip:Raise()
+    frame:SetFrameLevel(clip:GetFrameLevel() + 1)
+end
+
 function dock.Place()
     frame:ClearAllPoints()
     frame:SetPoint("TOPLEFT", dock.clip, "TOPLEFT", dock.x or 0, 0)
@@ -2936,6 +2951,7 @@ function dock.Finish(keep)
     if not keep then frame:Hide() end   -- its OnHide finds the dock already gone
     frame:SetParent(UIParent)
     frame:SetFrameStrata(s.strata or "DIALOG")
+    if s.level then frame:SetFrameLevel(s.level) end   -- its own again (#597)
     frame:SetScale(AltStableConfig and AltStableConfig.scale or 1.0)
     frame:SetClampedToScreen(true)
     if frame.maxBtn then frame.maxBtn:Show() end
@@ -2983,7 +2999,7 @@ function AltStable._DockWindow(host, opts)
     local cam = AltStableCameraPresentation
     if frame:IsShown() and cam and cam.active and cam.Exit then cam:Exit("dock") end
 
-    local s = { wantW = wantW, wantH = wantH, strata = frame:GetFrameStrata() }
+    local s = { wantW = wantW, wantH = wantH, strata = frame:GetFrameStrata(), level = frame:GetFrameLevel() }
     if maxState.on then
         s.point = maxState.point   -- Restore's place, as a saved position is
         maxState.on, maxState.point = false, nil
@@ -3007,6 +3023,7 @@ function AltStable._DockWindow(host, opts)
     clip:Show()
     frame:SetParent(clip)
     frame:SetFrameStrata(strata)
+    dock.Raise()
     frame:SetScale(AltStableConfig and AltStableConfig.scale or 1.0)
     frame:SetClampedToScreen(false)
     if frame.maxBtn then frame.maxBtn:Hide() end
@@ -3059,6 +3076,7 @@ function AltStable._DockedWindow()
     return frame, dock.closing == true, dock.host
 end
 AltStable._test.dock = dock
+AltStable._DockRaise = dock.Raise   -- Drawers.lua: the host raised (#597)
 -- Drawers.lua: the host resized under the drawer (the character window's
 -- stats pane). Out of room for the floor, it leaves the dock; otherwise the
 -- sheet is sized again to the room there is now and laid out if that changed

@@ -249,6 +249,14 @@ function D.Ensure(key)
         host:HookScript("OnSizeChanged", function()
             if D.Docked(key) and AltStable._DockRecheck then AltStable._DockRecheck() end
         end)
+        -- The window raised (the panel manager's relayout, the stats pane's
+        -- for one): the drawer back to the top with it, over whatever came
+        -- up since it docked (Codex on #598).
+        if type(host.Raise) == "function" then
+            hooksecurefunc(host, "Raise", function()
+                if D.Docked(key) and AltStable._DockRaise then AltStable._DockRaise() end
+            end)
+        end
     end
     if host:IsShown() then D.Shown(key) else spec.tab:SetShown(D.Allowed(key)); D.Place(key) end
     return spec.tab
