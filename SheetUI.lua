@@ -2884,6 +2884,21 @@ function dock.Size(w)
 end
 dock.MIN_W = 400   -- the least room a drawer docks in, whatever the tab's floor
 
+-- To the top of its strata, the sheet just above the clip frame. Fresh under
+-- UIParent the clip frame sat at the bottom of the strata, and Blizzard's
+-- windows sit there too (CharacterFrame at level 1), so every addon frame in
+-- it drew over the drawer: RestedXP's arrow at 1, its Active Targets title at
+-- 4 (measured, /fp steps as stack, #597). Raised to 50 in game, both went
+-- under it, and the sheet's 434 descendants followed its level (3..211 to
+-- 52..260). Again whenever the host is raised (Drawers.lua): the panel
+-- manager raises it on a relayout, the stats pane's for one (Codex on #598).
+function dock.Raise()
+    local clip = dock.clip
+    if not (dock.on and clip and frame) then return end
+    clip:Raise()
+    frame:SetFrameLevel(clip:GetFrameLevel() + 1)
+end
+
 function dock.Place()
     frame:ClearAllPoints()
     frame:SetPoint("TOPLEFT", dock.clip, "TOPLEFT", dock.x or 0, 0)
@@ -3005,15 +3020,10 @@ function AltStable._DockWindow(host, opts)
     clip:SetClipsChildren(true)
     local strata = host:GetFrameStrata() or "MEDIUM"
     clip:SetFrameStrata(strata)
-    -- At the host's level too, the sheet just above: the drawer stacks as the
-    -- window it is attached to. Fresh under UIParent, the clip frame sat at
-    -- the bottom of the strata, under any addon frame there (RestedXP's
-    -- arrow, Decursive's, #597).
-    clip:SetFrameLevel(host:GetFrameLevel() or 1)
     clip:Show()
     frame:SetParent(clip)
     frame:SetFrameStrata(strata)
-    frame:SetFrameLevel(clip:GetFrameLevel() + 1)
+    dock.Raise()
     frame:SetScale(AltStableConfig and AltStableConfig.scale or 1.0)
     frame:SetClampedToScreen(false)
     if frame.maxBtn then frame.maxBtn:Hide() end
@@ -3066,6 +3076,7 @@ function AltStable._DockedWindow()
     return frame, dock.closing == true, dock.host
 end
 AltStable._test.dock = dock
+AltStable._DockRaise = dock.Raise   -- Drawers.lua: the host raised (#597)
 -- Drawers.lua: the host resized under the drawer (the character window's
 -- stats pane). Out of room for the floor, it leaves the dock; otherwise the
 -- sheet is sized again to the room there is now and laid out if that changed

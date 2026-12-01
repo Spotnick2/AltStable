@@ -7130,10 +7130,15 @@ do
     eq("  the clip frame never resizes: to the screen's corner", select(2, clip:GetPoint(2)), UIParent)
     eq("  in the bank's strata", f:GetFrameStrata(), "HIGH")
     eq("  the clip frame too", clip:GetFrameStrata(), "HIGH")
-    -- At the bank's level, the sheet above it: nothing in that strata that
-    -- the bank is over draws over the drawer (#597).
-    eq("  the clip frame at the bank's level", clip:GetFrameLevel(), 40)
-    eq("  the sheet just above it", f:GetFrameLevel(), 41)
+    -- Raised to the top of its strata, the sheet just above the clip frame:
+    -- addon frames there (RestedXP's arrow, at the bottom with Blizzard's
+    -- windows) go under the drawer (#597).
+    local raisedTo = clip:GetFrameLevel()
+    check("  the clip frame raised (the stub's Raise moves its level)", raisedTo > 1, tostring(raisedTo))
+    eq("  the sheet just above it", f:GetFrameLevel(), raisedTo + 1)
+    AltStable._DockRaise()
+    check("  raised again (the host raised): higher", clip:GetFrameLevel() > raisedTo, tostring(clip:GetFrameLevel()))
+    eq("  the sheet still just above", f:GetFrameLevel(), clip:GetFrameLevel() + 1)
     check("  not clamped (it starts off its own left edge)", not f:IsClampedToScreen())
     check("  maximize and the sidebar button hidden", not f.maxBtn:IsShown() and not f.navBtn:IsShown())
     eq("  the sidebar shows icons only", f.sidebar:GetWidth(), 55)
@@ -7248,6 +7253,8 @@ do
     check("  under UIParent again", f:GetParent() == UIParent)
     eq("  in its own strata", f:GetFrameStrata(), "DIALOG")
     eq("  at its own level", f:GetFrameLevel(), levelBefore)
+    AltStable._DockRaise()
+    eq("  a host raised after: the floating sheet's level untouched", f:GetFrameLevel(), levelBefore)
     check("  clamped", f:IsClampedToScreen())
     p, rel, rp, x0 = f:GetPoint(1)
     check("  where the player left it", p == "TOPLEFT" and rel == UIParent and x0 == 120, tostring(x0))
