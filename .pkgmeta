@@ -78,6 +78,9 @@ ignore:
   - AGENTS.md
   - CLAUDE.md
   - README.md
+  # The CurseForge description: tracked since v1.19.0 (RELEASING.md §1), pasted
+  # into CurseForge and Wago by hand, never shipped.
+  - README.curseforge.md
   - CHANGELOG.md
   - Media/Raids/README.md
   # Scene documentation. The .tga files beside these DO ship - they are what the

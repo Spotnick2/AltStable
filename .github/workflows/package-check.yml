@@ -206,10 +206,12 @@ jobs:
           fi
 
           # Development files must not ship. Tools/ carries the probe and the API
-          # dumper; tests/ and docs/ are the working notes.
+          # dumper; tests/ and docs/ are the working notes. README.curseforge.md is
+          # the CurseForge description, tracked since v1.19.0 and pasted by hand.
           for pat in '^AltStable/tests/' '^AltStable/Tools/' '^AltStable/docs/' \
                      '^AltStable/\.github/' '^AltStable/\.claude/' \
                      'AGENTS\.md$' 'CLAUDE\.md$' 'CHANGELOG\.md$' \
+                     '^AltStable/README\.curseforge\.md$' \
                      '^AltStable/Plugins/' '^AltStable/Media/Glass/'; do
             if grep -qE "$pat" files.txt; then
               echo "SHOULD NOT be in the package ($pat):"

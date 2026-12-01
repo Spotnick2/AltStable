@@ -216,7 +216,7 @@ Releases are bare tags from v0.10.0 on (the addon is public; see RUNBOOK "Releas
 notes (`manual-changelog`), and is itself ignored so it does not ship inside the addon.
 
 **A release tag (`vX.Y.Z`, not an alpha or beta) updates both READMEs** in its prep PR (RELEASING.md
-§3): `README.md` and the untracked `README.curseforge.md` describe what the release does (features,
+§3): `README.md` and `README.curseforge.md` (tracked since v1.19.0, in `.pkgmeta`'s ignore) describe what the release does (features,
 commands, options, limits, screenshots) and nothing it no longer does. The PR body says whether
 `README.curseforge.md` changed, since the owner pastes it into CurseForge and Wago after the release.
 The CurseForge copy has no `<...>` and no bullet lists: CurseForge escapes the first and draws the
