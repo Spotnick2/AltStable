@@ -2339,9 +2339,11 @@ do
     -- The sheet's dock (SheetUI's own tests cover it): recorded here.
     local win = CreateFrame("Frame", nil, UIParent)
     local docked, closing, calls = nil, nil, {}
+    local noRoom = false
     AltStable._DockWindow = function(host, opts)
         calls[#calls + 1] = "dock"
         check("  docked on the bank", host == BankFrame)
+        if noRoom then return false, "room" end
         if docked then closing = false; return true end
         docked, closing = opts, false
         opts.open()
@@ -2397,6 +2399,23 @@ do
     eq("the hover is ours", tab:GetTooltipTextSetupFunction()(tt), true)
     eq("  it names the tab", lines[1], "AltStable: Warband Bank")
     eq("  and says what it holds", lines[2], "Every character's bags, bank and mail.")
+
+    -- No room right of the bank for the drawer (Codex on #591): a click opens
+    -- the window floating, unremembered; the tab stays unlit.
+    noRoom = true
+    Up(tab)
+    eq("no room: the dock tried", calls[1], "dock")
+    eq("  the sheet opened floating, on the Warband tab", askedId, "warband")
+    eq("  keeping the game UI up", askedOpts and askedOpts.keepGameUI, true)
+    check("  the tab unlit", not Lit(tab))
+    eq("  not remembered out", W.DrawerRemembered(), false)
+    AltStableConfig.bankDrawer = { [WoW.player.guid] = true }
+    askedId = nil
+    BankFrame:Hide(); BankFrame:Show()
+    eq("  left out, no room at the visit: tried", calls[2], "dock")
+    eq("  but nothing floats up by itself", askedId, nil)
+    AltStableConfig.bankDrawer = nil
+    noRoom, calls, askedId, askedOpts = false, {}, nil, nil
 
     -- A click pulls the drawer out on the Warband tab, through the public
     -- door, keeping the game UI up (Codex review of #587).
@@ -2509,6 +2528,22 @@ do
     W.Focus("Player-1", 2318)
     plugin.OnOpen("bank")
     eq("opened from the bank: a search's one-item view is dropped", W.focus, nil)
+    -- Already up when the drawer opens, it isn't activated again: its size
+    -- is asked for here, for the sidebar as it is now (Codex on #591).
+    do
+        local heldReq, heldMin, heldActive = AltStable.RequestPluginSize, AltStable.EnsureWindowMinSize, W.isActive
+        local asked = {}
+        AltStable.RequestPluginSize = function(w) asked[#asked + 1] = "size " .. w end
+        AltStable.EnsureWindowMinSize = function(w) asked[#asked + 1] = "floor" end
+        W.isActive = false
+        plugin.OnOpen("bank")
+        eq("  not up: its activation sizes it, not this", #asked, 0)
+        W.isActive = true
+        plugin.OnOpen("bank")
+        eq("  up already: its preferred size asked again", asked[1] and asked[1]:match("^size"), "size")
+        eq("  then its floor", asked[2], "floor")
+        AltStable.RequestPluginSize, AltStable.EnsureWindowMinSize, W.isActive = heldReq, heldMin, heldActive
+    end
     W.Focus("Player-1", 2318)
     plugin.OnOpen("item", "Player-1", 2589)
     eq("  the item search still focuses its item", W.focus and W.focus.itemID, 2589)

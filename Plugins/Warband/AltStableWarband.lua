@@ -846,19 +846,23 @@ end
 
 -- Out: the sheet docked on the Warband tab, through the public door, on the
 -- saved view (OnOpen "bank").
-function AT_WB.OpenDrawer()
+-- No room right of the bank for the tab at its floor (a small screen, a large
+-- UI scale): a click opens the window floating, as #440's button did; the
+-- bank's own visit (`auto`) opens nothing.
+function AT_WB.OpenDrawer(auto)
     local bf = rawget(_G, "BankFrame")
     if not (bf and AltStable._DockWindow) then return false end
+    local function open()
+        if AltStable.OpenSheetOn then
+            AltStable.OpenSheetOn(ADDON_ID, { keepGameUI = true, args = { "bank" } })
+        end
+    end
     local ok = AltStable._DockWindow(bf, {
-        open = function()
-            if AltStable.OpenSheetOn then
-                AltStable.OpenSheetOn(ADDON_ID, { keepGameUI = true, args = { "bank" } })
-            end
-        end,
+        open       = open,
         onClose    = function() AT_WB.ShutDrawer() end,   -- the window's x
         onUndocked = function() AT_WB.PlaceBankTabs(); AT_WB.PaintTab() end,
     })
-    if ok then AT_WB.RememberDrawer(true) end
+    if ok then AT_WB.RememberDrawer(true) elseif not auto then open() end
     AT_WB.PlaceBankTabs()
     AT_WB.PaintTab()
     return ok and true or false
@@ -906,7 +910,7 @@ function AT_WB.OnBankShown()
     AT_WB.bankTab:SetShown(AT_WB.TabAllowed())
     AT_WB.PlaceBankTabs()
     if AT_WB.TabAllowed() and AT_WB.DrawerRemembered() and not AT_WB.Drawer() then
-        AT_WB.OpenDrawer()
+        AT_WB.OpenDrawer(true)
     end
     AT_WB.PaintTab()
 end
@@ -3223,7 +3227,14 @@ local function BootstrapPlugin()
                 -- The bank's drawer (#446): the saved view, not a search's
                 -- one-item view left up.
                 AT_WB.ClearFocus()
-                if AT_WB.isActive then AT_WB.Refresh() end
+                -- Already up, it isn't activated again: its size is asked
+                -- for here, for the sidebar as it is now - the drawer's icons
+                -- only, or the full one floating (Codex on #591).
+                if AT_WB.isActive then
+                    AT_WB.RequestPreferredSize()
+                    AT_WB.HoldMinSize()
+                    AT_WB.Refresh()
+                end
             end
         end,
         OnSerialize   = function(g, s) return SerializePlayer(g, s) end,

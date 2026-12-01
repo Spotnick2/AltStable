@@ -2453,6 +2453,7 @@ function AltStable.EnsureWindowMinSize(w, h)
     -- Docked, the drawer's height is the dock's, and a floor raises it
     -- (Warband's 470 under the title, over the bank's 460).
     if dock.on then
+        if w > (dock.minW or 0) then dock.minW = w end
         if h > dock.h then dock.h = h end
         if cw >= w and ch >= dock.h then return end
         ResizeFrame(math.max(wantW or cw, w), dock.h)
@@ -2808,15 +2809,22 @@ function dock.Units(v, region)
     if fs <= 0 then fs = 1 end
     return (v or 0) * ((region and region:GetEffectiveScale()) or 1) / fs
 end
-function dock.Size(w)
+-- The room right of the host, less the side tabs' strip.
+function dock.Room()
     local host = dock.host
     local right = host and host:GetRight()
-    if right and UIParent then
-        local room = dock.Units(UIParent:GetWidth(), UIParent) - dock.Units(right, host) - dock.EDGE
-        if room > 200 and w > room then w = room end
-    end
+    if not (right and UIParent) then return nil end
+    return dock.Units(UIParent:GetWidth(), UIParent) - dock.Units(right, host) - dock.EDGE
+end
+-- Narrowed to the room, never under the tab's floor (dock.minW, from
+-- EnsureWindowMinSize): a toolbar narrower than its floor loses controls.
+-- A host with less room than the floor is refused at docking (Codex on #591).
+function dock.Size(w)
+    local room = dock.Room()
+    if room and w > room then w = math.max(room, dock.minW or 0) end
     return w, dock.h
 end
+dock.MIN_W = 400   -- the least room a drawer docks in, whatever the tab's floor
 
 function dock.Place()
     frame:ClearAllPoints()
@@ -2865,6 +2873,7 @@ function dock.Finish()
     dock.StopSlide()
     local s, after = dock.saved or {}, dock.onUndocked
     dock.on, dock.host, dock.saved, dock.onClose, dock.onUndocked = false, nil, nil, nil, nil
+    dock.minW = nil
     FinishWindowAnimation()
     frame:Hide()   -- its OnHide finds the dock already gone
     frame:SetParent(UIParent)
@@ -2918,7 +2927,7 @@ function AltStable._DockWindow(host, opts)
     end
     dock.on, dock.host, dock.saved = true, host, s
     dock.onClose, dock.onUndocked = opts.onClose, opts.onUndocked
-    dock.busy = true
+    dock.busy, dock.minW = true, nil
 
     local clip = dock.clip or CreateFrame("Frame", nil, UIParent)
     dock.clip = clip
@@ -2945,6 +2954,14 @@ function AltStable._DockWindow(host, opts)
     if opts.open then opts.open() end
     FinishWindowAnimation()
     dock.busy = nil
+    -- No room for the tab at its floor: not docked, the window put back as it
+    -- was and closed. The caller opens it floating instead.
+    local room = dock.Room()
+    if room and room < math.max(dock.minW or 0, dock.MIN_W) then
+        dock.onUndocked = nil   -- it never docked, as far as the caller knows
+        dock.Finish()
+        return false, "room"
+    end
     -- Measured once the tab has sized it: the slide starts flush behind the host.
     dock.x = -(frame:GetWidth() or 0)
     dock.Place()
@@ -2955,6 +2972,12 @@ end
 -- Slide back in and undock (`slide`), or undock at once.
 function AltStable._UndockWindow(slide)
     if not dock.on then return false end
+    -- A resize on its way (Single to Combined) lands first: the slide measures
+    -- the width it ends at, and the trip's settle can't put the anchor it
+    -- measured, flush with the host, back mid-slide (Codex on #591). Docking
+    -- needs no such step: a slide out runs only from rest or a slide in, and
+    -- no trip starts while the drawer moves (WindowAnimEnabled).
+    FinishWindowAnimation()
     if slide and frame:IsVisible() then
         dock.Slide(-(frame:GetWidth() or 0), dock.Finish)
     else

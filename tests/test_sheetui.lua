@@ -6916,13 +6916,16 @@ do
     local fullSidebar = f.sidebar:GetWidth()
 
     -- A tab like Warband: its preferred size, then its floor under the title.
-    local acts = 0
+    -- Already up, it sizes itself again from OnOpen, as Warband does.
+    local acts, isUp = 0, false
+    local function Size446()
+        AltStable.RequestPluginSize(740)
+        AltStable.EnsureWindowMinSize(AltStable.LAYOUT.SIDEBAR_WIDTH + 1 + 740, 30 + 1 + 470)
+    end
     AltStable.RegisterPlugin({ id = "dock446", label = "Dock 446", _isPlugin = true,
-        OnActivate = function()
-            acts = acts + 1
-            AltStable.RequestPluginSize(740)
-            AltStable.EnsureWindowMinSize(AltStable.LAYOUT.SIDEBAR_WIDTH + 1 + 740, 30 + 1 + 470)
-        end })
+        OnActivate = function() acts = acts + 1; isUp = true; Size446() end,
+        OnDeactivate = function() isUp = false end,
+        OnOpen = function() if isUp then Size446() end end })
     local bank = CreateFrame("Frame", "TestBank446", UIParent)
     bank:SetSize(560, 460)
     bank:SetFrameStrata("HIGH")
@@ -6999,10 +7002,33 @@ do
     eq("  the width is the request's", f:GetWidth(), 1000)
     -- Short of room right of the bank, it narrows, keeping room for the tabs.
     -- (The stub works the bank's edge out from its anchors: given here.)
-    bank.GetRight = function() return UIParent:GetWidth() - 600 end
+    local floorW = AltStable.LAYOUT.SIDEBAR_WIDTH + 1 + 740
+    eq("the tab's floor is the dock's", dock.minW, floorW)
+    bank.GetRight = function() return UIParent:GetWidth() - 1000 end
     AltStable.RequestWindowSize(5000, 300)
-    eq("the screen's right edge narrows it", f:GetWidth(), 600 * UIParent:GetEffectiveScale() / f:GetEffectiveScale() - dock.EDGE)
+    local roomW = 1000 * UIParent:GetEffectiveScale() / f:GetEffectiveScale() - dock.EDGE
+    check("the screen's right edge narrows it", math.abs(f:GetWidth() - roomW) < 0.01, tostring(f:GetWidth()))
+    -- Less room than the tab's floor: the floor holds, or its toolbar loses
+    -- controls (Codex on #591).
+    bank.GetRight = function() return UIParent:GetWidth() - 300 end
+    AltStable.RequestWindowSize(5000, 300)
+    eq("  never under the tab's floor", f:GetWidth(), floorW)
     bank.GetRight = nil
+    AltStable.RequestWindowSize(796, 300)
+
+    -- A resize on its way when the drawer shuts (Single to Combined, then the
+    -- tab at once): it lands first, and the slide measures its end width.
+    AltStable.AnimateWindowChange(function() AltStable.RequestWindowSize(1000, 300) end)
+    local trip = T.WindowAnimRunner()
+    check("a resize while out is a trip", trip and trip:GetScript("OnUpdate") ~= nil)
+    AltStable._UndockWindow(true)
+    check("  shutting lands it first", trip:GetScript("OnUpdate") == nil)
+    eq("  at its end width", f:GetWidth(), 1000)
+    tick(0.1)
+    check("  the slide measured from that width", math.abs(X() + 1000 * (1 - 0.5 * 0.5)) < 0.5, tostring(X()))
+    AltStable._DockWindow(bank, opts)
+    tick(0.3)
+    eq("  out again", X(), 0)
     AltStable.RequestWindowSize(796, 300)
 
     -- The x: the bank's tab shuts it.
@@ -7080,6 +7106,33 @@ do
     -- Another host while docked: refused.
     AltStable._DockWindow(bank, opts)
     eq("a second host while docked: refused", AltStable._DockWindow(CreateFrame("Frame"), opts), false)
+    AltStable._UndockWindow(false)
+
+    -- No room right of the bank for the tab's floor: not docked at all, and
+    -- the window back as it was, for the caller to open floating.
+    f:ClearAllPoints(); f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 70, -50)
+    local narrow = CreateFrame("Frame", nil, UIParent)
+    narrow:SetSize(560, 460)
+    -- Room for a drawer (over dock.MIN_W), not for this tab's floor.
+    narrow.GetRight = function() return UIParent:GetWidth() - 600 end
+    check("  (a room between the two)", (function()
+        local h = dock.host; dock.host = narrow
+        local r = dock.Room(); dock.host = h
+        return r > dock.MIN_W and r < AltStable.LAYOUT.SIDEBAR_WIDTH + 1 + 740
+    end)())
+    local u0 = undocks
+    local ok, why = AltStable._DockWindow(narrow, opts)
+    eq("no room for the floor: refused", ok, false)
+    eq("  saying why", why, "room")
+    eq("  not docked", AltStable._DockedWindow(), nil)
+    check("  closed", not f:IsShown())
+    check("  under UIParent", f:GetParent() == UIParent and f:IsClampedToScreen())
+    p, rel, rp, x0 = f:GetPoint(1)
+    check("  where it was", rel == UIParent and x0 == 70, tostring(x0))
+    eq("  never docked, so no undock callback", undocks, u0)
+    eq("  the floor forgotten", dock.minW, nil)
+    narrow.GetRight = function() return UIParent:GetWidth() - 2000 end
+    eq("  room enough later: docks", AltStable._DockWindow(narrow, opts), true)
     AltStable._UndockWindow(false)
 
     AltStableConfig.enableOpenAnimation, AltStableConfig.sidebarCompact = savedAnim, savedCompact
