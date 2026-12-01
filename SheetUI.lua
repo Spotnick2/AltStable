@@ -2936,6 +2936,7 @@ function dock.Finish(keep)
     if not keep then frame:Hide() end   -- its OnHide finds the dock already gone
     frame:SetParent(UIParent)
     frame:SetFrameStrata(s.strata or "DIALOG")
+    if s.level then frame:SetFrameLevel(s.level) end   -- its own again (#597)
     frame:SetScale(AltStableConfig and AltStableConfig.scale or 1.0)
     frame:SetClampedToScreen(true)
     if frame.maxBtn then frame.maxBtn:Show() end
@@ -2983,7 +2984,7 @@ function AltStable._DockWindow(host, opts)
     local cam = AltStableCameraPresentation
     if frame:IsShown() and cam and cam.active and cam.Exit then cam:Exit("dock") end
 
-    local s = { wantW = wantW, wantH = wantH, strata = frame:GetFrameStrata() }
+    local s = { wantW = wantW, wantH = wantH, strata = frame:GetFrameStrata(), level = frame:GetFrameLevel() }
     if maxState.on then
         s.point = maxState.point   -- Restore's place, as a saved position is
         maxState.on, maxState.point = false, nil
@@ -3004,9 +3005,15 @@ function AltStable._DockWindow(host, opts)
     clip:SetClipsChildren(true)
     local strata = host:GetFrameStrata() or "MEDIUM"
     clip:SetFrameStrata(strata)
+    -- At the host's level too, the sheet just above: the drawer stacks as the
+    -- window it is attached to. Fresh under UIParent, the clip frame sat at
+    -- the bottom of the strata, under any addon frame there (RestedXP's
+    -- arrow, Decursive's, #597).
+    clip:SetFrameLevel(host:GetFrameLevel() or 1)
     clip:Show()
     frame:SetParent(clip)
     frame:SetFrameStrata(strata)
+    frame:SetFrameLevel(clip:GetFrameLevel() + 1)
     frame:SetScale(AltStableConfig and AltStableConfig.scale or 1.0)
     frame:SetClampedToScreen(false)
     if frame.maxBtn then frame.maxBtn:Hide() end

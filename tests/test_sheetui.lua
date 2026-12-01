@@ -7109,6 +7109,7 @@ do
     local bank = CreateFrame("Frame", "TestBank446", UIParent)
     bank:SetSize(560, 460)
     bank:SetFrameStrata("HIGH")
+    bank:SetFrameLevel(40)
     local closes, undocks = 0, 0
     local opts = {
         open = function() AltStable._OpenPluginTab("dock446") end,
@@ -7117,6 +7118,8 @@ do
     }
 
     eq("no host: no dock", AltStable._DockWindow(nil, opts), false)
+    local levelBefore = f:GetFrameLevel()
+    check("  (the sheet's own level isn't the drawer's)", levelBefore ~= 41, tostring(levelBefore))
     eq("docks beside the bank", AltStable._DockWindow(bank, opts), true)
     local clip = dock.clip
     check("  the window is shown", f:IsShown())
@@ -7127,6 +7130,10 @@ do
     eq("  the clip frame never resizes: to the screen's corner", select(2, clip:GetPoint(2)), UIParent)
     eq("  in the bank's strata", f:GetFrameStrata(), "HIGH")
     eq("  the clip frame too", clip:GetFrameStrata(), "HIGH")
+    -- At the bank's level, the sheet above it: nothing in that strata that
+    -- the bank is over draws over the drawer (#597).
+    eq("  the clip frame at the bank's level", clip:GetFrameLevel(), 40)
+    eq("  the sheet just above it", f:GetFrameLevel(), 41)
     check("  not clamped (it starts off its own left edge)", not f:IsClampedToScreen())
     check("  maximize and the sidebar button hidden", not f.maxBtn:IsShown() and not f.navBtn:IsShown())
     eq("  the sidebar shows icons only", f.sidebar:GetWidth(), 55)
@@ -7240,6 +7247,7 @@ do
     check("  closed", not f:IsShown())
     check("  under UIParent again", f:GetParent() == UIParent)
     eq("  in its own strata", f:GetFrameStrata(), "DIALOG")
+    eq("  at its own level", f:GetFrameLevel(), levelBefore)
     check("  clamped", f:IsClampedToScreen())
     p, rel, rp, x0 = f:GetPoint(1)
     check("  where the player left it", p == "TOPLEFT" and rel == UIParent and x0 == 120, tostring(x0))
