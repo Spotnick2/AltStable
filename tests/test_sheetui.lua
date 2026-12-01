@@ -5196,29 +5196,88 @@ do
     end
 end
 
--- #446: the bank's Warband tab, on unless switched off, applied at once.
+-- The drawers' door to the sheet's own tabs (#445, #442).
 do
-    local cb = AltStable._test.OptWarbandBankTab
-    check("Options has the bank's Warband tab box", cb ~= nil)
-    if cb then
-        local held, heldApply = AltStableConfig.warbandBankTab, AltStable.ApplyWarbandBankTab
-        local applied = {}
-        AltStable.ApplyWarbandBankTab = function() applied[#applied + 1] = AltStableConfig.warbandBankTab end
-        AltStableConfig.warbandBankTab = nil
-        check("  never chosen: on", cb._getter() == true)
-        eq("  its label", cb.label:GetText(), "Warband tab at the bank")
-        check("  says what off does", (cb.desc and cb.desc:GetText() or ""):find("Off: no tab and no drawer%.$") ~= nil)
-        cb:SetChecked(false); cb:GetScript("OnClick")(cb)
-        eq("  unticking saves false", AltStableConfig.warbandBankTab, false)
-        eq("  and applies it at once", applied[1], false)
-        cb:SetChecked(true); cb:GetScript("OnClick")(cb)
-        eq("  ticking saves true", AltStableConfig.warbandBankTab, true)
-        eq("  and applies it", applied[2], true)
-        AltStable.ApplyWarbandBankTab = nil
-        cb:SetChecked(false); cb:GetScript("OnClick")(cb)
-        eq("  the module not loaded: saved all the same", AltStableConfig.warbandBankTab, false)
-        AltStableConfig.warbandBankTab, AltStable.ApplyWarbandBankTab = held, heldApply
+    local T = AltStable._test
+    local f = T.frame
+    if f:IsShown() then f:Hide() end
+    eq("an unknown tab: nothing", AltStable._OpenSection("nope"), false)
+    eq("a view of a tab (Cooldowns): not a door", AltStable._OpenSection("cooldowns"), false)
+    check("  the sheet left shut", not f:IsShown())
+    eq("Skills: opened", AltStable._OpenSection("skills"), true)
+    AltStable.FinishOpenAnimation()
+    check("  the sheet up", f:IsShown())
+    eq("  on Skills", T.ActiveSection().id, "skills")
+    eq("Account Summary: switched to", AltStable._OpenSection("summary"), true)
+    AltStable.FinishWindowAnimation()
+    eq("  on it", T.ActiveSection().id, "summary")
+    local w0 = f:GetWidth()
+    f:SetSize(300, 300)   -- the window changed under it (the drawer's sidebar)
+    eq("  again, already up: stays", AltStable._OpenSection("summary"), true)
+    eq("  still on it", T.ActiveSection().id, "summary")
+    eq("  laid out again for the window as it is", f:GetWidth(), w0)
+    f:Hide()
+    -- From a Blizzard window's tab, floating: the game UI kept up while the
+    -- sheet shows, or the presentation hides that window (Codex on #592).
+    local seen
+    local heldEnsure = AltStable.EnsureSheetVisible
+    AltStable.EnsureSheetVisible = function() seen = AltStable._keepGameUIOnOpen; return heldEnsure() end
+    AltStable._OpenSection("summary", { keepGameUI = true })
+    eq("opened with keepGameUI: the game UI kept while it shows", seen, true)
+    eq("  the flag cleared after", AltStable._keepGameUIOnOpen, nil)
+    f:Hide()
+    AltStable._OpenSection("summary")
+    eq("  without it: not kept", seen, nil)
+    AltStable.EnsureSheetVisible = heldEnsure
+    f:Hide()
+end
+
+-- #446, #445, #442: a tab on each game window, each on unless switched off,
+-- applied at once to that window.
+do
+    local rows = AltStable._test.OptDrawerTabs or {}
+    local want = {
+        { key = "bank", setting = "drawerBank", label = "Warband tab at the bank" },
+        { key = "character", setting = "drawerCharacter", label = "Account Summary tab on the character window" },
+        { key = "profession", setting = "drawerProfession", label = "Skills tab on the profession window" },
+        { key = "legacy", setting = "drawerLegacy", label = "Legacy Challenges tab on the Legacy window" },
+    }
+    local settingOf = {}
+    for _, w in ipairs(want) do settingOf[w.key] = w.setting end
+    local heldDrawers = AltStable.Drawers
+    local applied = {}
+    AltStable.Drawers = { Apply = function(k) applied[#applied + 1] = k .. "=" .. tostring(AltStableConfig[settingOf[k]]) end }
+    local prevY
+    for _, w in ipairs(want) do
+        local cb = rows[w.key]
+        check("Options has the " .. w.key .. " window's tab box", cb ~= nil)
+        if cb then
+            local held = AltStableConfig[w.setting]
+            AltStableConfig[w.setting] = nil
+            check("  never chosen: on", cb._getter() == true)
+            eq("  its label", cb.label:GetText(), w.label)
+            check("  says what off does", (cb.desc and cb.desc:GetText() or ""):find("Off: no tab and no drawer%.$") ~= nil)
+            applied = {}
+            cb:SetChecked(false); cb:GetScript("OnClick")(cb)
+            eq("  unticking saves false", AltStableConfig[w.setting], false)
+            eq("  and applies it to its window, at once", applied[1], w.key .. "=false")
+            cb:SetChecked(true); cb:GetScript("OnClick")(cb)
+            eq("  ticking saves true", AltStableConfig[w.setting], true)
+            eq("  and applies it", applied[2], w.key .. "=true")
+            local _, _, _, _, cy = cb:GetPoint(1)
+            if prevY then check("  under the one before", cy < prevY, tostring(cy)) end
+            prevY = cy
+            AltStableConfig[w.setting] = held
+        end
     end
+    AltStable.Drawers = nil
+    local cb = rows.bank
+    if cb then
+        cb:SetChecked(false); cb:GetScript("OnClick")(cb)
+        eq("the drawers not loaded: saved all the same", AltStableConfig.drawerBank, false)
+        AltStableConfig.drawerBank = nil
+    end
+    AltStable.Drawers = heldDrawers
 end
 
 -- #312: mailbox items, on unless switched off.
@@ -5742,7 +5801,7 @@ do
     eq("  with their faction and ruleset options", On(T.OptTooltipFilter.faction), pages.general)
     eq("  the wishlist on recipe tooltips", On(T.OptWishTooltip), pages.general)
     eq("  and mail tracking", On(T.OptWarbandMail), pages.general)
-    eq("  and the bank's Warband tab", On(T.OptWarbandBankTab), pages.general)
+    eq("  and the game windows' tabs", On(T.OptDrawerTabs and T.OptDrawerTabs.character), pages.general)
     eq("the skin is on Appearance", On(T.skinBtns[1]), pages.appearance)
     eq("  with the accent's note", On(T.OptAccentFootnote), pages.appearance)
     eq("the portrait angle is on Characters", On(T.FacingSlider), pages.characters)
@@ -7103,10 +7162,26 @@ do
     eq("a tall bank: the drawer as tall", f:GetHeight(), 2000 * tallBank:GetEffectiveScale() / f:GetEffectiveScale())
     AltStable._UndockWindow(false)
 
-    -- Another host while docked: refused.
+    -- Another host while docked (the character window's tab, the bank's
+    -- drawer out): one window, so it moves there, the first host told (#445).
     AltStable._DockWindow(bank, opts)
-    eq("a second host while docked: refused", AltStable._DockWindow(CreateFrame("Frame"), opts), false)
+    local other = CreateFrame("Frame", nil, UIParent)
+    other:SetSize(560, 460)
+    local otherUndocks, uMove = 0, undocks
+    local otherOpts = { open = opts.open, onUndocked = function() otherUndocks = otherUndocks + 1 end }
+    -- With no room for its declared floor there, it stays where it is.
+    other.GetRight = function() return UIParent:GetWidth() - 300 end
+    eq("another host without room: refused", AltStable._DockWindow(other, { minPanelW = 740, open = opts.open }), false)
+    check("  still on the first", select(3, AltStable._DockedWindow()) == bank and undocks == uMove)
+    other.GetRight = nil
+    eq("another host while docked: moves there", AltStable._DockWindow(other, otherOpts), true)
+    eq("  the first host told it left", undocks, uMove + 1)
+    eq("  docked on the other", select(3, AltStable._DockedWindow()), other)
+    eq("  its clip frame at the other's edge", select(2, dock.clip:GetPoint(1)), other)
+    check("  shown, in it", f:IsShown() and f:GetParent() == dock.clip)
     AltStable._UndockWindow(false)
+    eq("  undocked: the other host told", otherUndocks, 1)
+    check("  back under UIParent", f:GetParent() == UIParent)
 
     -- No room right of the bank for the tab's floor: not docked at all, and
     -- the window back as it was, for the caller to open floating.
@@ -7158,6 +7233,42 @@ do
     u1 = undocks
     eq("  room for the declared floor: docks",
        AltStable._DockWindow(bank, { minPanelW = 740, open = opts.open, onUndocked = declared.onUndocked }), true)
+
+    -- The host widening under it with room still left (the character window's
+    -- stats pane, Codex on #592): the sheet is sized again to the room, and
+    -- back to its request when the host narrows.
+    do
+        AltStable.RequestWindowSize(1100, 300)
+        eq("(the drawer at its request)", f:GetWidth(), 1100)
+        local floor = math.max(dock.minW or 0, dock.MIN_W)
+        local relaid = 0
+        local plug = T.ActiveSection()
+        local heldResize = plug.OnResize
+        plug.OnResize = function() relaid = relaid + 1 end
+        bank.GetRight = function() return UIParent:GetWidth() - (floor + dock.EDGE + 40) * f:GetEffectiveScale() / UIParent:GetEffectiveScale() end
+        eq("the host widened, the floor still fits: stays docked", AltStable._DockRecheck(), false)
+        check("  sized to the room there is now", math.abs(f:GetWidth() - dock.Room()) < 0.01,
+              f:GetWidth() .. " vs " .. dock.Room())
+        eq("  and laid out again", relaid, 1)
+        bank.GetRight = nil
+        AltStable._DockRecheck()
+        eq("the host narrowed again: back to its request", f:GetWidth(), 1100)
+        eq("  laid out again", relaid, 2)
+        AltStable._DockRecheck()
+        eq("  nothing changed: not laid out", relaid, 2)
+        -- A resize on its way lands first: sizing under a trip would fight it.
+        local heldAnim = AltStableConfig.enableOpenAnimation
+        AltStableConfig.enableOpenAnimation = true
+        AltStable.AnimateWindowChange(function() AltStable.RequestWindowSize(1000, 300) end)
+        AltStableConfig.enableOpenAnimation = heldAnim
+        local trip = T.WindowAnimRunner()
+        check("  (a trip running)", trip and trip:GetScript("OnUpdate") ~= nil)
+        AltStable._DockRecheck()
+        check("  a trip running when rechecked: landed first", trip:GetScript("OnUpdate") == nil)
+        eq("  at its end width", f:GetWidth(), 1000)
+        plug.OnResize = heldResize
+        AltStable.RequestWindowSize(796, 300)
+    end
 
     -- The display shrinks under the drawer (Codex on #591): no room left for
     -- the floor, it leaves the dock at once and the host's tabs go home.
