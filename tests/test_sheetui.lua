@@ -7171,6 +7171,69 @@ do
     check("  closed, under UIParent", not f:IsShown() and f:GetParent() == UIParent)
     bank.GetRight = nil
 
+    -- AltStable's scale raised from the drawer's Options (Codex on #591):
+    -- the room in the window's units shrinks; with none left for the floor,
+    -- it leaves the dock and the sheet stays up, floating.
+    local hold = AltStableConfig.enableOpenAnimation
+    AltStableConfig.enableOpenAnimation = false
+    eq("docked again", AltStable._DockWindow(bank, opts), true)
+    local need = math.max(dock.minW or 0, dock.MIN_W)
+    local gap = (need + dock.EDGE) * 1.1   -- room at scale 1, none at 1.25
+    bank.GetRight = function() return UIParent:GetWidth() - gap end
+    AltStable.SetScale(1.1)
+    check("a larger scale with room left: still docked", AltStable._DockedWindow() == f)
+    local u2 = undocks
+    AltStable.SetScale(1.25)
+    eq("  past the room: undocked", AltStable._DockedWindow(), nil)
+    eq("  the host told", undocks, u2 + 1)
+    check("  the sheet still up", f:IsShown())
+    check("  floating, under UIParent, clamped", f:GetParent() == UIParent and f:IsClampedToScreen())
+    check("  maximize and the sidebar button back", f.maxBtn:IsShown() and f.navBtn:IsShown())
+    AltStable.SetScale(1.0)
+    f:Hide()
+
+    -- A tab with a higher floor switched to in the drawer (Recipe Book's):
+    -- the same, the floor then applied floating.
+    bank.GetRight = function() return UIParent:GetWidth() - 1200 end
+    local hFloat = f:GetHeight()
+    eq("docked again", AltStable._DockWindow(bank, opts), true)
+    check("  (the drawer another height)", math.abs(f:GetHeight() - hFloat) > 1, tostring(hFloat))
+    AltStable.EnsureWindowMinSize(dock.Room() - 10, 0)
+    check("  a floor within the room: still docked", AltStable._DockedWindow() == f)
+    local big = dock.Room() + 20
+    u2 = undocks
+    AltStable.EnsureWindowMinSize(big, 0)
+    eq("  a floor past the room: undocked", AltStable._DockedWindow(), nil)
+    eq("  the host told", undocks, u2 + 1)
+    check("  the sheet still up, floating", f:IsShown() and f:GetParent() == UIParent)
+    check("  at the floor", f:GetWidth() >= big, tostring(f:GetWidth()))
+    eq("  at its own height, not the drawer's", f:GetHeight(), hFloat)
+    f:Hide()
+    AltStableConfig.enableOpenAnimation = hold
+
+    -- Measured at the sheet's resting scale, not an opening fade's 96%
+    -- (Codex on #591): room enough mid-fade, not once settled, is refused
+    -- before anything changes.
+    AltStableConfig.enableOpenAnimation = true
+    AltStable.ShowSheet()
+    check("  (fading in)", f:GetScale() < (AltStableConfig.scale or 1))
+    f:ClearAllPoints(); f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 90, -60)
+    need = 56 + 1 + 740   -- SheetUI's SIDEBAR_COMPACT_W beside the declared floor
+    gap = (need + dock.EDGE) * 0.98       -- enough at 96%, short at 100%
+    bank.GetRight = function() return UIParent:GetWidth() - gap end
+    local opened, u3 = false, undocks
+    local ok3, why3 = AltStable._DockWindow(bank, { minPanelW = 740, open = function() opened = true end,
+        onUndocked = function() undocks = undocks + 1 end })
+    eq("a fade's scale short of the room: refused", ok3, false)
+    eq("  saying why", why3, "room")
+    check("  the tab not opened", not opened)
+    check("  the sheet still up, where it was", f:IsShown() and f:GetParent() == UIParent
+          and select(4, f:GetPoint(1)) == 90)
+    eq("  nothing undocked", undocks, u3)
+    AltStable.FinishOpenAnimation()
+    f:Hide()
+    bank.GetRight = nil
+
     AltStableConfig.enableOpenAnimation, AltStableConfig.sidebarCompact = savedAnim, savedCompact
 end
 
