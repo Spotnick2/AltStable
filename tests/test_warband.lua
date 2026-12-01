@@ -2294,236 +2294,29 @@ do
 end
 
 ------------------------------------------------------------
--- The bank window's Warband drawer (#446; it replaced #440's button)
+-- The bank's drawer (#446): its tab is the core's (Drawers.lua, tested in
+-- test_drawers). Warband declares the floor the dock checks, sizes itself
+-- when the drawer opens on it already up, and tells the tab when the module
+-- is switched in Options.
 ------------------------------------------------------------
 do
     local W = plugin._wb
-    eq("no bank frame (a bag addon replaced it): no tab", W.EnsureBankTab(), nil)
-    T.OnBankOpened()   -- and the visit goes on without one
+    assert(loadfile("Drawers.lua"))()
+    eq("the bank drawer's floor is Warband's toolbar floor", AltStable.Drawers.hosts.bank.minPanelW, W.MIN_PANEL_W)
+    local applied = {}
+    AltStable.Drawers = { Apply = function(k) applied[#applied + 1] = k end }
+
+    T.OnBankOpened()   -- the visit builds no tab here any more
     T.OnBankClosed()
-
-    -- Blizzard's side tab, as SharedUIPanelTemplates.xml builds it: its icon
-    -- and selected art, and the mixin's check and mouse-up handler.
-    WoW.templates.LargeSideTabButtonTemplate = function(f)
-        f.Icon = f:CreateTexture(nil, "ARTWORK")
-        f.SelectedTexture = f:CreateTexture(nil, "OVERLAY")
-        f.SelectedTexture:Hide()
-        f.SetChecked = function(self, on) self.SelectedTexture:SetShown(on and true or false) end
-        f.SetCustomOnMouseUpHandler = function(self, fn) self.customMouseUpHandler = fn end
-    end
-    local function Up(tab, button, inside) tab.customMouseUpHandler(tab, button or "LeftButton", inside ~= false) end
-    local function Lit(tab) return tab.SelectedTexture:IsShown() end
-
-    -- The bank, as BankFrame.lua builds its page tabs: a pool released and
-    -- re-anchored on every refresh, the first at the corner, the rest under it.
-    BankFrame = CreateFrame("Frame", "BankFrame", UIParent)
-    local pages = { CreateFrame("Frame", nil, BankFrame), CreateFrame("Frame", nil, BankFrame) }
-    local active = {}
-    BankFrame.bankPageTabPool = { EnumerateActive = function() return pairs(active) end }
-    local refreshes = 0
-    function BankFrame:RefreshPageTabs(n)
-        refreshes = refreshes + 1
-        active = {}
-        local last
-        for i = 1, n or 1 do
-            local t = pages[i]
-            t:ClearAllPoints()
-            if last then t:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, -2)
-            else t:SetPoint("TOPLEFT", self, "TOPRIGHT", 0, -60) end
-            active[t] = true
-            last = t
-        end
-    end
-    BankFrame:RefreshPageTabs(1)
-
-    -- The sheet's dock (SheetUI's own tests cover it): recorded here.
-    local win = CreateFrame("Frame", nil, UIParent)
-    local docked, closing, calls = nil, nil, {}
-    local noRoom = false
-    AltStable._DockWindow = function(host, opts)
-        calls[#calls + 1] = "dock"
-        check("  docked on the bank", host == BankFrame)
-        if noRoom then return false, "room" end
-        if docked then closing = false; return true end
-        docked, closing = opts, false
-        opts.open()
-        return true
-    end
-    local function Undocked()
-        local o = docked
-        docked, closing = nil, nil
-        if o and o.onUndocked then o.onUndocked() end
-    end
-    AltStable._UndockWindow = function(slide)
-        calls[#calls + 1] = slide and "slide in" or "undock"
-        if not docked then return false end
-        if slide then closing = true else Undocked() end
-        return true
-    end
-    AltStable._DockedWindow = function()
-        if docked then return win, closing == true end
-    end
-    local askedId, askedOpts
-    AltStable.OpenSheetOn = function(id, opts) askedId, askedOpts = id, opts; return true end
-    AltStableConfig.bankDrawer = nil
-
-    check("  none before a visit", W.bankTab == nil)
-    BankFrame:Show()
-    T.OnBankOpened()
-    local tab = W.bankTab
-    check("a bank visit builds the tab", tab ~= nil)
-    check("  on the bank frame", tab and tab:GetParent() == BankFrame)
-    eq("  Blizzard's side tab", tab and tab._template, "LargeSideTabButtonTemplate")
-    check("  with our icon", tab.Icon:GetTexture():find("warband%.tga") ~= nil)
-    eq("  filling the tab, as the page tabs", tab.fillToInterior, true)
-    check("  shown while the module is on", tab:IsShown())
-    check("  unlit with the drawer shut", not Lit(tab))
-    eq("  the drawer not out: never left out", #calls, 0)
-    local p, rel, rp, x, y = tab:GetPoint(1)
-    check("  under the last page tab", p == "TOPLEFT" and rel == pages[1] and rp == "BOTTOMLEFT" and y == -2)
-    p, rel = pages[1]:GetPoint(1)
-    check("  the page tab left at the bank's corner", rel == BankFrame)
-
-    -- The bank re-anchors its tabs (a second page, a page change): ours
-    -- goes under the new last one.
-    BankFrame:RefreshPageTabs(2)
-    p, rel = tab:GetPoint(1)
-    check("a refresh re-places it, under the new last page", rel == pages[2], tostring(rel))
-    eq("  placed once", tab:GetNumPoints(), 1)
-
-    -- The hover says what it opens.
-    -- The mixin's OnEnter asks for it, then shows the tooltip.
-    local lines = {}
-    local tt = { SetText = function(_, t) lines = { t } end,
-                 AddLine = function(_, t) lines[#lines + 1] = t end }
-    eq("the hover is ours", tab:GetTooltipTextSetupFunction()(tt), true)
-    eq("  it names the tab", lines[1], "AltStable: Warband Bank")
-    eq("  and says what it holds", lines[2], "Every character's bags, bank and mail.")
-
-    -- No room right of the bank for the drawer (Codex on #591): a click opens
-    -- the window floating, unremembered; the tab stays unlit.
-    noRoom = true
-    Up(tab)
-    eq("no room: the dock tried", calls[1], "dock")
-    eq("  the sheet opened floating, on the Warband tab", askedId, "warband")
-    eq("  keeping the game UI up", askedOpts and askedOpts.keepGameUI, true)
-    check("  the tab unlit", not Lit(tab))
-    eq("  not remembered out", W.DrawerRemembered(), false)
-    AltStableConfig.bankDrawer = { [WoW.player.guid] = true }
-    askedId = nil
-    BankFrame:Hide(); BankFrame:Show()
-    eq("  left out, no room at the visit: tried", calls[2], "dock")
-    eq("  but nothing floats up by itself", askedId, nil)
-    AltStableConfig.bankDrawer = nil
-    noRoom, calls, askedId, askedOpts = false, {}, nil, nil
-
-    -- A click pulls the drawer out on the Warband tab, through the public
-    -- door, keeping the game UI up (Codex review of #587).
-    Up(tab, "RightButton")
-    Up(tab, "LeftButton", false)
-    eq("a right-click or a release outside: nothing", #calls, 0)
-    Up(tab)
-    eq("a click docks the sheet", calls[1], "dock")
-    eq("  declaring the tab's floor, checked before the sheet changes", docked and docked.minPanelW, 740)
-    eq("  on the Warband tab", askedId, "warband")
-    eq("  keeping the game UI up", askedOpts and askedOpts.keepGameUI, true)
-    eq("  as the bank's open", askedOpts and askedOpts.args and askedOpts.args[1], "bank")
-    check("  the tab lit", Lit(tab))
-    eq("  remembered for this character", W.DrawerRemembered(), true)
-    p, rel, rp = pages[1]:GetPoint(1)
-    check("  Blizzard's first page tab on the drawer's edge", rel == win and rp == "TOPRIGHT", tostring(rel))
-    eq("  moved alone: one point", pages[1]:GetNumPoints(), 1)
-    p, rel = pages[2]:GetPoint(1)
-    check("  the second still hangs from it", rel == pages[1])
-    p, rel = tab:GetPoint(1)
-    check("  ours under the last", rel == pages[2])
-    BankFrame:RefreshPageTabs(2)
-    p, rel = pages[1]:GetPoint(1)
-    check("  a refresh while out: back on the drawer's edge", rel == win, tostring(rel))
-
-    -- Again: it slides back in, and stays shut at the next visit.
-    Up(tab)
-    eq("a second click slides it in", calls[2], "slide in")
-    check("  unlit as it goes", not Lit(tab))
-    eq("  shut is remembered", W.DrawerRemembered(), false)
-    Up(tab)
-    eq("a click while it goes in: out again", calls[3], "dock")
-    check("  lit again", Lit(tab))
-    -- The window's x, while docked: the same as the tab.
-    docked.onClose()
-    eq("the window's x slides it in", calls[4], "slide in")
-    eq("  and shuts it for good", W.DrawerRemembered(), false)
-    Undocked()   -- the slide ends
-    p, rel = pages[1]:GetPoint(1)
-    check("  undocked: the page tab back at the bank's corner", rel == BankFrame, tostring(rel))
-    p, rel = tab:GetPoint(1)
-    check("  ours still under the last", rel == pages[2])
-
-    -- Left out: the bank closing takes it at once, and it comes out with the
-    -- bank at the next visit.
-    Up(tab)
-    calls = {}
-    BankFrame:Hide()
-    eq("the bank closing undocks it at once", calls[1], "undock")
-    eq("  still remembered out", W.DrawerRemembered(), true)
-    T.OnBankClosed()
-    BankFrame:Show()
-    eq("the next visit: out with the bank", calls[2], "dock")
-    T.OnBankOpened()
-    eq("  once, though the bank's event comes too", #calls, 2)
-    check("  lit", Lit(tab))
-
-    -- Per character: another one's drawer is its own.
-    local mine = WoW.player.guid
-    WoW.player.guid = "Player-Other-446"
-    eq("another character: shut until it opens its own", W.DrawerRemembered(), false)
-    WoW.player.guid = mine
-
-    -- Options' "Warband tab at the bank" off with the drawer out: the tab and
-    -- the drawer gone at once, the memory kept; on again, both back.
-    eq("the setting's door for Options", AltStable.ApplyWarbandBankTab, W.ApplyBankTabSetting)
-    calls = {}
-    AltStableConfig.warbandBankTab = false
-    AltStable.ApplyWarbandBankTab()
-    check("bank tab off: the tab gone", not tab:IsShown())
-    eq("  the drawer undocked at once", calls[1], "undock")
-    eq("  only that", #calls, 1)
-    check("  the memory kept", W.DrawerRemembered())
-    BankFrame:Hide(); BankFrame:Show()
-    check("  a visit while off: no tab", not tab:IsShown())
-    eq("  and no drawer, though remembered", #calls, 1)
-    plugin.OnEnabledChanged(true)
-    check("  the module switched on doesn't bring it back", not tab:IsShown())
-    AltStableConfig.warbandBankTab = true
-    AltStable.ApplyWarbandBankTab()
-    check("  on again with the bank open: the tab", tab:IsShown())
-    eq("  and the drawer left out", calls[2], "dock")
-    check("  lit", Lit(tab))
-    AltStableConfig.warbandBankTab = nil
-    check("  never chosen: on", W.TabAllowed())
-    local held = W.bankTab
-    W.bankTab = nil
-    AltStableConfig.warbandBankTab = false
-    check("  switched off before any visit: nothing to do", pcall(AltStable.ApplyWarbandBankTab))
-    AltStableConfig.warbandBankTab = nil
-    W.bankTab = held
-
-    -- Switched off in Options with the drawer out: tab and drawer gone at once.
-    AltStable.IsPluginEnabled = function(key)
-        return not (AltStableConfig and AltStableConfig.plugins and AltStableConfig.plugins[key] == false)
-    end
-    AltStableConfig.plugins = { warband = false }
-    calls = {}
+    eq("a bank visit leaves the tab to the core", #applied, 0)
     plugin.OnEnabledChanged(false)
-    check("switched off: the tab gone", not tab:IsShown())
-    eq("  the drawer undocked at once", calls[1], "undock")
-    BankFrame:Hide(); BankFrame:Show()
-    check("  a visit while off: no tab", not tab:IsShown())
-    eq("  and no drawer, though remembered", #calls, 1)
-    AltStableConfig.plugins = { warband = true }
+    eq("switched off in Options: the bank's tab told", applied[1], "bank")
     plugin.OnEnabledChanged(true)
-    check("  back on: the tab again", tab:IsShown())
-    BankFrame:Hide()
+    eq("  and on again", applied[2], "bank")
+    -- Switched on during a bank visit (Codex follow-up on #587): the module
+    -- loads after the visit's BANKFRAME_OPENED, so its register tells the tab.
+    T.BootstrapPlugin()
+    eq("registered: the bank's tab told", applied[3], "bank")
 
     -- The tab's OnOpen for the bank: the saved view, not the search's.
     W.Focus("Player-1", 2318)
@@ -2549,22 +2342,7 @@ do
     plugin.OnOpen("item", "Player-1", 2589)
     eq("  the item search still focuses its item", W.focus and W.focus.itemID, 2589)
     W.ClearFocus()
-
-    -- Switched on in Options during a bank visit (Codex follow-up on #587):
-    -- the module loads after the visit's BANKFRAME_OPENED, so its register
-    -- places the tab. Not while the bank is closed.
-    AltStableConfig.bankDrawer = nil
-    W.bankTab = nil
-    T.BootstrapPlugin()
-    check("registered with the bank closed: no tab", W.bankTab == nil)
-    BankFrame:Show()
-    T.BootstrapPlugin()
-    check("registered with the bank open: the tab", W.bankTab ~= nil and W.bankTab:IsShown())
-    BankFrame:Hide()
-    W.bankTab = tab
-    BankFrame = nil
-    AltStable._DockWindow, AltStable._UndockWindow, AltStable._DockedWindow = nil, nil, nil
-    AltStable.OpenSheetOn, AltStable.IsPluginEnabled = nil, nil
+    AltStable.Drawers = nil
 end
 
 WoW.finish("test_warband", passed, failed)

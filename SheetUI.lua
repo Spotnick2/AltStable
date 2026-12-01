@@ -2794,7 +2794,7 @@ AltStable.ResetWindowPosition = ResetWindowPosition
 -- showcase and no opening fade. Dragging, maximize and the sidebar's button
 -- are off. Undocked - the host's tab, the window's x, the host closing, or
 -- the window closed any other way - it goes back where it was, at its size.
--- Internal: the one caller is the Warband plugin, which owns the host's tab.
+-- Internal: the one caller is Drawers.lua, which owns each host's tab.
 ------------------------------------------------------------
 dock.TIME = 0.2   -- the slide, as the window's own trips (WINDOW_ANIM_TIME)
 dock.EDGE = 50    -- room kept right of the drawer for the host's side tabs
@@ -2918,12 +2918,14 @@ end
 -- opts.onClose: the window's x while docked (the host shuts its drawer).
 -- opts.onUndocked: the window left the dock, however it happened.
 -- Docked already to this host (shutting, say): out again from where it is.
+-- Docked to another (the bank's drawer out, then the character window's tab):
+-- there is one window, so it leaves that host at once, and that host's
+-- onUndocked runs, before it docks here (#445).
 function AltStable._DockWindow(host, opts)
     if not (host and UIParent and dock.build) then return false end
     dock.build()
     opts = type(opts) == "table" and opts or {}
-    if dock.on then
-        if dock.host ~= host then return false end
+    if dock.on and dock.host == host then
         dock.Slide(0)
         return true
     end
@@ -2933,6 +2935,7 @@ function AltStable._DockWindow(host, opts)
     local room = dock.Room(host)
     local need = math.max(dock.MIN_W, opts.minPanelW and (SIDEBAR_COMPACT_W + 1 + opts.minPanelW) or 0)
     if room and room < need then return false, "room" end
+    if dock.on then dock.Finish() end   -- from another host: there only after the room check
     FinishWindowAnimation()
     if AltStable.FinishOpenAnimation then AltStable.FinishOpenAnimation() end
     local cam = AltStableCameraPresentation
@@ -3010,9 +3013,10 @@ end
 -- The window while docked, and whether it is sliding back in.
 function AltStable._DockedWindow()
     if not dock.on then return nil end
-    return frame, dock.closing == true
+    return frame, dock.closing == true, dock.host
 end
 AltStable._test.dock = dock
+AltStable._DockRecheck = dock.Recheck   -- Drawers.lua: a host widening under it
 
 ------------------------------------------------------------
 -- Content-driven frame sizing
@@ -6129,21 +6133,31 @@ local function CreateFrameIfNeeded()
     end
     Y = Y - 44
 
-    -- ── Bank window (#446) ─────────────────────────────────
-    -- The Warband tab under the bank's page tabs, and its drawer. On unless
-    -- switched off; the Warband module applies it at once.
-    OptSection("BANK WINDOW")
+    -- ── Tabs on the game's windows (#446, #445, #442) ──────
+    -- A side tab on the bank, the character window and the profession window
+    -- that slides the sheet out beside it (Drawers.lua). Each on unless
+    -- switched off, applied at once.
+    OptSection("GAME WINDOWS")
     do
-        local bankTab = MakeOptCheckRow("warbandBankTab",
-            "Warband tab at the bank", Y,
-            function(checked)
-                AltStable.SetConfigValue("warbandBankTab", checked)
-                if AltStable.ApplyWarbandBankTab then AltStable.ApplyWarbandBankTab() end
+        local rows = {}
+        for _, r in ipairs({
+            { key = "bank", setting = "drawerBank", label = "Warband tab at the bank",
+              desc = "A tab under the bank's pages that slides the Warband tab out beside it. Off: no tab and no drawer." },
+            { key = "character", setting = "drawerCharacter", label = "Account Summary tab on the character window",
+              desc = "A tab under the character window's tabs that slides the Account Summary out beside it. Off: no tab and no drawer." },
+            { key = "profession", setting = "drawerProfession", label = "Skills tab on the profession window",
+              desc = "A tab under the profession window's tabs that slides the Skills tab out beside it. Off: no tab and no drawer." },
+        }) do
+            local cb = MakeOptCheckRow(r.setting, r.label, Y, function(checked)
+                AltStable.SetConfigValue(r.setting, checked)
+                if AltStable.Drawers then AltStable.Drawers.Apply(r.key) end
             end)
-        OptDesc(bankTab, "A tab under the bank's pages that slides the Warband tab out beside it. Off: no tab and no drawer.")
-        AltStable._test.OptWarbandBankTab = bankTab
+            OptDesc(cb, r.desc)
+            rows[r.key] = cb
+            Y = Y - 44
+        end
+        AltStable._test.OptDrawerTabs = rows
     end
-    Y = Y - 44
 
     -- ── Accounts & sync page ──────────────────────────────
     OptPage("sync")
@@ -7926,6 +7940,23 @@ end
 --   4. Otherwise OnOpen first, to store what to show, then the same click a
 --      player makes: its OnActivate runs synchronously and consumes it.
 -- plugin.OnOpen(...) is optional and gets the arguments after the id.
+-- Open one of the sheet's own tabs (Account Summary, Skills) from code: the
+-- drawers on the character and profession windows (#445, #442). Internal.
+-- A tab already up (or one of its views: Skills' Cooldowns) stays, laid out
+-- again for the window as it is now - the drawer's icons-only sidebar.
+function AltStable._OpenSection(id)
+    local target = SectionWithId(id)
+    if not target or target.parent then return false end
+    AltStable.EnsureSheetVisible()
+    if activeSection == target or (activeSection and activeSection.parent == id) then
+        FinishWindowAnimation()
+        RelayoutWindow()
+        return true
+    end
+    SwitchSection(target)
+    return true
+end
+
 function AltStable._OpenPluginTab(id, ...)
     local plugin
     for _, p in ipairs(AltStable.plugins or {}) do

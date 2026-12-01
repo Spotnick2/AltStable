@@ -42,6 +42,7 @@ CharacterMenu.lua
 ItemActions.lua
 Appearance.lua
 SheetUI.lua
+Drawers.lua
 Capture.lua
 AutoCapture.lua
 GoldHistory.lua
