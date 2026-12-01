@@ -858,6 +858,7 @@ function AT_WB.OpenDrawer(auto)
         end
     end
     local ok = AltStable._DockWindow(bf, {
+        minPanelW  = AT_WB.MIN_PANEL_W,   -- checked before the sheet changes
         open       = open,
         onClose    = function() AT_WB.ShutDrawer() end,   -- the window's x
         onUndocked = function() AT_WB.PlaceBankTabs(); AT_WB.PaintTab() end,

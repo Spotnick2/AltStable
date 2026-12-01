@@ -2553,6 +2553,7 @@ do
     watch:SetScript("OnEvent", function()
         RefreshHairlines()                -- a pixel is another size in units now (#563)
         if not frame then return end
+        if dock.Recheck() then return end   -- the drawer, out of room: undocked (#446)
         local w0, h0 = frame:GetWidth(), frame:GetHeight()
         AltStable.RefitWindow()
         if not maxState.on and (frame:GetWidth() ~= w0 or frame:GetHeight() ~= h0) then
@@ -2810,11 +2811,26 @@ function dock.Units(v, region)
     return (v or 0) * ((region and region:GetEffectiveScale()) or 1) / fs
 end
 -- The room right of the host, less the side tabs' strip.
-function dock.Room()
-    local host = dock.host
+function dock.Room(host)
+    host = host or dock.host
     local right = host and host:GetRight()
     if not (right and UIParent) then return nil end
     return dock.Units(UIParent:GetWidth(), UIParent) - dock.Units(right, host) - dock.EDGE
+end
+-- Room for the tab at its floor, beside the host it's on.
+function dock.Fits()
+    local room = dock.Room()
+    return not room or room >= math.max(dock.minW or 0, dock.MIN_W)
+end
+-- The display or the UI scale changed under the drawer (Codex on #591): with
+-- no room left for its floor, it leaves the dock at once, and the host's
+-- tabs go back to its edge (onUndocked). True when it left.
+function dock.Recheck()
+    if dock.on and not dock.Fits() then
+        dock.Finish()
+        return true
+    end
+    return false
 end
 -- Narrowed to the room, never under the tab's floor (dock.minW, from
 -- EnsureWindowMinSize): a toolbar narrower than its floor loses controls.
@@ -2911,6 +2927,12 @@ function AltStable._DockWindow(host, opts)
         dock.Slide(0)
         return true
     end
+    -- No room for the tab's floor (opts.minPanelW, beside the icons-only
+    -- sidebar): refused before anything changes, so a sheet up on another
+    -- tab stays as it is (Codex on #591).
+    local room = dock.Room(host)
+    local need = math.max(dock.MIN_W, opts.minPanelW and (SIDEBAR_COMPACT_W + 1 + opts.minPanelW) or 0)
+    if room and room < need then return false, "room" end
     FinishWindowAnimation()
     if AltStable.FinishOpenAnimation then AltStable.FinishOpenAnimation() end
     local cam = AltStableCameraPresentation
@@ -2954,10 +2976,9 @@ function AltStable._DockWindow(host, opts)
     if opts.open then opts.open() end
     FinishWindowAnimation()
     dock.busy = nil
-    -- No room for the tab at its floor: not docked, the window put back as it
-    -- was and closed. The caller opens it floating instead.
-    local room = dock.Room()
-    if room and room < math.max(dock.minW or 0, dock.MIN_W) then
+    -- The tab asked for more than it declared (opts.minPanelW): not docked,
+    -- the window put back as it was and closed. The caller opens it floating.
+    if not dock.Fits() then
         dock.onUndocked = nil   -- it never docked, as far as the caller knows
         dock.Finish()
         return false, "room"

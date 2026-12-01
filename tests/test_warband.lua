@@ -2424,6 +2424,7 @@ do
     eq("a right-click or a release outside: nothing", #calls, 0)
     Up(tab)
     eq("a click docks the sheet", calls[1], "dock")
+    eq("  declaring the tab's floor, checked before the sheet changes", docked and docked.minPanelW, 740)
     eq("  on the Warband tab", askedId, "warband")
     eq("  keeping the game UI up", askedOpts and askedOpts.keepGameUI, true)
     eq("  as the bank's open", askedOpts and askedOpts.args and askedOpts.args[1], "bank")

@@ -7135,6 +7135,42 @@ do
     eq("  room enough later: docks", AltStable._DockWindow(narrow, opts), true)
     AltStable._UndockWindow(false)
 
+    -- The tab's floor declared (Warband's): refused before anything changes,
+    -- so the sheet up on another tab stays up, where it was (Codex on #591).
+    narrow.GetRight = function() return UIParent:GetWidth() - 600 end
+    AltStable.ShowSheet()
+    AltStable.FinishOpenAnimation()
+    f:ClearAllPoints(); f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 90, -60)
+    local opened, a0, u1 = false, acts, undocks
+    local declared = { minPanelW = 740, open = function() opened = true end,
+                       onUndocked = function() undocks = undocks + 1 end }
+    ok, why = AltStable._DockWindow(narrow, declared)
+    eq("a declared floor with no room: refused", ok, false)
+    eq("  saying why", why, "room")
+    check("  the tab not opened", not opened and acts == a0)
+    check("  the sheet still up", f:IsShown())
+    check("  where it was, under UIParent", f:GetParent() == UIParent and select(4, f:GetPoint(1)) == 90)
+    eq("  nothing undocked", undocks, u1)
+    -- Room for the floor beside the icons-only sidebar, not the full one.
+    narrow.GetRight = function() return UIParent:GetWidth() - 900 end
+    eq("  measured beside the icons-only sidebar: docks", AltStable._DockWindow(narrow, declared), true)
+    AltStable._UndockWindow(false)
+    u1 = undocks
+    eq("  room for the declared floor: docks",
+       AltStable._DockWindow(bank, { minPanelW = 740, open = opts.open, onUndocked = declared.onUndocked }), true)
+
+    -- The display shrinks under the drawer (Codex on #591): no room left for
+    -- the floor, it leaves the dock at once and the host's tabs go home.
+    local watch = T.displayWatch
+    watch:GetScript("OnEvent")(watch, "DISPLAY_SIZE_CHANGED")
+    check("a display change with room: still docked", AltStable._DockedWindow() == f)
+    bank.GetRight = function() return UIParent:GetWidth() - 600 end
+    watch:GetScript("OnEvent")(watch, "DISPLAY_SIZE_CHANGED")
+    eq("  without room: undocked", AltStable._DockedWindow(), nil)
+    eq("  the host told", undocks, u1 + 1)
+    check("  closed, under UIParent", not f:IsShown() and f:GetParent() == UIParent)
+    bank.GetRight = nil
+
     AltStableConfig.enableOpenAnimation, AltStableConfig.sidebarCompact = savedAnim, savedCompact
 end
 
