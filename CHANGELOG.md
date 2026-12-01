@@ -1,5 +1,61 @@
 # Changelog
 
+## v1.19.0 - 2026-12-01
+
+**AltStable beside the game's own windows**: a tab on the bank, the character window, the
+profession window and the Legacy window slides AltStable out beside it. Also **how your gold moved**
+this session, today and this week, **the same item clicks everywhere**, and fixes for the window's
+size in the camera presentation and the scale slider. Built for client 1.60.1.71139, the live
+build. v1.19.0 syncs with everything v1.18.0 does.
+
+**Updating with the game running?** This version adds files to the addon, so restart the game
+rather than `/reload`.
+
+### AltStable Companion
+
+The Armory's character portraits come from **AltStable Companion**, a free Windows app that turns
+your `/alts portrait` captures into the transparent cutouts the scene draws (and can enhance them).
+It can also keep your characters in a Google Sheet in your own Google Drive. Get it from
+[AltStable Companion releases](https://github.com/Spotnick2/AltStableCompanion/releases).
+**Companion v1.3.3** is the current version.
+
+### New
+
+- **AltStable beside the game's windows** ([#446](https://github.com/Spotnick2/AltStable/issues/446),
+  [#445](https://github.com/Spotnick2/AltStable/issues/445),
+  [#442](https://github.com/Spotnick2/AltStable/issues/442)): a tab with AltStable's icon under
+  each window's own side tabs. Click it and AltStable slides out beside the window like a drawer:
+  the bank opens the **Warband Bank**, the character window the **Account Summary**, the profession
+  window **Skills**, and the Legacy window **Legacy Challenges**. Click again, or AltStable's ×, to
+  slide it back in.
+  - A drawer you left out comes back with its window, on each character.
+  - One at a time: another window's tab moves it there. With two of these windows open at once,
+    there's no drawer, since the game puts the second window where it would be. The tab then opens
+    AltStable as a normal window, as it does when there's no room beside the window.
+  - **Options** > **General** > **Game windows** has a box for each window's tab.
+- **How your gold moved** ([#507](https://github.com/Spotnick2/AltStable/issues/507)): the gold
+  tooltip (the bags' money, and the LibDataBroker entry) adds **This session**, **Today** and
+  **This week** (since the weekly reset) under the total, green for a gain and red for a loss. The
+  history starts with this version and stays on this computer.
+- **The same item clicks everywhere** ([#584](https://github.com/Spotnick2/AltStable/issues/584)):
+  Shift-click links an item in chat, Ctrl-click opens the dressing room, and right-click opens a
+  menu to link it, send it to your guild, party or raid, whisper it, or copy it. That now works in
+  the Warband Bank, on the sheet's gear and the Armory's paper doll, on a recipe's item in the
+  Recipe Book and on the next Legacy reward, as it did in Find an item. Their hover ends with a
+  grey reminder.
+
+### Fixed
+
+- **Gear on the sheet** showed an item with a random suffix ("of Healing") as its plain item, and
+  without its enchant ([#584](https://github.com/Spotnick2/AltStable/issues/584)).
+- **The camera presentation** showed the window larger than with the game UI up, at a WoW UI scale
+  under 1 ([#593](https://github.com/Spotnick2/AltStable/issues/593)). AltStable's scale changed in
+  Options while presented is now kept when the game UI comes back
+  ([#595](https://github.com/Spotnick2/AltStable/issues/595)).
+- **The scale slider** in Options could hardly be dragged, since the window resized under it at
+  each step. It now applies when you let go.
+- **Find an item** could stop with a "C stack overflow" error while it looked up item names.
+
 ## v1.18.0 - 2026-11-28
 
 **Durability, location and guild rank for every alt**, and a login warning before the game deletes

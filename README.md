@@ -31,7 +31,8 @@ Hover an item to see who holds how many, split between bags, bank and mail. You 
 current ruleset or a chosen one, of your faction, the other or both, or only the character you are on;
 the hover then lists only those characters.
 Both filters are kept between sessions, and a reset button puts them back. Shift-click an item
-to link it in chat, as in your bags, or Ctrl-click it for the dressing room. An item with a random
+to link it in chat, as in your bags, Ctrl-click it for the dressing room, or right-click it to send
+or copy it (see [Find an item](#where-is-that-item-and-who-can-make-it)). An item with a random
 suffix ("of Healing") is its own slot, with its own stats and link, once the character that holds
 it has opened its bags, bank or mailbox with this version. Mail on its way to an alt shows as the
 plain item until that alt opens its mailbox, and an enchanted item shows without its enchant.
@@ -66,6 +67,30 @@ characters counts for it right away, until it next opens its mailbox. Unticking 
 (Options, General) leaves mail out. Equipped gear appears on the sheet
 rather than in these counts.
 
+### AltStable beside the game's own windows
+
+The bank, the character window, the profession window and the Legacy window each get a tab with
+AltStable's icon, under their own side tabs. Click it, and AltStable slides out beside that window
+like a drawer, on the matching tab:
+- the **bank** opens the **Warband Bank** (it needs the Warband module);
+- the **character window** opens the **Account Summary**;
+- the **profession window** opens **Skills**;
+- the **Legacy window** opens **Legacy Challenges** (it needs the Legacy Challenges module).
+
+Click the tab again, or AltStable's ×, and the drawer slides back in. Closing the window closes it
+too. A drawer you left out comes back the next time you open that window, on each character. In a
+drawer, the sidebar shows its icons only.
+
+- **One drawer at a time:** clicking another window's tab moves it there.
+- **Two of these windows open at once** (the game puts the second one where the drawer is): no
+  drawer. Either tab opens AltStable as a normal window, and the drawer comes back when the other
+  window closes.
+- **No room beside the window** (a small screen or a large UI scale): the tab opens AltStable as a
+  normal window instead.
+- A bag addon that replaces the bank window (Bagnon, Baganator) hides the bank's tab with it.
+
+**Options, General, Game windows** has a box for each window's tab.
+
 ### Where is that item, and who can make it?
 
 The magnifier in the title bar (or `/alts search [words]`) opens **Find an item**. Type at least two
@@ -89,6 +114,11 @@ the game UI, it opens a line with the link selected instead, to copy with Ctrl+C
 **right-click** opens a menu: link it in chat, send it to your guild, party or raid, whisper it to
 your target or to a name you type, or copy it. The search counts the characters the sheet shows, so
 hidden and forgotten ones are left out.
+
+The same clicks work on every item AltStable shows: the Warband Bank, the gear on the sheet and on
+the Armory's paper doll, a recipe's item in the Recipe Book, and the next Legacy reward. Ctrl-click
+opens the dressing room. Their hover ends with a grey reminder: "Shift-click: link. Right-click:
+send or copy."
 
 ### Who knows this recipe?
 
@@ -267,9 +297,14 @@ the character's menu. The choice is kept on this computer.
 
 Hover the gold in the game's bag window to see the total across your characters and how much
 each one holds, richest first. (Bagnon and Baganator replace that window and have their own.)
+Under the total, how much it went up or down **this session**, **today** and **this week** (since
+the weekly reset), green for a gain and red for a loss. They start with this version: nothing shows
+until AltStable has a history to compare with. If the game doesn't say when the week reset, the
+last line covers the last 7 days. The history stays on this computer; it isn't synced.
 
 With **Titan Panel** or another LibDataBroker display, add AltStable to it: it shows the same
-total, and the per-character list on hover. Left-click opens AltStable, right-click its Options.
+total, and on hover the per-character list and the changes. Left-click opens AltStable,
+right-click its Options.
 The same entry is in the minimap's **AddOn Compartment**.
 
 ![The sheet's gear view: the item level of every equipped slot for each character, coloured by quality](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/sheet-gear.jpg)
