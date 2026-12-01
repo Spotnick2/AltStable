@@ -6134,7 +6134,7 @@ local function CreateFrameIfNeeded()
     Y = Y - 44
 
     -- ── Tabs on the game's windows (#446, #445, #442) ──────
-    -- A side tab on the bank, the character window and the profession window
+    -- A side tab on the bank, the character, profession and Legacy windows
     -- that slides the sheet out beside it (Drawers.lua). Each on unless
     -- switched off, applied at once.
     OptSection("GAME WINDOWS")
@@ -6147,6 +6147,8 @@ local function CreateFrameIfNeeded()
               desc = "A tab under the character window's tabs that slides the Account Summary out beside it. Off: no tab and no drawer." },
             { key = "profession", setting = "drawerProfession", label = "Skills tab on the profession window",
               desc = "A tab under the profession window's tabs that slides the Skills tab out beside it. Off: no tab and no drawer." },
+            { key = "legacy", setting = "drawerLegacy", label = "Legacy Challenges tab on the Legacy window",
+              desc = "A tab under the Legacy window's tabs that slides the Legacy Challenges tab out beside it. Off: no tab and no drawer." },
         }) do
             local cb = MakeOptCheckRow(r.setting, r.label, Y, function(checked)
                 AltStable.SetConfigValue(r.setting, checked)

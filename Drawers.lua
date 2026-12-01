@@ -6,6 +6,7 @@
 --   bank              -> Warband Bank     (#446; it replaced #440's button)
 --   character window  -> Account Summary  (#445)
 --   profession window -> Skills           (#442)
+--   Legacy window     -> Legacy Challenges
 -- SheetUI does the docking (_DockWindow); this file owns the tabs, Blizzard's
 -- side tabs riding the drawer's outer edge, and the memory: out or shut, per
 -- window and per character, so a drawer left out comes out with its window
@@ -16,7 +17,8 @@
 -- their side tabs out), and only their unprotected side tabs are moved, so a
 -- click in combat works. A bag addon that replaces the bank hides BankFrame,
 -- and the tab with it. Each window's tab has its own Options box (on unless
--- switched off); the bank's also needs the Warband module.
+-- switched off); the bank's also needs the Warband module, the Legacy
+-- window's the Legacy Challenges one.
 ------------------------------------------------------------
 
 local D = { hosts = {}, order = {} }
@@ -330,11 +332,45 @@ D.Define({
     end,
 })
 
+-- The Legacy window (Camelot Blizzard_LegacySystem.xml, loaded on demand):
+-- three side tabs (reward track, challenges, tree), the first at the top
+-- right and the others hanging from it, never hidden or laid out again. The
+-- first moves; ours goes under the last.
+D.LEGACY_TOP = -60
+D.Define({
+    key = "legacy", setting = "drawerLegacy",
+    frame = function() return rawget(_G, "LegacySystemFrame") end,
+    title = "AltStable: Legacy Challenges",
+    line  = "Every character's Legacy challenges and points, side by side.",
+    icon  = Icon("legacy"),
+    minPanelW = 460,   -- the Legacy tab's MIN_PANEL_W, checked by test_legacy
+    allowed = function()
+        return not AltStable.IsPluginEnabled or AltStable.IsPluginEnabled("legacy")
+    end,
+    open = function()
+        if AltStable.OpenSheetOn then
+            AltStable.OpenSheetOn("legacy", { keepGameUI = true, args = { "drawer" } })
+        end
+    end,
+    place = function(lf, edge, tab)
+        local tabs = lf.Tabs or {}
+        local last
+        if tabs[1] then
+            tabs[1]:ClearAllPoints()
+            tabs[1]:SetPoint("TOPLEFT", edge, "TOPRIGHT", 0, D.LEGACY_TOP)
+        end
+        for _, t in ipairs(tabs) do
+            if t:IsShown() then last = t end
+        end
+        Under(tab, last, edge, D.LEGACY_TOP)
+    end,
+})
+
 ------------------------------------------------------------
 -- When each window exists: the bank and the character window at login, the
--- profession window when Blizzard_Professions loads (or at login, if it is
--- loaded already). The bank's open is a second chance: a bag addon may make
--- BankFrame late.
+-- profession and Legacy windows when their addon loads (or at login, if it
+-- is loaded already). The bank's open is a second chance: a bag addon may
+-- make BankFrame late.
 ------------------------------------------------------------
 
 local function IsLoaded(name)
@@ -352,8 +388,10 @@ events:SetScript("OnEvent", function(_, event, name)
         D.Ensure("bank")
         D.Ensure("character")
         if IsLoaded("Blizzard_Professions") then D.Ensure("profession") end
+        if IsLoaded("Blizzard_LegacySystem") then D.Ensure("legacy") end
     elseif event == "ADDON_LOADED" then
         if name == "Blizzard_Professions" then D.Ensure("profession") end
+        if name == "Blizzard_LegacySystem" then D.Ensure("legacy") end
     elseif event == "BANKFRAME_OPENED" then
         D.Ensure("bank")
     end

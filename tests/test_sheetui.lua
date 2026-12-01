@@ -5227,10 +5227,13 @@ do
         { key = "bank", setting = "drawerBank", label = "Warband tab at the bank" },
         { key = "character", setting = "drawerCharacter", label = "Account Summary tab on the character window" },
         { key = "profession", setting = "drawerProfession", label = "Skills tab on the profession window" },
+        { key = "legacy", setting = "drawerLegacy", label = "Legacy Challenges tab on the Legacy window" },
     }
+    local settingOf = {}
+    for _, w in ipairs(want) do settingOf[w.key] = w.setting end
     local heldDrawers = AltStable.Drawers
     local applied = {}
-    AltStable.Drawers = { Apply = function(k) applied[#applied + 1] = k .. "=" .. tostring(AltStableConfig[k == "bank" and "drawerBank" or k == "character" and "drawerCharacter" or "drawerProfession"]) end }
+    AltStable.Drawers = { Apply = function(k) applied[#applied + 1] = k .. "=" .. tostring(AltStableConfig[settingOf[k]]) end }
     local prevY
     for _, w in ipairs(want) do
         local cb = rows[w.key]

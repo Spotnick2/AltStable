@@ -133,7 +133,7 @@ local function Mem(key) return D.Remembered(key) end
 ------------------------------------------------------------
 -- Login: the windows that exist get their tab
 ------------------------------------------------------------
-check("three windows", D.hosts.bank and D.hosts.character and D.hosts.profession and #D.order == 3)
+check("four windows", D.hosts.bank and D.hosts.character and D.hosts.profession and D.hosts.legacy and #D.order == 4)
 check("no tab before login", D.hosts.bank.tab == nil and D.hosts.character.tab == nil)
 eq("a window that doesn't exist: no tab", D.Ensure("profession"), nil)
 Fire("PLAYER_LOGIN")
@@ -141,6 +141,7 @@ local bankTab, charTab = D.hosts.bank.tab, D.hosts.character.tab
 check("login: the bank's tab", bankTab ~= nil and bankTab:GetParent() == BankFrame)
 check("  the character window's", charTab ~= nil and charTab:GetParent() == CharacterFrame)
 eq("  the profession window's not yet: Blizzard_Professions isn't loaded", D.hosts.profession.tab, nil)
+eq("  nor the Legacy window's: Blizzard_LegacySystem isn't", D.hosts.legacy.tab, nil)
 eq("Blizzard's side tab", bankTab._template, "LargeSideTabButtonTemplate")
 eq("  filling the tab, as the windows' own", charTab.fillToInterior, true)
 check("  the bank's: our Warband icon", bankTab.Icon:GetTexture():find("warband%.tga") ~= nil)
@@ -338,6 +339,64 @@ eq("its window closing undocks it", calls[2], "undock")
 eq("  the overview tab home", Rel(overview), ProfessionsFrame)
 
 ------------------------------------------------------------
+-- The Legacy window, loaded on demand: three fixed side tabs
+------------------------------------------------------------
+LegacySystemFrame = CreateFrame("Frame", "LegacySystemFrame", UIParent)
+LegacySystemFrame.Tabs = {}
+prev = nil
+for i = 1, 3 do
+    local t = CreateFrame("Frame", nil, LegacySystemFrame)
+    if prev then t:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, -2)
+    else t:SetPoint("TOPLEFT", LegacySystemFrame, "TOPRIGHT", 0, -60) end
+    LegacySystemFrame.Tabs[i] = t
+    prev = t
+end
+local legacyTabs = LegacySystemFrame.Tabs
+LegacySystemFrame:Hide()
+Fire("ADDON_LOADED", "Blizzard_Professions")
+eq("another window's addon loading: no Legacy tab", D.hosts.legacy.tab, nil)
+Fire("ADDON_LOADED", "Blizzard_LegacySystem")
+local legTab = D.hosts.legacy.tab
+check("Blizzard_LegacySystem loading: its tab", legTab ~= nil and legTab:GetParent() == LegacySystemFrame)
+check("  Legacy's icon", legTab.Icon:GetTexture():find("legacy%.tga") ~= nil)
+legTab:GetTooltipTextSetupFunction()(tt)
+eq("  its hover names the tab", lines[1], "AltStable: Legacy Challenges")
+Reset()
+LegacySystemFrame:Show()
+p, rel, rp, x, y = legTab:GetPoint(1)
+check("  under the last of its tabs", rel == legacyTabs[3] and rp == "BOTTOMLEFT" and y == -2, tostring(rel))
+eq("  its first tab left at its corner", Rel(legacyTabs[1]), LegacySystemFrame)
+eq("  nothing docked by the visit", #calls, 0)
+Up(legTab)
+eq("a click docks beside the Legacy window", dockHost, LegacySystemFrame)
+eq("  declaring the Legacy tab's floor", lastOpts.minPanelW, 460)
+eq("  on Legacy Challenges", asked[1], "legacy")
+eq("  keeping the game UI up", askedOpts and askedOpts.keepGameUI, true)
+eq("  as the drawer's open", askedOpts and askedOpts.args and askedOpts.args[1], "drawer")
+check("  lit", Lit(legTab))
+eq("  remembered for the Legacy window", Mem("legacy"), true)
+p, rel, rp, x, y = legacyTabs[1]:GetPoint(1)
+check("  its first tab on the drawer's edge", rel == win and rp == "TOPRIGHT" and y == -60, tostring(rel))
+eq("  moved alone: one point", legacyTabs[1]:GetNumPoints(), 1)
+eq("  the others still hang from it", Rel(legacyTabs[3]), legacyTabs[2])
+eq("  ours under the last", Rel(legTab), legacyTabs[3])
+LegacySystemFrame:Hide()
+eq("its window closing undocks it", calls[2], "undock")
+eq("  its first tab home", Rel(legacyTabs[1]), LegacySystemFrame)
+eq("  still remembered out", Mem("legacy"), true)
+Reset()
+AltStableConfig.plugins = { legacy = false }
+LegacySystemFrame:Show()
+check("the Legacy module off: no tab", not legTab:IsShown())
+eq("  and no drawer, though remembered", #calls, 0)
+AltStableConfig.plugins = nil
+D.Apply("legacy")
+check("  back on with the window open: the tab", legTab:IsShown())
+eq("  and the drawer left out", dockHost, LegacySystemFrame)
+LegacySystemFrame:Hide()
+D.Remember("legacy", false)
+
+------------------------------------------------------------
 -- Options: each window's box, and the bank's module
 ------------------------------------------------------------
 check("never chosen: on", D.Allowed("character") and D.Allowed("profession") and D.Allowed("bank"))
@@ -395,6 +454,14 @@ do
     check("  its box off, the window shut: built hidden", not spec.tab:IsShown())
     AltStableConfig.drawerProfession = nil
     WoW.loaded["Blizzard_Professions"] = nil
+
+    spec = D.hosts.legacy
+    held = spec.tab
+    spec.tab = nil
+    WoW.loaded["Blizzard_LegacySystem"] = true
+    Fire("PLAYER_LOGIN")
+    check("Blizzard_LegacySystem loaded before login: its tab at login", spec.tab ~= nil and spec.tab ~= held)
+    WoW.loaded["Blizzard_LegacySystem"] = nil
 end
 
 WoW.finish("test_drawers", passed, failed)

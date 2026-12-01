@@ -58,6 +58,7 @@ local GAP        = 12
 local GRID_MIN_W = 400    -- two grids side by side from 2 x this
 local PREFERRED_PANEL_W = 900
 local MIN_PANEL_W, MIN_PANEL_H = 460, 360
+L.MIN_PANEL_W = MIN_PANEL_W   -- the Legacy window's drawer declares it (Drawers.lua)
 
 local CHECK = "|TInterface\\RAIDFRAME\\ReadyCheck-Ready:14:14|t"
 local DASH  = "|cff666666\226\128\148|r"   -- an em dash
@@ -2259,8 +2260,23 @@ function L.Bootstrap()
         end,
         OnDeactivate = function(mainFrame) L.Deactivate(mainFrame) end,
         OnForget     = function(guid) if guid then DB().explore[guid] = nil end end,
+        -- The Legacy window's drawer (Drawers.lua). Already up, the tab isn't
+        -- activated again: its size is asked for here, for the sidebar as it
+        -- is now - the drawer's icons only, or the full one floating.
+        OnOpen       = function(kind)
+            if kind ~= "drawer" or not L.isActive then return end
+            if AltStable.RequestPluginSize then AltStable.RequestPluginSize(PREFERRED_PANEL_W) end
+            L.HoldMinSize()
+        end,
+        -- Switched in Options: the Legacy window's tab follows at once.
+        OnEnabledChanged = function()
+            if AltStable.Drawers then AltStable.Drawers.Apply("legacy") end
+        end,
         _test        = L,
     })
+    -- Switched on with the Legacy window open: it loads after the window's
+    -- show, so its register tells the tab.
+    if AltStable.Drawers then AltStable.Drawers.Apply("legacy") end
     -- Explore Azeroth is readable from login on: keep this character's.
     C_Timer.After(3, L.ReadExplore)
 end
