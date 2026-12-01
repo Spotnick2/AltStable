@@ -170,7 +170,8 @@ function AltStable.SetScale(scale)
     AltStable.SetConfigValue("scale", scale)
     local f = _G["AltStableSheet"]
     if f then
-        f:SetScale(scale)
+        -- Lifted out from under UIParent (presentation mode), times its scale (#593).
+        f:SetScale(AltStable.RestingScale and AltStable.RestingScale(f) or scale)
         -- REFIT. The screen limit runs when a size is requested, and scaling
         -- does not request one - so a window that fitted a moment ago can stop
         -- fitting without anything asking it to resize. At 900px of screen,

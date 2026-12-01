@@ -469,6 +469,19 @@ end
 -- can never leave the frame in a half-transparent / shrunk state.
 ------------------------------------------------------------
 
+-- The sheet's scale at rest: AltStable's, times UIParent's effective scale
+-- while it has no parent. The presentation lifts it out from under UIParent
+-- (LibShowcase's Lift) and gives it that effective scale to keep its size, and
+-- a fade or an Options change that set AltStable's scale alone dropped the UI
+-- scale: 1.55 times bigger at the owner's (#593).
+function AltStable.RestingScale(f)
+    local s = (AltStableConfig and AltStableConfig.scale) or 1.0
+    if f and f.GetParent and f:GetParent() == nil and UIParent then
+        s = s * (UIParent:GetEffectiveScale() or 1)
+    end
+    return s
+end
+
 local OpenAnimRunner
 local function PlayOpenAnimation(targetFrame)
     if not (AltStableConfig and AltStableConfig.enableOpenAnimation) then
@@ -476,8 +489,10 @@ local function PlayOpenAnimation(targetFrame)
     end
     if not targetFrame then return end
 
-    local userScale = AltStableConfig.scale or 1.0
-    local startScale = userScale * 0.96
+    -- From 96% of the resting scale to all of it, the resting scale read at
+    -- each step: the presentation lifting the sheet out from under UIParent,
+    -- or dropping it back, mid-fade changes it (#593).
+    local START = 0.96
     local duration = 0.22
 
     OpenAnimRunner = OpenAnimRunner or CreateFrame("Frame")
@@ -488,16 +503,17 @@ local function PlayOpenAnimation(targetFrame)
     -- thing that could end this animation was the animation itself. Before
     -- the first write, which is then a fade's, not a resting scale (#563).
     OpenAnimRunner.target = targetFrame
-    OpenAnimRunner.finalScale = userScale
+    OpenAnimRunner.finalScale = AltStable.RestingScale(targetFrame)
 
     targetFrame:SetAlpha(0)
-    targetFrame:SetScale(startScale)
+    targetFrame:SetScale(OpenAnimRunner.finalScale * START)
     OpenAnimRunner:SetScript("OnUpdate", function(self, dt)
         self.elapsed = (self.elapsed or 0) + (dt or 0)
         local p = math.min(1, self.elapsed / duration)
         local eased = p * p * (3 - 2 * p) -- smoothstep
+        self.finalScale = AltStable.RestingScale(targetFrame)
         targetFrame:SetAlpha(eased)
-        targetFrame:SetScale(startScale + (userScale - startScale) * eased)
+        targetFrame:SetScale(self.finalScale * (START + (1 - START) * eased))
         if p >= 1 then
             AltStable.FinishOpenAnimation()
         end
@@ -536,7 +552,8 @@ function AltStable.FinishOpenAnimation()
     runner:SetScript("OnUpdate", nil)
     runner:Hide()
     target:SetAlpha(1)
-    target:SetScale(runner.finalScale or 1)
+    runner.finalScale = AltStable.RestingScale(target)   -- where it is now (#593)
+    target:SetScale(runner.finalScale)
     return true
 end
 
@@ -2322,11 +2339,14 @@ local function ScreenLimit()
     -- The opening fade runs the window at 96% of its scale for a fifth of a
     -- second, and reopening resizes it inside that: measured then, a
     -- maximized window came out 4% larger than the screen once the fade
-    -- ended (#157 review). Measure at the scale it is fading TO.
+    -- ended (#157 review). Measure at the scale it is fading TO: the resting
+    -- scale as it is now, not the one the fade started for - AltStable's
+    -- scale changed mid-fade (Options, a synced setting) refits against the
+    -- new one (#593, Codex on #594).
     local fade = OpenAnimRunner
-    if fade and fade.target == frame and fade.finalScale then
+    if fade and fade.target == frame then
         local cur = frame:GetScale() or 0
-        if cur > 0 then fs = fs * fade.finalScale / cur end
+        if cur > 0 then fs = fs * AltStable.RestingScale(frame) / cur end
     end
     local us = UIParent:GetEffectiveScale() or 1
     if fs <= 0 then return nil end
@@ -5082,15 +5102,38 @@ local function CreateFrameIfNeeded()
 
     -- Flag to prevent recursive firing when we set value programmatically
     local optSliderUpdating = false
+    local function Rounded(value)
+        local r = math.floor(value / 0.05 + 0.5) * 0.05
+        return math.max(0.75, math.min(1.25, r))
+    end
+    -- Applied on release, not while dragging: the slider is inside the window
+    -- it scales, so each step moved it out from under the cursor, which then
+    -- read another value - impossible to drag down (owner, 2026-12-01). The
+    -- tooltip follows the drag; a click, the wheel or the keys apply at once.
+    local optScaleDragging = false
     optScaleSlider:SetScript("OnValueChanged", function(self, value)
         if optSliderUpdating then return end
-        local rounded = math.floor(value / 0.05 + 0.5) * 0.05
-        rounded = math.max(0.75, math.min(1.25, rounded))
-        AltStable.SetScale(rounded)
+        local rounded = Rounded(value)
+        if not optScaleDragging then AltStable.SetScale(rounded) end
         if GameTooltip:IsOwned(self) then
             GameTooltip:SetText(string.format("Scale: %.2f", rounded), 1, 1, 1)
         end
     end)
+    local function Release(self)
+        if not optScaleDragging then return end
+        optScaleDragging = false
+        AltStable.SetScale(Rounded(self:GetValue()))
+    end
+    optScaleSlider:SetScript("OnMouseDown", function(_, button)
+        if button == "LeftButton" then optScaleDragging = true end
+    end)
+    -- Only the drag's own button ends it: another button released mid-drag
+    -- would apply, and the drag would then resize at each step (Codex on #594).
+    optScaleSlider:SetScript("OnMouseUp", function(self, button)
+        if button == "LeftButton" then Release(self) end
+    end)
+    optScaleSlider:SetScript("OnHide", Release)   -- closed mid-drag: kept
+    AltStable._test.optScaleSlider = optScaleSlider
     optScaleReset:SetScript("OnClick", function()
         optSliderUpdating = true
         optScaleSlider:SetValue(1.0)

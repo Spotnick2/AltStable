@@ -326,7 +326,7 @@ do
     -- A scale that is NOT the fallback, or the settled-scale check below
     -- compares 1.0 against 1.0 and a hardcoded SetScale(1) passes it.
     AltStableConfig.scale = 1.4
-    local sheet = CreateFrame("Frame")
+    local sheet = CreateFrame("Frame", nil, UIParent)   -- floating, as the sheet is (#593)
     sheet:SetAlpha(1)
 
     AltStable._PlayOpenAnimation(sheet)
@@ -372,6 +372,46 @@ do
     check("  and really has stopped, not merely arrived",
           AltStable.FinishOpenAnimation() == false,
           "a runner still holding the sheet would report there was work to do")
+
+    -- Lifted out from under UIParent (presentation mode), with a UI scale:
+    -- the lift gave it UIParent's effective scale to keep its size, and the
+    -- fade keeps it - it used to end at AltStable's alone, 1.55 times bigger
+    -- at the owner's UI scale (#593).
+    do
+        local heldUI = UIParent:GetScale()
+        UIParent:SetScale(0.64)
+        local parented = CreateFrame("Frame", nil, UIParent)
+        AltStable._PlayOpenAnimation(parented)
+        AltStable.FinishOpenAnimation()
+        eq("under UIParent: the fade ends at AltStable's scale", parented:GetScale(), 1.4)
+        local lifted = CreateFrame("Frame", nil, UIParent)
+        lifted:SetParent(nil)
+        AltStable._PlayOpenAnimation(lifted)
+        check("lifted: the fade starts under its resting scale", lifted:GetScale() < 1.4 * 0.64,
+              tostring(lifted:GetScale()))
+        AltStable.FinishOpenAnimation()
+        check("  and ends at AltStable's scale times the UI's", math.abs(lifted:GetScale() - 1.4 * 0.64) < 1e-9,
+              tostring(lifted:GetScale()))
+        check("  the same size on screen as under UIParent",
+              math.abs(lifted:GetEffectiveScale() - parented:GetEffectiveScale()) < 1e-9,
+              lifted:GetEffectiveScale() .. " vs " .. parented:GetEffectiveScale())
+        -- Put back under UIParent mid-fade (the presentation ending): the fade
+        -- lands where it is then, not where it started.
+        AltStable._PlayOpenAnimation(lifted)
+        AltStable._test.OpenAnimTick()(0.1)
+        lifted:SetParent(UIParent)
+        AltStable._test.OpenAnimTick()(0.05)
+        check("dropped mid-fade: on its way to AltStable's scale alone", lifted:GetScale() < 1.4
+              and lifted:GetScale() > 1.4 * 0.96, tostring(lifted:GetScale()))
+        AltStable._test.OpenAnimTick()(0.3)
+        eq("  and ends there by itself", lifted:GetScale(), 1.4)
+        lifted:SetParent(nil)
+        AltStable._PlayOpenAnimation(lifted)
+        lifted:SetParent(UIParent)
+        AltStable.FinishOpenAnimation()
+        eq("  or finished from outside", lifted:GetScale(), 1.4)
+        UIParent:SetScale(heldUI)
+    end
 
     -- The title-bar button is the capture (#89): one path, Capture.lua's, which
     -- settles this fade before borrowing the alpha (pinned in test_capture).
@@ -1299,6 +1339,22 @@ do
             AltStable.SetScale(1.0)
             eq("and scaling back down restores the size that was asked for",
                f:GetHeight(), 760)
+
+            -- Changed in presentation mode, lifted out from under UIParent:
+            -- the UI scale kept, as the lift gave it (#593).
+            do
+                local heldUI, heldParent = UIParent:GetScale(), f:GetParent()
+                UIParent:SetScale(0.64)
+                f:SetParent(nil)
+                AltStable.SetScale(1.25)
+                check("scaled while lifted: AltStable's scale times the UI's",
+                      math.abs(f:GetScale() - 1.25 * 0.64) < 1e-9, tostring(f:GetScale()))
+                f:SetParent(heldParent)
+                AltStable.SetScale(1.0)
+                eq("  under UIParent again: AltStable's alone", f:GetScale(), 1.0)
+                UIParent:SetScale(heldUI)
+                T.ResizeFrame(820, 760)
+            end
 
             -- And the CONTENT path remembers its own request too. Without that,
             -- a refit after sizing-to-content restores whatever the last
@@ -2581,8 +2637,10 @@ do
     if tick then tick(0.1) end
     eq("  not resized while the fade runs", select(3, T.ColumnLayout())[1]:GetWidth(), widthAtStart)
     AltStable.FinishOpenAnimation()
-    check("  and lifted, the sheet's scale isn't UIParent's times the setting",
-          not near(sheet:GetEffectiveScale(), 0.64), tostring(sheet:GetEffectiveScale()))
+    -- It used to be not UIParent's times the setting: the fade ended on the
+    -- setting alone, which is #593. Lifted, it keeps its size on screen.
+    check("  and lifted, the sheet's scale is UIParent's times the setting (#593)",
+          near(sheet:GetEffectiveScale(), 0.64), tostring(sheet:GetEffectiveScale()))
     WoW.flushTimers()
     ok, why = allAt(pixel())
     check("  and every divider is one pixel of the lifted sheet", ok, why)
@@ -3329,8 +3387,11 @@ do
         eq("  the title bar's floor: the sidebar, the name and every button, Columns included", need,
            AltStable.LAYOUT.SIDEBAR_FULL_W + 14 + st:GetStringWidth() + 10 + 6 + 18 + 6 + 18 + 6 + 18 + 14 + 18 + 6 + 18 + 6 + T.colBtn:GetWidth())
         -- A name wider than the columns: the window grows to the floor.
-        st._GetStringWidth = 1200
+        -- Within the display: 1365 units less the margin, at any scale the
+        -- sheet really has (#593; 1200 only fitted a lifted sheet undersized).
+        st._GetStringWidth = 930
         need = AltStable.GetTitleBarRequiredWidth()
+        check("  (wider than the window was)", need > f:GetWidth(), need .. " vs " .. f:GetWidth())
         AltStable.RefreshSheet()
         check("  a sheet tab's window is at least that wide", f:GetWidth() >= need,
               tostring(f:GetWidth()) .. " vs " .. tostring(need))
@@ -3563,6 +3624,18 @@ do
     AltStable.RefitWindow()
     eq("a maximized window refitted during the open fade keeps the settled size", f:GetWidth(), settledW)
     AltStable.FinishOpenAnimation()
+    -- AltStable's scale changed DURING the fade (Options, a synced setting):
+    -- refitted against the new scale, not the one the fade started for, so
+    -- the settled window is the screen's at 1.25 (#593, Codex on #594).
+    AltStable.SetScale(1.25)
+    local settled125 = f:GetWidth()
+    AltStable.SetScale(1.0)
+    check("  (1.25 fits fewer units)", settled125 < settledW, settled125 .. " vs " .. settledW)
+    AltStable._PlayOpenAnimation(f)
+    AltStable.SetScale(1.25)
+    AltStable.FinishOpenAnimation()
+    eq("scale changed mid-fade, maximized: the screen's size at the new scale", f:GetWidth(), settled125)
+    AltStable.SetScale(1.0)
     AltStableConfig.enableOpenAnimation = false
     AltStable.SetWindowMaximized(false)
 
@@ -5280,6 +5353,47 @@ do
     AltStable.Drawers = heldDrawers
 end
 
+-- The scale slider applies on release, not while dragged: it sits inside the
+-- window it scales, and each step moved it out from under the cursor
+-- (owner, 2026-12-01).
+do
+    local sl = AltStable._test.optScaleSlider
+    check("Options has the scale slider", sl ~= nil)
+    if sl then
+        local held = AltStableConfig.scale
+        local applied = {}
+        local heldSet = AltStable.SetScale
+        AltStable.SetScale = function(v) applied[#applied + 1] = v; AltStableConfig.scale = v end
+        AltStableConfig.scale = 1.0
+        sl:GetScript("OnMouseDown")(sl, "LeftButton")
+        sl:SetValue(0.95); sl:SetValue(0.9)
+        sl:GetScript("OnMouseUp")(sl, "RightButton")   -- another button mid-drag (Codex on #594)
+        eq("dragged: nothing applied while it moves", #applied, 0)
+        sl:SetValue(0.87)   -- a drag lands between steps
+        eq("  nor after another button's release: still the drag", #applied, 0)
+        sl:GetScript("OnMouseUp")(sl, "LeftButton")
+        eq("  released: applied once", #applied, 1)
+        check("  at the value it was let go on, to the step", math.abs((applied[1] or 0) - 0.85) < 1e-9, tostring(applied[1]))
+        sl:GetScript("OnMouseUp")(sl, "LeftButton")
+        eq("  a second release: nothing more", #applied, 1)
+        sl:SetValue(1.1)
+        eq("the wheel or the keys (no drag): applied at once", #applied, 2)
+        check("  rounded to the step", math.abs(applied[2] - 1.1) < 1e-9, tostring(applied[2]))
+        sl:GetScript("OnMouseDown")(sl, "RightButton")
+        sl:SetValue(1.0)
+        eq("  a right button isn't a drag", #applied, 3)
+        sl:GetScript("OnMouseDown")(sl, "LeftButton")
+        sl:SetValue(0.8)
+        sl:GetScript("OnHide")(sl)
+        eq("closed mid-drag: the value kept", #applied, 4)
+        check("  that value", math.abs(applied[4] - 0.8) < 1e-9, tostring(applied[4]))
+        sl:GetScript("OnHide")(sl)
+        eq("  hidden again: nothing", #applied, 4)
+        AltStable.SetScale = heldSet
+        AltStableConfig.scale = held
+    end
+end
+
 -- #312: mailbox items, on unless switched off.
 do
     local cb = AltStable._test.OptWarbandMail
@@ -5430,7 +5544,7 @@ do
     Open("summary"); Tick(1)
     local grew = { resized = 0 }
     local grows = { id = "test159grows", label = "Grows", _isPlugin = true,
-                    OnActivate = function() AltStable.EnsureWindowMinSize(f:GetWidth() + 200, f:GetHeight()) end,
+                    OnActivate = function() AltStable.EnsureWindowMinSize(f:GetWidth() + 50, f:GetHeight()) end,   -- within the display (#593)
                     OnResize = function() grew.resized = grew.resized + 1 end,
                     OnDeactivate = function() end }
     AltStable.RegisterPlugin(grows)
@@ -5439,7 +5553,7 @@ do
     growBtn:GetScript("OnClick")(growBtn)
     check("a plugin that grows the window glides", Running())
     Tick(1)
-    eq("  to the size it asked for", f:GetWidth(), beforeW + 200)
+    eq("  to the size it asked for", f:GetWidth(), beforeW + 50)
     eq("  laid out once, not again at the end", grew.resized, 0)
 
     -- Switching away mid-glide: the trip's deferred layout was for the tab
