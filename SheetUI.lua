@@ -2455,9 +2455,16 @@ function AltStable.EnsureWindowMinSize(w, h)
     if dock.on then
         if w > (dock.minW or 0) then dock.minW = w end
         if h > dock.h then dock.h = h end
-        if cw >= w and ch >= dock.h then return end
-        ResizeFrame(math.max(wantW or cw, w), dock.h)
-        return
+        -- A floor the room right of the host can't hold (a tab switched to
+        -- in the drawer, Recipe Book's): the sheet leaves the dock and stays
+        -- up floating, on that tab, the floor then applied there (Codex on
+        -- #591). While docking, _DockWindow checks the floor itself.
+        if dock.opening or not dock.Recheck(true) then
+            if cw >= w and ch >= dock.h then return end
+            ResizeFrame(math.max(wantW or cw, w), dock.h)
+            return
+        end
+        cw, ch = frame:GetWidth() or 0, frame:GetHeight() or 0
     end
     local rw, rh = wantW or cw, wantH or ch
     -- Maximized, the actual size is the screen's, and growing the request to
@@ -2527,6 +2534,10 @@ end
 -- going through either resize path.
 function AltStable.RefitWindow()
     if not frame then return end
+    -- Docked, AltStable's scale changed the drawer's room in its units: with
+    -- none left for the tab's floor, it leaves the dock, the sheet staying
+    -- up floating (Codex on #591). Finish fits it there.
+    if dock.Recheck(true) then return end
     FinishWindowAnimation()
     -- The remembered request, not the current size. See wantW/wantH above.
     frame:SetSize(SizeFor(wantW or frame:GetWidth(), wantH or frame:GetHeight()))
@@ -2804,9 +2815,12 @@ function dock.compact()
     return (dock.on or (AltStableConfig and AltStableConfig.sidebarCompact)) and true or false
 end
 
--- The host's height and the room right of it, in the window's units.
+-- The host's height and the room right of it, in the window's units: at its
+-- resting scale (AltStable's, over UIParent's), not the frame's own, which an
+-- opening fade holds at 96% for a moment (Codex on #591).
 function dock.Units(v, region)
-    local fs = frame:GetEffectiveScale() or 1
+    local fs = (AltStableConfig and AltStableConfig.scale or 1.0)
+             * ((UIParent and UIParent:GetEffectiveScale()) or 1)
     if fs <= 0 then fs = 1 end
     return (v or 0) * ((region and region:GetEffectiveScale()) or 1) / fs
 end
@@ -2824,10 +2838,12 @@ function dock.Fits()
 end
 -- The display or the UI scale changed under the drawer (Codex on #591): with
 -- no room left for its floor, it leaves the dock at once, and the host's
--- tabs go back to its edge (onUndocked). True when it left.
-function dock.Recheck()
+-- tabs go back to its edge (onUndocked). True when it left. `keep`: the
+-- player did it from the sheet (AltStable's scale, a tab with a higher
+-- floor), so the sheet stays up, floating, where it was before docking.
+function dock.Recheck(keep)
     if dock.on and not dock.Fits() then
-        dock.Finish()
+        dock.Finish(keep)
         return true
     end
     return false
@@ -2883,15 +2899,15 @@ function dock.Slide(target, done)
     runner:Show()
 end
 
--- Back where it was, now, and closed.
-function dock.Finish()
+-- Back where it was, now, and closed - or left up (`keep`), floating.
+function dock.Finish(keep)
     if not dock.on then return end
     dock.StopSlide()
     local s, after = dock.saved or {}, dock.onUndocked
     dock.on, dock.host, dock.saved, dock.onClose, dock.onUndocked = false, nil, nil, nil, nil
     dock.minW = nil
     FinishWindowAnimation()
-    frame:Hide()   -- its OnHide finds the dock already gone
+    if not keep then frame:Hide() end   -- its OnHide finds the dock already gone
     frame:SetParent(UIParent)
     frame:SetFrameStrata(s.strata or "DIALOG")
     frame:SetScale(AltStableConfig and AltStableConfig.scale or 1.0)
@@ -2976,9 +2992,10 @@ function AltStable._DockWindow(host, opts)
     dock.x = -(frame:GetWidth() or 0)
     dock.Place()
     AltStable.EnsureSheetVisible()
+    dock.opening = true   -- the tab's floor is checked below, not as it's set
     if opts.open then opts.open() end
     FinishWindowAnimation()
-    dock.busy = nil
+    dock.busy, dock.opening = nil, nil
     -- The tab asked for more than it declared (opts.minPanelW): not docked,
     -- the window put back as it was and closed. The caller opens it floating.
     if not dock.Fits() then
