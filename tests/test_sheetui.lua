@@ -5366,8 +5366,11 @@ do
         AltStable.SetScale = function(v) applied[#applied + 1] = v; AltStableConfig.scale = v end
         AltStableConfig.scale = 1.0
         sl:GetScript("OnMouseDown")(sl, "LeftButton")
-        sl:SetValue(0.95); sl:SetValue(0.9); sl:SetValue(0.87)   -- a drag lands between steps
+        sl:SetValue(0.95); sl:SetValue(0.9)
+        sl:GetScript("OnMouseUp")(sl, "RightButton")   -- another button mid-drag (Codex on #594)
         eq("dragged: nothing applied while it moves", #applied, 0)
+        sl:SetValue(0.87)   -- a drag lands between steps
+        eq("  nor after another button's release: still the drag", #applied, 0)
         sl:GetScript("OnMouseUp")(sl, "LeftButton")
         eq("  released: applied once", #applied, 1)
         check("  at the value it was let go on, to the step", math.abs((applied[1] or 0) - 0.85) < 1e-9, tostring(applied[1]))

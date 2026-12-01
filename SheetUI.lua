@@ -5127,7 +5127,11 @@ local function CreateFrameIfNeeded()
     optScaleSlider:SetScript("OnMouseDown", function(_, button)
         if button == "LeftButton" then optScaleDragging = true end
     end)
-    optScaleSlider:SetScript("OnMouseUp", Release)
+    -- Only the drag's own button ends it: another button released mid-drag
+    -- would apply, and the drag would then resize at each step (Codex on #594).
+    optScaleSlider:SetScript("OnMouseUp", function(self, button)
+        if button == "LeftButton" then Release(self) end
+    end)
     optScaleSlider:SetScript("OnHide", Release)   -- closed mid-drag: kept
     AltStable._test.optScaleSlider = optScaleSlider
     optScaleReset:SetScript("OnClick", function()
