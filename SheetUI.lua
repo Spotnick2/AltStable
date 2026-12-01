@@ -5102,15 +5102,34 @@ local function CreateFrameIfNeeded()
 
     -- Flag to prevent recursive firing when we set value programmatically
     local optSliderUpdating = false
+    local function Rounded(value)
+        local r = math.floor(value / 0.05 + 0.5) * 0.05
+        return math.max(0.75, math.min(1.25, r))
+    end
+    -- Applied on release, not while dragging: the slider is inside the window
+    -- it scales, so each step moved it out from under the cursor, which then
+    -- read another value - impossible to drag down (owner, 2026-12-01). The
+    -- tooltip follows the drag; a click, the wheel or the keys apply at once.
+    local optScaleDragging = false
     optScaleSlider:SetScript("OnValueChanged", function(self, value)
         if optSliderUpdating then return end
-        local rounded = math.floor(value / 0.05 + 0.5) * 0.05
-        rounded = math.max(0.75, math.min(1.25, rounded))
-        AltStable.SetScale(rounded)
+        local rounded = Rounded(value)
+        if not optScaleDragging then AltStable.SetScale(rounded) end
         if GameTooltip:IsOwned(self) then
             GameTooltip:SetText(string.format("Scale: %.2f", rounded), 1, 1, 1)
         end
     end)
+    local function Release(self)
+        if not optScaleDragging then return end
+        optScaleDragging = false
+        AltStable.SetScale(Rounded(self:GetValue()))
+    end
+    optScaleSlider:SetScript("OnMouseDown", function(_, button)
+        if button == "LeftButton" then optScaleDragging = true end
+    end)
+    optScaleSlider:SetScript("OnMouseUp", Release)
+    optScaleSlider:SetScript("OnHide", Release)   -- closed mid-drag: kept
+    AltStable._test.optScaleSlider = optScaleSlider
     optScaleReset:SetScript("OnClick", function()
         optSliderUpdating = true
         optScaleSlider:SetValue(1.0)

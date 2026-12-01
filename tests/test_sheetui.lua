@@ -5353,6 +5353,44 @@ do
     AltStable.Drawers = heldDrawers
 end
 
+-- The scale slider applies on release, not while dragged: it sits inside the
+-- window it scales, and each step moved it out from under the cursor
+-- (owner, 2026-12-01).
+do
+    local sl = AltStable._test.optScaleSlider
+    check("Options has the scale slider", sl ~= nil)
+    if sl then
+        local held = AltStableConfig.scale
+        local applied = {}
+        local heldSet = AltStable.SetScale
+        AltStable.SetScale = function(v) applied[#applied + 1] = v; AltStableConfig.scale = v end
+        AltStableConfig.scale = 1.0
+        sl:GetScript("OnMouseDown")(sl, "LeftButton")
+        sl:SetValue(0.95); sl:SetValue(0.9); sl:SetValue(0.87)   -- a drag lands between steps
+        eq("dragged: nothing applied while it moves", #applied, 0)
+        sl:GetScript("OnMouseUp")(sl, "LeftButton")
+        eq("  released: applied once", #applied, 1)
+        check("  at the value it was let go on, to the step", math.abs((applied[1] or 0) - 0.85) < 1e-9, tostring(applied[1]))
+        sl:GetScript("OnMouseUp")(sl, "LeftButton")
+        eq("  a second release: nothing more", #applied, 1)
+        sl:SetValue(1.1)
+        eq("the wheel or the keys (no drag): applied at once", #applied, 2)
+        check("  rounded to the step", math.abs(applied[2] - 1.1) < 1e-9, tostring(applied[2]))
+        sl:GetScript("OnMouseDown")(sl, "RightButton")
+        sl:SetValue(1.0)
+        eq("  a right button isn't a drag", #applied, 3)
+        sl:GetScript("OnMouseDown")(sl, "LeftButton")
+        sl:SetValue(0.8)
+        sl:GetScript("OnHide")(sl)
+        eq("closed mid-drag: the value kept", #applied, 4)
+        check("  that value", math.abs(applied[4] - 0.8) < 1e-9, tostring(applied[4]))
+        sl:GetScript("OnHide")(sl)
+        eq("  hidden again: nothing", #applied, 4)
+        AltStable.SetScale = heldSet
+        AltStableConfig.scale = held
+    end
+end
+
 -- #312: mailbox items, on unless switched off.
 do
     local cb = AltStable._test.OptWarbandMail
