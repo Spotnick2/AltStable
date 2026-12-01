@@ -469,6 +469,19 @@ end
 -- can never leave the frame in a half-transparent / shrunk state.
 ------------------------------------------------------------
 
+-- The sheet's scale at rest: AltStable's, times UIParent's effective scale
+-- while it has no parent. The presentation lifts it out from under UIParent
+-- (LibShowcase's Lift) and gives it that effective scale to keep its size, and
+-- a fade or an Options change that set AltStable's scale alone dropped the UI
+-- scale: 1.55 times bigger at the owner's (#593).
+function AltStable.RestingScale(f)
+    local s = (AltStableConfig and AltStableConfig.scale) or 1.0
+    if f and f.GetParent and f:GetParent() == nil and UIParent then
+        s = s * (UIParent:GetEffectiveScale() or 1)
+    end
+    return s
+end
+
 local OpenAnimRunner
 local function PlayOpenAnimation(targetFrame)
     if not (AltStableConfig and AltStableConfig.enableOpenAnimation) then
@@ -476,8 +489,10 @@ local function PlayOpenAnimation(targetFrame)
     end
     if not targetFrame then return end
 
-    local userScale = AltStableConfig.scale or 1.0
-    local startScale = userScale * 0.96
+    -- From 96% of the resting scale to all of it, the resting scale read at
+    -- each step: the presentation lifting the sheet out from under UIParent,
+    -- or dropping it back, mid-fade changes it (#593).
+    local START = 0.96
     local duration = 0.22
 
     OpenAnimRunner = OpenAnimRunner or CreateFrame("Frame")
@@ -488,16 +503,17 @@ local function PlayOpenAnimation(targetFrame)
     -- thing that could end this animation was the animation itself. Before
     -- the first write, which is then a fade's, not a resting scale (#563).
     OpenAnimRunner.target = targetFrame
-    OpenAnimRunner.finalScale = userScale
+    OpenAnimRunner.finalScale = AltStable.RestingScale(targetFrame)
 
     targetFrame:SetAlpha(0)
-    targetFrame:SetScale(startScale)
+    targetFrame:SetScale(OpenAnimRunner.finalScale * START)
     OpenAnimRunner:SetScript("OnUpdate", function(self, dt)
         self.elapsed = (self.elapsed or 0) + (dt or 0)
         local p = math.min(1, self.elapsed / duration)
         local eased = p * p * (3 - 2 * p) -- smoothstep
+        self.finalScale = AltStable.RestingScale(targetFrame)
         targetFrame:SetAlpha(eased)
-        targetFrame:SetScale(startScale + (userScale - startScale) * eased)
+        targetFrame:SetScale(self.finalScale * (START + (1 - START) * eased))
         if p >= 1 then
             AltStable.FinishOpenAnimation()
         end
@@ -536,7 +552,8 @@ function AltStable.FinishOpenAnimation()
     runner:SetScript("OnUpdate", nil)
     runner:Hide()
     target:SetAlpha(1)
-    target:SetScale(runner.finalScale or 1)
+    runner.finalScale = AltStable.RestingScale(target)   -- where it is now (#593)
+    target:SetScale(runner.finalScale)
     return true
 end
 
