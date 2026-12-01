@@ -202,7 +202,19 @@ function D.Ensure(key)
         local tab = CreateFrame("Frame", nil, host, "LargeSideTabButtonTemplate")
         spec.tab = tab
         tab.fillToInterior = true   -- the icon fills the tab, as the windows' own
-        if tab.Icon then tab.Icon:SetTexture(spec.icon) end
+        -- Our icons are TGAs stored bottom row first. Drawn through the tab's
+        -- mask (common-sidetab-mask), the client ignores that and shows them
+        -- upside down (seen 2026-12-01), so the mixin's interior coordinates
+        -- are flipped top to bottom here. SetChecked calls this.
+        function tab:UpdateIconInterior()
+            local e = self.interiorExtent or 50
+            self.Icon:SetTexCoord(0.03125, 0.96875, 0.96875, 0.03125)
+            self.Icon:SetSize(e, e)
+        end
+        if tab.Icon then
+            tab.Icon:SetTexture(spec.icon)
+            tab:UpdateIconInterior()
+        end
         tab.tooltipText = spec.title
         function tab.GetTooltipTextSetupFunction()
             return function(tt)

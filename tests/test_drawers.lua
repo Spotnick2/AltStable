@@ -38,7 +38,14 @@ WoW.templates.LargeSideTabButtonTemplate = function(f)
     f.Icon = f:CreateTexture(nil, "ARTWORK")
     f.SelectedTexture = f:CreateTexture(nil, "OVERLAY")
     f.SelectedTexture:Hide()
-    f.SetChecked = function(self, on) self.SelectedTexture:SetShown(on and true or false) end
+    -- The mixin's interior: the icon's edges trimmed, right side up.
+    f.UpdateIconInterior = function(self)
+        if self.fillToInterior then self.Icon:SetTexCoord(0.03125, 0.96875, 0.03125, 0.96875) end
+    end
+    f.SetChecked = function(self, on)
+        self.SelectedTexture:SetShown(on and true or false)
+        self:UpdateIconInterior()
+    end
     f.SetCustomOnMouseUpHandler = function(self, fn) self.customMouseUpHandler = fn end
 end
 local function Up(tab, button, inside) tab.customMouseUpHandler(tab, button or "LeftButton", inside ~= false) end
@@ -146,6 +153,18 @@ eq("Blizzard's side tab", bankTab._template, "LargeSideTabButtonTemplate")
 eq("  filling the tab, as the windows' own", charTab.fillToInterior, true)
 check("  the bank's: our Warband icon", bankTab.Icon:GetTexture():find("warband%.tga") ~= nil)
 check("  the character window's: Account Summary's", charTab.Icon:GetTexture():find("account%-summary%.tga") ~= nil)
+-- Our TGAs are stored bottom row first and drawn upside down through the
+-- tab's mask: flipped top to bottom, and kept so through SetChecked.
+local function Flipped(tab)
+    local a = { tab.Icon:GetTexCoord() }
+    local n = #a
+    if n == 4 then return a[3] > a[4] end            -- left, right, top, bottom
+    if n == 8 then return a[2] > a[4] end            -- UL, LL, UR, LR
+    return false
+end
+check("  the icon drawn the right way up (flipped through the mask)", Flipped(bankTab) and Flipped(charTab))
+charTab:SetChecked(true); charTab:SetChecked(false)
+check("  still after the mixin's SetChecked", Flipped(charTab))
 check("  shown", bankTab:IsShown() and charTab:IsShown())
 check("  unlit", not Lit(bankTab) and not Lit(charTab))
 eq("  nothing docked by a login", #calls, 0)
