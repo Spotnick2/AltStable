@@ -766,55 +766,172 @@ local function OnBagUpdateDelayed()
     if isBankOpen and bankDirty then ReadBankPass() end
 end
 
--- The bank window's shortcut to this tab (#440): a plain button on
--- Blizzard's BankFrame, left of its search box, that opens the Warband tab
--- on the saved view. Not secure and no hooks: the bank frame isn't
--- protected, and a click in combat opens the sheet as the minimap button
--- does. Built at the first bank visit, and shown while the module is on: a
--- module switched off in Options stays loaded until a /reload, its button
--- gone already. A bag addon that replaces the bank hides BankFrame, and the
--- button with it. On AT_WB, not a local: this file is at Lua 5.1's 200 locals.
--- Through the public door (SheetUI's OpenSheetOn), with the game UI kept up:
--- the showcase hiding it would hide the bank, whose OnHide ends the visit
--- (Codex review of #587). A module switched off is said there, in chat.
-function AT_WB.OpenFromBank()
-    if not AltStable.OpenSheetOn then return false end
-    local ok = AltStable.OpenSheetOn(ADDON_ID, { keepGameUI = true, args = { "bank" } })
+-- The bank window's Warband drawer (#446; it replaced #440's button). A side
+-- tab under Blizzard's page tabs ("Page 1") pulls the sheet out of the bank's
+-- right edge as a drawer on the Warband tab, and slides it back in. The sheet
+-- does the docking (SheetUI's _DockWindow); this side owns the tab, the page
+-- tabs riding the drawer's outer edge, and the memory: open or shut per
+-- character, so a drawer left open comes out with the bank at the next visit.
+-- Blizzard's frames are only hooked: BankFrame's OnShow and OnHide, and its
+-- RefreshPageTabs, which releases and re-anchors its page tabs on every show,
+-- page change and purchase. Nothing on it is protected, so a click in combat
+-- works. A bag addon that replaces the bank hides BankFrame, and the tab with
+-- it. On AT_WB, not locals: this file is at Lua 5.1's 200 locals.
+AT_WB.TAB_TOP = -60   -- the first page tab's offset under the bank's top (BankFrame.lua)
+
+function AT_WB.DrawerRemembered()
+    local t, g = AltStableConfig and AltStableConfig.bankDrawer, UnitGUID and UnitGUID("player")
+    return type(t) == "table" and g ~= nil and t[g] == true
+end
+
+-- By GUID in the account's config, through the seam. Local, not synced: it
+-- isn't one of the shared preferences.
+function AT_WB.RememberDrawer(open)
+    local g = UnitGUID and UnitGUID("player")
+    if not (g and AltStable.SetConfigValue) then return end
+    local t = {}
+    local cur = AltStableConfig and AltStableConfig.bankDrawer
+    for k, v in pairs(type(cur) == "table" and cur or {}) do t[k] = v end
+    t[g] = open and true or nil
+    AltStable.SetConfigValue("bankDrawer", t)
+end
+
+-- The drawer as it shows: the sheet while docked, and whether it is going in.
+function AT_WB.Drawer()
+    if not AltStable._DockedWindow then return nil end
+    return AltStable._DockedWindow()
+end
+
+-- Lit while the drawer is out or coming out.
+function AT_WB.PaintTab()
+    local tab = AT_WB.bankTab
+    if not (tab and tab.SetChecked) then return end
+    local win, closing = AT_WB.Drawer()
+    tab:SetChecked(win ~= nil and not closing)
+end
+
+-- Blizzard's page tabs and ours on the drawer's outer edge, or the bank's
+-- with the drawer shut. Of the page tabs, only the first is moved: the rest
+-- hang from it. It is the one not hanging from another; ours goes under the
+-- one nothing hangs from.
+function AT_WB.PlaceBankTabs()
+    local bf, tab = rawget(_G, "BankFrame"), AT_WB.bankTab
+    if not (bf and tab) then return end
+    local edge = AT_WB.Drawer() or bf
+    local pool, active, from = bf.bankPageTabPool, {}, {}
+    if pool and pool.EnumerateActive then
+        for t in pool:EnumerateActive() do active[#active + 1] = t end
+    end
+    local isTab = {}
+    for _, t in ipairs(active) do isTab[t] = true end
+    local first, last
+    for _, t in ipairs(active) do
+        local _, rel = t:GetPoint(1)
+        if isTab[rel] then from[rel] = true else first = t end
+    end
+    for _, t in ipairs(active) do
+        if not from[t] then last = t end
+    end
+    if first then
+        first:ClearAllPoints()
+        first:SetPoint("TOPLEFT", edge, "TOPRIGHT", 0, AT_WB.TAB_TOP)
+    end
+    tab:ClearAllPoints()
+    if last then
+        tab:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, -2)
+    else
+        tab:SetPoint("TOPLEFT", edge, "TOPRIGHT", 0, AT_WB.TAB_TOP)
+    end
+end
+
+-- Out: the sheet docked on the Warband tab, through the public door, on the
+-- saved view (OnOpen "bank").
+function AT_WB.OpenDrawer()
+    local bf = rawget(_G, "BankFrame")
+    if not (bf and AltStable._DockWindow) then return false end
+    local ok = AltStable._DockWindow(bf, {
+        open = function()
+            if AltStable.OpenSheetOn then
+                AltStable.OpenSheetOn(ADDON_ID, { keepGameUI = true, args = { "bank" } })
+            end
+        end,
+        onClose    = function() AT_WB.ShutDrawer() end,   -- the window's x
+        onUndocked = function() AT_WB.PlaceBankTabs(); AT_WB.PaintTab() end,
+    })
+    if ok then AT_WB.RememberDrawer(true) end
+    AT_WB.PlaceBankTabs()
+    AT_WB.PaintTab()
     return ok and true or false
 end
 
-function AT_WB.EnsureBankButton()
+-- In: it slides back behind the bank, and stays shut at the next visit.
+function AT_WB.ShutDrawer()
+    AT_WB.RememberDrawer(false)
+    if AltStable._UndockWindow then AltStable._UndockWindow(true) end
+    AT_WB.PaintTab()
+end
+
+function AT_WB.ToggleDrawer()
+    local win, closing = AT_WB.Drawer()
+    if win and not closing then AT_WB.ShutDrawer() else AT_WB.OpenDrawer() end
+end
+
+-- Shown while the module is on: a module switched off in Options stays loaded
+-- until a /reload, its tab and drawer gone already.
+function AT_WB.TabAllowed()
+    return not AltStable.IsPluginEnabled or AltStable.IsPluginEnabled(ADDON_ID)
+end
+
+-- The bank showing: the tab placed, and the drawer out if it was left out.
+function AT_WB.OnBankShown()
+    local bf = rawget(_G, "BankFrame")
+    if not (bf and bf:IsShown() and AT_WB.bankTab) then return end
+    AT_WB.bankTab:SetShown(AT_WB.TabAllowed())
+    AT_WB.PlaceBankTabs()
+    if AT_WB.TabAllowed() and AT_WB.DrawerRemembered() and not AT_WB.Drawer() then
+        AT_WB.OpenDrawer()
+    end
+    AT_WB.PaintTab()
+end
+
+-- Built at the first bank visit: the tab, and the hooks.
+function AT_WB.EnsureBankTab()
     local bf = rawget(_G, "BankFrame")
     if not bf then return nil end
-    if not AT_WB.bankBtn then
-        AT_WB.bankBtn = CreateFrame("Button", nil, bf)
-        AT_WB.bankBtn:SetSize(26, 26)
-        local icon = AT_WB.bankBtn:CreateTexture(nil, "ARTWORK")
-        icon:SetAllPoints()
-        icon:SetTexture((AltStable.MEDIA_PATH or "Interface\\AddOns\\AltStable\\Media\\")
-                        .. "Icons\\warband.tga")
-        AT_WB.bankBtn.icon = icon
-        AT_WB.bankBtn:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-        AT_WB.bankBtn:SetScript("OnClick", function() AT_WB.OpenFromBank() end)
-        AT_WB.bankBtn:SetScript("OnEnter", function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-            GameTooltip:AddLine("AltStable: Warband Bank")
-            GameTooltip:AddLine("Every character's bags, bank and mail.", 1, 1, 1, true)
-            GameTooltip:Show()
+    if not AT_WB.bankTab then
+        -- Blizzard's own side tab (SharedUIPanelTemplates.xml), as the page
+        -- tabs are: its art, size, hover and sound.
+        local tab = CreateFrame("Frame", nil, bf, "LargeSideTabButtonTemplate")
+        AT_WB.bankTab = tab
+        tab.fillToInterior = true   -- the icon fills the tab, as BankPageTabTemplate
+        if tab.Icon then
+            tab.Icon:SetTexture((AltStable.MEDIA_PATH or "Interface\\AddOns\\AltStable\\Media\\")
+                                .. "Icons\\warband.tga")
+        end
+        tab.tooltipText = "AltStable: Warband Bank"
+        function tab.GetTooltipTextSetupFunction()
+            return function(tt)
+                tt:SetText("AltStable: Warband Bank")
+                tt:AddLine("Every character's bags, bank and mail.", 1, 1, 1, true)
+                return true
+            end
+        end
+        if tab.SetCustomOnMouseUpHandler then
+            tab:SetCustomOnMouseUpHandler(function(_, button, upInside)
+                if button == "LeftButton" and upInside then AT_WB.ToggleDrawer() end
+            end)
+        end
+        if type(bf.RefreshPageTabs) == "function" then
+            hooksecurefunc(bf, "RefreshPageTabs", function() AT_WB.PlaceBankTabs() end)
+        end
+        bf:HookScript("OnShow", function() AT_WB.OnBankShown() end)
+        -- The bank closing takes the drawer with it at once; the memory stays.
+        bf:HookScript("OnHide", function()
+            if AT_WB.Drawer() and AltStable._UndockWindow then AltStable._UndockWindow(false) end
         end)
-        AT_WB.bankBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
     end
-    -- Placed at every visit: the search box is the bank template's, and a
-    -- frame without one gets the same spot from the corner.
-    AT_WB.bankBtn:ClearAllPoints()
-    local box = bf.BankItemSearchBox
-    if box then
-        AT_WB.bankBtn:SetPoint("RIGHT", box, "LEFT", -12, 0)
-    else
-        AT_WB.bankBtn:SetPoint("TOPRIGHT", bf, "TOPRIGHT", -180, -30)
-    end
-    AT_WB.bankBtn:SetShown(not AltStable.IsPluginEnabled or AltStable.IsPluginEnabled(ADDON_ID))
-    return AT_WB.bankBtn
+    AT_WB.OnBankShown()
+    return AT_WB.bankTab
 end
 
 local function OnBankOpened()
@@ -825,7 +942,7 @@ local function OnBankOpened()
     bankDirty = true       -- until a read succeeds, so the next batch's end retries
     ScanBank()          -- immediate...
     ScheduleBank()      -- ...plus a follow-up in case slot counts aren't ready yet
-    AT_WB.EnsureBankButton()   -- last: the scan never waits on it
+    AT_WB.EnsureBankTab()   -- last: the scan never waits on it
 end
 
 -- A tab bought without closing the bank: its BAG_UPDATE would be classified as
@@ -3076,15 +3193,18 @@ local function BootstrapPlugin()
         -- _OpenPluginTab): called before the activating click, or alone when
         -- the tab is already up.
         -- Switched off or on in Options with the bank open (#440): the
-        -- bank's button follows at once.
+        -- bank's tab follows at once, and an open drawer goes (#446).
         OnEnabledChanged = function(on)
-            if AT_WB.bankBtn then AT_WB.bankBtn:SetShown(on) end
+            if AT_WB.bankTab then AT_WB.bankTab:SetShown(on) end
+            if not on and AT_WB.Drawer() and AltStable._UndockWindow then
+                AltStable._UndockWindow(false)
+            end
         end,
         OnOpen        = function(kind, guid, itemID)
             if kind == "item" then AT_WB.Focus(guid, itemID)
             elseif kind == "bank" then
-                -- The bank window's button (#440): the saved view, not a
-                -- search's one-item view left up.
+                -- The bank's drawer (#446): the saved view, not a search's
+                -- one-item view left up.
                 AT_WB.ClearFocus()
                 if AT_WB.isActive then AT_WB.Refresh() end
             end
@@ -3132,10 +3252,10 @@ local function BootstrapPlugin()
     })
 
     -- Switched on in Options with the bank open (Codex follow-up on #587): the
-    -- visit's BANKFRAME_OPENED came before this module loaded, so the button
+    -- visit's BANKFRAME_OPENED came before this module loaded, so the tab
     -- is placed now.
     local bf = rawget(_G, "BankFrame")
-    if bf and bf:IsShown() then AT_WB.EnsureBankButton() end
+    if bf and bf:IsShown() then AT_WB.EnsureBankTab() end
 
     -- Full-baseline pull when we hold no inventory at all: the peer watermark
     -- may already be ahead of data we never received, which a delta pull would

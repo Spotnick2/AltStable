@@ -6861,7 +6861,7 @@ do
     eq("  a newer load drops one already scheduled", lateOpened.late6, nil)
     for i = #lod, nLod + 1, -1 do lod[i] = nil end
 
-    -- A loaded module hears its toggle (the bank's button, #440).
+    -- A loaded module hears its toggle (the bank's tab, #440, #446).
     local heard = {}
     AltStable.RegisterPlugin({ id = "toggle440", label = "T", _isPlugin = true, OnActivate = function() end,
         OnEnabledChanged = function(on) heard[#heard + 1] = on end })
@@ -6871,6 +6871,192 @@ do
 
     AltStableConfig.plugins = savedPlugins
     sheet:Hide()
+end
+
+------------------------------------------------------------
+-- Docked as the bank's drawer (#446)
+------------------------------------------------------------
+do
+    local T = AltStable._test
+    local f = T.frame
+    local dock = T.dock
+    if f:IsShown() then f:Hide() end
+    local savedAnim, savedCompact = AltStableConfig.enableOpenAnimation, AltStableConfig.sidebarCompact
+    AltStableConfig.enableOpenAnimation = true
+    AltStableConfig.sidebarCompact = false
+    -- The window where the player left it, at a size it asked for.
+    f:ClearAllPoints(); f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 120, -80)
+    AltStable.RequestWindowSize(900, 600)
+    local fullSidebar = f.sidebar:GetWidth()
+
+    -- A tab like Warband: its preferred size, then its floor under the title.
+    local acts = 0
+    AltStable.RegisterPlugin({ id = "dock446", label = "Dock 446", _isPlugin = true,
+        OnActivate = function()
+            acts = acts + 1
+            AltStable.RequestPluginSize(740)
+            AltStable.EnsureWindowMinSize(AltStable.LAYOUT.SIDEBAR_WIDTH + 1 + 740, 30 + 1 + 470)
+        end })
+    local bank = CreateFrame("Frame", "TestBank446", UIParent)
+    bank:SetSize(560, 460)
+    bank:SetFrameStrata("HIGH")
+    local closes, undocks = 0, 0
+    local opts = {
+        open = function() AltStable._OpenPluginTab("dock446") end,
+        onClose = function() closes = closes + 1 end,
+        onUndocked = function() undocks = undocks + 1 end,
+    }
+
+    eq("no host: no dock", AltStable._DockWindow(nil, opts), false)
+    eq("docks beside the bank", AltStable._DockWindow(bank, opts), true)
+    local clip = dock.clip
+    check("  the window is shown", f:IsShown())
+    eq("  on its tab", acts, 1)
+    check("  in a frame that clips it", f:GetParent() == clip and clip:DoesClipChildren())
+    local p, rel, rp = clip:GetPoint(1)
+    check("  whose left edge is the bank's right one", p == "TOPLEFT" and rel == bank and rp == "TOPRIGHT")
+    eq("  the clip frame never resizes: to the screen's corner", select(2, clip:GetPoint(2)), UIParent)
+    eq("  in the bank's strata", f:GetFrameStrata(), "HIGH")
+    eq("  the clip frame too", clip:GetFrameStrata(), "HIGH")
+    check("  not clamped (it starts off its own left edge)", not f:IsClampedToScreen())
+    check("  maximize and the sidebar button hidden", not f.maxBtn:IsShown() and not f.navBtn:IsShown())
+    eq("  the sidebar shows icons only", f.sidebar:GetWidth(), 55)
+    eq("  the player's setting untouched", AltStableConfig.sidebarCompact, false)
+    local wantH = math.max(460, 501, 30 + AltStable.GetSidebarFloor())
+    eq("  as tall as the bank, or its floors", f:GetHeight(), wantH)
+    check("  the tab's floor counts", f:GetHeight() >= 501)
+    check("  the sidebar's at its tight step, not its full one",
+          AltStable.GetSidebarFloor() < AltStable.GetSidebarRequiredHeight())
+    eq("  the tab's width", f:GetWidth(), AltStable.LAYOUT.SIDEBAR_WIDTH + 1 + 740)
+    eq("  no opening fade", T.OpenAnimTick(), nil)
+    eq("  at full alpha", f:GetAlpha(), 1)
+    local x0
+    p, rel, rp, x0 = f:GetPoint(1)
+    check("  starting flush behind the bank", rel == clip and p == "TOPLEFT" and x0 == -f:GetWidth(), tostring(x0))
+    local win, closing = AltStable._DockedWindow()
+    check("  docked, coming out", win == f and closing == false)
+
+    local function tick(dt) local fn = dock.runner:GetScript("OnUpdate"); if fn then fn(dock.runner, dt) end end
+    local function X() return select(4, f:GetPoint(1)) end
+    tick(0.1)
+    check("half way: sliding", X() > x0 and X() < 0, tostring(X()))
+    check("  eased out: past half way at half the time", X() > x0 / 2, tostring(X()))
+    -- A change of size mid-slide (Warband's view switch) lands at once: two
+    -- runners placing the window would fight over its anchor.
+    local slideX, w0 = X(), f:GetWidth()
+    AltStable.AnimateWindowChange(function() AltStable.RequestWindowSize(w0 + 100, 300) end)
+    local wr = T.WindowAnimRunner()
+    check("  a resize mid-slide isn't a trip of its own", not (wr and wr:GetScript("OnUpdate")))
+    eq("  it lands at once", f:GetWidth(), w0 + 100)
+    eq("  the slide keeps its place", X(), slideX)
+    AltStable.RequestWindowSize(w0, 300)
+    tick(0.15)
+    eq("then it stops, flush with the bank", X(), 0)
+    check("  the runner off", dock.runner:GetScript("OnUpdate") == nil)
+
+    -- Docked, the window stays the drawer.
+    AltStable.SetWindowMaximized(true)
+    check("maximize does nothing", not AltStable.IsWindowMaximized())
+    AltStable.SetSidebarCompact(true)
+    eq("  nor the sidebar button", AltStableConfig.sidebarCompact, false)
+    local pos = AltStableConfig.windowPosition
+    f._moving = nil
+    T.titleBar:GetScript("OnDragStart")(T.titleBar)
+    check("  nor a drag", not f._moving)
+    T.titleBar:GetScript("OnDragStop")(T.titleBar)
+    check("  and its place isn't saved as the player's", AltStableConfig.windowPosition == pos)
+    local tall = f:GetHeight() + 100
+    AltStable.EnsureWindowMinSize(0, tall)
+    eq("a taller floor raises the drawer", f:GetHeight(), tall)
+    AltStable.RequestWindowSize(1000, 300)
+    eq("  and holds it: the height is the dock's", f:GetHeight(), tall)
+    eq("  the width is the request's", f:GetWidth(), 1000)
+    -- Short of room right of the bank, it narrows, keeping room for the tabs.
+    -- (The stub works the bank's edge out from its anchors: given here.)
+    bank.GetRight = function() return UIParent:GetWidth() - 600 end
+    AltStable.RequestWindowSize(5000, 300)
+    eq("the screen's right edge narrows it", f:GetWidth(), 600 * UIParent:GetEffectiveScale() / f:GetEffectiveScale() - dock.EDGE)
+    bank.GetRight = nil
+    AltStable.RequestWindowSize(796, 300)
+
+    -- The x: the bank's tab shuts it.
+    T.closeBtn:GetScript("OnClick")(T.closeBtn)
+    eq("the window's x asks the bank's side", closes, 1)
+    check("  the window still up", f:IsShown())
+
+    -- In, and turned round half way.
+    AltStable._UndockWindow(true)
+    win, closing = AltStable._DockedWindow()
+    check("sliding in", win == f and closing == true)
+    tick(0.1)
+    local mid = X()
+    check("  half way in", mid < 0 and mid > -f:GetWidth(), tostring(mid))
+    AltStable._DockWindow(bank, opts)
+    win, closing = AltStable._DockedWindow()
+    check("a click mid-way turns it round", closing == false)
+    eq("  from where it was", X(), mid)
+    eq("  the tab not opened again", acts, 1)
+    tick(0.3)
+    eq("  out again", X(), 0)
+    eq("  still docked", undocks, 0)
+
+    -- In, to the end: undocked, back where it was.
+    AltStable._UndockWindow(true)
+    tick(0.3)
+    eq("in: undocked once", undocks, 1)
+    eq("  not docked", AltStable._DockedWindow(), nil)
+    check("  closed", not f:IsShown())
+    check("  under UIParent again", f:GetParent() == UIParent)
+    eq("  in its own strata", f:GetFrameStrata(), "DIALOG")
+    check("  clamped", f:IsClampedToScreen())
+    p, rel, rp, x0 = f:GetPoint(1)
+    check("  where the player left it", p == "TOPLEFT" and rel == UIParent and x0 == 120, tostring(x0))
+    eq("  at its size", f:GetWidth(), 900)
+    eq("  its height", f:GetHeight(), 600)
+    eq("  its sidebar", f.sidebar:GetWidth(), fullSidebar)
+    check("  maximize and the sidebar button back", f.maxBtn:IsShown() and f.navBtn:IsShown())
+    check("  the clip frame gone", not clip:IsShown())
+    eq("  a second undock: nothing", AltStable._UndockWindow(true), false)
+
+    -- Closed any other way while docked (Escape): undocked at once.
+    AltStable._DockWindow(bank, opts)
+    f:Hide()
+    eq("closed while docked: undocked", undocks, 2)
+    check("  back under UIParent", f:GetParent() == UIParent and f:IsClampedToScreen())
+    -- The bank closing: at once, no slide.
+    AltStable._DockWindow(bank, opts)
+    AltStable._UndockWindow(false)
+    eq("an undock without the slide", undocks, 3)
+    check("  closed at once", not f:IsShown())
+
+    -- Maximized before: undocked to where Restore would have gone.
+    AltStable.ShowSheet()
+    AltStable.FinishOpenAnimation()
+    AltStableConfig.enableOpenAnimation = false
+    f:ClearAllPoints(); f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 40, -40)
+    AltStable.SetWindowMaximized(true)
+    AltStable._DockWindow(bank, opts)
+    check("docking ends the maximize", not AltStable.IsWindowMaximized())
+    eq("  without the slide when animations are off: out at once", X(), 0)
+    AltStable._UndockWindow(true)
+    eq("  and in at once", undocks, 4)
+    p, rel, rp, x0 = f:GetPoint(1)
+    check("  back where Restore would go", rel == UIParent and x0 == 40, tostring(x0))
+    check("  not maximized", not AltStable.IsWindowMaximized())
+
+    -- A bank taller than every floor: the drawer is its height.
+    local tallBank = CreateFrame("Frame", nil, UIParent)
+    tallBank:SetSize(560, 2000)
+    AltStable._DockWindow(tallBank, opts)
+    eq("a tall bank: the drawer as tall", f:GetHeight(), 2000 * tallBank:GetEffectiveScale() / f:GetEffectiveScale())
+    AltStable._UndockWindow(false)
+
+    -- Another host while docked: refused.
+    AltStable._DockWindow(bank, opts)
+    eq("a second host while docked: refused", AltStable._DockWindow(CreateFrame("Frame"), opts), false)
+    AltStable._UndockWindow(false)
+
+    AltStableConfig.enableOpenAnimation, AltStableConfig.sidebarCompact = savedAnim, savedCompact
 end
 
 WoW.finish("test_sheetui", passed, failed)

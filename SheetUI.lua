@@ -2380,6 +2380,10 @@ local wantW, wantH
 -- One table, so the sizing functions gain a single upvalue between them.
 local maxState = { on = false }
 
+-- Docked (#446): the window is a drawer beside another frame - Warband's tab
+-- on the bank. Its functions follow ResetWindowPosition; one table, as above.
+local dock = { on = false }
+
 -- The geometry animation's state (see AnimateWindowChange), declared here so
 -- every sizing path below can end it first.
 local windowAnim = {}
@@ -2413,6 +2417,7 @@ end
 -- The size the window gets for a request: the request through the screen
 -- limit, or the whole screen while maximized.
 local function SizeFor(w, h)
+    if dock.on then return dock.Size(w) end
     if maxState.on then return MaximizedSize() end
     return FitToScreen(w, h)
 end
@@ -2445,6 +2450,14 @@ AltStable._test.ResizeFrame = function(...) return ResizeFrame(...) end
 function AltStable.EnsureWindowMinSize(w, h)
     if not frame then return end
     local cw, ch = frame:GetWidth() or 0, frame:GetHeight() or 0
+    -- Docked, the drawer's height is the dock's, and a floor raises it
+    -- (Warband's 470 under the title, over the bank's 460).
+    if dock.on then
+        if h > dock.h then dock.h = h end
+        if cw >= w and ch >= dock.h then return end
+        ResizeFrame(math.max(wantW or cw, w), dock.h)
+        return
+    end
     local rw, rh = wantW or cw, wantH or ch
     -- Maximized, the actual size is the screen's, and growing the request to
     -- it would make Restore restore to full screen. The request is what Restore
@@ -2582,6 +2595,7 @@ local function WindowAnimEnabled()
     return AltStableConfig and AltStableConfig.enableOpenAnimation
         and frame and frame:IsVisible() and frame:GetLeft() ~= nil
         and frame.sidebar ~= nil and UIParent ~= nil
+        and not dock.busy   -- the drawer opening or sliding moves the window itself
 end
 
 -- `laidOut`: applyGeometry lays the tab out itself - a tab switch (#159): the
@@ -2681,7 +2695,7 @@ AltStable._test.WindowAnimRunner = function() return windowAnim.runner end
 function AltStable.SetWindowMaximized(on)
     if not frame then return end
     on = on and true or false
-    if on == maxState.on then return end
+    if on == maxState.on or dock.on then return end   -- the drawer's size is the dock's
     AnimateWindowChange(function()
     if on then
         -- Where it was, to go back to. Only the first anchor: the window has
@@ -2728,7 +2742,8 @@ local function SaveWindowPosition()
     end
     -- Maximized, the window is centred by the maximize, not placed by the
     -- user: the position to remember is the one Restore will go back to.
-    if maxState.on then return end
+    -- Docked, the same: the drawer's place is the bank's.
+    if maxState.on or dock.on then return end
     local point, _, relativePoint, xOfs, yOfs = frame:GetPoint(1)
     AltStable.SetConfigValue("windowPosition", {
         point = point or "CENTER",
@@ -2754,6 +2769,8 @@ local function ResetWindowPosition()
     AltStable.SetConfigValue("windowPosition", nil)
     -- Maximized, the reset is where Restore goes: centred, not the old spot.
     if maxState.on then maxState.point = nil; return end
+    -- Docked, it's where the undock goes back to.
+    if dock.on then dock.saved.point = nil; return end
     if frame then
         frame:ClearAllPoints()
         frame:SetPoint("CENTER")
@@ -2761,6 +2778,197 @@ local function ResetWindowPosition()
 end
 
 AltStable.ResetWindowPosition = ResetWindowPosition
+
+------------------------------------------------------------
+-- Docked as a drawer (#446): Warband's tab on the bank window.
+--
+-- The window itself goes in the drawer, not a copy of it: parented to a clip
+-- frame whose left edge is the host's right edge, so it slides out from
+-- behind the host and nothing shows left of that edge while it moves. The
+-- clip frame never resizes (clipping a window being resized was dropped in
+-- #150: the client clipped against a stale rect). Placed at the host's top,
+-- as tall as the host or the tab's floor, whichever is more; the sidebar
+-- shows its icons only, without touching the player's own setting; no
+-- showcase and no opening fade. Dragging, maximize and the sidebar's button
+-- are off. Undocked - the host's tab, the window's x, the host closing, or
+-- the window closed any other way - it goes back where it was, at its size.
+-- Internal: the one caller is the Warband plugin, which owns the host's tab.
+------------------------------------------------------------
+dock.TIME = 0.2   -- the slide, as the window's own trips (WINDOW_ANIM_TIME)
+dock.EDGE = 50    -- room kept right of the drawer for the host's side tabs
+
+-- Sidebar mode as shown: compact while docked, else the player's setting.
+function dock.compact()
+    return (dock.on or (AltStableConfig and AltStableConfig.sidebarCompact)) and true or false
+end
+
+-- The host's height and the room right of it, in the window's units.
+function dock.Units(v, region)
+    local fs = frame:GetEffectiveScale() or 1
+    if fs <= 0 then fs = 1 end
+    return (v or 0) * ((region and region:GetEffectiveScale()) or 1) / fs
+end
+function dock.Size(w)
+    local host = dock.host
+    local right = host and host:GetRight()
+    if right and UIParent then
+        local room = dock.Units(UIParent:GetWidth(), UIParent) - dock.Units(right, host) - dock.EDGE
+        if room > 200 and w > room then w = room end
+    end
+    return w, dock.h
+end
+
+function dock.Place()
+    frame:ClearAllPoints()
+    frame:SetPoint("TOPLEFT", dock.clip, "TOPLEFT", dock.x or 0, 0)
+end
+
+function dock.StopSlide()
+    if dock.runner then dock.runner:SetScript("OnUpdate", nil) end
+    dock.done, dock.closing, dock.busy = nil, nil, nil
+end
+
+-- Slide to `target` (0 out, minus the width in), easing out, from wherever it
+-- is now: a click mid-way turns it round. `done` runs when it gets there.
+function dock.Slide(target, done)
+    dock.StopSlide()
+    dock.closing = target < 0 or nil
+    local from = dock.x or target
+    if not (AltStableConfig and AltStableConfig.enableOpenAnimation and frame:IsVisible()) then
+        dock.x = target
+        dock.Place()
+        dock.closing = nil
+        if done then done() end
+        return
+    end
+    dock.done, dock.busy = done, true
+    local runner = dock.runner or CreateFrame("Frame")
+    dock.runner = runner
+    local elapsed = 0
+    runner:SetScript("OnUpdate", function(self, dt)
+        elapsed = elapsed + (dt or 0)
+        local p = math.min(1, elapsed / dock.TIME)
+        dock.x = from + (target - from) * (1 - (1 - p) * (1 - p))
+        dock.Place()
+        if p >= 1 then
+            local fin = dock.done
+            dock.StopSlide()
+            if fin then fin() end
+        end
+    end)
+    runner:Show()
+end
+
+-- Back where it was, now, and closed.
+function dock.Finish()
+    if not dock.on then return end
+    dock.StopSlide()
+    local s, after = dock.saved or {}, dock.onUndocked
+    dock.on, dock.host, dock.saved, dock.onClose, dock.onUndocked = false, nil, nil, nil, nil
+    FinishWindowAnimation()
+    frame:Hide()   -- its OnHide finds the dock already gone
+    frame:SetParent(UIParent)
+    frame:SetFrameStrata(s.strata or "DIALOG")
+    frame:SetScale(AltStableConfig and AltStableConfig.scale or 1.0)
+    frame:SetClampedToScreen(true)
+    if frame.maxBtn then frame.maxBtn:Show() end
+    if frame.navBtn then frame.navBtn:Show() end
+    frame:ClearAllPoints()
+    local p = s.point
+    if p then
+        frame:SetPoint(p[1], p[2] or UIParent, p[3] or p[1], p[4] or 0, p[5] or 0)
+    else
+        ApplyWindowPosition()
+    end
+    wantW, wantH = s.wantW, s.wantH
+    if dock.applySidebar then dock.applySidebar() end
+    frame:SetSize(SizeFor(wantW or frame:GetWidth(), wantH or frame:GetHeight()))
+    RelayoutWindow()
+    if dock.clip then dock.clip:Hide() end
+    if after then after() end
+end
+
+-- Dock the window beside `host` and slide it out. opts.open() puts the tab
+-- up, run once the window is docked and shown, before the slide.
+-- opts.onClose: the window's x while docked (the host shuts its drawer).
+-- opts.onUndocked: the window left the dock, however it happened.
+-- Docked already to this host (shutting, say): out again from where it is.
+function AltStable._DockWindow(host, opts)
+    if not (host and UIParent and dock.build) then return false end
+    dock.build()
+    opts = type(opts) == "table" and opts or {}
+    if dock.on then
+        if dock.host ~= host then return false end
+        dock.Slide(0)
+        return true
+    end
+    FinishWindowAnimation()
+    if AltStable.FinishOpenAnimation then AltStable.FinishOpenAnimation() end
+    local cam = AltStableCameraPresentation
+    if frame:IsShown() and cam and cam.active and cam.Exit then cam:Exit("dock") end
+
+    local s = { wantW = wantW, wantH = wantH, strata = frame:GetFrameStrata() }
+    if maxState.on then
+        s.point = maxState.point   -- Restore's place, as a saved position is
+        maxState.on, maxState.point = false, nil
+        if AltStable.OnWindowMaximizedChanged then AltStable.OnWindowMaximizedChanged(false) end
+    else
+        local p, rel, rp, x, y = frame:GetPoint(1)
+        s.point = p and { p, rel, rp, x, y } or nil
+    end
+    dock.on, dock.host, dock.saved = true, host, s
+    dock.onClose, dock.onUndocked = opts.onClose, opts.onUndocked
+    dock.busy = true
+
+    local clip = dock.clip or CreateFrame("Frame", nil, UIParent)
+    dock.clip = clip
+    clip:ClearAllPoints()
+    clip:SetPoint("TOPLEFT", host, "TOPRIGHT", 0, 0)
+    clip:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", 0, 0)
+    clip:SetClipsChildren(true)
+    local strata = host:GetFrameStrata() or "MEDIUM"
+    clip:SetFrameStrata(strata)
+    clip:Show()
+    frame:SetParent(clip)
+    frame:SetFrameStrata(strata)
+    frame:SetScale(AltStableConfig and AltStableConfig.scale or 1.0)
+    frame:SetClampedToScreen(false)
+    if frame.maxBtn then frame.maxBtn:Hide() end
+    if frame.navBtn then frame.navBtn:Hide() end
+    if dock.applySidebar then dock.applySidebar() end
+    dock.h = math.max(dock.Units(host:GetHeight(), host),
+                      TITLE_H + (AltStable.GetSidebarFloor and AltStable.GetSidebarFloor() or 0))
+    frame:SetSize(SizeFor(wantW or frame:GetWidth(), wantH or frame:GetHeight()))
+    dock.x = -(frame:GetWidth() or 0)
+    dock.Place()
+    AltStable.EnsureSheetVisible()
+    if opts.open then opts.open() end
+    FinishWindowAnimation()
+    dock.busy = nil
+    -- Measured once the tab has sized it: the slide starts flush behind the host.
+    dock.x = -(frame:GetWidth() or 0)
+    dock.Place()
+    dock.Slide(0)
+    return true
+end
+
+-- Slide back in and undock (`slide`), or undock at once.
+function AltStable._UndockWindow(slide)
+    if not dock.on then return false end
+    if slide and frame:IsVisible() then
+        dock.Slide(-(frame:GetWidth() or 0), dock.Finish)
+    else
+        dock.Finish()
+    end
+    return true
+end
+
+-- The window while docked, and whether it is sliding back in.
+function AltStable._DockedWindow()
+    if not dock.on then return nil end
+    return frame, dock.closing == true
+end
+AltStable._test.dock = dock
 
 ------------------------------------------------------------
 -- Content-driven frame sizing
@@ -3117,6 +3325,12 @@ local function CreateFrameIfNeeded()
             hiddenByParent = false      -- the parent came back; we never left
             return
         end
+        -- Opened as the bank's drawer (#446): its slide is the opening, with
+        -- no showcase and no fade.
+        if dock.on then
+            if AltStable.AskWhoIsOnline then AltStable.AskWhoIsOnline() end
+            return
+        end
         -- Camera presentation runs first so the frame-shift it performs
         -- happens before the open-animation alpha fade — otherwise the
         -- frame would fade in at its old position and jump.
@@ -3146,6 +3360,9 @@ local function CreateFrameIfNeeded()
         if AltStableCameraPresentation and AltStableCameraPresentation.Exit then
             AltStableCameraPresentation:Exit("sheet-hide")
         end
+        -- Closed while docked (Escape, the minimap button): undocked, so it
+        -- opens where it was next time (#446).
+        if dock.on then dock.Finish() end
     end
     frame:SetScript("OnHide", function()
         if frame:IsShown() then
@@ -3189,7 +3406,7 @@ local function CreateFrameIfNeeded()
     -- A maximized window stays put (and SaveWindowPosition will not record its
     -- centred position: Restore goes back to where it was).
     titleBar:SetScript("OnDragStart", function()
-        if maxState.on then return end
+        if maxState.on or dock.on then return end   -- the drawer stays at its bank
         frame:StartMoving()
     end)
     titleBar:SetScript("OnDragStop",  function()
@@ -3256,7 +3473,11 @@ local function CreateFrameIfNeeded()
     AltStable.ApplyBackdrop(close, 0.18, 0.05, 0.05, 1)
     local closeX = close:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     closeX:SetAllPoints(); closeX:SetJustifyH("CENTER"); closeX:SetText("|cffdddddd×|r")
-    close:SetScript("OnClick",  function() frame:Hide() end)
+    -- Docked, the x shuts the drawer, as its tab on the bank does (#446).
+    close:SetScript("OnClick",  function()
+        if dock.on and dock.onClose then dock.onClose() else frame:Hide() end
+    end)
+    AltStable._test.closeBtn = close
     close:SetScript("OnEnter",  function() close:SetBackdropColor(0.35, 0.08, 0.08, 1) end)
     close:SetScript("OnLeave",  function() close:SetBackdropColor(0.18, 0.05, 0.05, 1) end)
 
@@ -3322,6 +3543,7 @@ local function CreateFrameIfNeeded()
     end)
     AltStable.OnWindowMaximizedChanged = function() ShowGlyph() end
     AltStable._test.maxBtn = maxBtn
+    frame.maxBtn = maxBtn   -- hidden while docked (#446)
     AltStable._test.MaxGlyphs = function() return glyphMax, glyphRestore end
 
     -- Set in the blocks below, used by the sidebar's mode and the tab switch.
@@ -3332,6 +3554,7 @@ local function CreateFrameIfNeeded()
     -- left pane, filled while the sidebar is full, empty while it's icons only.
     local navBtn = CreateFrame("Button", nil, titleBar, "BackdropTemplate")
     do   -- its own block: this function is at Lua 5.1's 200 locals
+        frame.navBtn = navBtn   -- hidden while docked (#446)
         navBtn:SetSize(18, 18)
         navBtn:SetPoint("RIGHT", maxBtn, "LEFT", -6, 0)
         navBtn:SetFrameLevel(titleBar:GetFrameLevel() + 5)
@@ -3613,7 +3836,7 @@ local function CreateFrameIfNeeded()
             return w
         end
         local function TextWidth(fs) return tonumber(fs:GetStringWidth()) or 0 end
-        local function Full() return frame.sidebar ~= nil and not (AltStableConfig and AltStableConfig.sidebarCompact) end
+        local function Full() return frame.sidebar ~= nil and not dock.compact() end
         function PlaceTitle()
             titleText:ClearAllPoints(); titleSep:ClearAllPoints(); sectionText:ClearAllPoints()
             if Full() then
@@ -3686,7 +3909,7 @@ local function CreateFrameIfNeeded()
 
     -- Compact (#150): the label is the button's tooltip instead.
     local function NavTip(btn, label)
-        if not (AltStableConfig and AltStableConfig.sidebarCompact) then return end
+        if not dock.compact() then return end
         GameTooltip:SetOwner(btn, "ANCHOR_RIGHT")
         GameTooltip:SetText(label or "")
         GameTooltip:Show()
@@ -3787,6 +4010,15 @@ local function CreateFrameIfNeeded()
         local footer = sidebar.optBtn and (12 + SIDEBAR_BUTTON_H + 4) or 0
         return buttonsHeight + footer + SIDEBAR_BOTTOM_BREATH
     end
+    -- The floor the window holds: docked as the bank's drawer (#446), the
+    -- tabs at their tightest step (40, sidebar.Place) rather than their full
+    -- one, so the drawer stays near the bank's height.
+    AltStable.GetSidebarFloor = function()
+        if not dock.on then return AltStable.GetSidebarRequiredHeight() end
+        local n = sidebar and sidebar.order and #sidebar.order or 0
+        local footer = sidebar and sidebar.optBtn and (12 + SIDEBAR_BUTTON_H + 4) or 0
+        return SIDEBAR_TOP_INSET + n * 40 + footer + SIDEBAR_BOTTOM_BREATH
+    end
 
     -- The order (#528, the owner's mock-up), by section id; a tab not listed
     -- goes after, in the order it came. Options stands apart, pinned to the
@@ -3806,7 +4038,7 @@ local function CreateFrameIfNeeded()
         if full ~= SIDEBAR_FULL_W then
             SIDEBAR_FULL_W = full
             AltStable.LAYOUT.SIDEBAR_FULL_W = full
-            if not (AltStableConfig and AltStableConfig.sidebarCompact) then
+            if not dock.compact() then
                 SIDEBAR_WIDTH = full
                 AltStable.LAYOUT.SIDEBAR_WIDTH = full
                 sidebar:SetWidth(full - 1)
@@ -3836,7 +4068,7 @@ local function CreateFrameIfNeeded()
             if activeSection and not activeSection._isPlugin then
                 ResizeFrameToContent()
             elseif AltStable.EnsureWindowMinSize then
-                AltStable.EnsureWindowMinSize(0, TITLE_H + AltStable.GetSidebarRequiredHeight())
+                AltStable.EnsureWindowMinSize(0, TITLE_H + AltStable.GetSidebarFloor())
             end
             sidebar.Place()   -- at the height the window got
         end
@@ -3881,7 +4113,7 @@ local function CreateFrameIfNeeded()
     -- (Codex review of #529). A sheet tab's Refresh does, floor included.
     frame:HookScript("OnShow", function()
         if frame.bodyScroll and activeSection and activeSection._isPlugin and AltStable.EnsureWindowMinSize then
-            AltStable.EnsureWindowMinSize(0, TITLE_H + AltStable.GetSidebarRequiredHeight())
+            AltStable.EnsureWindowMinSize(0, TITLE_H + AltStable.GetSidebarFloor())
         end
     end)
 
@@ -3960,7 +4192,7 @@ local function CreateFrameIfNeeded()
             NavTipHide(pbtn)
         end)
         -- A plugin registering late joins a sidebar that may already be compact.
-        if AltStableConfig and AltStableConfig.sidebarCompact then lbl:Hide() end
+        if dock.compact() then lbl:Hide() end
 
         table.insert(sidebarBtns,pbtn)
         -- By id, for AltStable._OpenPluginTab (#503). A field, not a local:
@@ -3993,7 +4225,7 @@ local function CreateFrameIfNeeded()
         end
     end
     local function ApplySidebarMode()
-        local compact = AltStableConfig.sidebarCompact and true or false
+        local compact = dock.compact()   -- icons only while docked (#446)
         SIDEBAR_WIDTH = compact and SIDEBAR_COMPACT_W or SIDEBAR_FULL_W
         AltStable.LAYOUT.SIDEBAR_WIDTH = SIDEBAR_WIDTH
         sidebar:SetWidth(SIDEBAR_WIDTH - 1)
@@ -4002,7 +4234,9 @@ local function CreateFrameIfNeeded()
         PlaceTitle()
     end
     ApplySidebarMode()
+    dock.applySidebar = ApplySidebarMode
     function AltStable.SetSidebarCompact(on)
+        if dock.on then return end   -- docked, it's icons only; the setting waits
         on = on and true or false
         if on == (AltStableConfig.sidebarCompact and true or false) then return end
         AltStable.SetConfigValue("sidebarCompact", on)
@@ -7199,6 +7433,7 @@ local function CreateFrameIfNeeded()
 
     frame:Hide()
 end
+dock.build = CreateFrameIfNeeded   -- for _DockWindow, defined above it (#446)
 
 ------------------------------------------------------------
 -- Public API
