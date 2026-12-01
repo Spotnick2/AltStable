@@ -83,8 +83,9 @@ drawer, the sidebar shows its icons only.
 
 - **One drawer at a time:** clicking another window's tab moves it there.
 - **Two of these windows open at once** (the game puts the second one where the drawer is): no
-  drawer. Either tab opens AltStable as a normal window, and the drawer comes back when the other
-  window closes.
+  drawer. Either tab opens AltStable as a normal window, which doesn't count as leaving the drawer
+  out. When the other window closes, a drawer you had left out on the one still open comes back, if
+  there's room beside it.
 - **No room beside the window** (a small screen or a large UI scale): the tab opens AltStable as a
   normal window instead.
 - A bag addon that replaces the bank window (Bagnon, Baganator) hides the bank's tab with it.

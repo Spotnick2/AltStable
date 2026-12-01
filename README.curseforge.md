@@ -9,18 +9,23 @@ Forever's own factions, Legacy Challenges and Legacy talents.
 
 ![The Account Summary: one row per character with its level, spec, item level, rested XP, gold, bag space, hearthstone and when it was last online](https://media.forgecdn.net/attachments/2281/764/sheet-jpg.jpg)
 
-- **Who should I play next?** Level, spec, item level, rested XP, gold, bag space, hearthstone
-  and time played, for every character, side by side. Choose the columns you care about.
-- **Who can craft this?** Which alt knows a recipe, who has the skill to learn it, whether your
-  alts already hold the reagents, and where to find the patterns nobody has.
-- **Whose cooldown is up?** Every transmute, Mooncloth and Salt Shaker across your alts, counting
-  down live, and with the Recipe Book, who could learn the ones they're missing.
-- **Who can raid tonight?** Who's saved to which raid, which bosses are down, and when each
-  lockout resets.
-- **What's left to do?** The quests left in every zone for every character, raid attunements step
-  by step, and which alt is closest to each Legacy Challenge.
-- **And more:** profession skills, reputations with Vanilla's and Forever's
-  own factions, and a warning before an alt's mail expires.
+**Who should I play next?** Level, spec, item level, rested XP, gold, bag space, hearthstone and
+time played, for every character, side by side. Choose the columns you care about.
+
+**Who can craft this?** Which alt knows a recipe, who has the skill to learn it, whether your alts
+already hold the reagents, and where to find the patterns nobody has.
+
+**Whose cooldown is up?** Every transmute, Mooncloth and Salt Shaker across your alts, counting
+down live, and with the Recipe Book, who could learn the ones they're missing.
+
+**Who can raid tonight?** Who's saved to which raid, which bosses are down, and when each lockout
+resets.
+
+**What's left to do?** The quests left in every zone for every character, raid attunements step by
+step, and which alt is closest to each Legacy Challenge.
+
+**And more:** profession skills, reputations with Vanilla's and Forever's own factions, and a
+warning before an alt's mail expires.
 
 What you see for an alt is what AltStable recorded the last time you played it: log in once and
 it's remembered.
@@ -89,12 +94,14 @@ whenever both are online with AltStable, even across factions and rulesets. Noth
 
 ## New in 1.19
 
-- **Right beside the game's windows**: a tab on the bank, the character window, the profession
-  window and the Legacy window slides AltStable out next to it, on the Warband Bank, the Account
-  Summary, Skills or Legacy Challenges.
-- **How your gold moved**: this session, today and this week, in the gold tooltip.
-- **Every item clicks the same**: Shift-click to link it, right-click to send or copy it, wherever
-  AltStable shows an item.
+**Right beside the game's windows.** A tab on the bank, the character window, the profession
+window and the Legacy window slides AltStable out next to it, on the Warband Bank, the Account
+Summary, Skills or Legacy Challenges.
+
+**How your gold moved:** this session, today and this week, in the gold tooltip.
+
+**Every item clicks the same:** Shift-click to link it, right-click to send or copy it, wherever
+AltStable shows an item.
 
 ## Getting started
 
