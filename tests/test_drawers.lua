@@ -239,37 +239,68 @@ eq("another character: shut until it opens its own", Mem("bank"), false)
 WoW.player.guid = mine
 
 ------------------------------------------------------------
--- One drawer: a click on another window's tab moves it (#445)
+-- Two of these windows up: no drawer. The game puts the second beside the
+-- first, where the drawer is (the character and profession windows,
+-- enchanting gear): the owner's call, any two of them.
 ------------------------------------------------------------
 Reset()
 CharacterFrame:Show()
 p, rel, rp, x, y = charTab:GetPoint(1)
 check("the character window's tab under its last shown tab", rel == box.Tabs[5] and rp == "BOTTOMLEFT" and y == -2, tostring(rel))
 eq("  its tabs' box left at its corner", Rel(box), CharacterFrame)
-eq("  the drawer out on the bank: not taken by the visit", #calls, 0)
+eq("a second window up closes the drawer on the first", calls[1], "undock")
+eq("  only that", #calls, 1)
+check("  nothing docked", docked == nil)
+check("  the bank's tab unlit", not Lit(bankTab))
+eq("  the bank's page tabs home", Rel(pages[1]), BankFrame)
+eq("  the bank's memory kept", Mem("bank"), true)
+Reset()
 Up(charTab)
-eq("a click moves it to the character window", dockHost, CharacterFrame)
+eq("a click with two up: no dock", #calls, 0)
+eq("  the sheet opened floating, on Account Summary", asked[1], "summary")
+check("  its tab unlit", not Lit(charTab))
+eq("  not remembered out", Mem("character"), false)
+Up(bankTab)
+eq("  the bank's the same: floating, on Warband", asked[2], "warband")
+check("  nothing docked", docked == nil)
+
+-- One of them going: the other, left out, gets its drawer back.
+Reset()
+CharacterFrame:Hide()
+eq("the character window going: the bank's drawer out again", dockHost, BankFrame)
+check("  lit", Lit(bankTab))
+BankFrame:Hide()
+eq("  then the bank going takes it", docked, nil)
+
+-- A visit beside another window, left out: no drawer and nothing floating.
+CharacterFrame:Show()   -- shut: nothing
+Reset()
+BankFrame:Show()
+eq("the bank, left out, opening beside the character window: no dock", #calls, 0)
+eq("  and nothing floating", #asked, 0)
+BankFrame:Hide()
+eq("the bank going, the character window shut: nothing out", docked, nil)
+BankFrame:Show()
+AltStableConfig.drawerBank = false
+CharacterFrame:Hide()
+eq("the character window going, the bank's box off: nothing out", docked, nil)
+AltStableConfig.drawerBank = nil
+BankFrame:Hide()
+
+-- The character window's own drawer.
+D.Remember("character", true)
+Reset()
+CharacterFrame:Show()
+eq("the character window, left out: its drawer", dockHost, CharacterFrame)
 eq("  on Account Summary", asked[1], "summary")
 eq("  no floor declared: the sheet's own minimum", lastOpts.minPanelW, nil)
 check("  its tab lit", Lit(charTab))
-check("  the bank's unlit", not Lit(bankTab))
-eq("  the bank's page tabs home", Rel(pages[1]), BankFrame)
-eq("  the bank's memory kept: moved, not shut", Mem("bank"), true)
-eq("  the character window's remembered", Mem("character"), true)
 p, rel, rp, x, y = box:GetPoint(1)
 check("  the tabs' box on the drawer's edge", rel == win and rp == "TOPRIGHT" and y == -30, tostring(rel))
 eq("  ours still under its last tab", Rel(charTab), box.Tabs[5])
 box.Tabs[6]:Show()
 CharacterFrame:UpdateTabLayout()
 eq("a tab shown by Blizzard: ours under it", Rel(charTab), box.Tabs[6])
-
--- Another window closing (the bank, the drawer on the character window): the
--- drawer stays where it is.
-BankFrame:Show()
-Reset()
-BankFrame:Hide()
-eq("a window the drawer isn't on closing: nothing undocked", #calls, 0)
-eq("  still on the character window", dockHost, CharacterFrame)
 
 -- The window widening under it: the dock rechecks its room.
 Reset()
@@ -278,19 +309,24 @@ eq("the character window resized while docked: room rechecked", calls[1], "reche
 BankFrame:GetScript("OnSizeChanged")(BankFrame)
 eq("  not for a window it isn't on", #calls, 1)
 
--- The character window closing takes it; the bank's visit then brings it back.
-CharacterFrame:Hide()
-eq("the character window closing undocks it", calls[2], "undock")
+-- The bank opening with it out: closed, and the bank, left out too, doesn't
+-- take it; the bank going gives it back.
+Reset()
+BankFrame:Show()
+eq("the bank opening: the character window's drawer closed", calls[1], "undock")
+eq("  the bank, left out too, doesn't take it", #calls, 1)
 check("  nothing docked", docked == nil)
 eq("  its box home", Rel(box), CharacterFrame)
-BankFrame:Hide(); BankFrame:Show()
-eq("the bank, left out, takes it at its next visit", dockHost, BankFrame)
-Reset()
-CharacterFrame:Show()
-eq("the character window, left out too, doesn't take it from the bank", #calls, 0)
-check("  its tab unlit", not Lit(charTab))
-CharacterFrame:Hide()
 BankFrame:Hide()
+eq("the bank going: the character window's out again", dockHost, CharacterFrame)
+
+-- The character window closing takes it.
+Reset()
+CharacterFrame:Hide()
+eq("the character window closing undocks it", calls[1], "undock")
+check("  nothing docked", docked == nil)
+eq("  its box home", Rel(box), CharacterFrame)
+eq("  nothing else up: nothing out", #calls, 1)
 
 ------------------------------------------------------------
 -- The profession window (#442), loaded on demand
@@ -334,8 +370,16 @@ check("  lit", Lit(profTab))
 p, rel, rp, x, y = overview:GetPoint(1)
 check("  the overview tab on the drawer's edge", rel == win and rp == "TOPRIGHT" and y == -60, tostring(rel))
 eq("  ours under the last profession", Rel(profTab), ProfessionsFrame.rightProfessionTabs[2])
+-- The owner's case: enchanting gear, the character window opened beside it.
+CharacterFrame:Show()
+eq("the character window opened beside it: the drawer closed", docked, nil)
+eq("  the overview tab home", Rel(overview), ProfessionsFrame)
+check("  unlit", not Lit(profTab))
+CharacterFrame:Hide()
+eq("  the character window gone: out again on the profession window", dockHost, ProfessionsFrame)
+Reset()
 ProfessionsFrame:Hide()
-eq("its window closing undocks it", calls[2], "undock")
+eq("its window closing undocks it", calls[1], "undock")
 eq("  the overview tab home", Rel(overview), ProfessionsFrame)
 
 ------------------------------------------------------------
@@ -395,6 +439,17 @@ check("  back on with the window open: the tab", legTab:IsShown())
 eq("  and the drawer left out", dockHost, LegacySystemFrame)
 LegacySystemFrame:Hide()
 D.Remember("legacy", false)
+
+-- Three up, one going: two still up, nothing out.
+BankFrame:Show()
+check("(the bank's drawer out)", dockHost == BankFrame)
+CharacterFrame:Show()
+LegacySystemFrame:Show()
+CharacterFrame:Hide()
+eq("three up, one going: two left, nothing out", docked, nil)
+LegacySystemFrame:Hide()
+eq("  then one more: the bank alone, out again", dockHost, BankFrame)
+BankFrame:Hide()
 
 ------------------------------------------------------------
 -- Options: each window's box, and the bank's module

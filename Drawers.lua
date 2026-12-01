@@ -97,12 +97,29 @@ function D.Place(key)
     spec.place(host, D.Docked(key) or host, spec.tab)
 end
 
+-- Another of these windows up besides this one. The game puts a second one
+-- beside the first, where the drawer is (the profession window beside the
+-- character window, enchanting gear), so no drawer while two are up.
+function D.Others(key)
+    for _, k in ipairs(D.order) do
+        local h = k ~= key and D.Host(k)
+        if h and h:IsShown() then return k end
+    end
+    return nil
+end
+
 -- Out on our tab. No room right of the window for the tab at its floor (a
--- small screen, a large UI scale): a click opens the sheet floating instead,
--- as #440's button did, and the window's own visit (`auto`) opens nothing.
+-- small screen, a large UI scale), or another of these windows up: a click
+-- opens the sheet floating instead, as #440's button did, and the window's
+-- own visit (`auto`) opens nothing.
 function D.Open(key, auto)
     local spec, host = D.hosts[key], D.Host(key)
     if not (spec and host and AltStable._DockWindow) then return false end
+    if D.Others(key) then
+        if not auto then spec.open() end
+        D.Paint(key)
+        return false
+    end
     local ok = AltStable._DockWindow(host, {
         minPanelW  = spec.minPanelW,   -- checked before the sheet changes
         open       = spec.open,
@@ -129,21 +146,32 @@ end
 
 -- The window showing: the tab placed, and the drawer out if it was left out
 -- - unless it is out on another window already: a click moves it, a visit
--- doesn't take it.
+-- doesn't take it. And a second of these windows coming up closes the
+-- drawer on the first, which the game is about to put this one over; the
+-- first's memory stays, for when this one goes.
 function D.Shown(key)
     local spec, host = D.hosts[key], D.Host(key)
     if not (spec and spec.tab and host and host:IsShown()) then return end
     local allowed = D.Allowed(key)
     spec.tab:SetShown(allowed)
     D.Place(key)
-    local elsewhere = AltStable._DockedWindow and AltStable._DockedWindow() ~= nil
-    if allowed and D.Remembered(key) and not elsewhere then D.Open(key, true) end
+    local win = AltStable._DockedWindow and AltStable._DockedWindow()
+    if win and not D.Docked(key) and D.Others(key) and AltStable._UndockWindow then
+        AltStable._UndockWindow(false)
+    elseif allowed and D.Remembered(key) and not win then
+        D.Open(key, true)
+    end
     D.Paint(key)
 end
 
 -- The window closing takes the drawer with it at once; the memory stays.
+-- One of these windows left up alone, with its drawer left out: out again.
 function D.Hidden(key)
     if D.Docked(key) and AltStable._UndockWindow then AltStable._UndockWindow(false) end
+    local left = D.Others(key)
+    if left and D.Allowed(left) and D.Remembered(left) then   -- D.Open: if alone
+        D.Open(left, true)
+    end
 end
 
 -- Its Options box or its module changed: the tab follows at once, and a
