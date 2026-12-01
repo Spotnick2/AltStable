@@ -877,10 +877,27 @@ function AT_WB.ToggleDrawer()
 end
 
 -- Shown while the module is on: a module switched off in Options stays loaded
--- until a /reload, its tab and drawer gone already.
+-- until a /reload, its tab and drawer gone already. Options' "Warband tab at
+-- the bank" (warbandBankTab, on unless set to false) hides it alone.
 function AT_WB.TabAllowed()
+    if AltStableConfig and AltStableConfig.warbandBankTab == false then return false end
     return not AltStable.IsPluginEnabled or AltStable.IsPluginEnabled(ADDON_ID)
 end
+
+-- The module or the bank tab's setting changed: the tab follows at once, and
+-- a drawer out goes without its slide. Switched back on with the bank open,
+-- the tab comes back, and so does a drawer left out.
+function AT_WB.ApplyBankTabSetting()
+    if not AT_WB.bankTab then return end
+    if not AT_WB.TabAllowed() then
+        AT_WB.bankTab:Hide()
+        if AT_WB.Drawer() and AltStable._UndockWindow then AltStable._UndockWindow(false) end
+        AT_WB.PlaceBankTabs()
+    else
+        AT_WB.OnBankShown()
+    end
+end
+AltStable.ApplyWarbandBankTab = AT_WB.ApplyBankTabSetting
 
 -- The bank showing: the tab placed, and the drawer out if it was left out.
 function AT_WB.OnBankShown()
@@ -3195,7 +3212,7 @@ local function BootstrapPlugin()
         -- Switched off or on in Options with the bank open (#440): the
         -- bank's tab follows at once, and an open drawer goes (#446).
         OnEnabledChanged = function(on)
-            if AT_WB.bankTab then AT_WB.bankTab:SetShown(on) end
+            if AT_WB.bankTab then AT_WB.bankTab:SetShown(on and AT_WB.TabAllowed()) end
             if not on and AT_WB.Drawer() and AltStable._UndockWindow then
                 AltStable._UndockWindow(false)
             end

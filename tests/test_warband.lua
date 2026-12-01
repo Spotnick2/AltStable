@@ -2459,6 +2459,35 @@ do
     eq("another character: shut until it opens its own", W.DrawerRemembered(), false)
     WoW.player.guid = mine
 
+    -- Options' "Warband tab at the bank" off with the drawer out: the tab and
+    -- the drawer gone at once, the memory kept; on again, both back.
+    eq("the setting's door for Options", AltStable.ApplyWarbandBankTab, W.ApplyBankTabSetting)
+    calls = {}
+    AltStableConfig.warbandBankTab = false
+    AltStable.ApplyWarbandBankTab()
+    check("bank tab off: the tab gone", not tab:IsShown())
+    eq("  the drawer undocked at once", calls[1], "undock")
+    eq("  only that", #calls, 1)
+    check("  the memory kept", W.DrawerRemembered())
+    BankFrame:Hide(); BankFrame:Show()
+    check("  a visit while off: no tab", not tab:IsShown())
+    eq("  and no drawer, though remembered", #calls, 1)
+    plugin.OnEnabledChanged(true)
+    check("  the module switched on doesn't bring it back", not tab:IsShown())
+    AltStableConfig.warbandBankTab = true
+    AltStable.ApplyWarbandBankTab()
+    check("  on again with the bank open: the tab", tab:IsShown())
+    eq("  and the drawer left out", calls[2], "dock")
+    check("  lit", Lit(tab))
+    AltStableConfig.warbandBankTab = nil
+    check("  never chosen: on", W.TabAllowed())
+    local held = W.bankTab
+    W.bankTab = nil
+    AltStableConfig.warbandBankTab = false
+    check("  switched off before any visit: nothing to do", pcall(AltStable.ApplyWarbandBankTab))
+    AltStableConfig.warbandBankTab = nil
+    W.bankTab = held
+
     -- Switched off in Options with the drawer out: tab and drawer gone at once.
     AltStable.IsPluginEnabled = function(key)
         return not (AltStableConfig and AltStableConfig.plugins and AltStableConfig.plugins[key] == false)

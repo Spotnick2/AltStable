@@ -6085,6 +6085,22 @@ local function CreateFrameIfNeeded()
     end
     Y = Y - 44
 
+    -- ── Bank window (#446) ─────────────────────────────────
+    -- The Warband tab under the bank's page tabs, and its drawer. On unless
+    -- switched off; the Warband module applies it at once.
+    OptSection("BANK WINDOW")
+    do
+        local bankTab = MakeOptCheckRow("warbandBankTab",
+            "Warband tab at the bank", Y,
+            function(checked)
+                AltStable.SetConfigValue("warbandBankTab", checked)
+                if AltStable.ApplyWarbandBankTab then AltStable.ApplyWarbandBankTab() end
+            end)
+        OptDesc(bankTab, "A tab under the bank's pages that slides the Warband tab out beside it. Off: no tab and no drawer.")
+        AltStable._test.OptWarbandBankTab = bankTab
+    end
+    Y = Y - 44
+
     -- ── Accounts & sync page ──────────────────────────────
     OptPage("sync")
 

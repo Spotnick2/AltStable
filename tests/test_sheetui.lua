@@ -5196,6 +5196,31 @@ do
     end
 end
 
+-- #446: the bank's Warband tab, on unless switched off, applied at once.
+do
+    local cb = AltStable._test.OptWarbandBankTab
+    check("Options has the bank's Warband tab box", cb ~= nil)
+    if cb then
+        local held, heldApply = AltStableConfig.warbandBankTab, AltStable.ApplyWarbandBankTab
+        local applied = {}
+        AltStable.ApplyWarbandBankTab = function() applied[#applied + 1] = AltStableConfig.warbandBankTab end
+        AltStableConfig.warbandBankTab = nil
+        check("  never chosen: on", cb._getter() == true)
+        eq("  its label", cb.label:GetText(), "Warband tab at the bank")
+        check("  says what off does", (cb.desc and cb.desc:GetText() or ""):find("Off: no tab and no drawer%.$") ~= nil)
+        cb:SetChecked(false); cb:GetScript("OnClick")(cb)
+        eq("  unticking saves false", AltStableConfig.warbandBankTab, false)
+        eq("  and applies it at once", applied[1], false)
+        cb:SetChecked(true); cb:GetScript("OnClick")(cb)
+        eq("  ticking saves true", AltStableConfig.warbandBankTab, true)
+        eq("  and applies it", applied[2], true)
+        AltStable.ApplyWarbandBankTab = nil
+        cb:SetChecked(false); cb:GetScript("OnClick")(cb)
+        eq("  the module not loaded: saved all the same", AltStableConfig.warbandBankTab, false)
+        AltStableConfig.warbandBankTab, AltStable.ApplyWarbandBankTab = held, heldApply
+    end
+end
+
 -- #312: mailbox items, on unless switched off.
 do
     local cb = AltStable._test.OptWarbandMail
@@ -5717,6 +5742,7 @@ do
     eq("  with their faction and ruleset options", On(T.OptTooltipFilter.faction), pages.general)
     eq("  the wishlist on recipe tooltips", On(T.OptWishTooltip), pages.general)
     eq("  and mail tracking", On(T.OptWarbandMail), pages.general)
+    eq("  and the bank's Warband tab", On(T.OptWarbandBankTab), pages.general)
     eq("the skin is on Appearance", On(T.skinBtns[1]), pages.appearance)
     eq("  with the accent's note", On(T.OptAccentFootnote), pages.appearance)
     eq("the portrait angle is on Characters", On(T.FacingSlider), pages.characters)
