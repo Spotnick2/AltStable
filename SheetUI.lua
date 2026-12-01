@@ -2339,11 +2339,14 @@ local function ScreenLimit()
     -- The opening fade runs the window at 96% of its scale for a fifth of a
     -- second, and reopening resizes it inside that: measured then, a
     -- maximized window came out 4% larger than the screen once the fade
-    -- ended (#157 review). Measure at the scale it is fading TO.
+    -- ended (#157 review). Measure at the scale it is fading TO: the resting
+    -- scale as it is now, not the one the fade started for - AltStable's
+    -- scale changed mid-fade (Options, a synced setting) refits against the
+    -- new one (#593, Codex on #594).
     local fade = OpenAnimRunner
-    if fade and fade.target == frame and fade.finalScale then
+    if fade and fade.target == frame then
         local cur = frame:GetScale() or 0
-        if cur > 0 then fs = fs * fade.finalScale / cur end
+        if cur > 0 then fs = fs * AltStable.RestingScale(frame) / cur end
     end
     local us = UIParent:GetEffectiveScale() or 1
     if fs <= 0 then return nil end

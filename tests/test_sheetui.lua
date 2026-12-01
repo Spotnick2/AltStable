@@ -3624,6 +3624,18 @@ do
     AltStable.RefitWindow()
     eq("a maximized window refitted during the open fade keeps the settled size", f:GetWidth(), settledW)
     AltStable.FinishOpenAnimation()
+    -- AltStable's scale changed DURING the fade (Options, a synced setting):
+    -- refitted against the new scale, not the one the fade started for, so
+    -- the settled window is the screen's at 1.25 (#593, Codex on #594).
+    AltStable.SetScale(1.25)
+    local settled125 = f:GetWidth()
+    AltStable.SetScale(1.0)
+    check("  (1.25 fits fewer units)", settled125 < settledW, settled125 .. " vs " .. settledW)
+    AltStable._PlayOpenAnimation(f)
+    AltStable.SetScale(1.25)
+    AltStable.FinishOpenAnimation()
+    eq("scale changed mid-fade, maximized: the screen's size at the new scale", f:GetWidth(), settled125)
+    AltStable.SetScale(1.0)
     AltStableConfig.enableOpenAnimation = false
     AltStable.SetWindowMaximized(false)
 
