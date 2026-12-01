@@ -164,14 +164,27 @@ function D.Shown(key)
     D.Paint(key)
 end
 
--- The window closing takes the drawer with it at once; the memory stays.
--- One of these windows left up alone, with its drawer left out: out again.
-function D.Hidden(key)
-    if D.Docked(key) and AltStable._UndockWindow then AltStable._UndockWindow(false) end
-    local left = D.Others(key)
-    if left and D.Allowed(left) and D.Remembered(left) then   -- D.Open: if alone
-        D.Open(left, true)
+-- The one of these windows left up, alone, with its drawer left out: out
+-- again. Asked a frame later: Blizzard hides the closing window before it
+-- moves the one left back to its slot, so the room is measured once it is
+-- there (Codex on #592).
+function D.Reopen()
+    for _, k in ipairs(D.order) do
+        local h = D.Host(k)
+        if h and h:IsShown() and D.Allowed(k) and D.Remembered(k) then
+            D.Open(k, true)   -- only if it's alone (D.Others)
+        end
     end
+end
+
+-- The window closing takes the drawer with it at once; the memory stays.
+-- Hidden only with its parent (Alt+Z hides UIParent), its own flag still set:
+-- not a close, and the drawer stays, on the tab it is on (Codex on #592).
+function D.Hidden(key)
+    local host = D.Host(key)
+    if host and host:IsShown() then return end
+    if D.Docked(key) and AltStable._UndockWindow then AltStable._UndockWindow(false) end
+    if D.Others(key) and C_Timer and C_Timer.After then C_Timer.After(0, D.Reopen) end
 end
 
 -- Its Options box or its module changed: the tab follows at once, and a
@@ -186,7 +199,7 @@ function D.Apply(key)
     if not (spec and spec.tab and host) then return end
     if not D.Allowed(key) then
         spec.tab:Hide()
-        D.Hidden(key)
+        if D.Docked(key) and AltStable._UndockWindow then AltStable._UndockWindow(false) end
         D.Place(key)
     else
         D.Shown(key)
@@ -317,7 +330,7 @@ D.Define({
     line  = "Every character's level, gold, bags and more, side by side.",
     icon  = Icon("account-summary"),
     open = function()
-        if AltStable._OpenSection then AltStable._OpenSection("summary") end
+        if AltStable._OpenSection then AltStable._OpenSection("summary", { keepGameUI = true }) end
     end,
     place = function(cf, edge, tab)
         local box = cf.ModeTabs
@@ -350,7 +363,7 @@ D.Define({
     line  = "Every character's professions and skill levels, side by side.",
     icon  = Icon("skills"),
     open = function()
-        if AltStable._OpenSection then AltStable._OpenSection("skills") end
+        if AltStable._OpenSection then AltStable._OpenSection("skills", { keepGameUI = true }) end
     end,
     place = function(pf, edge, tab)
         local overview = pf.ProfessionsOverviewTab

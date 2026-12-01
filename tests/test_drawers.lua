@@ -129,7 +129,7 @@ end
 AltStable._DockRecheck = function() calls[#calls + 1] = "recheck" end
 local asked, askedOpts = {}, nil
 AltStable.OpenSheetOn = function(id, o) asked[#asked + 1] = id; askedOpts = o; return true end
-AltStable._OpenSection = function(id) asked[#asked + 1] = id; return true end
+AltStable._OpenSection = function(id, o) asked[#asked + 1] = id; askedOpts = o; return true end
 local function Reset() calls, asked, askedOpts = {}, {}, nil end
 
 assert(loadfile("Drawers.lua"))()
@@ -277,19 +277,47 @@ Reset()
 Up(charTab)
 eq("a click with two up: no dock", #calls, 0)
 eq("  the sheet opened floating, on Account Summary", asked[1], "summary")
+eq("  keeping the game UI up, or the presentation hides both windows", askedOpts and askedOpts.keepGameUI, true)
 check("  its tab unlit", not Lit(charTab))
 eq("  not remembered out", Mem("character"), false)
 Up(bankTab)
 eq("  the bank's the same: floating, on Warband", asked[2], "warband")
 check("  nothing docked", docked == nil)
 
--- One of them going: the other, left out, gets its drawer back.
+-- One of them going: the other, left out, gets its drawer back - a frame
+-- later, once Blizzard has moved it back to its slot: no room at the hide
+-- itself, room once it's there (Codex on #592).
 Reset()
+noRoom = true
 CharacterFrame:Hide()
+eq("the character window going: nothing tried while the panels move", #calls, 0)
+noRoom = false
+WoW.flushTimers()   -- a frame later: Blizzard has moved the one left
 eq("the character window going: the bank's drawer out again", dockHost, BankFrame)
 check("  lit", Lit(bankTab))
 BankFrame:Hide()
 eq("  then the bank going takes it", docked, nil)
+
+-- Both closing in the same frame (Escape): nothing docked beside a window
+-- that is gone by then.
+BankFrame:Show()
+CharacterFrame:Show()
+Reset()
+CharacterFrame:Hide(); BankFrame:Hide()
+WoW.flushTimers()
+eq("both closing at once: nothing docked a frame later", #calls, 0)
+check("  nothing out", docked == nil)
+-- The one left without room once it's back in place: nothing floats up.
+BankFrame:Show()
+CharacterFrame:Show()
+Reset()
+noRoom = true
+CharacterFrame:Hide()
+WoW.flushTimers()
+eq("the one left, no room: the dock tried", calls[1], "dock")
+eq("  and nothing floating by itself", #asked, 0)
+noRoom = false
+BankFrame:Hide()
 
 -- A visit beside another window, left out: no drawer and nothing floating.
 CharacterFrame:Show()   -- shut: nothing
@@ -298,10 +326,12 @@ BankFrame:Show()
 eq("the bank, left out, opening beside the character window: no dock", #calls, 0)
 eq("  and nothing floating", #asked, 0)
 BankFrame:Hide()
+WoW.flushTimers()
 eq("the bank going, the character window shut: nothing out", docked, nil)
 BankFrame:Show()
 AltStableConfig.drawerBank = false
 CharacterFrame:Hide()
+WoW.flushTimers()
 eq("the character window going, the bank's box off: nothing out", docked, nil)
 AltStableConfig.drawerBank = nil
 BankFrame:Hide()
@@ -314,6 +344,12 @@ eq("the character window, left out: its drawer", dockHost, CharacterFrame)
 eq("  on Account Summary", asked[1], "summary")
 eq("  no floor declared: the sheet's own minimum", lastOpts.minPanelW, nil)
 check("  its tab lit", Lit(charTab))
+-- Alt+Z hides UIParent: the window's OnHide fires with its own flag still set.
+-- Not a close: the drawer stays, on the tab it is on (Codex on #592).
+Reset()
+CharacterFrame:GetScript("OnHide")(CharacterFrame)
+eq("hidden with its parent only: nothing undocked", #calls, 0)
+eq("  still docked on it", dockHost, CharacterFrame)
 p, rel, rp, x, y = box:GetPoint(1)
 check("  the tabs' box on the drawer's edge", rel == win and rp == "TOPRIGHT" and y == -30, tostring(rel))
 eq("  ours still under its last tab", Rel(charTab), box.Tabs[5])
@@ -337,6 +373,7 @@ eq("  the bank, left out too, doesn't take it", #calls, 1)
 check("  nothing docked", docked == nil)
 eq("  its box home", Rel(box), CharacterFrame)
 BankFrame:Hide()
+WoW.flushTimers()
 eq("the bank going: the character window's out again", dockHost, CharacterFrame)
 
 -- The character window closing takes it.
@@ -385,6 +422,8 @@ Reset()
 Up(profTab)
 eq("a click docks beside the profession window", dockHost, ProfessionsFrame)
 eq("  on Skills", asked[1], "skills")
+D.hosts.profession.open()
+eq("  its open keeps the game UI up, floating or not", askedOpts and askedOpts.keepGameUI, true)
 check("  lit", Lit(profTab))
 p, rel, rp, x, y = overview:GetPoint(1)
 check("  the overview tab on the drawer's edge", rel == win and rp == "TOPRIGHT" and y == -60, tostring(rel))
@@ -395,6 +434,7 @@ eq("the character window opened beside it: the drawer closed", docked, nil)
 eq("  the overview tab home", Rel(overview), ProfessionsFrame)
 check("  unlit", not Lit(profTab))
 CharacterFrame:Hide()
+WoW.flushTimers()
 eq("  the character window gone: out again on the profession window", dockHost, ProfessionsFrame)
 Reset()
 ProfessionsFrame:Hide()
@@ -465,8 +505,10 @@ check("(the bank's drawer out)", dockHost == BankFrame)
 CharacterFrame:Show()
 LegacySystemFrame:Show()
 CharacterFrame:Hide()
+WoW.flushTimers()
 eq("three up, one going: two left, nothing out", docked, nil)
 LegacySystemFrame:Hide()
+WoW.flushTimers()
 eq("  then one more: the bank alone, out again", dockHost, BankFrame)
 BankFrame:Hide()
 

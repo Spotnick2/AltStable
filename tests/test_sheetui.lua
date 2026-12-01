@@ -5217,6 +5217,19 @@ do
     eq("  still on it", T.ActiveSection().id, "summary")
     eq("  laid out again for the window as it is", f:GetWidth(), w0)
     f:Hide()
+    -- From a Blizzard window's tab, floating: the game UI kept up while the
+    -- sheet shows, or the presentation hides that window (Codex on #592).
+    local seen
+    local heldEnsure = AltStable.EnsureSheetVisible
+    AltStable.EnsureSheetVisible = function() seen = AltStable._keepGameUIOnOpen; return heldEnsure() end
+    AltStable._OpenSection("summary", { keepGameUI = true })
+    eq("opened with keepGameUI: the game UI kept while it shows", seen, true)
+    eq("  the flag cleared after", AltStable._keepGameUIOnOpen, nil)
+    f:Hide()
+    AltStable._OpenSection("summary")
+    eq("  without it: not kept", seen, nil)
+    AltStable.EnsureSheetVisible = heldEnsure
+    f:Hide()
 end
 
 -- #446, #445, #442: a tab on each game window, each on unless switched off,
@@ -7220,6 +7233,42 @@ do
     u1 = undocks
     eq("  room for the declared floor: docks",
        AltStable._DockWindow(bank, { minPanelW = 740, open = opts.open, onUndocked = declared.onUndocked }), true)
+
+    -- The host widening under it with room still left (the character window's
+    -- stats pane, Codex on #592): the sheet is sized again to the room, and
+    -- back to its request when the host narrows.
+    do
+        AltStable.RequestWindowSize(1100, 300)
+        eq("(the drawer at its request)", f:GetWidth(), 1100)
+        local floor = math.max(dock.minW or 0, dock.MIN_W)
+        local relaid = 0
+        local plug = T.ActiveSection()
+        local heldResize = plug.OnResize
+        plug.OnResize = function() relaid = relaid + 1 end
+        bank.GetRight = function() return UIParent:GetWidth() - (floor + dock.EDGE + 40) * f:GetEffectiveScale() / UIParent:GetEffectiveScale() end
+        eq("the host widened, the floor still fits: stays docked", AltStable._DockRecheck(), false)
+        check("  sized to the room there is now", math.abs(f:GetWidth() - dock.Room()) < 0.01,
+              f:GetWidth() .. " vs " .. dock.Room())
+        eq("  and laid out again", relaid, 1)
+        bank.GetRight = nil
+        AltStable._DockRecheck()
+        eq("the host narrowed again: back to its request", f:GetWidth(), 1100)
+        eq("  laid out again", relaid, 2)
+        AltStable._DockRecheck()
+        eq("  nothing changed: not laid out", relaid, 2)
+        -- A resize on its way lands first: sizing under a trip would fight it.
+        local heldAnim = AltStableConfig.enableOpenAnimation
+        AltStableConfig.enableOpenAnimation = true
+        AltStable.AnimateWindowChange(function() AltStable.RequestWindowSize(1000, 300) end)
+        AltStableConfig.enableOpenAnimation = heldAnim
+        local trip = T.WindowAnimRunner()
+        check("  (a trip running)", trip and trip:GetScript("OnUpdate") ~= nil)
+        AltStable._DockRecheck()
+        check("  a trip running when rechecked: landed first", trip:GetScript("OnUpdate") == nil)
+        eq("  at its end width", f:GetWidth(), 1000)
+        plug.OnResize = heldResize
+        AltStable.RequestWindowSize(796, 300)
+    end
 
     -- The display shrinks under the drawer (Codex on #591): no room left for
     -- the floor, it leaves the dock at once and the host's tabs go home.

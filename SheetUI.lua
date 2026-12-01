@@ -3033,7 +3033,20 @@ function AltStable._DockedWindow()
     return frame, dock.closing == true, dock.host
 end
 AltStable._test.dock = dock
-AltStable._DockRecheck = dock.Recheck   -- Drawers.lua: a host widening under it
+-- Drawers.lua: the host resized under the drawer (the character window's
+-- stats pane). Out of room for the floor, it leaves the dock; otherwise the
+-- sheet is sized again to the room there is now and laid out if that changed
+-- it - it follows the host's edge, and kept its old width would run off the
+-- screen (Codex on #592). True when it left.
+function AltStable._DockRecheck()
+    if dock.Recheck() then return true end
+    if not (dock.on and frame) then return false end
+    FinishWindowAnimation()
+    local w0, h0 = frame:GetWidth(), frame:GetHeight()
+    frame:SetSize(SizeFor(wantW or w0, wantH or h0))
+    if frame:GetWidth() ~= w0 or frame:GetHeight() ~= h0 then RelayoutWindow() end
+    return false
+end
 
 ------------------------------------------------------------
 -- Content-driven frame sizing
@@ -7963,10 +7976,14 @@ end
 -- drawers on the character and profession windows (#445, #442). Internal.
 -- A tab already up (or one of its views: Skills' Cooldowns) stays, laid out
 -- again for the window as it is now - the drawer's icons-only sidebar.
-function AltStable._OpenSection(id)
+function AltStable._OpenSection(id, opts)
     local target = SectionWithId(id)
     if not target or target.parent then return false end
+    -- opts.keepGameUI: a Blizzard window's tab opening it floating keeps the
+    -- game UI up, or the presentation would hide that window (Codex on #592).
+    AltStable._keepGameUIOnOpen = type(opts) == "table" and opts.keepGameUI == true or nil
     AltStable.EnsureSheetVisible()
+    AltStable._keepGameUIOnOpen = nil
     if activeSection == target or (activeSection and activeSection.parent == id) then
         FinishWindowAnimation()
         RelayoutWindow()
