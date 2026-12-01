@@ -1,0 +1,583 @@
+------------------------------------------------------------
+-- test_drawers.lua - the sheet as a drawer beside Blizzard's windows
+-- (Drawers.lua: the bank #446, the character window #445, the profession
+-- window #442)
+--
+-- Pinned: each window gets Blizzard's own side tab under its side tabs, once
+-- the window exists (the profession window loads on demand); a click docks
+-- the sheet on our tab (Warband, Account Summary, Skills) and the window's
+-- side tabs ride the drawer's outer edge; a second click, or the window's x,
+-- slides it in; out or shut is remembered per window and per character; the
+-- window closing takes the drawer at once; one drawer at a time, a click
+-- moving it, a visit never taking it; no room opens the sheet floating on a
+-- click and nothing on a visit; each window's Options box and the bank's
+-- module apply at once. The sheet's docking is SheetUI's (test_sheetui):
+-- recorded here.
+------------------------------------------------------------
+
+dofile("tests/wow_stubs.lua")
+
+local passed, failed = 0, 0
+local function check(name, ok, detail)
+    if ok then passed = passed + 1
+    else failed = failed + 1; print("  FAIL: " .. name .. (detail and ("  -- " .. detail) or "")) end
+end
+local function eq(name, got, want)
+    check(name, got == want, "got " .. tostring(got) .. ", want " .. tostring(want))
+end
+
+AltStable, AltStableDB, AltStableConfig = {}, {}, {}
+AltStable.SetConfigValue = function(k, v) AltStableConfig[k] = v end
+AltStable.IsPluginEnabled = function(k)
+    return not (AltStableConfig.plugins and AltStableConfig.plugins[k] == false)
+end
+
+-- Blizzard's side tab, as SharedUIPanelTemplates.xml builds it: its icon and
+-- selected art, and the mixin's check and mouse-up handler.
+WoW.templates.LargeSideTabButtonTemplate = function(f)
+    f.Icon = f:CreateTexture(nil, "ARTWORK")
+    f.SelectedTexture = f:CreateTexture(nil, "OVERLAY")
+    f.SelectedTexture:Hide()
+    -- The mixin's interior: the icon's edges trimmed, right side up.
+    f.UpdateIconInterior = function(self)
+        if self.fillToInterior then self.Icon:SetTexCoord(0.03125, 0.96875, 0.03125, 0.96875) end
+    end
+    f.SetChecked = function(self, on)
+        self.SelectedTexture:SetShown(on and true or false)
+        self:UpdateIconInterior()
+    end
+    f.SetCustomOnMouseUpHandler = function(self, fn) self.customMouseUpHandler = fn end
+end
+local function Up(tab, button, inside) tab.customMouseUpHandler(tab, button or "LeftButton", inside ~= false) end
+local function Lit(tab) return tab.SelectedTexture:IsShown() end
+local function Rel(f) return select(2, f:GetPoint(1)) end
+
+-- The bank (BankFrame.lua): a pool released and re-anchored on every
+-- refresh, the first page tab at the corner, the rest under it.
+BankFrame = CreateFrame("Frame", "BankFrame", UIParent)
+local pages = { CreateFrame("Frame", nil, BankFrame), CreateFrame("Frame", nil, BankFrame) }
+local active = {}
+BankFrame.bankPageTabPool = { EnumerateActive = function() return pairs(active) end }
+function BankFrame:RefreshPageTabs(n)
+    active = {}
+    local last
+    for i = 1, n or 1 do
+        local t = pages[i]
+        t:ClearAllPoints()
+        if last then t:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, -2)
+        else t:SetPoint("TOPLEFT", self, "TOPRIGHT", 0, -60) end
+        active[t] = true
+        last = t
+    end
+end
+BankFrame:RefreshPageTabs(1)
+BankFrame:Hide()
+
+-- The character window (Camelot CharacterFrame.xml): ModeTabs at the top
+-- right, its shown tabs stacked inside it by UpdateTabLayout.
+CharacterFrame = CreateFrame("Frame", "CharacterFrame", UIParent)
+local box = CreateFrame("Frame", nil, CharacterFrame)
+CharacterFrame.ModeTabs = box
+box:SetPoint("TOPLEFT", CharacterFrame, "TOPRIGHT", 0, -30)
+box.Tabs = {}
+for i = 1, 6 do box.Tabs[i] = CreateFrame("Frame", nil, box) end
+box.Tabs[4]:Hide()   -- the PvP tab, until it has something
+box.Tabs[6]:Hide()   -- the Statistics tab
+function CharacterFrame:UpdateTabLayout()
+    local prev
+    for _, t in ipairs(self.ModeTabs.Tabs) do
+        t:ClearAllPoints()
+        if t:IsShown() then
+            if prev then t:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, -2)
+            else t:SetPoint("TOPLEFT", self.ModeTabs, "TOPLEFT") end
+            prev = t
+        end
+    end
+end
+CharacterFrame:UpdateTabLayout()
+CharacterFrame:Hide()
+
+-- The sheet's dock, recorded: one window, so docking on another host moves
+-- it there (its onUndocked first), as SheetUI does.
+local win = CreateFrame("Frame", nil, UIParent)
+local docked, closing, dockHost, lastOpts, calls = nil, nil, nil, nil, {}
+local noRoom = false
+local function Undocked()
+    local o = docked
+    docked, closing, dockHost = nil, nil, nil
+    if o and o.onUndocked then o.onUndocked() end
+end
+AltStable._DockWindow = function(host, opts)
+    calls[#calls + 1] = "dock"
+    lastOpts = opts
+    if noRoom then return false, "room" end
+    if docked and dockHost == host then closing = false; return true end
+    if docked then Undocked() end
+    docked, closing, dockHost = opts, false, host
+    opts.open()
+    return true
+end
+AltStable._UndockWindow = function(slide)
+    calls[#calls + 1] = slide and "slide in" or "undock"
+    if not docked then return false end
+    if slide then closing = true else Undocked() end
+    return true
+end
+AltStable._DockedWindow = function()
+    if docked then return win, closing == true, dockHost end
+end
+AltStable._DockRecheck = function() calls[#calls + 1] = "recheck" end
+local asked, askedOpts = {}, nil
+AltStable.OpenSheetOn = function(id, o) asked[#asked + 1] = id; askedOpts = o; return true end
+AltStable._OpenSection = function(id, o) asked[#asked + 1] = id; askedOpts = o; return true end
+local function Reset() calls, asked, askedOpts = {}, {}, nil end
+
+assert(loadfile("Drawers.lua"))()
+local D = AltStable.Drawers
+local function Fire(event, ...) D.events:GetScript("OnEvent")(D.events, event, ...) end
+local function Mem(key) return D.Remembered(key) end
+
+------------------------------------------------------------
+-- Login: the windows that exist get their tab
+------------------------------------------------------------
+check("four windows", D.hosts.bank and D.hosts.character and D.hosts.profession and D.hosts.legacy and #D.order == 4)
+check("no tab before login", D.hosts.bank.tab == nil and D.hosts.character.tab == nil)
+eq("a window that doesn't exist: no tab", D.Ensure("profession"), nil)
+Fire("PLAYER_LOGIN")
+local bankTab, charTab = D.hosts.bank.tab, D.hosts.character.tab
+check("login: the bank's tab", bankTab ~= nil and bankTab:GetParent() == BankFrame)
+check("  the character window's", charTab ~= nil and charTab:GetParent() == CharacterFrame)
+eq("  the profession window's not yet: Blizzard_Professions isn't loaded", D.hosts.profession.tab, nil)
+eq("  nor the Legacy window's: Blizzard_LegacySystem isn't", D.hosts.legacy.tab, nil)
+eq("Blizzard's side tab", bankTab._template, "LargeSideTabButtonTemplate")
+eq("  filling the tab, as the windows' own", charTab.fillToInterior, true)
+check("  the bank's: our Warband icon", bankTab.Icon:GetTexture():find("warband%.tga") ~= nil)
+check("  the character window's: Account Summary's", charTab.Icon:GetTexture():find("account%-summary%.tga") ~= nil)
+-- Our TGAs are stored bottom row first and drawn upside down through the
+-- tab's mask: flipped top to bottom, and kept so through SetChecked.
+local function Flipped(tab)
+    local a = { tab.Icon:GetTexCoord() }
+    local n = #a
+    if n == 4 then return a[3] > a[4] end            -- left, right, top, bottom
+    if n == 8 then return a[2] > a[4] end            -- UL, LL, UR, LR
+    return false
+end
+check("  the icon drawn the right way up (flipped through the mask)", Flipped(bankTab) and Flipped(charTab))
+charTab:SetChecked(true); charTab:SetChecked(false)
+check("  still after the mixin's SetChecked", Flipped(charTab))
+check("  shown", bankTab:IsShown() and charTab:IsShown())
+check("  unlit", not Lit(bankTab) and not Lit(charTab))
+eq("  nothing docked by a login", #calls, 0)
+eq("  built once", D.Ensure("bank"), bankTab)
+
+-- The hover says what it opens.
+local lines = {}
+local tt = { SetText = function(_, t) lines = { t } end, AddLine = function(_, t) lines[#lines + 1] = t end }
+eq("the hover is ours", charTab:GetTooltipTextSetupFunction()(tt), true)
+eq("  it names the tab", lines[1], "AltStable: Account Summary")
+check("  and says what it shows", (lines[2] or ""):find("side by side") ~= nil)
+bankTab:GetTooltipTextSetupFunction()(tt)
+eq("  the bank's names Warband", lines[1], "AltStable: Warband Bank")
+
+------------------------------------------------------------
+-- The bank (#446)
+------------------------------------------------------------
+BankFrame:Show()
+local p, rel, rp, x, y = bankTab:GetPoint(1)
+check("the bank's tab under the last page tab", p == "TOPLEFT" and rel == pages[1] and rp == "BOTTOMLEFT" and y == -2)
+eq("  the page tab left at the bank's corner", Rel(pages[1]), BankFrame)
+BankFrame:RefreshPageTabs(2)
+eq("a refresh re-places it, under the new last page", Rel(bankTab), pages[2])
+eq("  placed once", bankTab:GetNumPoints(), 1)
+
+-- No room right of the bank: a click opens the sheet floating, unremembered.
+noRoom = true
+Up(bankTab)
+eq("no room: the dock tried", calls[1], "dock")
+eq("  declaring Warband's floor", lastOpts and lastOpts.minPanelW, 740)
+eq("  the sheet opened floating, on Warband", asked[1], "warband")
+check("  the tab unlit", not Lit(bankTab))
+eq("  not remembered out", Mem("bank"), false)
+AltStableConfig.drawerOpen = { bank = { [WoW.player.guid] = true } }
+Reset()
+BankFrame:Hide(); BankFrame:Show()
+eq("  left out, no room at the visit: tried", calls[1], "dock")
+eq("  but nothing floats up by itself", #asked, 0)
+AltStableConfig.drawerOpen = nil
+noRoom = false
+Reset()
+
+Up(bankTab, "RightButton")
+Up(bankTab, "LeftButton", false)
+eq("a right-click or a release outside: nothing", #calls, 0)
+Up(bankTab)
+eq("a click docks the sheet", calls[1], "dock")
+eq("  beside the bank", dockHost, BankFrame)
+eq("  on the Warband tab", asked[1], "warband")
+eq("  keeping the game UI up", askedOpts and askedOpts.keepGameUI, true)
+eq("  as the bank's open", askedOpts and askedOpts.args and askedOpts.args[1], "bank")
+check("  the tab lit", Lit(bankTab))
+eq("  remembered for this character, for the bank", Mem("bank"), true)
+eq("  not for the other windows", Mem("character"), false)
+p, rel, rp = pages[1]:GetPoint(1)
+check("  the first page tab on the drawer's edge", rel == win and rp == "TOPRIGHT", tostring(rel))
+eq("  moved alone: one point", pages[1]:GetNumPoints(), 1)
+eq("  the second still hangs from it", Rel(pages[2]), pages[1])
+eq("  ours under the last", Rel(bankTab), pages[2])
+BankFrame:RefreshPageTabs(2)
+eq("  a refresh while out: back on the drawer's edge", Rel(pages[1]), win)
+
+Up(bankTab)
+eq("a second click slides it in", calls[2], "slide in")
+check("  unlit as it goes", not Lit(bankTab))
+eq("  shut is remembered", Mem("bank"), false)
+Up(bankTab)
+eq("a click while it goes in: out again", calls[3], "dock")
+check("  lit again", Lit(bankTab))
+docked.onClose()   -- the window's x
+eq("the window's x slides it in", calls[4], "slide in")
+eq("  and shuts it for good", Mem("bank"), false)
+Undocked()          -- the slide ends
+eq("  undocked: the page tab back at the bank's corner", Rel(pages[1]), BankFrame)
+eq("  ours still under the last", Rel(bankTab), pages[2])
+
+-- Left out: the bank closing takes it at once; out again at the next visit.
+Up(bankTab)
+Reset()
+BankFrame:Hide()
+eq("the bank closing undocks it at once", calls[1], "undock")
+eq("  still remembered out", Mem("bank"), true)
+BankFrame:Show()
+eq("the next visit: out with the bank", calls[2], "dock")
+Fire("BANKFRAME_OPENED")
+eq("  once, though the bank's event comes too", #calls, 2)
+check("  lit", Lit(bankTab))
+local mine = WoW.player.guid
+WoW.player.guid = "Player-Other-446"
+eq("another character: shut until it opens its own", Mem("bank"), false)
+WoW.player.guid = mine
+
+------------------------------------------------------------
+-- Two of these windows up: no drawer. The game puts the second beside the
+-- first, where the drawer is (the character and profession windows,
+-- enchanting gear): the owner's call, any two of them.
+------------------------------------------------------------
+Reset()
+CharacterFrame:Show()
+p, rel, rp, x, y = charTab:GetPoint(1)
+check("the character window's tab under its last shown tab", rel == box.Tabs[5] and rp == "BOTTOMLEFT" and y == -2, tostring(rel))
+eq("  its tabs' box left at its corner", Rel(box), CharacterFrame)
+eq("a second window up closes the drawer on the first", calls[1], "undock")
+eq("  only that", #calls, 1)
+check("  nothing docked", docked == nil)
+check("  the bank's tab unlit", not Lit(bankTab))
+eq("  the bank's page tabs home", Rel(pages[1]), BankFrame)
+eq("  the bank's memory kept", Mem("bank"), true)
+Reset()
+Up(charTab)
+eq("a click with two up: no dock", #calls, 0)
+eq("  the sheet opened floating, on Account Summary", asked[1], "summary")
+eq("  keeping the game UI up, or the presentation hides both windows", askedOpts and askedOpts.keepGameUI, true)
+check("  its tab unlit", not Lit(charTab))
+eq("  not remembered out", Mem("character"), false)
+Up(bankTab)
+eq("  the bank's the same: floating, on Warband", asked[2], "warband")
+check("  nothing docked", docked == nil)
+
+-- One of them going: the other, left out, gets its drawer back - a frame
+-- later, once Blizzard has moved it back to its slot: no room at the hide
+-- itself, room once it's there (Codex on #592).
+Reset()
+noRoom = true
+CharacterFrame:Hide()
+eq("the character window going: nothing tried while the panels move", #calls, 0)
+noRoom = false
+WoW.flushTimers()   -- a frame later: Blizzard has moved the one left
+eq("the character window going: the bank's drawer out again", dockHost, BankFrame)
+check("  lit", Lit(bankTab))
+BankFrame:Hide()
+eq("  then the bank going takes it", docked, nil)
+
+-- Both closing in the same frame (Escape): nothing docked beside a window
+-- that is gone by then.
+BankFrame:Show()
+CharacterFrame:Show()
+Reset()
+CharacterFrame:Hide(); BankFrame:Hide()
+WoW.flushTimers()
+eq("both closing at once: nothing docked a frame later", #calls, 0)
+check("  nothing out", docked == nil)
+-- The one left without room once it's back in place: nothing floats up.
+BankFrame:Show()
+CharacterFrame:Show()
+Reset()
+noRoom = true
+CharacterFrame:Hide()
+WoW.flushTimers()
+eq("the one left, no room: the dock tried", calls[1], "dock")
+eq("  and nothing floating by itself", #asked, 0)
+noRoom = false
+BankFrame:Hide()
+
+-- A visit beside another window, left out: no drawer and nothing floating.
+CharacterFrame:Show()   -- shut: nothing
+Reset()
+BankFrame:Show()
+eq("the bank, left out, opening beside the character window: no dock", #calls, 0)
+eq("  and nothing floating", #asked, 0)
+BankFrame:Hide()
+WoW.flushTimers()
+eq("the bank going, the character window shut: nothing out", docked, nil)
+BankFrame:Show()
+AltStableConfig.drawerBank = false
+CharacterFrame:Hide()
+WoW.flushTimers()
+eq("the character window going, the bank's box off: nothing out", docked, nil)
+AltStableConfig.drawerBank = nil
+BankFrame:Hide()
+
+-- The character window's own drawer.
+D.Remember("character", true)
+Reset()
+CharacterFrame:Show()
+eq("the character window, left out: its drawer", dockHost, CharacterFrame)
+eq("  on Account Summary", asked[1], "summary")
+eq("  no floor declared: the sheet's own minimum", lastOpts.minPanelW, nil)
+check("  its tab lit", Lit(charTab))
+-- Alt+Z hides UIParent: the window's OnHide fires with its own flag still set.
+-- Not a close: the drawer stays, on the tab it is on (Codex on #592).
+Reset()
+CharacterFrame:GetScript("OnHide")(CharacterFrame)
+eq("hidden with its parent only: nothing undocked", #calls, 0)
+eq("  still docked on it", dockHost, CharacterFrame)
+p, rel, rp, x, y = box:GetPoint(1)
+check("  the tabs' box on the drawer's edge", rel == win and rp == "TOPRIGHT" and y == -30, tostring(rel))
+eq("  ours still under its last tab", Rel(charTab), box.Tabs[5])
+box.Tabs[6]:Show()
+CharacterFrame:UpdateTabLayout()
+eq("a tab shown by Blizzard: ours under it", Rel(charTab), box.Tabs[6])
+
+-- The window widening under it: the dock rechecks its room.
+Reset()
+CharacterFrame:GetScript("OnSizeChanged")(CharacterFrame)
+eq("the character window resized while docked: room rechecked", calls[1], "recheck")
+BankFrame:GetScript("OnSizeChanged")(BankFrame)
+eq("  not for a window it isn't on", #calls, 1)
+
+-- The bank opening with it out: closed, and the bank, left out too, doesn't
+-- take it; the bank going gives it back.
+Reset()
+BankFrame:Show()
+eq("the bank opening: the character window's drawer closed", calls[1], "undock")
+eq("  the bank, left out too, doesn't take it", #calls, 1)
+check("  nothing docked", docked == nil)
+eq("  its box home", Rel(box), CharacterFrame)
+BankFrame:Hide()
+WoW.flushTimers()
+eq("the bank going: the character window's out again", dockHost, CharacterFrame)
+
+-- The character window closing takes it.
+Reset()
+CharacterFrame:Hide()
+eq("the character window closing undocks it", calls[1], "undock")
+check("  nothing docked", docked == nil)
+eq("  its box home", Rel(box), CharacterFrame)
+eq("  nothing else up: nothing out", #calls, 1)
+
+------------------------------------------------------------
+-- The profession window (#442), loaded on demand
+------------------------------------------------------------
+ProfessionsFrame = CreateFrame("Frame", "ProfessionsFrame", UIParent)
+local overview = CreateFrame("Frame", nil, ProfessionsFrame)
+ProfessionsFrame.ProfessionsOverviewTab = overview
+overview:SetPoint("TOPLEFT", ProfessionsFrame, "TOPRIGHT", 0, -60)
+ProfessionsFrame.rightProfessionTabs = {}
+local prev = overview
+for i = 1, 4 do
+    local t = CreateFrame("Frame", nil, ProfessionsFrame)
+    t:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, -2)
+    ProfessionsFrame.rightProfessionTabs[i] = t
+    prev = t
+end
+function ProfessionsFrame:RefreshRightTabs(n)
+    for i, t in ipairs(self.rightProfessionTabs) do t:SetShown(i <= (n or 2)) end
+end
+ProfessionsFrame:RefreshRightTabs(2)
+ProfessionsFrame:Hide()
+Fire("ADDON_LOADED", "Blizzard_SomethingElse")
+eq("another addon loading: nothing", D.hosts.profession.tab, nil)
+Fire("ADDON_LOADED", "Blizzard_Professions")
+local profTab = D.hosts.profession.tab
+check("Blizzard_Professions loading: its tab", profTab ~= nil and profTab:GetParent() == ProfessionsFrame)
+check("  Skills' icon", profTab.Icon:GetTexture():find("skills%.tga") ~= nil)
+ProfessionsFrame:Show()
+p, rel, rp, x, y = profTab:GetPoint(1)
+check("  under the last shown profession tab", rel == ProfessionsFrame.rightProfessionTabs[2] and y == -2, tostring(rel))
+ProfessionsFrame:RefreshRightTabs(3)
+eq("a profession learned: ours under the new last", Rel(profTab), ProfessionsFrame.rightProfessionTabs[3])
+ProfessionsFrame:RefreshRightTabs(0)
+eq("  none: under the overview tab", Rel(profTab), overview)
+ProfessionsFrame:RefreshRightTabs(2)
+Reset()
+Up(profTab)
+eq("a click docks beside the profession window", dockHost, ProfessionsFrame)
+eq("  on Skills", asked[1], "skills")
+D.hosts.profession.open()
+eq("  its open keeps the game UI up, floating or not", askedOpts and askedOpts.keepGameUI, true)
+check("  lit", Lit(profTab))
+p, rel, rp, x, y = overview:GetPoint(1)
+check("  the overview tab on the drawer's edge", rel == win and rp == "TOPRIGHT" and y == -60, tostring(rel))
+eq("  ours under the last profession", Rel(profTab), ProfessionsFrame.rightProfessionTabs[2])
+-- The owner's case: enchanting gear, the character window opened beside it.
+CharacterFrame:Show()
+eq("the character window opened beside it: the drawer closed", docked, nil)
+eq("  the overview tab home", Rel(overview), ProfessionsFrame)
+check("  unlit", not Lit(profTab))
+CharacterFrame:Hide()
+WoW.flushTimers()
+eq("  the character window gone: out again on the profession window", dockHost, ProfessionsFrame)
+Reset()
+ProfessionsFrame:Hide()
+eq("its window closing undocks it", calls[1], "undock")
+eq("  the overview tab home", Rel(overview), ProfessionsFrame)
+
+------------------------------------------------------------
+-- The Legacy window, loaded on demand: three fixed side tabs
+------------------------------------------------------------
+LegacySystemFrame = CreateFrame("Frame", "LegacySystemFrame", UIParent)
+LegacySystemFrame.Tabs = {}
+prev = nil
+for i = 1, 3 do
+    local t = CreateFrame("Frame", nil, LegacySystemFrame)
+    if prev then t:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, -2)
+    else t:SetPoint("TOPLEFT", LegacySystemFrame, "TOPRIGHT", 0, -60) end
+    LegacySystemFrame.Tabs[i] = t
+    prev = t
+end
+local legacyTabs = LegacySystemFrame.Tabs
+LegacySystemFrame:Hide()
+Fire("ADDON_LOADED", "Blizzard_Professions")
+eq("another window's addon loading: no Legacy tab", D.hosts.legacy.tab, nil)
+Fire("ADDON_LOADED", "Blizzard_LegacySystem")
+local legTab = D.hosts.legacy.tab
+check("Blizzard_LegacySystem loading: its tab", legTab ~= nil and legTab:GetParent() == LegacySystemFrame)
+check("  Legacy's icon", legTab.Icon:GetTexture():find("legacy%.tga") ~= nil)
+legTab:GetTooltipTextSetupFunction()(tt)
+eq("  its hover names the tab", lines[1], "AltStable: Legacy Challenges")
+Reset()
+LegacySystemFrame:Show()
+p, rel, rp, x, y = legTab:GetPoint(1)
+check("  under the last of its tabs", rel == legacyTabs[3] and rp == "BOTTOMLEFT" and y == -2, tostring(rel))
+eq("  its first tab left at its corner", Rel(legacyTabs[1]), LegacySystemFrame)
+eq("  nothing docked by the visit", #calls, 0)
+Up(legTab)
+eq("a click docks beside the Legacy window", dockHost, LegacySystemFrame)
+eq("  declaring the Legacy tab's floor", lastOpts.minPanelW, 460)
+eq("  on Legacy Challenges", asked[1], "legacy")
+eq("  keeping the game UI up", askedOpts and askedOpts.keepGameUI, true)
+eq("  as the drawer's open", askedOpts and askedOpts.args and askedOpts.args[1], "drawer")
+check("  lit", Lit(legTab))
+eq("  remembered for the Legacy window", Mem("legacy"), true)
+p, rel, rp, x, y = legacyTabs[1]:GetPoint(1)
+check("  its first tab on the drawer's edge", rel == win and rp == "TOPRIGHT" and y == -60, tostring(rel))
+eq("  moved alone: one point", legacyTabs[1]:GetNumPoints(), 1)
+eq("  the others still hang from it", Rel(legacyTabs[3]), legacyTabs[2])
+eq("  ours under the last", Rel(legTab), legacyTabs[3])
+LegacySystemFrame:Hide()
+eq("its window closing undocks it", calls[2], "undock")
+eq("  its first tab home", Rel(legacyTabs[1]), LegacySystemFrame)
+eq("  still remembered out", Mem("legacy"), true)
+Reset()
+AltStableConfig.plugins = { legacy = false }
+LegacySystemFrame:Show()
+check("the Legacy module off: no tab", not legTab:IsShown())
+eq("  and no drawer, though remembered", #calls, 0)
+AltStableConfig.plugins = nil
+D.Apply("legacy")
+check("  back on with the window open: the tab", legTab:IsShown())
+eq("  and the drawer left out", dockHost, LegacySystemFrame)
+LegacySystemFrame:Hide()
+D.Remember("legacy", false)
+
+-- Three up, one going: two still up, nothing out.
+BankFrame:Show()
+check("(the bank's drawer out)", dockHost == BankFrame)
+CharacterFrame:Show()
+LegacySystemFrame:Show()
+CharacterFrame:Hide()
+WoW.flushTimers()
+eq("three up, one going: two left, nothing out", docked, nil)
+LegacySystemFrame:Hide()
+WoW.flushTimers()
+eq("  then one more: the bank alone, out again", dockHost, BankFrame)
+BankFrame:Hide()
+
+------------------------------------------------------------
+-- Options: each window's box, and the bank's module
+------------------------------------------------------------
+check("never chosen: on", D.Allowed("character") and D.Allowed("profession") and D.Allowed("bank"))
+CharacterFrame:Show()
+check("left out, the character window's drawer comes out with it", dockHost == CharacterFrame and closing == false)
+Reset()
+AltStableConfig.drawerCharacter = false
+D.Apply("character")
+check("its box off: the tab gone", not charTab:IsShown())
+eq("  the drawer undocked at once", calls[1], "undock")
+eq("  only that", #calls, 1)
+eq("  the memory kept", Mem("character"), true)
+check("  the other windows' tabs untouched", bankTab:IsShown() and profTab:IsShown())
+CharacterFrame:Hide(); CharacterFrame:Show()
+check("  a visit while off: no tab", not charTab:IsShown())
+eq("  and no drawer, though remembered", #calls, 1)
+AltStableConfig.drawerCharacter = nil
+D.Apply("character")
+check("  on again with the window open: the tab", charTab:IsShown())
+eq("  and the drawer left out", dockHost, CharacterFrame)
+check("  lit", Lit(charTab))
+CharacterFrame:Hide()
+
+-- The bank's needs the Warband module too.
+BankFrame:Show()
+check("the bank's drawer out with the bank", dockHost == BankFrame)
+Reset()
+AltStableConfig.plugins = { warband = false }
+D.Apply("bank")
+check("the Warband module off: the bank's tab gone", not bankTab:IsShown())
+eq("  the drawer undocked at once", calls[1], "undock")
+AltStableConfig.plugins = nil
+D.Apply("bank")
+check("  back on: the tab again", bankTab:IsShown())
+eq("  and the drawer", dockHost, BankFrame)
+BankFrame:Hide()
+D.Apply()   -- every window, none of them showing: no error
+check("every window applied, none showing: the tabs follow their boxes", bankTab:IsShown() and charTab:IsShown())
+AltStableConfig.drawerBank = false
+D.Apply()
+check("  a box off while the window is shut: its tab hidden", not bankTab:IsShown())
+AltStableConfig.drawerBank = nil
+
+------------------------------------------------------------
+-- Loaded already at login: the profession window's tab then
+------------------------------------------------------------
+do
+    local spec = D.hosts.profession
+    local held = spec.tab
+    spec.tab = nil
+    WoW.loaded["Blizzard_Professions"] = true
+    AltStableConfig.drawerProfession = false
+    Fire("PLAYER_LOGIN")
+    check("Blizzard_Professions loaded before login: its tab at login", spec.tab ~= nil and spec.tab ~= held)
+    check("  its box off, the window shut: built hidden", not spec.tab:IsShown())
+    AltStableConfig.drawerProfession = nil
+    WoW.loaded["Blizzard_Professions"] = nil
+
+    spec = D.hosts.legacy
+    held = spec.tab
+    spec.tab = nil
+    WoW.loaded["Blizzard_LegacySystem"] = true
+    Fire("PLAYER_LOGIN")
+    check("Blizzard_LegacySystem loaded before login: its tab at login", spec.tab ~= nil and spec.tab ~= held)
+    WoW.loaded["Blizzard_LegacySystem"] = nil
+end
+
+WoW.finish("test_drawers", passed, failed)

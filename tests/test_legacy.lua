@@ -986,5 +986,45 @@ eq("  the cells are unknown, not zero", L.CellText(L.model.classes[1].cells[1]),
 pcall(plugin.OnDeactivate, main)
 
 rawset(_G, "C_Traits", savedTraits)
+
+------------------------------------------------------------
+-- The Legacy window's drawer: its tab is the core's (Drawers.lua, tested in
+-- test_drawers). The plugin declares the floor the dock checks, sizes itself
+-- when the drawer opens on it already up, and tells the tab when it is
+-- switched in Options or registers.
+------------------------------------------------------------
+do
+    assert(loadfile("Drawers.lua"))()
+    eq("the Legacy drawer's floor is the tab's own", AltStable.Drawers.hosts.legacy.minPanelW, L.MIN_PANEL_W)
+    local applied = {}
+    AltStable.Drawers = { Apply = function(k) applied[#applied + 1] = k end }
+    plugin.OnEnabledChanged(false)
+    eq("switched off in Options: the Legacy window's tab told", applied[1], "legacy")
+    plugin.OnEnabledChanged(true)
+    eq("  and on again", applied[2], "legacy")
+    local heldPlugins = AltStable.plugins
+    AltStable.plugins = {}
+    L.Bootstrap()
+    eq("registered: the tab told", applied[3], "legacy")
+    AltStable.plugins = heldPlugins
+    WoW.flushTimers()
+
+    local heldReq, heldMin, heldActive = AltStable.RequestPluginSize, AltStable.EnsureWindowMinSize, L.isActive
+    local asked = {}
+    AltStable.RequestPluginSize = function(w) asked[#asked + 1] = "size " .. w end
+    AltStable.EnsureWindowMinSize = function() asked[#asked + 1] = "floor" end
+    L.isActive = false
+    plugin.OnOpen("drawer")
+    eq("the drawer opening on it, not up: its activation sizes it, not this", #asked, 0)
+    L.isActive = true
+    plugin.OnOpen("other")
+    eq("  up, opened some other way: nothing", #asked, 0)
+    plugin.OnOpen("drawer")
+    eq("  up already: its preferred size asked again", asked[1], "size 900")
+    eq("  then its floor", asked[2], "floor")
+    AltStable.RequestPluginSize, AltStable.EnsureWindowMinSize, L.isActive = heldReq, heldMin, heldActive
+    AltStable.Drawers = nil
+end
+
 WoW.legacy = nil
 WoW.finish("test_legacy", passed, failed)

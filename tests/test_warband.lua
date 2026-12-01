@@ -2294,95 +2294,55 @@ do
 end
 
 ------------------------------------------------------------
--- The bank window's button (#440)
+-- The bank's drawer (#446): its tab is the core's (Drawers.lua, tested in
+-- test_drawers). Warband declares the floor the dock checks, sizes itself
+-- when the drawer opens on it already up, and tells the tab when the module
+-- is switched in Options.
 ------------------------------------------------------------
 do
     local W = plugin._wb
-    eq("no bank frame (a bag addon replaced it): no button", W.EnsureBankButton(), nil)
-    T.OnBankOpened()   -- and the visit goes on without one
-    T.OnBankClosed()
+    assert(loadfile("Drawers.lua"))()
+    eq("the bank drawer's floor is Warband's toolbar floor", AltStable.Drawers.hosts.bank.minPanelW, W.MIN_PANEL_W)
+    local applied = {}
+    AltStable.Drawers = { Apply = function(k) applied[#applied + 1] = k end }
 
-    -- Built at the first visit, on the bank frame, left of its search box.
-    BankFrame = CreateFrame("Frame", "BankFrame", UIParent)
-    check("  none before a visit", W.bankBtn == nil)
-    T.OnBankOpened()
-    local btn = W.bankBtn
-    check("a bank visit builds the button", btn ~= nil)
-    check("  on the bank frame", btn and btn:GetParent() == BankFrame)
-    local p, rel, rp = btn:GetPoint(1)
-    check("  without a search box: from the top right corner", p == "TOPRIGHT" and rel == BankFrame and rp == "TOPRIGHT",
-          tostring(p) .. " " .. tostring(rp))
+    T.OnBankOpened()   -- the visit builds no tab here any more
     T.OnBankClosed()
-    BankFrame.BankItemSearchBox = CreateFrame("EditBox", nil, BankFrame)
-    T.OnBankOpened()
-    eq("  one button, however many visits", W.EnsureBankButton(), btn)
-    p, rel, rp = btn:GetPoint(1)
-    check("  left of the search box", p == "RIGHT" and rel == BankFrame.BankItemSearchBox and rp == "LEFT")
-    eq("  placed once per visit", btn:GetNumPoints(), 1)
-    check("  shown while the module is on", btn:IsShown())
-    T.OnBankClosed()
-
-    -- A click opens the Warband tab, through the public OpenSheetOn, with
-    -- the game UI kept up: the showcase hiding it would hide the bank, whose
-    -- OnHide ends the visit (Codex review of #587).
-    local askedId, askedOpts
-    AltStable.OpenSheetOn = function(id, opts) askedId, askedOpts = id, opts; return true end
-    btn:GetScript("OnClick")(btn)
-    eq("a click opens the Warband tab", askedId, "warband")
-    eq("  keeping the game UI up", askedOpts and askedOpts.keepGameUI, true)
-    eq("  as the bank's open", askedOpts and askedOpts.args and askedOpts.args[1], "bank")
-    eq("  true when it opened", W.OpenFromBank(), true)
-    AltStable.OpenSheetOn = function() return false, "disabled" end
-    eq("  a tab that can't open: false (OpenSheetOn says why)", W.OpenFromBank(), false)
-    AltStable.OpenSheetOn = nil
-    eq("  no core function: false too", W.OpenFromBank(), false)
+    eq("a bank visit leaves the tab to the core", #applied, 0)
+    plugin.OnEnabledChanged(false)
+    eq("switched off in Options: the bank's tab told", applied[1], "bank")
+    plugin.OnEnabledChanged(true)
+    eq("  and on again", applied[2], "bank")
+    -- Switched on during a bank visit (Codex follow-up on #587): the module
+    -- loads after the visit's BANKFRAME_OPENED, so its register tells the tab.
+    T.BootstrapPlugin()
+    eq("registered: the bank's tab told", applied[3], "bank")
 
     -- The tab's OnOpen for the bank: the saved view, not the search's.
     W.Focus("Player-1", 2318)
     plugin.OnOpen("bank")
     eq("opened from the bank: a search's one-item view is dropped", W.focus, nil)
+    -- Already up when the drawer opens, it isn't activated again: its size
+    -- is asked for here, for the sidebar as it is now (Codex on #591).
+    do
+        local heldReq, heldMin, heldActive = AltStable.RequestPluginSize, AltStable.EnsureWindowMinSize, W.isActive
+        local asked = {}
+        AltStable.RequestPluginSize = function(w) asked[#asked + 1] = "size " .. w end
+        AltStable.EnsureWindowMinSize = function(w) asked[#asked + 1] = "floor" end
+        W.isActive = false
+        plugin.OnOpen("bank")
+        eq("  not up: its activation sizes it, not this", #asked, 0)
+        W.isActive = true
+        plugin.OnOpen("bank")
+        eq("  up already: its preferred size asked again", asked[1] and asked[1]:match("^size"), "size")
+        eq("  then its floor", asked[2], "floor")
+        AltStable.RequestPluginSize, AltStable.EnsureWindowMinSize, W.isActive = heldReq, heldMin, heldActive
+    end
     W.Focus("Player-1", 2318)
     plugin.OnOpen("item", "Player-1", 2589)
     eq("  the item search still focuses its item", W.focus and W.focus.itemID, 2589)
     W.ClearFocus()
-
-    -- The hover says what it opens.
-    btn:GetScript("OnEnter")(btn)
-    check("the hover names the tab", WoW.tooltipLines[1] == "AltStable: Warband Bank", WoW.tooltipLines[1])
-    btn:GetScript("OnLeave")(btn)
-
-    -- Switched off in Options: gone at the next visit, the module still loaded.
-    -- Core.lua isn't loaded here: its rule, as written there.
-    AltStable.IsPluginEnabled = function(key)
-        return not (AltStableConfig and AltStableConfig.plugins and AltStableConfig.plugins[key] == false)
-    end
-    AltStableConfig = AltStableConfig or {}
-    AltStableConfig.plugins = { warband = false }
-    T.OnBankOpened()
-    check("the module switched off: no button", not btn:IsShown())
-    T.OnBankClosed()
-    AltStableConfig.plugins = { warband = true }
-    T.OnBankOpened()
-    check("  back on: the button again", btn:IsShown())
-    -- Switched with the bank open (Codex review of #587): at once.
-    plugin.OnEnabledChanged(false)
-    check("  switched off with the bank open: gone at once", not btn:IsShown())
-    plugin.OnEnabledChanged(true)
-    check("  and back", btn:IsShown())
-    T.OnBankClosed()
-
-    -- Switched on in Options during a bank visit (Codex follow-up on #587):
-    -- the module loads after the visit's BANKFRAME_OPENED, so its register
-    -- places the button. Not while the bank is closed.
-    W.bankBtn = nil
-    BankFrame:Hide()
-    T.BootstrapPlugin()
-    check("registered with the bank closed: no button", W.bankBtn == nil)
-    BankFrame:Show()
-    T.BootstrapPlugin()
-    check("registered with the bank open: the button", W.bankBtn ~= nil and W.bankBtn:IsShown())
-    W.bankBtn = btn
-    BankFrame = nil
+    AltStable.Drawers = nil
 end
 
 WoW.finish("test_warband", passed, failed)
