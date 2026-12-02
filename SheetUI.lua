@@ -3447,6 +3447,9 @@ local function CreateFrameIfNeeded()
             hiddenByParent = false      -- the parent came back; we never left
             return
         end
+        -- Live sync's safety net (#603): an own account not heard from for a
+        -- while is asked now, drawer or not.
+        if AltStable.LivePullIfStale then AltStable.LivePullIfStale() end
         -- Opened as the bank's drawer (#446): its slide is the opening, with
         -- no showcase and no fade.
         if dock.on then
@@ -6392,6 +6395,30 @@ local function CreateFrameIfNeeded()
     -- Room for three lines: two at the usual width, three when the window is
     -- squeezed to fit a narrow screen.
     Y = Y - 58
+
+    -- Live sync (#603): your accounts online at once stay in step during play.
+    -- Off unless chosen, and only with Battle.net sync (owner, 2026-12-02).
+    -- In a block: this builder is at Lua 5.1's 200 locals.
+    do
+        local live = MakeOptCheckRow("liveSync",
+            "Keep your online accounts in step during play", Y, nil,
+            function() return AltStableConfig and AltStableConfig.liveSync == true end, 22)
+        OptDesc(live, "Tick it on each account. A change on one (gold, a level, bags) "
+            .. "reaches the other within a minute or two, not at its next login.")
+        OptDependsOn(live, optBnetCheck)
+        AltStable._test.OptLiveSync = live
+        Y = Y - 44
+
+        -- The sync's routine lines in chat (#603), off unless chosen; always
+        -- kept for /alts synclog.
+        local chat = MakeOptCheckRow("syncChat",
+            "Show sync activity in chat", Y, nil,
+            function() return AltStableConfig and AltStableConfig.syncChat == true end)
+        OptDesc(chat, "Requests, replies and accounts found. Questions for you always show; "
+            .. "/alts synclog lists the rest.")
+        AltStable._test.OptSyncChat = chat
+        Y = Y - 44
+    end
 
 
     -- ── Whitelist (sync peers) ────────────────────────────

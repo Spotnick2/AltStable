@@ -326,13 +326,27 @@ eq("a peer refused for good after first contact is not asked again", count(REQS,
 reset()
 listBee()
 WoW.chatOut = {}
+do local log = AltStable.SyncLogLines(); for i = #log, 1, -1 do log[i] = nil end end
 fromBee(L.MSG_CAP)
+-- The routine sync lines go to the sync log, and to chat only when Options
+-- says so (#603): counted in both, cleared together.
 local function said(text)
     local n = 0
     for _, l in ipairs(WoW.chatOut) do if l:find(text, 1, true) then n = n + 1 end end
+    for _, e in ipairs(AltStable.SyncLogLines()) do if e.msg:find(text, 1, true) then n = n + 1 end end
     return n
 end
+local function inChat(text)
+    for _, l in ipairs(WoW.chatOut) do if l:find(text, 1, true) then return true end end
+    return false
+end
+local function clearSaid()
+    WoW.chatOut = {}
+    local log = AltStable.SyncLogLines()
+    for i = #log, 1, -1 do log[i] = nil end
+end
 eq("a new own account is announced", said("Found your other account"), 1)
+check("  in the sync log, not in chat unless asked for (#603)", not inChat("Found your other account"))
 eq("  with its faction and realm", said("(Horde, R)"), 1)
 eq("  and is served without asking (#61)", AltStable.SyncAuthFor(BEE), AltStable.AUTH_AUTO)
 WoW.now = WoW.now + 6
@@ -343,7 +357,7 @@ eq("  and not announced again", said("Found your other account"), 1)
 reset()
 fake.peers = { { name = BEE, guid = BEE_GUID, faction = "Horde" } }
 AltStableDB[BEE_GUID] = { guid = BEE_GUID, name = BEE, class = "MAGE", level = 1, lastUpdate = 1, realm = "Classic Beta PvE" }
-WoW.chatOut = {}
+clearSaid()
 L.OnMessage(L.MSG_CAP, { name = BEE, guid = BEE_GUID, faction = "Horde", proven = "bnet" })
 eq("a record without a realm takes the database's", said("(Horde, Classic Beta PvE)"), 1)
 
@@ -351,7 +365,7 @@ eq("a record without a realm takes the database's", said("(Horde, Classic Beta P
 reset()
 listBee()
 AltStableConfig.syncAuth = { [BEE:lower()] = "never" }
-WoW.chatOut = {}
+clearSaid()
 fromBee(L.MSG_CAP)
 eq("a refused own account is not announced", said("Found your other account"), 0)
 eq("  nor asked for its data", count(T.MSG_REQUEST_V .. "|", true), 0)
@@ -362,7 +376,7 @@ eq("  nor asked for its data", count(T.MSG_REQUEST_V .. "|", true), 0)
 reset()
 listBee()
 fromBee(L.MSG_CAP)
-WoW.chatOut = {}
+clearSaid()
 WoW.now = WoW.now + 60
 flush()
 eq("a found account that never answers is reported", said("No sync response from " .. BEE), 1)
@@ -1056,6 +1070,421 @@ do
     rawset(_G, "AltStableSheet", nil)
     AltStable.RefreshSheet = realRefresh
     fake.peers = {}
+end
+
+------------------------------------------------------------
+-- Live sync (#603): two own accounts online at once stay in step
+------------------------------------------------------------
+do
+    local LV = AltStable._live
+    local ME = WoW.player.guid
+    local CHG = L.MSG_CHG .. "|" .. ME
+    local function chgs() return count(L.MSG_CHG .. "|", true) end
+    local function reqs() return count(REQS, true) end
+    local function fromBeeSid(payload, sid)
+        L.OnMessage(payload, { name = BEE, guid = BEE_GUID, realm = "R", faction = "Horde", proven = "bnet" }, sid)
+    end
+    local beeChar = function(money)
+        return payloadOf({ [BEE_GUID] = { guid = BEE_GUID, name = BEE, class = "MAGE", level = 20,
+                                          lastUpdate = WoW.now, money = money } })
+    end
+    local function tick(dt) WoW.now = WoW.now + (dt or 10); L.LiveTick() end
+    local function live()
+        reset()
+        listBee()
+        fromBee(L.MSG_CAP)                -- on the library, and its login pull asked
+        AltStableConfig.liveSync = true
+        AltStableDB[ME] = { guid = ME, name = "Me", class = "PRIEST", level = 10, lastUpdate = 1, money = 100 }
+        fake.sent = {}
+        fake.early = "sent"               -- each send reported on the wire at once
+    end
+
+    ---------------- the change counter ----------------
+    live()
+    local s0 = LV.seq
+    AltStable.TouchCharacter(ME)
+    eq("a local stamp counts as a change", LV.seq, s0 + 1)
+    AltStable.MarkChanged(ME)
+    eq("  plain MarkChanged (the merge's) doesn't", LV.seq, s0 + 1)
+    AltStable.MarkLocalChange(ME)
+    eq("  MarkLocalChange (a wishlist star here) does", LV.seq, s0 + 2)
+    fromBeeSid(deflated(beeChar(500)), 50)
+    eq("  a merged database doesn't", LV.seq, s0 + 2)
+    check("    (it was merged)", AltStableDB[BEE_GUID] and AltStableDB[BEE_GUID].money == 500)
+
+    -- Every local stamp goes through TouchCharacter: none written directly in
+    -- the shipped Lua, so none can slip past the count.
+    do
+        local files = {}
+        local function fromToc(toc, dir)
+            local f = io.open(toc, "r")
+            if not f then return end
+            for line in f:lines() do
+                local lua = line:match("^%s*([^#;][^%s]-%.lua)%s*$")
+                if lua then files[#files + 1] = dir .. lua:gsub("\\", "/") end
+            end
+            f:close()
+        end
+        fromToc("AltStable.toc", "")
+        for _, p in ipairs({ "Instances", "Legacy", "Loremaster", "Professions", "Roster", "Warband" }) do
+            fromToc("Plugins/" .. p .. "/AltStable" .. p .. ".toc", "Plugins/" .. p .. "/")
+        end
+        check("(the shipped Lua files are found)", #files > 20, #files)
+        local direct = {}
+        for _, path in ipairs(files) do
+            local f = io.open(path, "r")
+            if f then
+                local n = 0
+                for line in f:lines() do
+                    n = n + 1
+                    local code = line:gsub("%-%-.*$", "")
+                    if code:find("lastUpdate%s*=%s*time%(%)") and not (path == "Core.lua" and code:find("AltStableDB%[guid%]%.lastUpdate")) then
+                        direct[#direct + 1] = path .. ":" .. n
+                    end
+                end
+                f:close()
+            end
+        end
+        eq("no `lastUpdate = time()` outside TouchCharacter", table.concat(direct, ", "), "")
+    end
+
+    ---------------- gold is stamped ----------------
+    live()
+    GetMoney = function() return 100 end
+    AltStableDB[ME].lastUpdate = 1
+    T.frame:GetScript("OnEvent")(T.frame, "PLAYER_MONEY")
+    eq("the same gold again stamps nothing", AltStableDB[ME].lastUpdate, 1)
+    GetMoney = function() return 90 end
+    T.frame:GetScript("OnEvent")(T.frame, "PLAYER_MONEY")
+    eq("a gold change stamps the played record", AltStableDB[ME].lastUpdate, WoW.now)
+    AltStableDB[ME].lastUpdate = 1
+    GetMoney = function() return WoW.secret(5) end
+    T.frame:GetScript("OnEvent")(T.frame, "PLAYER_MONEY")
+    eq("  a secret reading stamps nothing", AltStableDB[ME].lastUpdate, 1)
+    -- So a delta whose watermark has passed the last scan carries the gold.
+    GetMoney = function() return 70 end
+    T.frame:GetScript("OnEvent")(T.frame, "PLAYER_MONEY")
+    local delta = T.SerializeFullDB(false, WoW.now - 60)
+    check("  and a delta past the last scan carries it", delta:find(ME, 1, true) ~= nil)
+    GetMoney = function() return 0 end
+
+    ---------------- the sender ----------------
+    live()
+    AltStableConfig.liveSync = nil
+    AltStable.TouchCharacter(ME)
+    tick(40)
+    eq("off unless chosen: no notice", chgs(), 0)
+    AltStableConfig.liveSync = true
+    AltStableConfig.bnetSync = false
+    tick(40)
+    eq("  nor with Battle.net sync off", chgs(), 0)
+    AltStableConfig.bnetSync = nil
+
+    live()
+    AltStable.TouchCharacter(ME)
+    tick(10)
+    eq("a change: no notice while it isn't quiet", chgs(), 0)
+    tick(21)
+    eq("  one once quiet for 30 s", chgs(), 1)
+    eq("    to the own account, naming the played character", fake.sent[#fake.sent].msg, CHG)
+    eq("    to its GUID", fake.sent[#fake.sent].guid, BEE_GUID)
+    tick(40)
+    eq("  not again with nothing new", chgs(), 1)
+    -- Continuous changes: one by the 2-minute cap.
+    live()
+    for _ = 1, 13 do AltStable.TouchCharacter(ME); tick(10) end
+    eq("changes every 10 s: one notice by 2 minutes", chgs(), 1)
+    -- Never two within 30 s.
+    live()
+    AltStable.TouchCharacter(ME); tick(31)
+    eq("(the first notice)", chgs(), 1)
+    AltStable.TouchCharacter(ME)
+    LV.movedAt = WoW.now - 40           -- already quiet, as far as the count goes
+    tick(10)
+    eq("never two notices within 30 s", chgs(), 1)
+    tick(21)
+    eq("  then the next", chgs(), 2)
+    -- Combat holds it.
+    live()
+    local realCombat = InCombatLockdown
+    InCombatLockdown = function() return true end
+    AltStable.TouchCharacter(ME); tick(40)
+    eq("in combat: no notice", chgs(), 0)
+    InCombatLockdown = realCombat
+    tick(10)
+    eq("  after it", chgs(), 1)
+    -- No peers: nothing.
+    live()
+    fake.peers = {}
+    AltStable.TouchCharacter(ME); tick(40)
+    eq("no own account listed: no notice", chgs(), 0)
+    -- A refusal isn't credited: tried again after the gap.
+    live()
+    fake.ret = 0
+    AltStable.TouchCharacter(ME); tick(31)
+    eq("a refused notice", chgs(), 1)
+    fake.ret = 1
+    tick(10)
+    eq("  isn't tried again within 30 s", chgs(), 1)
+    tick(21)
+    eq("  then is", chgs(), 2)
+    tick(40)
+    eq("  and once taken, done", chgs(), 2)
+    -- Taken, then reported failed: not credited either.
+    live()
+    fake.early = "failed"
+    AltStable.TouchCharacter(ME); tick(31)
+    eq("a notice reported failed", chgs(), 1)
+    fake.early = "sent"
+    tick(31)
+    eq("  is sent again", chgs(), 2)
+    tick(40)
+    eq("  and once on the wire, done", chgs(), 2)
+    -- A report that never comes: held, never doubled; a late one credits.
+    live()
+    fake.ret = 1
+    local realSend = fake.SendTo
+    local held
+    fake.SendTo = function(guid, msg, onResult)
+        fake.sent[#fake.sent + 1] = { guid = guid, msg = msg, onResult = onResult }
+        if msg:sub(1, #L.MSG_CHG) == L.MSG_CHG then held = onResult end
+        return 1
+    end
+    AltStable.TouchCharacter(ME); tick(31); tick(31)
+    eq("an unreported notice isn't sent again while held", chgs(), 1)
+    held({ guid = BEE_GUID }, "sent")
+    tick(31)
+    eq("  a late report credits it: nothing more to say", chgs(), 1)
+    -- A change while a notice waits for its report: still owed after it.
+    AltStable.TouchCharacter(ME); tick(31)
+    eq("(a second notice, waiting for its report)", chgs(), 2)
+    AltStable.TouchCharacter(ME)
+    held({ guid = BEE_GUID }, "sent")
+    tick(31)
+    eq("a change made while a notice was out is announced too", chgs(), 3)
+    held({ guid = BEE_GUID }, "sent")
+    -- Dropped after LIVE_SEND_HOLD; its late report then changes nothing.
+    AltStable.TouchCharacter(ME); tick(31)
+    local first = held
+    tick(61); tick(31)
+    eq("a notice never reported is dropped and sent again", chgs(), 5)
+    local seqAt = LV.send[T.AuthKey and T.AuthKey(BEE) or BEE:lower()]
+    first({ guid = BEE_GUID }, "failed")
+    check("  the dropped one's late report changes nothing", seqAt and seqAt.sending ~= nil)
+    fake.SendTo = realSend
+    -- Partial fan-out: only the one that failed is tried again.
+    live()
+    local CEE, CEE_GUID = "Cee Surname", "Player-1-0000CEE"
+    fake.peers = { { name = BEE, guid = BEE_GUID, realm = "R", faction = "Horde" },
+                   { name = CEE, guid = CEE_GUID, realm = "R", faction = "Horde" } }
+    L.OnMessage(L.MSG_CAP, { name = CEE, guid = CEE_GUID, realm = "R", faction = "Horde", proven = "bnet" })
+    fake.sent = {}
+    fake.SendTo = function(guid, msg, onResult)
+        fake.sent[#fake.sent + 1] = { guid = guid, msg = msg, onResult = onResult }
+        return guid == BEE_GUID and 1 or 0
+    end
+    AltStable.TouchCharacter(ME); tick(31)
+    local function to(g) local n = 0; for _, x in ipairs(fake.sent) do if x.guid == g and x.msg == CHG then n = n + 1 end end; return n end
+    fake.sent[1].onResult({ guid = BEE_GUID }, "sent")
+    tick(31)
+    eq("partial fan-out: the one taken isn't sent again", to(BEE_GUID), 1)
+    eq("  the refused one is", to(CEE_GUID), 2)
+    fake.SendTo = realSend
+
+    ---------------- the receiver ----------------
+    live()
+    fromBeeSid(CHG:gsub(ME, BEE_GUID), 100)
+    tick(1)
+    eq("a CHG from our own account: one pull", reqs(), 1)
+    tick(10); tick(10)
+    eq("  not doubled while it is out", reqs(), 1)
+    fromBeeSid(deflated(beeChar(700)), 105)
+    eq("  its answer merged", AltStableDB[BEE_GUID].money, 700)
+    tick(100)
+    eq("  and with a newer database applied, nothing owed", reqs(), 1)
+    -- Off: ignored.
+    live()
+    AltStableConfig.liveSync = nil
+    fromBeeSid(L.MSG_CHG .. "|" .. BEE_GUID, 100)
+    AltStableConfig.liveSync = true
+    tick(1)
+    eq("a CHG while live sync is off is ignored", reqs(), 0)
+    -- Refused for good, or no longer listed: nothing.
+    live()
+    local bk = T.AuthKey and T.AuthKey(BEE) or BEE:lower()
+    AltStableConfig.syncAuth = { [bk] = "never" }
+    fromBeeSid(L.MSG_CHG .. "|" .. BEE_GUID, 100)
+    eq("from an account refused for good: nothing owed", LV.recv[bk] and LV.recv[bk].owed, nil)
+    tick(1)
+    eq("  nor pulled", reqs(), 0)
+    live()
+    fromBeeSid(L.MSG_CHG .. "|" .. BEE_GUID, 100)
+    AltStableConfig.syncAuth = { [bk] = "never" }
+    tick(1)
+    eq("refused for good after its CHG: the debt is dropped", LV.recv[bk], nil)
+    live()
+    fromBeeSid(L.MSG_CHG .. "|" .. BEE_GUID, 100)
+    fake.peers = { { name = BEE, guid = "Player-1-0000NEW", realm = "R", faction = "Horde" } }
+    L.peers[T.AuthKey and T.AuthKey(BEE) or BEE:lower()].guid = "Player-1-0000NEW"
+    tick(1)
+    eq("a debt from before a rebind is dropped", reqs(), 0)
+    -- Overtaken: the database came first.
+    live()
+    fromBeeSid(deflated(beeChar(700)), 105)
+    fromBeeSid(L.MSG_CHG .. "|" .. BEE_GUID, 103)
+    tick(1)
+    eq("a CHG older than a database already applied: nothing owed", reqs(), 0)
+    -- A database built before the CHG doesn't clear it.
+    live()
+    fromBeeSid(L.MSG_CHG .. "|" .. BEE_GUID, 100)
+    tick(1)
+    fromBeeSid(deflated(beeChar(600)), 99)
+    tick(100); tick(31)
+    eq("a database built before the CHG doesn't clear it: pulled again", reqs(), 2)
+    -- Reverse delivery: the newer database lands first, then an older one puts
+    -- an older balance back. One more pull, and its answer is the final one.
+    live()
+    fromBeeSid(L.MSG_CHG .. "|" .. BEE_GUID, 103)
+    tick(1)
+    fromBeeSid(deflated(beeChar(900)), 105)
+    fromBeeSid(deflated(beeChar(800)), 100)
+    eq("(an older database put the older balance back)", AltStableDB[BEE_GUID].money, 800)
+    tick(1)
+    eq("reverse delivery: one more pull", reqs(), 2)
+    tick(10)
+    eq("  just one", reqs(), 2)
+    fromBeeSid(deflated(beeChar(900)), 106)
+    eq("  whose answer is the final balance", AltStableDB[BEE_GUID].money, 900)
+    tick(100)
+    eq("  and then nothing owed", reqs(), 2)
+    -- Two corrections in a row: one debt.
+    live()
+    fromBeeSid(deflated(beeChar(900)), 105)
+    fromBeeSid(deflated(beeChar(800)), 100)
+    fromBeeSid(deflated(beeChar(700)), 99)
+    tick(1); tick(10)
+    eq("two corrections in a row: one pull", reqs(), 1)
+    fromBeeSid(deflated(beeChar(900)), 106)
+    tick(100)
+    eq("  cleared by the first newer database", reqs(), 1)
+    -- A whispered database records nothing for the library's account.
+    live()
+    L.Apply(BEE, beeChar(500))
+    local rk = T.AuthKey and T.AuthKey(BEE) or BEE:lower()
+    eq("a whispered database leaves the live state alone", LV.recv[rk], nil)
+    -- Refused at once: retried with a growing wait, then left for the next CHG.
+    live()
+    fake.ret = 0
+    fromBeeSid(L.MSG_CHG .. "|" .. BEE_GUID, 100)
+    tick(1)
+    eq("a refused pull", reqs(), 1)
+    tick(20)
+    eq("  isn't retried before 30 s", reqs(), 1)
+    tick(11)
+    eq("  then is", reqs(), 2)
+    tick(31)
+    eq("  then waits longer: not after 30 s", reqs(), 2)
+    tick(30)
+    eq("  but after 60 s", reqs(), 3)
+    tick(120); tick(240)
+    eq("  then 120, 240", reqs(), 5)
+    tick(600); tick(600)
+    eq("  and after 5, no more", reqs(), 5)
+    local logged = false
+    for _, e in ipairs(AltStable.SyncLogLines()) do if e.msg:find("after 5 tries", 1, true) then logged = true end end
+    check("  which the sync log says", logged)
+    fromBeeSid(L.MSG_CHG .. "|" .. BEE_GUID, 200)
+    fake.ret = 1
+    tick(1)
+    eq("  a new CHG starts them again", reqs(), 6)
+    -- A pull with no answer times out; a late report from it changes nothing.
+    live()
+    local sends = {}
+    fake.SendTo = function(guid, msg, onResult)
+        fake.sent[#fake.sent + 1] = { guid = guid, msg = msg, onResult = onResult }
+        if msg:sub(1, #REQS) == REQS then sends[#sends + 1] = onResult end
+        return 1
+    end
+    fromBeeSid(L.MSG_CHG .. "|" .. BEE_GUID, 100)
+    tick(1)
+    eq("a pull goes", reqs(), 1)
+    tick(91)
+    tick(31)
+    eq("  unanswered for 90 s: tried again after the wait", reqs(), 2)
+    local r = LV.recv[rk]
+    local second = r and r.req
+    sends[1]({ guid = BEE_GUID }, "failed")
+    check("  the first one's late failure leaves the second alone", r and r.req == second and second ~= nil)
+    fake.SendTo = realSend
+    -- In combat it waits.
+    live()
+    InCombatLockdown = function() return true end
+    fromBeeSid(L.MSG_CHG .. "|" .. BEE_GUID, 100)
+    tick(1)
+    eq("in combat: no pull", reqs(), 0)
+    InCombatLockdown = realCombat
+    tick(1)
+    eq("  after it", reqs(), 1)
+
+    ---------------- an automatic failure isn't the typed sync's ----------------
+    live()
+    local targets = {}
+    local realSG = L.SendGuid
+    L.SendGuid = function(guid, msg, onDone, target)
+        targets[#targets + 1] = { msg = msg, target = target }
+        return realSG(guid, msg, onDone, target)
+    end
+    fromBeeSid(L.MSG_CHG .. "|" .. BEE_GUID, 100)
+    tick(1)
+    local live1 = targets[#targets]
+    check("a live pull names no target to blame its failure on", live1 and live1.msg:sub(1, #REQS) == REQS and live1.target == nil)
+    T.RequestCharacters("BNET", BEE, true)
+    check("  an ordinary request still does", targets[#targets].target == BEE)
+    fromBee(REQ)
+    flush()
+    local reply
+    for _, x in ipairs(targets) do if x.msg:sub(1, #L.MSG_DB) == L.MSG_DB then reply = x end end
+    check("a reply to a request names no target either", reply and reply.target == nil)
+    L.SendGuid = realSG
+
+    ---------------- the safety net ----------------
+    live()
+    WoW.now = WoW.now + 301              -- past the login pull's throttle
+    eq("opening the sheet asks a stale own account", AltStable.LivePullIfStale(), 1)
+    eq("  and not again at once (the request throttle)", AltStable.LivePullIfStale(), 0)
+    live()
+    WoW.now = WoW.now + 301
+    fromBeeSid(deflated(beeChar(500)), 50)
+    eq("  an account heard from recently isn't asked", AltStable.LivePullIfStale(), 0)
+    WoW.now = WoW.now + 301
+    eq("  once it is 5 minutes stale, it is", AltStable.LivePullIfStale(), 1)
+    AltStableConfig.liveSync = nil
+    WoW.now = WoW.now + 400
+    eq("  nor with live sync off", AltStable.LivePullIfStale(), 0)
+
+    ---------------- the chat ----------------
+    live()
+    local log = AltStable.SyncLogLines()
+    for i = #log, 1, -1 do log[i] = nil end
+    WoW.chatOut = {}
+    fromBee(REQ)
+    flush()
+    local inLog = false
+    for _, e in ipairs(log) do if e.msg:find("requested sync", 1, true) then inLog = true end end
+    check("a routine line goes to the sync log", inLog)
+    local inChat = false
+    for _, l in ipairs(WoW.chatOut) do if l:find("requested sync", 1, true) then inChat = true end end
+    check("  not to chat unless asked for", not inChat)
+    AltStableConfig.syncChat = true
+    WoW.now = WoW.now + 400
+    fromBee(REQ)
+    flush()
+    inChat = false
+    for _, l in ipairs(WoW.chatOut) do if l:find("requested sync", 1, true) then inChat = true end end
+    check("  and to chat with the option on", inChat)
+    for i = 1, 60 do AltStable.SyncLog("line " .. i) end
+    eq("the log keeps the last 50", #log, 50)
+    eq("  dropping the oldest", log[50].msg, "line 60")
 end
 
 ------------------------------------------------------------

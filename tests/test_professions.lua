@@ -1781,7 +1781,9 @@ WoW.now = 1700000000
 check("our own alt can be starred for", T.CanWish(A))
 check("  not one played on another account", not T.CanWish(B))
 check("  nor one the plugin has no snapshot of (an entry would say 'has no professions')", not T.CanWish(U))
+local seqBefore = AltStable._live and AltStable._live.seq
 check("starring a recipe it lacks", T.SetWish(A, 2332, true))
+eq("  a change made here, counted for the live sync (#603)", AltStable._live and AltStable._live.seq, (seqBefore or 0) + 1)
 eq("  stores it on its snapshot", wishes(A), "2332")
 eq("  under a new stamp, so peers take it", AltStableProfessionsDB[A].stamp, 1700000000)
 check("  and it wants it", T.Wants(A, 2332))

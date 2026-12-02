@@ -178,6 +178,16 @@ check("  and no total", not all:find("Gold on all characters", 1, true), all)
 check("  the hints still there", all:find("Right-click: options", 1, true) ~= nil, all)
 check("a nil tooltip is no error", pcall(obj.OnTooltipShow, nil))
 
+-- The live sync's safety net (#603): showing the tooltip asks a stale own account.
+do
+    local asked = 0
+    local real = AltStable.LivePullIfStale
+    AltStable.LivePullIfStale = function() asked = asked + 1; return 0 end
+    obj.OnTooltipShow(displayTooltip())
+    eq("showing the data source's tooltip runs the live sync's safety net", asked, 1)
+    AltStable.LivePullIfStale = real
+end
+
 ------------------------------------------------------------
 -- No broker
 ------------------------------------------------------------
