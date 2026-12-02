@@ -291,6 +291,43 @@ local function Print(msg)
 end
 AltStable.Print = Print
 
+-- The sync's routine lines (#603): kept, the last SYNC_LOG_MAX with their
+-- time, for /alts synclog, and printed only when Options says so ("Show sync
+-- activity in chat", off unless chosen). What needs the player - a question,
+-- a version to update, a sync they typed - still goes through Print.
+local SYNC_LOG_MAX = 50
+local syncLog = {}
+-- typed: the line answers a sync the player typed, so it shows in chat too.
+local function SyncLog(msg, typed)
+    syncLog[#syncLog + 1] = { at = time(), msg = msg }
+    if #syncLog > SYNC_LOG_MAX then table.remove(syncLog, 1) end
+    if typed or (AltStableConfig and AltStableConfig.syncChat == true) then Print(msg) end
+end
+AltStable.SyncLog = SyncLog
+function AltStable.SyncLogLines() return syncLog end
+
+-- Live sync (#603): two of the player's own accounts online at once stay in
+-- step. The state the sender and the receiver keep, here because the stamping
+-- below (TouchCharacter) feeds it. See LibSync.LiveTick for the whole story.
+--   seq      - a count of this session's local writes (TouchCharacter,
+--              MarkLocalChange); never an incoming record's
+--   movedAt  - when seq last moved
+--   send[k]  - per own account: { guid, sentSeq, pendingSince, triedAt, sending }
+--   recv[k]  - per own account: { guid, name, owed, served, freshAt, req, tries, nextAt }
+local Live = { seq = 0, movedAt = 0, send = {}, recv = {} }
+AltStable._live = Live
+local function LiveBump()
+    Live.seq = Live.seq + 1
+    Live.movedAt = time()
+end
+
+-- Whether live sync is on: Options, under the Battle.net box, off unless
+-- chosen (owner, 2026-12-02), and only with Battle.net sync on.
+function AltStable.LiveSyncOn()
+    local cfg = AltStableConfig or {}
+    return cfg.liveSync == true and cfg.bnetSync ~= false
+end
+
 ------------------------------------------------------------
 -- Character totals: what the sheet's footer shows (#123)
 ------------------------------------------------------------
@@ -1540,9 +1577,16 @@ end
 -- when their own per-character data changes (e.g. a recipe learned) so the
 -- change actually rides a delta — otherwise the character would be filtered out
 -- because its core lastUpdate didn't move.
+--
+-- The one place a local write stamps lastUpdate (#603): every scan, event and
+-- plugin comes through here, and so does the live sync's count of local
+-- writes (LiveBump). A merge never does - it replaces records - so incoming
+-- data can't make us announce a change. test_comm fails on a direct
+-- `lastUpdate = time()` anywhere else.
 function AltStable.TouchCharacter(guid)
     if guid and AltStableDB[guid] then
         AltStableDB[guid].lastUpdate = time()
+        LiveBump()
     end
 end
 
@@ -1560,6 +1604,16 @@ end
 function AltStable.MarkChanged(guid)
     local c = guid and AltStableDB[guid]
     if type(c) == "table" then c.changedAt = time() end
+end
+
+-- A change the player made here to a record (#603): a wishlist star on an
+-- offline alt. MarkChanged, and counted for the live sync. The merge keeps
+-- calling plain MarkChanged, so received data is never announced back.
+function AltStable.MarkLocalChange(guid)
+    local c = guid and AltStableDB[guid]
+    if type(c) ~= "table" then return end
+    AltStable.MarkChanged(guid)
+    LiveBump()
 end
 
 -- sinceTS > 0 => delta: send only characters changed since the requester last
@@ -2258,9 +2312,13 @@ end
 -- (onSent(false), as for any unreachable peer).
 -- `prio` is the whisper wire's: the library has no priorities, so a request can
 -- wait behind a database still draining to the same account (a few seconds).
-function LibSync.SendRequest(msg, channel, target, prio, onSent)
+-- `quiet` (#603): an automatic request (live sync, its safety net) whose send
+-- fails is not the manual attempt's - the library's failure does not reach
+-- NoteUnreachable, which would mark the current /alts sync as unreachable and
+-- skip its push. The caller's own onSent handles it.
+function LibSync.SendRequest(msg, channel, target, prio, onSent, quiet)
     local p = LibSync.RouteFor(channel, target)
-    if p and LibSync.SendGuid(p.guid, msg, onSent, target) then return end
+    if p and LibSync.SendGuid(p.guid, msg, onSent, not quiet and target or nil) then return end
     QueueWire(msg, channel, target, prio, onSent)
 end
 
@@ -2307,7 +2365,9 @@ end
 -- message, the DONE) or has failed. False, with the library's reason, when
 -- nothing went over Battle.net: onDone never runs. `quiet`: the caller has a
 -- smaller payload to try, so a too-large refusal is not reported yet.
-local function ChunkAndSendPayload(payload, channel, target, onDone, quiet)
+-- `noAttribution` (#603): a reply to a request; a failure is not the current
+-- /alts sync's (NoteUnreachable), which would cancel the push the player typed.
+local function ChunkAndSendPayload(payload, channel, target, onDone, quiet, noAttribution)
 
     -- Our own account on the library: the whole payload as one message. A
     -- refusal (no nonce yet, too large, switched off) falls through to the
@@ -2319,7 +2379,7 @@ local function ChunkAndSendPayload(payload, channel, target, onDone, quiet)
     if libPeer and LibDeflate then
         local msg = LibSync.MSG_DB .. "|" .. LibDeflate:CompressDeflate(payload or "", { level = 8 })
         local sent
-        sent, why = LibSync.SendGuid(libPeer.guid, msg, onDone, target)
+        sent, why = LibSync.SendGuid(libPeer.guid, msg, onDone, not noAttribution and target or nil)
         if sent then return true end
         -- Too large never gets better by asking again, and nothing else
         -- carries it over Battle.net: say so, here, rather than leave the
@@ -2400,8 +2460,9 @@ local function ReplyDelay(name, now)
     return 1 + ((seed + ((now or 0) % 1000)) % 30) / 10
 end
 
--- onDone(ok) and the returns: ChunkAndSendPayload's.
-local function SendFullDatabase(channel, target, sinceTS, onDone)
+-- onDone(ok) and the returns: ChunkAndSendPayload's. noAttribution: a reply
+-- to a request (ServeSyncRequest), see ChunkAndSendPayload.
+local function SendFullDatabase(channel, target, sinceTS, onDone, noAttribution)
 
     channel = channel or "GUILD"
 
@@ -2451,9 +2512,9 @@ local function SendFullDatabase(channel, target, sinceTS, onDone)
     -- Declared: the relayed records it leaves out reach that peer with their
     -- next change, or a full sync.
     local delta = (tonumber(sinceTS) or 0) > 0
-    local went, why = ChunkAndSendPayload(build(false), channel, target, onDone, delta)
+    local went, why = ChunkAndSendPayload(build(false), channel, target, onDone, delta, noAttribution)
     if went == false and why == "too-large" and delta then
-        went, why = ChunkAndSendPayload(build(true), channel, target, onDone)
+        went, why = ChunkAndSendPayload(build(true), channel, target, onDone, nil, noAttribution)
     end
     return went, why
 
@@ -2491,7 +2552,7 @@ local function DefineSyncServing()
         local replyChannel = (channel == "BNET") and "BNET" or "WHISPER_DIRECT"
         local replyTarget = peer
         if not peer or peer == "" then return end
-        Print(peer .. " requested sync — sending data.")
+        SyncLog(peer .. " requested sync — sending data.")
         local delay = ReplyDelay(AltStable.API.PlayerFullName(), time())
         C_Timer.After(delay, function()
             -- Consent has to be CURRENT, not merely not-revoked. The reply is
@@ -2538,7 +2599,7 @@ local function DefineSyncServing()
                 end
             end
             local went, why = SendFullDatabase(replyChannel, replyTarget, sinceTS,
-                                               owed and function(ok) if ok then spend() end end or nil)
+                                               owed and function(ok) if ok then spend() end end or nil, true)
             if owed and went == false and why == "too-large" then spend() end
         end)
     end
@@ -2700,8 +2761,9 @@ local function CheckSyncWatch(short)
     if not w then return end       -- cleared by CompleteStream => sync finished OK
     local now = time()
     if now >= w.deadline then
+        local say = w.manual and Print or SyncLog
         if w.sawData then
-            Print("|cffff8800Sync from " .. w.name .. " stalled|r — partial data, no completion. Try |cffffff00/alts sync " .. w.name .. "|r.")
+            say("|cffff8800Sync from " .. w.name .. " stalled|r — partial data, no completion. Try |cffffff00/alts sync " .. w.name .. "|r.")
         else
             -- Only warn when the peer is CONFIRMED online (worth flagging: still
             -- loading, or an older AltStable that isn't answering). If they're
@@ -2711,7 +2773,7 @@ local function CheckSyncWatch(short)
             -- (CHAT_MSG_SYSTEM peer-online handler), so a timeout for an unreachable
             -- peer is just noise.
             if IsPeerOnline(w.name) == true then
-                Print("|cff888888No sync response from " .. w.name .. "|r — they're online but didn't reply (they may not have allowed you yet, or are still loading addons, or are on an older AltStable).")
+                say("|cff888888No sync response from " .. w.name .. "|r — they're online but didn't reply (they may not have allowed you yet, or are still loading addons, or are on an older AltStable).")
             end
         end
         syncWatch[short] = nil
@@ -2722,11 +2784,16 @@ local function CheckSyncWatch(short)
 end
 
 -- Begin (or restart) watching for a response from `target`.
-local function WatchSyncPeer(target)
+-- manual (#603): a sync the player typed. Its stall is said in chat; an
+-- automatic one's goes to the sync log. Kept when a later automatic request
+-- replaces the watch, so the player still hears about theirs.
+local function WatchSyncPeer(target, manual)
     if not target then return end
     local short = PeerShort(target)
-    local fresh = not syncWatch[short]
-    syncWatch[short] = { name = target, deadline = time() + SYNC_WATCH_TIMEOUT, sawData = false }
+    local held = syncWatch[short]
+    local fresh = not held
+    syncWatch[short] = { name = target, deadline = time() + SYNC_WATCH_TIMEOUT, sawData = false,
+                         manual = (manual or (held and held.manual)) and true or nil }
     if fresh then
         C_Timer.After(SYNC_WATCH_TIMEOUT + 1, function() CheckSyncWatch(short) end)
     end
@@ -2741,11 +2808,20 @@ end
 local function ClearSyncWatch(peer)
     syncWatch[PeerShort(peer)] = nil
 end
+-- How to say a problem with a sync from `peer` (#603): in chat when the player
+-- typed that sync (its watch is manual), else in the sync log - the next pull
+-- retries an automatic one, and nothing in it is the player's to act on.
+local function SaySyncProblem(peer)
+    local w = peer and syncWatch[PeerShort(peer)]
+    return (w and w.manual) and Print or SyncLog
+end
 
 -- wmOverride (#449): the watermark to ask with instead of the saved one - the
 -- missed-pull recovery's 0. Such a request is outside the throttle: neither
 -- checked nor recorded, so it never suppresses an ordinary pull.
-function RequestCharacters(channel, target, force, onSent, wmOverride)
+-- manual (#603): the player typed it (its stall is said in chat). quiet: an
+-- automatic request whose send failure is its own (LibSync.SendRequest).
+function RequestCharacters(channel, target, force, onSent, wmOverride, manual, quiet)
 
     channel = channel or "GUILD"
 
@@ -2775,8 +2851,8 @@ function RequestCharacters(channel, target, force, onSent, wmOverride)
     -- server-side drop. ALERT also puts it ahead of that queue - which
     -- /alts sync relies on, since its request is the reachability check that
     -- decides whether the push goes out at all.
-    LibSync.SendRequest(MSG_REQUEST_V .. "|" .. wm, channel, target, "ALERT", onSent)
-    WatchSyncPeer(target)
+    LibSync.SendRequest(MSG_REQUEST_V .. "|" .. wm, channel, target, "ALERT", onSent, quiet)
+    WatchSyncPeer(target, manual)
     -- We asked, so their answer may come in (#61) - if it starts in time.
     if target then GrantConsent(target, false, true) end
     return true
@@ -2801,11 +2877,11 @@ end
 -- the caller can give meaningful user feedback.
 ------------------------------------------------------------
 
-local function BroadcastRequest(force)
+local function BroadcastRequest(force, manual)
     local targets = GetSyncTargets()
     local pinged, skipped = {}, {}
     for _, t in ipairs(targets) do
-        local ok = RequestCharacters(t.channel, t.target, force)
+        local ok = RequestCharacters(t.channel, t.target, force, nil, nil, manual)
         if ok then
             pinged[#pinged + 1] = t.target
         else
@@ -2870,6 +2946,7 @@ end
 ------------------------------------------------------------
 LibSync.MSG_HERE = "HERE" .. PROTOCOL_VERSION   -- "|?|<guid>" asks, "|!|<guid>" answers
 LibSync.MSG_BYE  = "BYE"  .. PROTOCOL_VERSION   -- "|<guid>"
+LibSync.MSG_CHG  = "CHG"  .. PROTOCOL_VERSION   -- "|<guid>": something changed here, ask (#603)
 LibSync.HERE_EVERY, LibSync.HERE_TIMEOUT = 20, 50   -- one lost answer is not a logoff
 local heardAt, leftAt, onlineNow, answeredHere = {}, {}, {}, {}   -- [guid]
 local askedHereAt, redrawnAt = 0, 0
@@ -3094,13 +3171,17 @@ local function RequestResync(peer, reason, transport)
     local rkey = AuthKey(peer) or peer
     autoRetryCounts[rkey] = (autoRetryCounts[rkey] or 0) + 1
     if autoRetryCounts[rkey] <= 2 then
-        Print("|cffff8800Sync incomplete|r from " .. peer .. " — " .. reason ..
+        SaySyncProblem(peer)("|cffff8800Sync incomplete|r from " .. peer .. " — " .. reason ..
               " Auto-requesting resync (attempt " .. autoRetryCounts[rkey] .. "/2).")
         C_Timer.After(2, function()
             if SyncAuthFor(peer) == AUTH_NEVER then return end
-            -- The way the failed stream came (Codex, #142).
+            -- The way the failed stream came (Codex, #142). Quiet: its failure
+            -- is not the current /alts sync's, which a live or safety-net
+            -- pull's recovery could otherwise mark unreachable, skipping the
+            -- push the player typed (Codex, review of #605). Its own watch
+            -- (below) says a stall.
             LibSync.SendRequest(MSG_REQUEST_V .. "|" .. GetPeerWatermark(peer),
-                              transport == "BNET" and "BNET" or "WHISPER_DIRECT", peer, "ALERT")
+                              transport == "BNET" and "BNET" or "WHISPER_DIRECT", peer, "ALERT", nil, true)
         end)
         -- The retry's answer is a NEW stream: let it start, as the original
         -- was let in. This continues an admitted exchange; RequestResync is
@@ -3108,7 +3189,7 @@ local function RequestResync(peer, reason, transport)
         GrantConsent(peer, false, true)
         WatchSyncPeer(peer)   -- give the retry its own fresh stall window
     else
-        Print("|cffff0000Sync failed|r from " .. peer .. " — " .. reason ..
+        SaySyncProblem(peer)("|cffff0000Sync failed|r from " .. peer .. " — " .. reason ..
               " after 2 auto-retries. Try /alts sync " .. peer .. " manually.")
         autoRetryCounts[rkey] = nil
         ClearSyncWatch(peer)  -- already reported failure; don't also fire the watch
@@ -3124,8 +3205,13 @@ end
 
 -- A complete, decoded payload from a peer, by either transport: a character
 -- record or a whole (delta) database. The chunked stream's end (CompleteStream)
--- and a library message (LibSync.Receive) both land here.
-function LibSync.Apply(peer, buffer)
+-- and a library message (LibSync.Receive) both land here. guid and sid (#603):
+-- the library's sender and stream id, for the live sync's bookkeeping; a
+-- whispered stream has neither.
+function LibSync.Apply(peer, buffer, guid, sid)
+    -- A sync the player typed is told it finished, in chat (Codex, review of
+    -- #605): its watch says so, read before it is cleared.
+    local typed = SaySyncProblem(peer) == Print
     -- A complete, decodable payload arrived — stop the stall-watch for this peer.
     ClearSyncWatch(peer)
 
@@ -3138,7 +3224,7 @@ function LibSync.Apply(peer, buffer)
             ReceiveCharacter(c, peer)
         end
     else
-        Print("Receiving data from " .. peer .. "...")
+        SyncLog("Receiving data from " .. peer .. "...")
         local before = 0
         for _ in pairs(AltStableDB) do before = before + 1 end
         local maxTS, peerNow = DeserializeFullDB(buffer, peer)
@@ -3149,10 +3235,11 @@ function LibSync.Apply(peer, buffer)
         for _ in pairs(AltStableDB) do after = after + 1 end
         local newChars = after - before
         if newChars > 0 then
-            Print("Sync with " .. peer .. " complete. " .. after .. " characters known (" .. newChars .. " new).")
+            SyncLog("Sync with " .. peer .. " complete. " .. after .. " characters known (" .. newChars .. " new).", typed)
         else
-            Print("Sync with " .. peer .. " complete. " .. after .. " characters known.")
+            SyncLog("Sync with " .. peer .. " complete. " .. after .. " characters known.", typed)
         end
+        if guid and sid and LibSync.LiveApplied then LibSync.LiveApplied(peer, guid, sid) end
     end
 
     -- Success — clear the retry budget.
@@ -3203,7 +3290,7 @@ local function CompleteStream(peer, bkey)
     if remoteChecksum and remoteChecksum ~= "" then
         local localChecksum = ComputeChecksum(encoded)
         if localChecksum ~= remoteChecksum then
-            Print("|cffff0000Checksum mismatch|r from " .. peer ..
+            SaySyncProblem(peer)("|cffff0000Checksum mismatch|r from " .. peer ..
                   " (expected " .. remoteChecksum .. ", got " .. localChecksum .. ").")
             finish()
             RequestResync(peer, "checksum mismatch.", buf.transport)
@@ -3219,7 +3306,7 @@ local function CompleteStream(peer, bkey)
         buffer = encoded
     end
     if not buffer then
-        Print("|cffff0000Sync data from " .. peer .. " could not be decompressed|r; discarded.")
+        SaySyncProblem(peer)("|cffff0000Sync data from " .. peer .. " could not be decompressed|r; discarded.")
         finish()
         RequestResync(peer, "undecodable data.", buf.transport)
         return
@@ -3235,7 +3322,7 @@ end
 -- never; NoteRefusedStream says nothing to one). One difference: a stream
 -- admitted at its first packet may finish after the consent window closes;
 -- this payload is judged once, as it arrives, whole.
-function LibSync.Receive(peer, deflated)
+function LibSync.Receive(peer, deflated, guid, sid)
     if not MayAdmit(peer) then
         NoteRefusedStream(peer)
         return
@@ -3243,11 +3330,11 @@ function LibSync.Receive(peer, deflated)
     NoteSyncActivity(peer)
     local buffer = LibDeflate and LibDeflate:DecompressDeflate(deflated or "")
     if not buffer then
-        Print("|cffff0000Sync data from " .. peer .. " could not be decompressed|r; discarded.")
+        SaySyncProblem(peer)("|cffff0000Sync data from " .. peer .. " could not be decompressed|r; discarded.")
         RequestResync(peer, "undecodable data.", "BNET")
         return
     end
-    LibSync.Apply(peer, buffer)
+    LibSync.Apply(peer, buffer, guid, sid)
 end
 
 -- Every chunk present, with the DONE seen?
@@ -3414,7 +3501,7 @@ local function ScanSavedInstances()
         if char[k] ~= v then char[k] = v; changed = true end
     end
     if changed then
-        char.lastUpdate = time()
+        AltStable.TouchCharacter(guid)
         if AltStable.RefreshSheet then AltStable.RefreshSheet() end
     end
 end
@@ -3497,7 +3584,7 @@ local function ScanMail()
         end
     end
     if changed then
-        char.lastUpdate = time()
+        AltStable.TouchCharacter(guid)
         if AltStable.RefreshSheet then AltStable.RefreshSheet() end
     end
 end
@@ -3962,7 +4049,9 @@ end
 
 -- What came from our own account over the library. The sender is the
 -- library's word (Blizzard's sender id, proven ours), never the message's.
-function LibSync.OnMessage(payload, sender)
+-- sid: the library's stream id (LibAccountSync r8 passes it third), the
+-- order the live sync goes by (#603).
+function LibSync.OnMessage(payload, sender, sid)
     if type(payload) ~= "string" or type(sender) ~= "table" then return end
     local name, guid = sender.name, sender.guid
     local key = AuthKey(name)
@@ -4009,7 +4098,7 @@ function LibSync.OnMessage(payload, sender)
         if SyncAuthFor(name) ~= AUTH_NEVER then
             if not LibSync.announced[key] then
                 LibSync.announced[key] = true
-                Print("Found your other account: |cff88ff88" .. name .. "|r ("
+                SyncLog("Found your other account: |cff88ff88" .. name .. "|r ("
                     .. tostring(sender.faction or "?") .. ", " .. tostring(realm or "?") .. ") - syncing.")
             end
             LibSync.Fetch(name)
@@ -4044,7 +4133,13 @@ function LibSync.OnMessage(payload, sender)
         -- the reply goes back as "BNET", which is the library to them now.
         HandleAddonMessage(PREFIX, payload, "WHISPER", name, "BNET")
     elseif cmd == LibSync.MSG_DB then
-        LibSync.Receive(name, body)
+        LibSync.Receive(name, body, guid, tonumber(sid))
+    elseif cmd == LibSync.MSG_CHG then
+        -- Something changed on that account (#603): owed a pull, if live sync
+        -- is on, and from an account listed as ours now and not refused.
+        if LibSync.Peer(name) and SyncAuthFor(name) ~= AUTH_NEVER and LibSync.LiveNoted then
+            LibSync.LiveNoted(name, guid, tonumber(sid))
+        end
     elseif cmd == LibSync.MSG_EXT then
         -- Another addon's message (#281). The library proved the sender our
         -- own account; it must also be listed as ours NOW, and not refused
@@ -4098,6 +4193,185 @@ function LibSync.SendExt(namespace, payload, guid)
 end
 AltStable.OwnAccountSend = LibSync.SendExt
 
+------------------------------------------------------------
+-- Live sync (#603)
+------------------------------------------------------------
+-- Two of the player's own accounts online at once: a change on one reaches the
+-- other within a minute or two, not at its next login. Over the library only
+-- (LibSync.ExtPeers: the accounts it lists as ours now, running AltStable, not
+-- refused), and only with Options' "Keep your online accounts in step" on.
+--
+-- The sender announces, the receiver pulls - the pull-only model kept: a CHG8
+-- carries no data, only "ask me", and the answer is the delta request we
+-- already make. An older AltStable drops a CHG8 unread.
+--
+-- Order is the library's stream id (sid), never a clock: each message it
+-- sends gets one, from the Battle.net server time and never going back (kept
+-- in its store across /reload). A database is built and handed to the library
+-- in one call, so a database with a greater sid than a CHG was built after
+-- the CHG was queued, and carries the change it announced. Six rounds of
+-- review on clock stamps (same second, a clock set back, a delayed reply)
+-- ended there. The plan, agreed with Codex: #603.
+LibSync.LIVE_QUIET     = 30    -- a notice once the local writes are this quiet...
+LibSync.LIVE_CAP       = 120   -- ...or once the first unannounced one is this old
+LibSync.LIVE_GAP       = 30    -- at most one notice per account per this long
+LibSync.LIVE_SEND_HOLD = 60    -- a notice whose send never reported is dropped after
+LibSync.LIVE_REPLY     = 90    -- a pull with no covering database by then failed
+LibSync.LIVE_TRIES     = 5     -- failed pulls, then wait for the next notice
+LibSync.LIVE_STALE     = 300   -- the safety net asks an account this long unheard
+
+local function InCombat()
+    return InCombatLockdown and InCombatLockdown() and true or false
+end
+
+-- An account's receive state, for the binding it has now: another GUID behind
+-- the name (another character, a rebind) starts it afresh.
+local function LiveRecv(name, guid)
+    local key = AuthKey(name)
+    if not key then return nil end
+    local r = Live.recv[key]
+    if not r or r.guid ~= guid then
+        r = { guid = guid, name = name, tries = 0 }
+        Live.recv[key] = r
+    end
+    r.name = name
+    return r
+end
+
+local function LiveFailed(r)
+    r.req = nil
+    r.tries = (r.tries or 0) + 1
+    r.nextAt = time() + LibSync.LIVE_GAP * 2 ^ (r.tries - 1)
+    if r.tries >= LibSync.LIVE_TRIES then
+        SyncLog("Live sync: no answer from " .. tostring(r.name) .. " after " .. r.tries
+            .. " tries - waiting for its next change.")
+    end
+end
+
+-- A CHG8 from `name` (OnMessage checked it is ours and allowed). Owed a pull
+-- until a database with a greater sid is applied - unless one already was:
+-- then the notice was overtaken by its own answer.
+function LibSync.LiveNoted(name, guid, sid)
+    if not sid or not AltStable.LiveSyncOn() then return end
+    local r = LiveRecv(name, guid)
+    if not r then return end
+    if r.served and r.served > sid then return end
+    if not r.owed or sid > r.owed then
+        r.owed = sid
+        r.tries, r.nextAt = 0, nil   -- a new change: retries start again
+    end
+    SyncLog("Live sync: " .. tostring(name) .. " changed - asking for it.")
+end
+
+-- A database from `peer` was applied, by the library, with this sid. A newer
+-- one clears what is owed; an older one landing after a newer one may have
+-- put an older record back (the merge takes an equal stamp), so it is owed
+-- once more, until a database newer than every one seen.
+function LibSync.LiveApplied(peer, guid, sid)
+    local r = LiveRecv(peer, guid)
+    if not r then return end
+    r.freshAt = time()
+    if r.served and sid < r.served then
+        r.owed = math.max(r.owed or 0, r.served)
+        r.tries, r.nextAt = 0, nil
+        return
+    end
+    r.served = math.max(r.served or 0, sid)
+    if r.owed and sid > r.owed then
+        r.owed, r.req, r.tries, r.nextAt = nil, nil, 0, nil
+    end
+end
+
+-- The sender's half: a CHG8 to each own account that hasn't heard of our
+-- latest local writes, once they have been quiet for LIVE_QUIET (or the first
+-- unannounced one is LIVE_CAP old), at most one per LIVE_GAP. Credited only
+-- when the library reports it on the wire; a callback from an attempt that
+-- was dropped does nothing.
+local function LiveSend(now)
+    local me = UnitGUID and UnitGUID("player")
+    if not me then return end
+    for _, p in ipairs(LibSync.ExtPeers()) do
+        local key = AuthKey(p.name)
+        local s = key and Live.send[key]
+        if key and (not s or s.guid ~= p.guid) then
+            s = { guid = p.guid }
+            Live.send[key] = s
+        end
+        if s and s.sentSeq ~= Live.seq then
+            s.pendingSince = s.pendingSince or now
+            if s.sending and now - s.sending.at > LibSync.LIVE_SEND_HOLD then s.sending = nil end
+            local settled = (now - Live.movedAt) >= LibSync.LIVE_QUIET
+                or (now - s.pendingSince) >= LibSync.LIVE_CAP
+            if not s.sending and settled and (now - (s.triedAt or 0)) >= LibSync.LIVE_GAP then
+                local snap, res = Live.seq, { at = now }
+                s.sending, s.triedAt = res, now
+                local took = LibSync.SendGuid(p.guid, LibSync.MSG_CHG .. "|" .. me, function(ok)
+                    if s.sending ~= res then return end
+                    s.sending = nil
+                    if ok then
+                        s.sentSeq = snap
+                        s.pendingSince = (snap ~= Live.seq) and time() or nil
+                        SyncLog("Live sync: told " .. tostring(p.name) .. " something changed.")
+                    end
+                end)
+                if not took and s.sending == res then s.sending = nil end
+            end
+        end
+    end
+end
+
+-- The receiver's half: a pull for each account owed one, while it is still
+-- listed on the same character and allowed. Reserved before the request goes
+-- (its report can come before RequestCharacters returns); a report for a
+-- reservation since dropped does nothing.
+local function LivePull(now)
+    for key, r in pairs(Live.recv) do
+        if r.owed then
+            local p = LibSync.Peer(r.name)
+            if not p or p.guid ~= r.guid or SyncAuthFor(r.name) == AUTH_NEVER then
+                Live.recv[key] = nil
+            else
+                if r.req and now - r.req.at > LibSync.LIVE_REPLY then LiveFailed(r) end
+                if not r.req and (r.tries or 0) < LibSync.LIVE_TRIES and now >= (r.nextAt or 0) then
+                    local res = { at = now }
+                    r.req = res
+                    local function onSent(ok)
+                        if r.req == res and not ok then LiveFailed(r) end
+                    end
+                    local went = RequestCharacters("BNET", r.name, true, onSent, nil, false, true)
+                    if not went and r.req == res then LiveFailed(r) end
+                end
+            end
+        end
+    end
+end
+
+-- Every 10 s, the sheet shown or not. Nothing new goes in combat: a notice or
+-- a pull waits for it to end.
+function LibSync.LiveTick()
+    if not AltStable.LiveSyncOn() or InCombat() then return end
+    local now = time()
+    LiveSend(now)
+    LivePull(now)
+end
+
+-- The safety net: a notice can be lost. Opening the sheet or a gold tooltip
+-- asks each own account not heard from for LIVE_STALE, through the usual
+-- 5-minute throttle - which also keeps it from doubling a request just made.
+function AltStable.LivePullIfStale()
+    if not AltStable.LiveSyncOn() or InCombat() then return 0 end
+    local now, n = time(), 0
+    for _, p in ipairs(LibSync.ExtPeers()) do
+        local key = AuthKey(p.name)
+        local r = key and Live.recv[key]
+        local fresh = r and r.guid == p.guid and r.freshAt
+        if not fresh or now - fresh > LibSync.LIVE_STALE then
+            if RequestCharacters("BNET", p.name, false, nil, nil, false, true) then n = n + 1 end
+        end
+    end
+    return n
+end
+
 function AltStable.OwnAccountPeerList()
     local out = {}
     for _, p in ipairs(LibSync.ExtPeers()) do
@@ -4139,6 +4413,7 @@ do
         C_Timer.NewTicker(10, function()
             LibSync.Ping()
             LibSync.OnlineTick()
+            LibSync.LiveTick()   -- #603
         end)
     end
 end
@@ -4265,8 +4540,8 @@ frame:SetScript("OnEvent", function(self, event, ...)
                 -- re-request when a peer comes online later.
                 local pinged = BroadcastRequest()
                 if #pinged > 0 then
-                    Print("Requesting data from: " .. table.concat(pinged, ", "))
-                    Print("|cff888888Data may lag while other addons finish loading — you'll get a line per peer as each completes.|r")
+                    SyncLog("Requesting data from: " .. table.concat(pinged, ", "))
+                    SyncLog("|cff888888Data may lag while other addons finish loading — you'll get a line per peer as each completes.|r")
                 end
             end
 
@@ -4354,7 +4629,7 @@ frame:SetScript("OnEvent", function(self, event, ...)
         C_Timer.After(3, function()
             local sent = RequestCharacters("WHISPER", matched)
             if sent then
-                Print(matched .. " came online — requesting data.")
+                SyncLog(matched .. " came online — requesting data.")
             end
         end)
         -- Its own recovery for missed plugin data, after that pull (#449).
@@ -4403,10 +4678,10 @@ frame:SetScript("OnEvent", function(self, event, ...)
             local favor = AltStable.API.CurrencyQuantity(AltStable.FAVOR_CURRENCY)
             if favor ~= nil and favor ~= AltStableDB[guid].favor then
                 AltStableDB[guid].favor = favor
-                -- Stamped, unlike money: a delta reply selects characters by
-                -- lastUpdate, so a peer whose watermark is already past this
-                -- character's last scan would keep the old balance (Codex
-                -- review of #335). Favor changes rarely; money never stops.
+                -- Stamped, as money is since #603: a delta reply selects
+                -- characters by lastUpdate, so a peer whose watermark is
+                -- already past this character's last scan would keep the old
+                -- balance (Codex review of #335).
                 if AltStable.TouchCharacter then AltStable.TouchCharacter(guid) end
                 if AltStable.RefreshSheet then AltStable.RefreshSheet() end
             end
@@ -4452,10 +4727,18 @@ frame:SetScript("OnEvent", function(self, event, ...)
             -- whole sheet build with it (see "Secret values" in Compat.lua).
             local money = AltStable.API.PlainNumber(GetMoney())
             if money ~= nil then
+                -- Read before it is replaced: a change stamps the record (#603).
+                local changed = money ~= AltStable.API.PlainNumber(AltStableDB[guid].money)
                 -- moneyAt: when it changed, synced, so the other account's
                 -- gold history dates it right (#507, Codex review of #588).
                 if AltStable.GoldHistory then AltStable.GoldHistory.StampMoney(guid, AltStableDB[guid], money, time()) end
                 AltStableDB[guid].money = money
+                -- Stamped, as Favor and bag space are (#603). A delta picks a
+                -- character by lastUpdate, so gold that moved after the last
+                -- scan never reached a peer whose watermark had passed it. The
+                -- old "money never stops" was about traffic, and a stamp sends
+                -- nothing: the live sync batches what it announces.
+                if changed then AltStable.TouchCharacter(guid) end
                 if AltStable.GoldHistory then AltStable.GoldHistory.Note(guid, time()) end   -- #507
                 if AltStable.RefreshSheet then AltStable.RefreshSheet() end
             end
@@ -4639,7 +4922,7 @@ frame:SetScript("OnEvent", function(self, event, ...)
         if anyResolved and not next(AltStable.PendingGearSlots) then
             local guid = UnitGUID("player")
             local char = guid and AltStableDB[guid]
-            if char then char.lastUpdate = time() end
+            if char then AltStable.TouchCharacter(guid) end
             if AltStable.RefreshSheet then AltStable.RefreshSheet() end
         end
     end
@@ -5006,6 +5289,7 @@ AltStable.HELP_LINES = {
     "|cffffff00/alts portrait|r - capture this character for the Roster's portraits",
     "|cffffff00/alts status|r - versions and counts, to paste into a bug report",
     "|cffffff00/alts sync|r [name] - sync now, with everyone or one character",
+    "|cffffff00/alts synclog|r - what the sync did lately (quiet in chat unless Options says so)",
     "|cffffff00/alts whitelist|r [remove] [name] - who you sync with",
     "|cffffff00/alts auth|r, |cffffff00allow|r / |cffffff00deny|r <name> - who may ask for your data",
     "|cffffff00/alts favourite|r / |cffffff00unfavourite|r <name> - pin to the top of the Roster grid",
@@ -5093,9 +5377,22 @@ SlashCmdList["ALTSTABLE"] = function(args)
         return
     end
 
+    -- The sync's routine lines, kept whether or not they were shown (#603).
+    if cmd == "synclog" then
+        if #syncLog == 0 then
+            Print("Nothing in the sync log yet this session.")
+            return
+        end
+        Print("Sync log, oldest first (" .. #syncLog .. "):")
+        for _, e in ipairs(syncLog) do
+            DEFAULT_CHAT_FRAME:AddMessage("|cff888888" .. date("%H:%M:%S", e.at) .. "|r " .. e.msg)
+        end
+        return
+    end
+
     if cmd == "sync" then
         if not target or target == "" then
-            local pinged, skipped = BroadcastRequest(true)
+            local pinged, skipped = BroadcastRequest(true, true)
             if #pinged == 0 and #skipped == 0 then
                 Print("Nobody to sync with: no other account of yours is online on Battle.net, "
                     .. "and nobody is whitelisted (|cffffff00/alts whitelist <name>|r for someone else).")
@@ -5160,7 +5457,7 @@ SlashCmdList["ALTSTABLE"] = function(args)
                 if not AltStable.MayServeSyncPeer(target) then return end
                 SendFullDatabase(via, target)
             end)
-        end)
+        end, nil, true)   -- manual: its stall is said in chat (#603)
         return
     end
 
@@ -5574,13 +5871,18 @@ SlashCmdList["ALTSTABLE"] = function(args)
     -- a recent sync is still being respected.
     ----------------------------------------------------
 
-    if AltStable.EnsureSheetVisible then
-        AltStable.EnsureSheetVisible()
-    end
-
-    local pinged = BroadcastRequest()
+    -- The request FIRST (#603): opening the sheet asks a stale own account
+    -- for its data too (the live sync's safety net), and going first it
+    -- would take this request's place - no line, no manual watch, and a
+    -- whitelisted account's whisper route skipped. Sent first, it sets the
+    -- throttle the sheet's ask then respects.
+    local pinged = BroadcastRequest(nil, true)
     if #pinged > 0 then
         Print("Requesting data from: " .. table.concat(pinged, ", "))
+    end
+
+    if AltStable.EnsureSheetVisible then
+        AltStable.EnsureSheetVisible()
     end
 
 end
@@ -5616,6 +5918,7 @@ local function ResetSyncState()
     recoveryDone, recoveryPlanned, recoveryCounted = {}, {}, {}   -- #449: session-local, the saved marks stay
     syncWatch       = {}
     heardAt, leftAt, onlineNow, answeredHere, askedHereAt, redrawnAt = {}, {}, {}, {}, 0, 0
+    Live.seq, Live.movedAt, Live.send, Live.recv = 0, 0, {}, {}   -- #603
 end
 
 ------------------------------------------------------------

@@ -321,11 +321,13 @@ local function SetWish(guid, id, on)
     Bump(e)
     -- Only the character being played is touched: lastUpdate is its Last
     -- Online, and an alt starred from another one has not been online. That
-    -- one is marked changed instead (#422), so the next delta carries it.
+    -- one is marked changed instead (#422), so the next delta carries it -
+    -- as a change made here, which the live sync announces (#603).
     if guid == (UnitGUID and UnitGUID("player")) then
         Changed(guid)
     else
-        if AltStable.MarkChanged then AltStable.MarkChanged(guid) end
+        local mark = AltStable.MarkLocalChange or AltStable.MarkChanged
+        if mark then mark(guid) end
         if AT.isActive and AT.RequestRefresh then AT.RequestRefresh() end
     end
     return true

@@ -151,4 +151,19 @@ hover(gold)
 gold:GetScript("OnLeave")(gold)
 eq("leaving the button hides it", WoW.tooltipShown, false)
 
+-- The live sync's safety net (#603): the bags' gold tooltip asks a stale own
+-- account; with no character to show, it asks nothing.
+do
+    local asked = 0
+    local real = AltStable.LivePullIfStale
+    AltStable.LivePullIfStale = function() asked = asked + 1; return 0 end
+    AltStableDB = { a = { guid = "a", name = "Ann", money = 5 } }
+    AltStable.ShowGoldTooltip(gold)
+    eq("showing the gold tooltip runs the live sync's safety net", asked, 1)
+    AltStableDB = {}
+    AltStable.ShowGoldTooltip(gold)
+    eq("  not with nothing to show", asked, 1)
+    AltStable.LivePullIfStale = real
+end
+
 WoW.finish("test_goldtooltip", passed, failed)

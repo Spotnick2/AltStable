@@ -203,7 +203,7 @@ local function StoreLook(look)
     local first = char.look == nil
     char.look = look
     char.lookAt = time()
-    char.lastUpdate = time()
+    AltStable.TouchCharacter(guid)
     local name = (AltStable.ClassColor and AltStable.ClassColor(char.class) or "")
         .. (char.name or "this character") .. "|r"
     if first then

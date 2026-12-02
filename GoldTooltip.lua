@@ -259,6 +259,9 @@ function AltStable.ShowGoldTooltip(owner, anchor)
     -- Before SetOwner: hovering with nothing to show must leave GameTooltip to
     -- whoever has it (review of #466's plan).
     if #rows == 0 then return end
+    -- The live sync's safety net (#603): an own account not heard from for a
+    -- while is asked; the next hover shows its answer.
+    if AltStable.LivePullIfStale then AltStable.LivePullIfStale() end
     if anchor then tt:SetOwner(owner, anchor) else tt:SetOwner(owner, "ANCHOR_TOPRIGHT", 20, 2) end
     AltStable.AddGoldTooltipLines(tt, totals, rows)
     tt:Show()

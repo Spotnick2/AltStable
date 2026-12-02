@@ -105,6 +105,25 @@ local function chatHas(substr)
     return false
 end
 
+-- The sync's routine lines and an automatic sync's problems go to the sync
+-- log, and to chat only when Options says so (#603). heard(): said either
+-- way. The log is emptied with the rest of the world (WoW.reset).
+local function logHas(substr)
+    for _, e in ipairs(AltStable.SyncLogLines and AltStable.SyncLogLines() or {}) do
+        if e.msg:find(substr, 1, true) then return true end
+    end
+    return false
+end
+local function heard(substr) return chatHas(substr) or logHas(substr) end
+do
+    local reset = WoW.reset
+    WoW.reset = function(...)
+        local log = AltStable and AltStable.SyncLogLines and AltStable.SyncLogLines()
+        if log then for i = #log, 1, -1 do log[i] = nil end end
+        return reset(...)
+    end
+end
+
 local function dbCount()
     local n = 0
     for _ in pairs(AltStableDB) do n = n + 1 end
@@ -544,7 +563,7 @@ receive(dDone, "Drop-Realm")
 -- DONE defers behind the grace window; nothing is declared missing yet.
 eq(dbCount(), 0, "incomplete stream is not applied")
 WoW.flushTimers()  -- grace window elapses -> completion check finds it still missing
-check(chatHas("missing") or chatHas("incomplete"), "a genuinely missing chunk is detected after the grace window")
+check(heard("missing") or heard("incomplete"), "a genuinely missing chunk is detected after the grace window")
 eq(dbCount(), 0, "DB is not updated when a chunk stays missing")
 WoW.flushTimers()  -- run the queued resync request
 local reqSent = false
@@ -569,7 +588,7 @@ WoW.chatOut = {}
 WoW.sent = {}
 for _, m in ipairs(cChunks) do receive(m, "Corrupt-Realm") end
 receive(T.MSG_DONE_V .. "|" .. cSid .. "|DEADBEEF", "Corrupt-Realm")  -- correct sid, wrong checksum
-check(chatHas("mismatch"), "checksum mismatch is detected")
+check(heard("mismatch"), "checksum mismatch is detected")
 eq(dbCount(), 0, "data is discarded on checksum mismatch")
 WoW.flushTimers()   -- run the queued resync request
 local cReq = false
@@ -1432,7 +1451,16 @@ GetGuildRosterInfo = function(i) if i == 1 then return "Ghost-Realm", nil, nil, 
 T.WatchSyncPeer("Ghost-Realm")
 WoW.now = 1100
 WoW.flushTimers()
-check(chatHas("No sync response from Ghost-Realm"), "sync-watch: an online peer that doesn't reply IS reported")
+check(logHas("No sync response from Ghost-Realm"), "sync-watch: an online peer that doesn't reply IS reported")
+check(not chatHas("No sync response"), "  an automatic request's, in the sync log only (#603)")
+-- A sync the player typed (#603): said in chat - and still, when an automatic
+-- request to the same peer replaced the watch meanwhile.
+WoW.reset(); WoW.now = 1000
+T.WatchSyncPeer("Ghost-Realm", true)
+T.WatchSyncPeer("Ghost-Realm")
+WoW.now = 1100
+WoW.flushTimers()
+check(chatHas("No sync response from Ghost-Realm"), "  a typed sync's is said in chat, past a later automatic watch")
 IsInGuild, GetNumGuildMembers, GetGuildRosterInfo = stubIsInGuild, stubNumGuild, stubRosterInfo
 
 -- 31b: a completed stream clears the watch, so no stall/no-response line fires.
@@ -1456,7 +1484,7 @@ T.WatchSyncPeer("Slow-Realm")
 T.NoteSyncActivity("Slow-Realm")  -- a chunk arrived: deadline pushed, sawData=true
 WoW.now = 1100
 WoW.flushTimers()
-check(chatHas("stalled"), "sync-watch: partial data with no completion is reported as stalled")
+check(heard("stalled"), "sync-watch: partial data with no completion is reported as stalled")
 
 ------------------------------------------------------------
 -- 32. Saved raid lockouts: ScanSavedInstances writes syncable si_ fields
@@ -4093,7 +4121,7 @@ do
     deliver(again, "Old Client")
     deliver(again, "Old Client")
     local completes = 0
-    for _, l in ipairs(WoW.chatOut) do if l:find("Sync with Old Client complete", 1, true) then completes = completes + 1 end end
+    for _, e in ipairs(AltStable.SyncLogLines()) do if e.msg:find("Sync with Old Client complete", 1, true) then completes = completes + 1 end end
     eq(completes, 2, "a whisper stream id seen again is taken as a new stream")
 
     -- A DONE with no stream behind it starts nothing (#206: only Battle.net
@@ -4890,6 +4918,39 @@ do
 
     slash("")
     eq(opened, 1, "bare /alts still opens the sheet")
+
+    -- #603: its request goes BEFORE the sheet opens, so the sheet's own ask
+    -- (the live sync's safety net) can't take its place; and it is a typed
+    -- sync, said in chat.
+    do
+        freshAuth({ whitelist = { "Order Surname" }, peerWatermarks = {} })
+        local order = {}
+        AltStable.EnsureSheetVisible = function()
+            order[#order + 1] = "open:" .. #WoW.sent
+            opened = opened + 1
+        end
+        slash("")
+        eq(order[1], "open:1", "bare /alts sends its request before opening the sheet")
+        check(said("Requesting data from: Order Surname"), "  and says so in chat")
+        AltStable.EnsureSheetVisible = function() opened = opened + 1 end
+        freshAuth()   -- no whitelist for what follows
+    end
+
+    -- #603: the sync log.
+    do
+        local log = AltStable.SyncLogLines()
+        for i = #log, 1, -1 do log[i] = nil end
+        slash("synclog")
+        check(said("Nothing in the sync log yet"), "/alts synclog with nothing logged says so")
+        AltStable.SyncLog("first routine line")
+        AltStable.SyncLog("second routine line")
+        slash("synclog")
+        check(said("Sync log, oldest first (2)") and said("first routine line") and said("second routine line"),
+              "  and lists what was logged")
+        local sentBefore = #WoW.sent
+        slash("synclog")
+        eq(#WoW.sent, sentBefore, "  and syncs with no one")
+    end
 
     -- The status: versions and counts, in chat and as one line to copy.
     AltStableDB = {

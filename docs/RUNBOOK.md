@@ -179,7 +179,10 @@ on every login must not turn one unanswered question into a wall of chat.
 
 Since #58, two of your WoW accounts on the **same Battle.net account** find each
 other and sync with no whitelist and nothing typed - **any ruleset, any
-faction**. Log in on both; within a few seconds each says:
+faction**. Log in on both; within a few seconds each finds the other and
+syncs. Since #603 that is quiet: the line below goes to the sync log, which
+`/alts synclog` prints, and to chat only with Options -> "Show sync activity in
+chat" ticked.
 
 ```
 Found your other account: Karuzo Test (Alliance, Classic Beta PvP2) - syncing.
@@ -191,6 +194,14 @@ Found your other account: Karuzo Test (Alliance, Classic Beta PvP2) - syncing.
 - Only your own Battle.net account counts: a Battle.net friend's game data is
   ignored, and friends keep the whisper path and the #61 prompt.
 - Off: Options -> "Sync with your other accounts through Battle.net".
+- **Live sync (#603), off unless ticked:** Options -> "Keep your online accounts
+  in step during play", on each account. A change on one (gold, a level, bags)
+  reaches the other within a minute or two instead of at its next login. The
+  changed side sends a one-line notice (`CHG8`, library only, ignored by an
+  older AltStable) once its changes have been quiet for 30 s (2 minutes at
+  most); the other side pulls a delta, ordered by the library's stream ids.
+  Opening the sheet or a gold tooltip also asks an account not heard from for
+  5 minutes. Nothing new goes in combat. `/alts synclog` shows what it did.
 
 Both accounts must be online at the same time, as with any sync. The client can
 leave an account's Battle.net presence blank (measured, after a `/reload` and
@@ -400,6 +411,7 @@ so the next reply has to be complete), and a peer that sends no clock is reset t
 | `/alts status` | Version, client build and locale, counts, cutouts folder, sync protocol; one line to copy into a bug report |
 | `/alts sync` | Ping every whitelisted peer, ignoring the throttle |
 | `/alts sync <name>` | Send our database to that peer in full, then request a delta back |
+| `/alts synclog` | The sync's last 50 routine lines, with their time (#603). They reach chat only with Options -> "Show sync activity in chat" |
 | `/alts whitelist` | List the whitelisted peers |
 | `/alts whitelist <name>` | Add one — no `add` keyword; the rest of the line is the name |
 | `/alts whitelist remove <name>` | Drop one |

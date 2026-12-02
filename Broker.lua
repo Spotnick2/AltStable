@@ -55,6 +55,8 @@ end
 
 local function OnTooltipShow(tt)
     if not tt then return end
+    -- The live sync's safety net (#603), as the bags' gold tooltip does.
+    if AltStable.LivePullIfStale then AltStable.LivePullIfStale() end
     tt:AddLine("AltStable")
     local totals, rows = AltStable.GoldTooltipRows()
     if #rows > 0 then

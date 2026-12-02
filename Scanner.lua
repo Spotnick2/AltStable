@@ -1365,7 +1365,7 @@ function AltStable.ScanCharacter()
     -- If any items are pending cache we deliberately leave the timestamp
     -- unchanged so peers don't reject a later corrected version.
     if not next(pendingSlots) then
-        char.lastUpdate = time()
+        AltStable.TouchCharacter(guid)   -- the one stamp, counted for live sync (#603)
     end
 
     -- Register for cache-ready events to fill in pending slots

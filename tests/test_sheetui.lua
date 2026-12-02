@@ -5435,6 +5435,45 @@ do
     end
 end
 
+-- #603: live sync, off unless chosen and only with Battle.net sync; the sync's
+-- chat lines, off unless chosen. Opening the sheet asks a stale own account.
+do
+    local T = AltStable._test
+    local live, chat = T.OptLiveSync, T.OptSyncChat
+    check("Options has the live sync box", live ~= nil)
+    check("  and the sync chat box", chat ~= nil)
+    if live and chat then
+        eq("  live sync's label", live.label:GetText(), "Keep your online accounts in step during play")
+        local held, heldBnet, heldChat = AltStableConfig.liveSync, AltStableConfig.bnetSync, AltStableConfig.syncChat
+        AltStableConfig.liveSync, AltStableConfig.syncChat = nil, nil
+        check("  live sync never chosen: off", live._getter() == false)
+        check("  sync chat never chosen: off", chat._getter() == false)
+        live:SetChecked(true); live:GetScript("OnClick")(live)
+        eq("  ticking saves true", AltStableConfig.liveSync, true)
+        check("  and the core reads it on", AltStable.LiveSyncOn())
+        eq("  it hangs under the Battle.net box", live.parentRow, T.OptBnet)
+        AltStableConfig.bnetSync = false
+        T.OptBnet:SetChecked(false)
+        T.optionsPanel.refreshDependents()
+        check("  greyed out with Battle.net sync off", not live:IsEnabled())
+        check("  and off then, whatever it says", not AltStable.LiveSyncOn())
+        AltStableConfig.bnetSync = true
+        T.OptBnet:SetChecked(true)
+        T.optionsPanel.refreshDependents()
+        check("  usable again with it on", live:IsEnabled())
+        chat:SetChecked(true); chat:GetScript("OnClick")(chat)
+        eq("  ticking sync chat saves true", AltStableConfig.syncChat, true)
+        AltStableConfig.liveSync, AltStableConfig.bnetSync, AltStableConfig.syncChat = held, heldBnet, heldChat
+        T.optionsPanel.refreshDependents()
+    end
+    local asked = 0
+    local real = AltStable.LivePullIfStale
+    AltStable.LivePullIfStale = function() asked = asked + 1; return 0 end
+    T.frame:GetScript("OnShow")(T.frame)
+    eq("opening the sheet runs the live sync's safety net", asked, 1)
+    AltStable.LivePullIfStale = real
+end
+
 -- #312: mailbox items, on unless switched off.
 do
     local cb = AltStable._test.OptWarbandMail
