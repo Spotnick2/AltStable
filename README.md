@@ -89,6 +89,9 @@ drawer, the sidebar shows its icons only.
 - **No room beside the window** (a small screen or a large UI scale): the tab opens AltStable as a
   normal window instead.
 - A bag addon that replaces the bank window (Bagnon, Baganator) hides the bank's tab with it.
+- A UI that lays out a window's tabs its own way (EllesmereUI's tabs along the bottom of the
+  character window) keeps its layout. AltStable's tab then sits on its own at the window's right
+  edge.
 
 **Options, General, Game windows** has a box for each window's tab.
 
@@ -299,9 +302,15 @@ the character's menu. The choice is kept on this computer.
 Hover the gold in the game's bag window to see the total across your characters and how much
 each one holds, richest first. (Bagnon and Baganator replace that window and have their own.)
 Under the total, how much it went up or down **this session**, **today** and **this week** (since
-the weekly reset), green for a gain and red for a loss. They start with this version: nothing shows
-until AltStable has a history to compare with. If the game doesn't say when the week reset, the
-last line covers the last 7 days. The history stays on this computer; it isn't synced.
+the weekly reset), green for a gain and red for a loss. Below them, a chart of the total at the end
+of each day for the last 30 days, with the lowest and highest totals under it. Hold **Shift** for
+the last year, a point a week. Nothing shows until AltStable has a history to compare with; the
+30-day chart needs two days of it, and the year chart two weeks. If the game doesn't say when the week reset, the week line
+covers the last 7 days. The history stays on this computer; it isn't synced. Hovering the gold
+total at the bottom of AltStable's window shows the same tooltip.
+
+**Options** > **General** > **Gold** > **Show how your gold moves** turns the changes and the chart
+off. The history is still kept, so turning them back on loses nothing.
 
 With **Titan Panel** or another LibDataBroker display, add AltStable to it: it shows the same
 total, and on hover the per-character list and the changes. Left-click opens AltStable,
@@ -374,6 +383,11 @@ installed and need to be **online at the same time**.
 - **Your other WoW accounts on the same Battle.net account** find each other and sync
   automatically, across factions and rulesets. There's nothing to set up. Options has an off
   switch.
+- **Two accounts online at once can stay in step** while you play: mail gold from one to the
+  other, level up or loot, and the other usually sees it within a minute or two instead of at its
+  next login. Tick **Options** > **Accounts & sync** > **Keep your online accounts in step during
+  play** on each account. It's off by default and needs Battle.net sync. It waits while either
+  character is in combat. Gold sent by mail counts on the receiving character once it's collected.
 - **Another account or player** can be added with `/alts whitelist <name>`. This goes by
   whisper, so it only works between characters on the **same faction and ruleset**.
 - **Nobody gets your characters without asking.** Someone you haven't allowed gets a prompt on
@@ -382,7 +396,10 @@ installed and need to be **online at the same time**.
   alerts, and hidden, favourite and forgotten characters. Off by default; tick it in Options on
   each account.
 
-`/alts sync` syncs straight away, with everyone or with one character.
+`/alts sync` syncs straight away, with everyone or with one character, and says in chat when it's
+done. The sync's routine lines (an account found, a request, data received) stay out of chat:
+`/alts synclog` lists the last 50 with their times, and **Options** > **Accounts & sync** > **Show
+sync activity in chat** brings them back. Questions for you always show.
 
 ## Optional: character portraits and the Companion
 
@@ -473,6 +490,7 @@ The Companion has its own **Check for updates** under **Help → About**.
 | `/alts status` | Versions and counts, as one line to copy into a bug report |
 | `/alts portrait` | Capture this character for the Armory |
 | `/alts sync` [name] | Sync now, with everyone or one character |
+| `/alts synclog` | The sync's recent activity, with times |
 | `/alts whitelist` [remove] [name] | Who you sync with |
 | `/alts auth`, `/alts allow` / `deny` &lt;name&gt; | Who may ask for your data |
 | `/alts favourite` / `unfavourite` &lt;name&gt; | Pin a character to the top |

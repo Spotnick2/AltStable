@@ -91,17 +91,21 @@ keep it open on your second screen.
 
 If your WoW accounts share a Battle.net account, they find each other and sync automatically
 whenever both are online with AltStable, even across factions and rulesets. Nothing to set up.
+Playing both at once? They can stay in step as you play.
 
-## New in 1.19
+## New in 1.20
 
-**Right beside the game's windows.** A tab on the bank, the character window, the profession
-window and the Legacy window slides AltStable out next to it, on the Warband Bank, the Account
-Summary, Skills or Legacy Challenges.
+**Both accounts in step while you play.** Playing two accounts at once? Mail gold from one to the
+other, level up or loot, and the other usually sees it within a minute or two, once any fight is
+over. Tick it in Options on each account.
 
-**How your gold moved:** this session, today and this week, in the gold tooltip.
+**Your gold, charted.** The gold tooltip draws your total across every character for the last 30
+days. Hold Shift for the whole year.
 
-**Every item clicks the same:** Shift-click to link it, right-click to send or copy it, wherever
-AltStable shows an item.
+**A quieter chat.** Sync keeps its routine messages to itself; `/alts synclog` lists them when
+you want them.
+
+**EllesmereUI users:** AltStable no longer moves your character window's tabs.
 
 ## Getting started
 
