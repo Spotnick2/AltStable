@@ -297,10 +297,11 @@ AltStable.Print = Print
 -- a version to update, a sync they typed - still goes through Print.
 local SYNC_LOG_MAX = 50
 local syncLog = {}
-local function SyncLog(msg)
+-- typed: the line answers a sync the player typed, so it shows in chat too.
+local function SyncLog(msg, typed)
     syncLog[#syncLog + 1] = { at = time(), msg = msg }
     if #syncLog > SYNC_LOG_MAX then table.remove(syncLog, 1) end
-    if AltStableConfig and AltStableConfig.syncChat == true then Print(msg) end
+    if typed or (AltStableConfig and AltStableConfig.syncChat == true) then Print(msg) end
 end
 AltStable.SyncLog = SyncLog
 function AltStable.SyncLogLines() return syncLog end
@@ -3174,9 +3175,13 @@ local function RequestResync(peer, reason, transport)
               " Auto-requesting resync (attempt " .. autoRetryCounts[rkey] .. "/2).")
         C_Timer.After(2, function()
             if SyncAuthFor(peer) == AUTH_NEVER then return end
-            -- The way the failed stream came (Codex, #142).
+            -- The way the failed stream came (Codex, #142). Quiet: its failure
+            -- is not the current /alts sync's, which a live or safety-net
+            -- pull's recovery could otherwise mark unreachable, skipping the
+            -- push the player typed (Codex, review of #605). Its own watch
+            -- (below) says a stall.
             LibSync.SendRequest(MSG_REQUEST_V .. "|" .. GetPeerWatermark(peer),
-                              transport == "BNET" and "BNET" or "WHISPER_DIRECT", peer, "ALERT")
+                              transport == "BNET" and "BNET" or "WHISPER_DIRECT", peer, "ALERT", nil, true)
         end)
         -- The retry's answer is a NEW stream: let it start, as the original
         -- was let in. This continues an admitted exchange; RequestResync is
@@ -3204,6 +3209,9 @@ end
 -- the library's sender and stream id, for the live sync's bookkeeping; a
 -- whispered stream has neither.
 function LibSync.Apply(peer, buffer, guid, sid)
+    -- A sync the player typed is told it finished, in chat (Codex, review of
+    -- #605): its watch says so, read before it is cleared.
+    local typed = SaySyncProblem(peer) == Print
     -- A complete, decodable payload arrived — stop the stall-watch for this peer.
     ClearSyncWatch(peer)
 
@@ -3227,9 +3235,9 @@ function LibSync.Apply(peer, buffer, guid, sid)
         for _ in pairs(AltStableDB) do after = after + 1 end
         local newChars = after - before
         if newChars > 0 then
-            SyncLog("Sync with " .. peer .. " complete. " .. after .. " characters known (" .. newChars .. " new).")
+            SyncLog("Sync with " .. peer .. " complete. " .. after .. " characters known (" .. newChars .. " new).", typed)
         else
-            SyncLog("Sync with " .. peer .. " complete. " .. after .. " characters known.")
+            SyncLog("Sync with " .. peer .. " complete. " .. after .. " characters known.", typed)
         end
         if guid and sid and LibSync.LiveApplied then LibSync.LiveApplied(peer, guid, sid) end
     end

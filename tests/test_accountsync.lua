@@ -1446,6 +1446,41 @@ do
     for _, x in ipairs(targets) do if x.msg:sub(1, #L.MSG_DB) == L.MSG_DB then reply = x end end
     check("a reply to a request names no target either", reply and reply.target == nil)
     L.SendGuid = realSG
+    -- Nor a recovery request's: a live pull's reply that can't be decompressed
+    -- is asked for again, and that request failing leaves alone the push of an
+    -- /alts sync typed meanwhile (Codex, review of #605).
+    live()
+    fromBeeSid(L.MSG_CHG .. "|" .. BEE_GUID, 100)
+    tick(1)
+    fromBeeSid(L.MSG_DB .. "|not deflate at all", 101)
+    SlashCmdList["ALTSTABLE"]("sync " .. BEE)
+    local pushes = count(L.MSG_DB .. "|", true)
+    fake.early = "failed"                -- the recovery request is reported failed
+    flush()
+    eq("a failed recovery request leaves the typed sync's push", count(L.MSG_DB .. "|", true), pushes + 1)
+    fake.early = "sent"
+
+    ---------------- a typed sync is told it finished ----------------
+    live()
+    clearSaid()
+    SlashCmdList["ALTSTABLE"]("sync " .. BEE)
+    fromBeeSid(deflated(beeChar(500)), 60)
+    check("/alts sync <name>: its completion shows in chat", inChat("Sync with " .. BEE .. " complete"))
+    eq("  and is logged once", #AltStable.SyncLogLines() > 0
+       and AltStable.SyncLogLines()[#AltStable.SyncLogLines()].msg:find("Sync with " .. BEE .. " complete", 1, true) ~= nil, true)
+    live()
+    clearSaid()
+    WoW.now = WoW.now + 301              -- past the login pull's throttle
+    SlashCmdList["ALTSTABLE"]("sync")
+    fromBeeSid(deflated(beeChar(500)), 60)
+    check("/alts sync: so does each reply's", inChat("Sync with " .. BEE .. " complete"))
+    live()
+    clearSaid()
+    fromBeeSid(L.MSG_CHG .. "|" .. BEE_GUID, 100)
+    tick(1)
+    fromBeeSid(deflated(beeChar(600)), 101)
+    check("a live pull's completion is only logged", not inChat("complete")
+          and said("Sync with " .. BEE .. " complete") == 1)
 
     ---------------- the safety net ----------------
     live()
