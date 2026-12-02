@@ -157,6 +157,20 @@ function G.TotalAt(t)
     return any and total or nil
 end
 
+-- How many counted characters the totals carry at their last point because
+-- their gold can't be read now (a secret): the gold tooltip's headline leaves
+-- them out, the history's totals don't (Codex review of #602).
+function G.Carried()
+    local s = rawget(_G, "AltStableGoldHistory")
+    local chars = type(s) == "table" and type(s.chars) == "table" and s.chars or {}
+    local n = 0
+    for guid, c in pairs(type(AltStableDB) == "table" and AltStableDB or {}) do
+        local pts = chars[guid]
+        if Counted(guid, c) and Plain(c.money) == nil and type(pts) == "table" and pts[1] then n = n + 1 end
+    end
+    return n
+end
+
 -- The weekly reset this week began with, and the label for it. The last 7
 -- days when the client gives nothing usable.
 function G.WeekStart(now)
@@ -180,6 +194,49 @@ function G.Changes(now)
         week = Since(weekStart),
         weekLabel = weekLabel,
     }
+end
+
+-- The chart (#507, part 2): the total at the close of each of `count` local
+-- days, `step` days apart, the last one today (its total now). Oldest first;
+-- nil for a day that closed before the first point of any counted character,
+-- since nothing was known then (a character's first point counts as held all
+-- along only once it is seen). Days are built from the calendar date, as
+-- Midnight is, so a day the clocks change is still one day.
+-- Returns { values = {...}, count, low, high, known }: known is how many days
+-- have a total; low and high are theirs (nil when none).
+function G.Series(count, step, now)
+    now = now or time()
+    local values, low, high, known = {}, nil, nil, 0
+    local first
+    local s = rawget(_G, "AltStableGoldHistory")
+    for guid, c in pairs(type(AltStableDB) == "table" and AltStableDB or {}) do
+        local pts = Counted(guid, c) and type(s) == "table" and type(s.chars) == "table" and s.chars[guid]
+        if type(pts) == "table" and pts[1] and (first == nil or pts[1][1] < first) then first = pts[1][1] end
+    end
+    local d = date("*t", now)
+    -- Noon of the day `back` days ago, then its midnight: noon is never skipped.
+    local function DayStart(back)
+        return Midnight(time({ year = d.year, month = d.month, day = d.day - back, hour = 12, min = 0, sec = 0 }))
+    end
+    for i = 1, count do
+        local back = (count - i) * step
+        local close = (back == 0) and now or (DayStart(back - 1) - 1)
+        local v = (first and close >= first) and G.TotalAt(close) or nil
+        values[i] = v
+        if v then
+            known = known + 1
+            if low == nil or v < low then low = v end
+            if high == nil or v > high then high = v end
+        end
+    end
+    return { values = values, count = count, low = low, high = high, known = known }
+end
+
+-- Whether the gold history shows (Options, "Gold history"): on unless
+-- switched off. Off hides the lines and the chart everywhere; the points are
+-- still written, so turning it back on loses nothing and starts with no gap.
+function AltStable.GoldHistoryShown()
+    return not (type(AltStableConfig) == "table" and AltStableConfig.goldHistory == false)
 end
 
 -- Older points thinned (one per local day past FINE_DAYS), the oldest dropped,

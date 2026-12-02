@@ -232,6 +232,11 @@ check("  and shown", GameTooltip:IsShown())
 eq("  the broker's tooltip: the name first", WoW.tooltipLines[1], "AltStable")
 check("  the gold", all:find("Gold on all characters|m1000", 1, true) ~= nil, all)
 check("  the hints", all:find("Right-click: options", 1, true) ~= nil, all)
+-- Ours, so Shift builds it again for the gold chart's year (#507).
+WoW.tooltipLines = {}
+check("  Shift builds it again", AltStable.RefreshGoldTooltipForShift("LSHIFT"))
+eq("    the same tooltip", WoW.tooltipLines[1], "AltStable")
+eq("    still the menu entry's", GameTooltip:GetOwner(), menuButton)
 AltStable_OnAddonCompartmentLeave("AltStable", menuButton)
 check("compartment leave hides it", not GameTooltip:IsShown())
 eq("  and lets it go", GameTooltip:GetOwner(), nil)

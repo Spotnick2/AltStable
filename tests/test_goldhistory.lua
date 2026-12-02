@@ -321,4 +321,230 @@ check("  in red", out[2][3] == 1 and out[2][4] < 1)
 G._test.SetSessionStart(NOW + 1)
 eq("no change: 0", lines()[2][2], "0")
 
+-- Off (Options, Gold history): no change lines, no chart; still recorded.
+AltStableConfig.goldHistory = false
+check("off: no change lines", find(lines(), "This session") == nil)
+check("  the total still shows", find(lines(), "Gold on all characters") ~= nil)
+AltStableDB.a.money = 75
+check("  and the history is still written", G.Note("a", NOW + 5))
+AltStableConfig.goldHistory = nil
+check("unset is on", AltStable.GoldHistoryShown())
+AltStableConfig.goldHistory = true
+check("  and so is true", AltStable.GoldHistoryShown())
+AltStableConfig.goldHistory = nil
+
+------------------------------------------------------------
+-- The chart's days (#507, part 2)
+------------------------------------------------------------
+reset()
+AltStableDB.a = { guid = "a", name = "Ann", money = 100 }
+G.Note("a", MIDNIGHT - 5 * DAY + 3600)             -- 100, five days ago
+AltStableDB.a.money = 300; G.Note("a", MIDNIGHT - 2 * DAY + 3600)
+AltStableDB.a.money = 280; G.Note("a", MIDNIGHT - 2 * DAY + 7200)   -- that day's last
+AltStableDB.a.money = 250; G.Note("a", NOW - 60)
+local s = G.Series(30, 1, NOW)
+eq("30 days", s.count, 30)
+eq("  today's is the total now", s.values[30], 250)
+eq("  yesterday's is its close", s.values[29], 280)
+eq("  two days ago: that day's last point", s.values[28], 280)
+eq("  three days ago: before the gain", s.values[27], 100)
+eq("  five days ago, the first point's day: known", s.values[25], 100)
+eq("  six days ago, before any point: none", s.values[24], nil)
+eq("  how many days are known", s.known, 6)
+eq("  the lowest", s.low, 100)
+eq("  the highest", s.high, 280)
+-- The lowest needn't be the oldest.
+AltStableDB.a.money = 40; G.Note("a", NOW - 30)
+eq("a fall today: the lowest", G.Series(30, 1, NOW).low, 40)
+AltStableDB.a.money = 250; G.Note("a", NOW - 20)
+-- A character the totals don't count doesn't start the chart earlier.
+AltStableDB.h = { guid = "h", name = "Hid", money = 9 }
+G.Note("h", MIDNIGHT - 20 * DAY)
+AltStableConfig.hiddenCharacters = { h = true }
+eq("a hidden character's older point starts nothing", G.Series(30, 1, NOW).values[24], nil)
+AltStableConfig.hiddenCharacters = {}
+eq("  counted, it starts the chart", G.Series(30, 1, NOW).values[11], 109)
+AltStableDB.h = nil
+-- The year: a point every 7 days, the last today.
+s = G.Series(53, 7, NOW)
+eq("the year: 53 weeks", s.count, 53)
+eq("  the last is today", s.values[53], 250)
+eq("  a week ago, before the history: none", s.values[52], nil)
+eq("  known", s.known, 1)
+s = G.Series(3, 2, NOW)
+eq("a step of 2: four days ago", s.values[1], 100)
+eq("  two days ago", s.values[2], 280)
+-- No history at all.
+reset()
+AltStableDB.a = { guid = "a", name = "Ann", money = 100 }
+eq("no history: nothing known", G.Series(30, 1, NOW).known, 0)
+
+------------------------------------------------------------
+-- The chart's geometry
+------------------------------------------------------------
+local P = AltStable.GoldChartPoints
+local g = P({ count = 3, values = { nil, 10, 20 }, low = 10, high = 20, known = 2 }, 200, 44, 3)
+eq("a day not known leaves its place: two points", #g, 2)
+eq("  the middle day at the middle", g[1][1], 100)
+eq("  the lowest on the floor's padding", g[1][2], 3)
+eq("  today at the right edge", g[2][1], 200)
+eq("  the highest under the top's padding", g[2][2], 41)
+g = P({ count = 2, values = { 5, 5 }, low = 5, high = 5, known = 2 }, 200, 44, 3)
+eq("flat: in the middle", g[1][2], 22)
+eq("one day known: no line", #P({ count = 2, values = { nil, 5 }, low = 5, high = 5, known = 1 }, 200, 44, 3), 0)
+
+------------------------------------------------------------
+-- The chart in a tooltip
+------------------------------------------------------------
+WoW.Methods.CreateLine = function(w, name)
+    local l = WoW.addRegion(w, WoW.newWidget("Line", w, name))
+    l.SetStartPoint = function(self, _, _, x, y) self._from = { x, y } end
+    l.SetEndPoint = function(self, _, _, x, y) self._to = { x, y } end
+    return l
+end
+local inserted = {}
+GameTooltip_InsertFrame = function(tt, f, pad)
+    inserted[#inserted + 1] = { tt = tt, f = f, pad = pad }
+    tt:AddLine(" ")
+    f:Show()
+end
+local function chartTip(shift)
+    local tt = WoW.makeFrame("GameTooltip")
+    WoW.keys.shift = shift
+    local totals, rows = AltStable.GoldTooltipRows()
+    AltStable.AddGoldTooltipLines(tt, totals, rows)
+    WoW.keys.shift = nil
+    return tt
+end
+local function lineIndex(tt, text)
+    for i, l in ipairs(tt._lines or {}) do if l == text then return i end end
+end
+-- The whole-gold formatter, as RowRenderer's: the caption must not use it.
+AltStable.FormatMoneyShort = function(c) return "s" .. math.floor(c / 10000) end
+reset()
+AltStableDB.a = { guid = "a", name = "Ann", money = 100 }
+G.Note("a", MIDNIGHT - 3 * DAY)
+AltStableDB.a.money = 400; G.Note("a", NOW - 60)
+local tt = chartTip(false)
+eq("the chart goes in the tooltip", #inserted, 1)
+eq("  in a frame of that tooltip", inserted[1].f:GetParent(), tt)
+check("  shown", inserted[1].f:IsShown())
+local cap = lineIndex(tt, "Last 30 days")
+check("its caption: the last 30 days", cap ~= nil)
+check("  after the change lines", cap and cap > lineIndex(tt, "Last 7 days"))
+eq("  with the lowest and highest, to the copper", tt._linesRight[cap], "m100 \226\128\147 m400")
+check("  and the Shift hint", lineIndex(tt, "Shift: the last year") ~= nil)
+check("  every gold readable: no last-known note",
+      not table.concat(tt._lines, "\n"):find("last known", 1, true))
+local f = inserted[1].f
+local shown = 0
+for _, l in ipairs(f.lines) do if l:IsShown() then shown = shown + 1 end end
+eq("  4 days known: 3 segments", shown, 3)
+eq("  the last ends at today, the right edge", f.lines[3]._to[1], 200)
+eq("    at the top", f.lines[3]._to[2], 41)
+eq("  the first starts on the floor", f.lines[1]._from[2], 3)
+eq("    at the first known day, 3 days ago", f.lines[1]._from[1], 26 / 29 * 200)
+check("  each starts where the one before ends", f.lines[2]._from[1] == f.lines[1]._to[1]
+      and f.lines[2]._from[2] == f.lines[1]._to[2])
+-- Shift: the year.
+tt = chartTip(true)
+check("with Shift, one week known: no year caption", lineIndex(tt, "Last year, by week") == nil)
+eq("  and no chart", #inserted, 1)
+AltStableDB.a.money = 50; G.Note("a", MIDNIGHT - 9 * DAY)
+AltStableGoldHistory.chars.a = { { MIDNIGHT - 9 * DAY, 50 }, { MIDNIGHT - 3 * DAY, 100 }, { NOW - 60, 400 } }
+AltStableDB.a.money = 400
+tt = chartTip(true)
+check("  two weeks known: the year's caption", lineIndex(tt, "Last year, by week") ~= nil)
+check("  no Shift hint", lineIndex(tt, "Shift: the last year") == nil)
+eq("  and its chart", #inserted, 2)
+-- Fewer lines the next time: the extra ones hide.
+reset()
+AltStableDB.a = { guid = "a", name = "Ann", money = 100 }
+AltStableGoldHistory = { version = 1, chars = { a = { { MIDNIGHT - DAY, 100 }, { NOW - 60, 400 } } } }
+AltStableDB.a.money = 400
+local tt2 = WoW.makeFrame("GameTooltip")
+AltStable.AddGoldChart(tt2, false)
+AltStable.AddGoldChart(tt2, false)   -- the same frame again
+local cf = inserted[#inserted].f
+AltStableGoldHistory.chars.a = { { MIDNIGHT - 3 * DAY, 100 }, { NOW - 60, 400 } }
+AltStable.AddGoldChart(tt2, false)
+eq("one frame per tooltip", inserted[#inserted].f, cf)
+shown = 0
+for _, l in ipairs(cf.lines) do if l:IsShown() then shown = shown + 1 end end
+eq("  3 segments", shown, 3)
+AltStableGoldHistory.chars.a = { { MIDNIGHT - DAY, 100 }, { NOW - 60, 400 } }
+AltStable.AddGoldChart(tt2, false)
+shown = 0
+for _, l in ipairs(cf.lines) do if l:IsShown() then shown = shown + 1 end end
+eq("  then 1: the others hide", shown, 1)
+-- A tooltip that can't make room: the caption, no frame.
+local n = #inserted
+local plain = WoW.makeFrame("GameTooltip"); plain.GetLeftLine = false   -- the kit gives every tooltip one
+check("a tooltip without room-making: still captioned", AltStable.AddGoldChart(plain, false))
+eq("  and no frame inserted", #inserted, n)
+-- Off: no chart either.
+AltStableConfig.goldHistory = false
+n = #inserted
+tt = chartTip(false)
+eq("off: no chart", #inserted, n)
+check("  no caption", lineIndex(tt, "Last 30 days") == nil)
+AltStableConfig.goldHistory = nil
+-- A character whose gold can't be read now: in the chart at its last known
+-- gold, not in the headline, and the chart says so (Codex review of #602).
+local NOTE1 = "The chart counts the last known gold of 1 character whose gold can't be read now."
+AltStableDB.b = { guid = "b", name = "Bea", money = 2000 }
+G.Note("b", MIDNIGHT - 3 * DAY)
+eq("gold readable: nothing carried", G.Carried(), 0)
+AltStableDB.b.money = nil
+eq("a secret reading: carried", G.Carried(), 1)
+tt = WoW.makeFrame("GameTooltip")
+AltStable.AddGoldChart(tt, false)
+check("  the chart says so", lineIndex(tt, NOTE1) ~= nil)
+AltStableConfig.hiddenCharacters = { b = true }
+eq("  hidden: not counted, not carried", G.Carried(), 0)
+AltStableConfig.hiddenCharacters = {}
+AltStableDB.c = { guid = "c", name = "Cy" }
+eq("  unreadable with no history: not carried", G.Carried(), 1)
+AltStableDB.b, AltStableDB.c = nil, nil
+GameTooltip_InsertFrame = nil
+
+------------------------------------------------------------
+-- Shift with our gold tooltip open: built again (#507)
+------------------------------------------------------------
+local owner, other = WoW.makeFrame("Button"), WoW.makeFrame("Button")
+local rebuilt = 0
+GameTooltip:SetOwner(owner, "ANCHOR_TOP"); GameTooltip:Show()
+AltStable.NoteGoldTooltip(owner, function() rebuilt = rebuilt + 1 end)
+WoW.fire("MODIFIER_STATE_CHANGED", "LSHIFT", 1)
+eq("Shift down over ours: built again", rebuilt, 1)
+WoW.fire("MODIFIER_STATE_CHANGED", "RSHIFT", 0)
+eq("  and up", rebuilt, 2)
+WoW.fire("MODIFIER_STATE_CHANGED", "LCTRL", 1)
+eq("  not for Ctrl", rebuilt, 2)
+GameTooltip:SetOwner(other, "ANCHOR_TOP")
+WoW.fire("MODIFIER_STATE_CHANGED", "LSHIFT", 1)
+eq("  not once the tooltip is someone else's", rebuilt, 2)
+GameTooltip:SetOwner(owner, "ANCHOR_TOP")
+WoW.tooltipShown = false   -- hidden, the owner still set
+WoW.fire("MODIFIER_STATE_CHANGED", "LSHIFT", 1)
+eq("  not once it hides", rebuilt, 2)
+GameTooltip:Hide()
+-- ShowGoldTooltip notes itself, with its anchor.
+reset()
+AltStableDB.a = { guid = "a", name = "Ann", money = 100 }
+local anchorAt
+local realSetOwner = GameTooltip.SetOwner
+GameTooltip.SetOwner = function(self, o, anchor, ...) anchorAt = anchor; return realSetOwner(self, o, anchor, ...) end
+AltStable.ShowGoldTooltip(owner, "ANCHOR_TOP")
+eq("the gold tooltip is shown for its owner", GameTooltip:GetOwner(), owner)
+eq("  where it was asked", anchorAt, "ANCHOR_TOP")
+AltStable.ShowGoldTooltip(owner)
+eq("  by default above-right, as on the bags", anchorAt, "ANCHOR_TOPRIGHT")
+AltStable.ShowGoldTooltip(owner, "ANCHOR_TOP")
+GameTooltip.SetOwner = realSetOwner
+WoW.tooltipLines = {}
+WoW.fire("MODIFIER_STATE_CHANGED", "LSHIFT", 1)
+eq("  and Shift builds it again", WoW.tooltipLines[1], "Gold on all characters|m100")
+GameTooltip:Hide()
+
 WoW.finish("test_goldhistory", passed, failed)
