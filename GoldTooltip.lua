@@ -81,15 +81,122 @@ local function Change(tt, label, copper)
     end
 end
 
+------------------------------------------------------------
+-- The chart (#507, part 2): the total at the close of each day, the last 30
+-- days; with Shift held, the last year, a point a week. A line, not bars: the
+-- point is how the total moves, and bars would have to start at zero, where a
+-- move of a few percent doesn't show. Its lowest and highest totals are
+-- printed under it, so the scale is never a guess.
+--
+-- Drawn in a frame the tooltip makes room for (GameTooltip_InsertFrame,
+-- Blizzard_SharedXML/SharedTooltipTemplates.lua: blank lines, then the frame
+-- on them; GameTooltip hides it when it is cleared). A tooltip without that
+-- (a display's own, not GameTooltip's kind) gets the caption without the line.
+------------------------------------------------------------
+local CHART_W, CHART_H, CHART_PAD = 200, 44, 3
+local DAYS, WEEKS = 30, 53
+local charts = setmetatable({}, { __mode = "k" })   -- [tooltip] = its chart frame
+
+local function ShiftHeld()
+    local f = rawget(_G, "IsShiftKeyDown")
+    return type(f) == "function" and f() and true or false
+end
+
+-- The x and y of each known day in a w x h box, oldest at the left: a day
+-- with no total yet leaves its place empty, so the line starts where the
+-- history does. A flat series sits in the middle. Kept apart for the tests.
+function AltStable.GoldChartPoints(series, w, h, pad)
+    local out = {}
+    if not series or series.known < 2 then return out end
+    local span = series.high - series.low
+    for i = 1, series.count do
+        local v = series.values[i]
+        if v then
+            local x = (series.count > 1) and ((i - 1) / (series.count - 1) * w) or 0
+            local y = (span > 0) and (pad + (v - series.low) / span * (h - 2 * pad)) or (h / 2)
+            out[#out + 1] = { x, y }
+        end
+    end
+    return out
+end
+
+local function ChartFrame(tt)
+    local f = charts[tt]
+    if f then return f end
+    f = CreateFrame("Frame", nil, tt)
+    f:SetSize(CHART_W, CHART_H)
+    -- The floor: recessive, a reference for the line, not a zero.
+    f.floor = f:CreateTexture(nil, "BACKGROUND")
+    f.floor:SetColorTexture(1, 1, 1, .12)
+    f.floor:SetHeight(1)
+    f.floor:SetPoint("BOTTOMLEFT", 0, 0)
+    f.floor:SetPoint("BOTTOMRIGHT", 0, 0)
+    f.dot = f:CreateTexture(nil, "OVERLAY")   -- today
+    f.dot:SetColorTexture(1, .82, 0, 1)
+    f.dot:SetSize(5, 5)
+    f.lines = {}
+    charts[tt] = f
+    -- A tooltip that doesn't clear its inserted frames: hidden when cleared.
+    if tt.HasScript and tt:HasScript("OnTooltipCleared") and tt.HookScript then
+        tt:HookScript("OnTooltipCleared", function() f:Hide() end)
+    end
+    return f
+end
+
+-- Draws the series in the tooltip's chart frame; false when it can't (no
+-- Line objects, no room-making). Its frame is then hidden.
+local function DrawChart(tt, series)
+    local insert = rawget(_G, "GameTooltip_InsertFrame")
+    if type(insert) ~= "function" or not tt.GetLeftLine then return false end
+    local f = ChartFrame(tt)
+    if not f.CreateLine then f:Hide(); return false end
+    local pts = AltStable.GoldChartPoints(series, CHART_W, CHART_H, CHART_PAD)
+    for i = 2, #pts do
+        local l = f.lines[i - 1]
+        if not l then
+            l = f:CreateLine(nil, "ARTWORK")
+            l:SetThickness(2)
+            l:SetColorTexture(1, .82, 0, 1)
+            f.lines[i - 1] = l
+        end
+        l:SetStartPoint("BOTTOMLEFT", f, pts[i - 1][1], pts[i - 1][2])
+        l:SetEndPoint("BOTTOMLEFT", f, pts[i][1], pts[i][2])
+        l:Show()
+    end
+    for i = #pts, #f.lines do f.lines[i]:Hide() end
+    local last = pts[#pts]
+    f.dot:ClearAllPoints()
+    f.dot:SetPoint("CENTER", f, "BOTTOMLEFT", last[1], last[2])
+    insert(tt, f, 4)
+    return true
+end
+
+-- The chart and its caption, under the change lines. Nothing until two days
+-- have a total. shift: the year view (Shift held when it is built).
+function AltStable.AddGoldChart(tt, shift)
+    local G = AltStable.GoldHistory
+    if not G then return false end
+    local series = shift and G.Series(WEEKS, 7) or G.Series(DAYS, 1)
+    if series.known < 2 then return false end
+    DrawChart(tt, series)
+    local short = AltStable.FormatMoneyShort or Money
+    tt:AddDoubleLine(shift and "Last year, by week" or "Last 30 days",
+        short(series.low) .. " \226\128\147 " .. short(series.high), .55, .55, .55, .55, .55, .55)   -- U+2013
+    if not shift then tt:AddLine("Shift: the last year", .45, .45, .45) end
+    return true
+end
+
 function AltStable.AddGoldTooltipLines(tt, totals, rows)
     local total = (totals.characters - totals.unknown > 0) and Money(totals.money) or "?"
     tt:AddDoubleLine("Gold on all characters", total, 1, .82, 0, 1, 1, 1)
-    -- How it moved (#507): GoldHistory.lua, nothing until it has a point.
-    local ch = AltStable.GoldHistory and AltStable.GoldHistory.Changes()
+    -- How it moved (#507): GoldHistory.lua, nothing until it has a point, and
+    -- nothing when Options turns it off.
+    local ch = AltStable.GoldHistory and AltStable.GoldHistoryShown() and AltStable.GoldHistory.Changes()
     if ch then
         Change(tt, "This session", ch.session)
         Change(tt, "Today", ch.today)
         Change(tt, ch.weekLabel, ch.week)
+        AltStable.AddGoldChart(tt, ShiftHeld())
     end
     tt:AddLine(" ")
     for _, r in ipairs(rows) do
@@ -113,16 +220,41 @@ function AltStable.AddGoldTooltipLines(tt, totals, rows)
     end
 end
 
-function AltStable.ShowGoldTooltip(owner)
+-- The GameTooltip we built and for whom: Shift pressed or released while it
+-- shows builds it again, so the chart switches between the month and the
+-- year. Only ours: a data display that owns its tooltip reads Shift as it
+-- builds it, at the hover.
+local built = {}
+
+-- Records that `owner` now has GameTooltip showing the gold, and how to build
+-- it again (Broker.lua's compartment hover too).
+function AltStable.NoteGoldTooltip(owner, rebuild)
+    built.owner, built.rebuild = owner, rebuild
+end
+
+function AltStable.RefreshGoldTooltipForShift(key)
+    if key ~= "LSHIFT" and key ~= "RSHIFT" then return false end
+    local tt = GameTooltip
+    if not (tt and built.owner and built.rebuild and tt:IsShown() and tt.GetOwner
+            and tt:GetOwner() == built.owner) then
+        return false
+    end
+    built.rebuild()
+    return true
+end
+
+-- anchor: where the tooltip goes, ANCHOR_TOPRIGHT by default (the bags).
+function AltStable.ShowGoldTooltip(owner, anchor)
     local tt = GameTooltip
     if not tt then return end
     local totals, rows = AltStable.GoldTooltipRows()
     -- Before SetOwner: hovering with nothing to show must leave GameTooltip to
     -- whoever has it (review of #466's plan).
     if #rows == 0 then return end
-    tt:SetOwner(owner, "ANCHOR_TOPRIGHT", 20, 2)
+    if anchor then tt:SetOwner(owner, anchor) else tt:SetOwner(owner, "ANCHOR_TOPRIGHT", 20, 2) end
     AltStable.AddGoldTooltipLines(tt, totals, rows)
     tt:Show()
+    AltStable.NoteGoldTooltip(owner, function() AltStable.ShowGoldTooltip(owner, anchor) end)
 end
 
 local function HookMoneyFrame(mf)
@@ -154,7 +286,12 @@ end
 -- At login: Blizzard's bag frames exist by then whatever the load order.
 local loginFrame = CreateFrame("Frame")
 loginFrame:RegisterEvent("PLAYER_LOGIN")
-loginFrame:SetScript("OnEvent", function(self)
+loginFrame:RegisterEvent("MODIFIER_STATE_CHANGED")
+loginFrame:SetScript("OnEvent", function(self, event, key)
+    if event == "MODIFIER_STATE_CHANGED" then
+        AltStable.RefreshGoldTooltipForShift(key)
+        return
+    end
     self:UnregisterEvent("PLAYER_LOGIN")
     AltStable.InstallGoldTooltip()
 end)

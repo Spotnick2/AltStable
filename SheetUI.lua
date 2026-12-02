@@ -6230,6 +6230,29 @@ local function CreateFrameIfNeeded()
     end
     Y = Y - 44
 
+    -- ── Gold history (#507) ────────────────────────────────
+    -- On unless switched off. Off hides it in every gold tooltip; the history
+    -- is still kept (GoldHistory.lua), so turning it on again loses nothing.
+    OptSection("GOLD")
+    do
+        local gold = MakeOptCheckRow("goldHistory",
+            "Show how your gold moves", Y)
+        gold:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine("Gold history", 1, 1, 1)
+            GameTooltip:AddLine("The gold tooltip, on your bags' money, the sheet's gold total and the data source, "
+                .. "adds the change this session, today and this week, and a chart of the last 30 days "
+                .. "(the last year with Shift held).", nil, nil, nil, true)
+            GameTooltip:AddLine("Off: hidden. AltStable still keeps the history, so turning it back on loses nothing.",
+                nil, nil, nil, true)
+            GameTooltip:Show()
+        end)
+        gold:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        OptDesc(gold, "This session, today, this week and a chart, in the gold tooltip.")
+        AltStable._test.OptGoldHistory = gold
+    end
+    Y = Y - 44
+
     -- ── Tabs on the game's windows (#446, #445, #442) ──────
     -- A side tab on the bank, the character, profession and Legacy windows
     -- that slides the sheet out beside it (Drawers.lua). Each on unless
@@ -7191,6 +7214,17 @@ local function CreateFrameIfNeeded()
     -- The panel stops above the footer now, and test_roster pins both the gap
     -- and the visibility - being shown underneath an opaque panel looks exactly
     -- like being shown.
+    -- The gold total shows the gold tooltip on hover (#507): each character's
+    -- gold and, with the gold history on, how the total moved and its chart.
+    -- Not a button: a click there does nothing.
+    totalsBar.goldHover = CreateFrame("Frame", nil, totCore)
+    totalsBar.goldHover:SetAllPoints(totalsBar.right)
+    totalsBar.goldHover:EnableMouse(true)
+    totalsBar.goldHover:SetScript("OnEnter", function(self)
+        if AltStable.ShowGoldTooltip then AltStable.ShowGoldTooltip(self, "ANCHOR_TOP") end
+    end)
+    totalsBar.goldHover:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
     totalsBar.hiddenBtn = CreateFrame("Button", nil, totCore)
     totalsBar.hiddenBtn:SetHeight(16)
     totalsBar.hiddenBtn:SetPoint("RIGHT", totalsBar.right, "LEFT", -4, 0)

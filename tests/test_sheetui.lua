@@ -5401,6 +5401,40 @@ do
     end
 end
 
+-- #507: the gold history, on unless switched off; the footer's gold total
+-- shows the gold tooltip.
+do
+    local cb = AltStable._test.OptGoldHistory
+    check("Options has the gold history box", cb ~= nil)
+    if cb then
+        eq("  its label", cb.label:GetText(), "Show how your gold moves")
+        local held = AltStableConfig.goldHistory
+        AltStableConfig.goldHistory = nil
+        check("  never chosen: on", cb._getter() == true)
+        cb:SetChecked(false); cb:GetScript("OnClick")(cb)
+        eq("  unticking saves false", AltStableConfig.goldHistory, false)
+        cb:SetChecked(true); cb:GetScript("OnClick")(cb)
+        eq("  ticking saves true", AltStableConfig.goldHistory, true)
+        AltStableConfig.goldHistory = held
+    end
+    local T = AltStable._test
+    local hover = T.frame.totalsBar.goldHover
+    check("the footer's gold total takes the hover", hover ~= nil and hover:IsMouseEnabled())
+    if hover then
+        check("  over the gold total", hover._allPoints == T.frame.totalsBar.right)
+        check("  on the footer's content, which a plugin hides", hover:GetParent() == T.frame.totalsBar.core)
+        local shown
+        local real = AltStable.ShowGoldTooltip
+        AltStable.ShowGoldTooltip = function(owner, anchor) shown = { owner = owner, anchor = anchor } end
+        hover:GetScript("OnEnter")(hover)
+        check("  hovering shows the gold tooltip, above it", shown and shown.owner == hover and shown.anchor == "ANCHOR_TOP")
+        GameTooltip:SetOwner(hover); GameTooltip:Show()
+        hover:GetScript("OnLeave")(hover)
+        check("  leaving hides it", not GameTooltip:IsShown())
+        AltStable.ShowGoldTooltip = real
+    end
+end
+
 -- #312: mailbox items, on unless switched off.
 do
     local cb = AltStable._test.OptWarbandMail

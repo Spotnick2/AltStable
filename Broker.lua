@@ -78,6 +78,10 @@ function AltStable_OnAddonCompartmentEnter(_, menuButton)
     GameTooltip:SetOwner(menuButton, "ANCHOR_LEFT")
     OnTooltipShow(GameTooltip)
     GameTooltip:Show()
+    -- Ours, so Shift switches its gold chart (#507).
+    if AltStable.NoteGoldTooltip then
+        AltStable.NoteGoldTooltip(menuButton, function() AltStable_OnAddonCompartmentEnter(nil, menuButton) end)
+    end
 end
 
 function AltStable_OnAddonCompartmentLeave()
