@@ -2,8 +2,8 @@
 
 ## v1.20.0 - 2026-12-02
 
-**Two accounts online at once stay in step**: a change on one reaches the other within a minute or
-two, not at its next login. Also **a chart of your gold** over the last 30 days (or the last year)
+**Two accounts online at once stay in step**: a change on one usually reaches the other within a
+minute or two, not at its next login. Also **a chart of your gold** over the last 30 days (or the last year)
 in the gold tooltip, an option to turn the gold history off, and a fix for **EllesmereUI**'s
 character window tabs. Built for client 1.60.1.71139, the live build. v1.20.0 syncs with
 everything v1.19.0 does.
@@ -22,10 +22,11 @@ It can also keep your characters in a Google Sheet in your own Google Drive. Get
 
 - **Keep your online accounts in step** ([#603](https://github.com/Spotnick2/AltStable/issues/603)):
   with two of your accounts online at once, mail gold from one to the other, level up or loot, and
-  the other sees it within a minute or two. Before, it waited for its next login, `/reload` or
-  `/alts sync`.
+  the other usually sees it within a minute or two. Before, it waited for its next login,
+  `/reload` or `/alts sync`.
   - **Options** > **Accounts & sync** > **Keep your online accounts in step during play**. Off
     until you tick it, on each account, and only with Battle.net sync on.
+  - It waits while either character is in combat, and catches up once the fight is over.
   - Gold received by mail counts once it's collected from the mailbox.
 - **Sync stays out of your chat** ([#603](https://github.com/Spotnick2/AltStable/issues/603)):
   the routine lines (an account found, a request, data received, sync complete) go to a log that
@@ -35,8 +36,8 @@ It can also keep your characters in a Google Sheet in your own Google Drive. Get
 - **A chart of your gold** ([#507](https://github.com/Spotnick2/AltStable/issues/507)): the gold
   tooltip adds a line of the total across your characters at the end of each day, for the last 30
   days, with the lowest and highest totals under it. Hold **Shift** for the last year, a point a
-  week. It also shows when you hover the gold total at the bottom of AltStable's window. The chart
-  starts once AltStable has two days of history.
+  week. It also shows when you hover the gold total at the bottom of AltStable's window. The 30-day
+  chart starts once AltStable has two days of history, and the year chart once it has two weeks.
 - **Turn the gold history off**: **Options** > **General** > **Gold** > **Show how your gold
   moves** hides the session, today and week lines and the chart. The history is still kept, so
   turning it back on loses nothing.

@@ -96,8 +96,8 @@ Playing both at once? They can stay in step as you play.
 ## New in 1.20
 
 **Both accounts in step while you play.** Playing two accounts at once? Mail gold from one to the
-other, level up or loot, and the other sees it within a minute or two. Tick it in Options on each
-account.
+other, level up or loot, and the other usually sees it within a minute or two, once any fight is
+over. Tick it in Options on each account.
 
 **Your gold, charted.** The gold tooltip draws your total across every character for the last 30
 days. Hold Shift for the whole year.

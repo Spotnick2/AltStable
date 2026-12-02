@@ -304,8 +304,8 @@ each one holds, richest first. (Bagnon and Baganator replace that window and hav
 Under the total, how much it went up or down **this session**, **today** and **this week** (since
 the weekly reset), green for a gain and red for a loss. Below them, a chart of the total at the end
 of each day for the last 30 days, with the lowest and highest totals under it. Hold **Shift** for
-the last year, a point a week. Nothing shows until AltStable has a history to compare with, and
-the chart waits for two days of it. If the game doesn't say when the week reset, the week line
+the last year, a point a week. Nothing shows until AltStable has a history to compare with; the
+30-day chart needs two days of it, and the year chart two weeks. If the game doesn't say when the week reset, the week line
 covers the last 7 days. The history stays on this computer; it isn't synced. Hovering the gold
 total at the bottom of AltStable's window shows the same tooltip.
 
@@ -384,10 +384,10 @@ installed and need to be **online at the same time**.
   automatically, across factions and rulesets. There's nothing to set up. Options has an off
   switch.
 - **Two accounts online at once can stay in step** while you play: mail gold from one to the
-  other, level up or loot, and the other sees it within a minute or two instead of at its next
-  login. Tick **Options** > **Accounts & sync** > **Keep your online accounts in step during
-  play** on each account. It's off by default and needs Battle.net sync. Gold sent by mail counts
-  on the receiving character once it's collected.
+  other, level up or loot, and the other usually sees it within a minute or two instead of at its
+  next login. Tick **Options** > **Accounts & sync** > **Keep your online accounts in step during
+  play** on each account. It's off by default and needs Battle.net sync. It waits while either
+  character is in combat. Gold sent by mail counts on the receiving character once it's collected.
 - **Another account or player** can be added with `/alts whitelist <name>`. This goes by
   whisper, so it only works between characters on the **same faction and ruleset**.
 - **Nobody gets your characters without asking.** Someone you haven't allowed gets a prompt on
