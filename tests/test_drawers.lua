@@ -565,6 +565,104 @@ check("  a box off while the window is shut: its tab hidden", not bankTab:IsShow
 AltStableConfig.drawerBank = nil
 
 ------------------------------------------------------------
+-- A skin's layout is kept (#607, a player report): a row of tabs along the
+-- character window's bottom, as a UI suite lays them out, is never moved -
+-- shut, out, or with our tab off - and ours stands on its own at the right
+-- edge. A side layout held by two points (the suite's clipped box) rides the
+-- drawer whole, and comes home exactly.
+------------------------------------------------------------
+do
+    local function Points(f)
+        local out = {}
+        for i = 1, f:GetNumPoints() do out[i] = { f:GetPoint(i) } end
+        return out
+    end
+    local function Same(a, b)
+        if #a ~= #b then return false end
+        for i = 1, #a do
+            for j = 1, 5 do if a[i][j] ~= b[i][j] then return false end end
+        end
+        return true
+    end
+    D.Remember("character", false)
+    box:ClearAllPoints()
+    box:SetPoint("TOPLEFT", CharacterFrame, "BOTTOMLEFT", 12, 0)
+    box:SetPoint("TOPRIGHT", CharacterFrame, "BOTTOMRIGHT", -12, 0)
+    local row = Points(box)
+    AltStableConfig.drawerCharacter = false
+    Reset()
+    CharacterFrame:Show()
+    check("our tab off: a skin's bottom row left alone", Same(Points(box), row))
+    CharacterFrame:UpdateTabLayout()
+    check("  after Blizzard's layout too", Same(Points(box), row))
+    CharacterFrame:Hide()
+    AltStableConfig.drawerCharacter = nil
+    CharacterFrame:Show()
+    check("our tab on, the drawer shut: left alone", Same(Points(box), row))
+    p, rel, rp, x, y = charTab:GetPoint(1)
+    check("  ours on its own at the window's right edge",
+          rel == CharacterFrame and rp == "TOPRIGHT" and y == D.CHARACTER_TOP, tostring(rel))
+    Up(charTab)
+    eq("a click docks it", dockHost, CharacterFrame)
+    check("  the bottom row stays with the window", Same(Points(box), row))
+    eq("  ours on the drawer's edge", Rel(charTab), win)
+    Up(charTab); Undocked()
+    check("  in again: still left alone", Same(Points(box), row))
+    CharacterFrame:Hide()
+
+    box:ClearAllPoints()
+    box:SetPoint("TOPLEFT", CharacterFrame, "TOPRIGHT")
+    box:SetPoint("BOTTOMLEFT", CharacterFrame, "BOTTOMRIGHT", 0, -32)
+    local side = Points(box)
+    CharacterFrame:Show()
+    check("a skin's side box on two points: left alone while shut", Same(Points(box), side))
+    eq("  ours under its last tab", Rel(charTab), box.Tabs[6])
+    Up(charTab)
+    local p1, p2 = { box:GetPoint(1) }, { box:GetPoint(2) }
+    check("  out: both points ride the drawer, offsets kept", box:GetNumPoints() == 2
+          and p1[1] == "TOPLEFT" and p1[2] == win and p1[3] == "TOPRIGHT"
+          and p2[1] == "BOTTOMLEFT" and p2[2] == win and p2[3] == "BOTTOMRIGHT" and p2[5] == -32)
+    CharacterFrame:UpdateTabLayout()
+    eq("  a layout while out: still on the drawer", Rel(box), win)
+    Up(charTab); Undocked()
+    check("  in: home exactly", Same(Points(box), side))
+    CharacterFrame:Hide()
+    D.Remember("character", false)
+
+    -- Blizzard's own layout, never docked, our tab off: never re-anchored.
+    box:ClearAllPoints()
+    box:SetPoint("TOPLEFT", CharacterFrame, "TOPRIGHT", 0, -30)
+    local cleared = 0
+    local realClear = box.ClearAllPoints
+    box.ClearAllPoints = function(self) cleared = cleared + 1; return realClear(self) end
+    AltStableConfig.drawerCharacter = false
+    CharacterFrame:Show()
+    CharacterFrame:UpdateTabLayout()
+    D.Apply("character")
+    eq("our tab off: Blizzard's box never re-anchored", cleared, 0)
+    AltStableConfig.drawerCharacter = nil
+    D.Apply("character")
+    eq("  on, the drawer shut: nor then", cleared, 0)
+    box.ClearAllPoints = realClear
+    CharacterFrame:Hide()
+
+    -- The bank's page tabs laid along its bottom by a skin: left there, ours
+    -- on its own at the right edge.
+    D.Remember("bank", false)
+    BankFrame:Show()
+    BankFrame:RefreshPageTabs(2)
+    pages[1]:ClearAllPoints()
+    pages[1]:SetPoint("TOPLEFT", BankFrame, "BOTTOMLEFT", 12, 0)
+    local bankRow = Points(pages[1])
+    D.Place("bank")
+    check("a skin's bank page tabs along the bottom: left alone", Same(Points(pages[1]), bankRow))
+    p, rel, rp, x, y = bankTab:GetPoint(1)
+    check("  ours on its own at the bank's right edge",
+          rel == BankFrame and rp == "TOPRIGHT" and y == D.BANK_TOP, tostring(rel))
+    BankFrame:Hide()
+end
+
+------------------------------------------------------------
 -- Loaded already at login: the profession window's tab then
 ------------------------------------------------------------
 do
