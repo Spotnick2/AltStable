@@ -610,6 +610,21 @@ do
     check("  in again: still left alone", Same(Points(box), row))
     CharacterFrame:Hide()
 
+    -- A row right-aligned below the window: TOPLEFT on its BOTTOMRIGHT, a
+    -- LEFT on a RIGHT, but under the corner, not beside the edge (Codex on #608).
+    box:ClearAllPoints()
+    box:SetPoint("TOPLEFT", CharacterFrame, "BOTTOMRIGHT", -300, -4)
+    local rightRow = Points(box)
+    CharacterFrame:Show()
+    check("a skin's row right-aligned below the window: left alone while shut", Same(Points(box), rightRow))
+    eq("  ours on its own at the right edge", Rel(charTab), CharacterFrame)
+    Up(charTab)
+    eq("  (docked)", dockHost, CharacterFrame)
+    check("  out: the row stays with the window", Same(Points(box), rightRow))
+    eq("  ours on the drawer's edge", Rel(charTab), win)
+    Up(charTab); Undocked()
+    CharacterFrame:Hide()
+
     box:ClearAllPoints()
     box:SetPoint("TOPLEFT", CharacterFrame, "TOPRIGHT")
     box:SetPoint("BOTTOMLEFT", CharacterFrame, "BOTTOMRIGHT", 0, -32)
@@ -626,6 +641,17 @@ do
     eq("  a layout while out: still on the drawer", Rel(box), win)
     Up(charTab); Undocked()
     check("  in: home exactly", Same(Points(box), side))
+    CharacterFrame:Hide()
+
+    -- Centred on the right edge (LEFT on RIGHT): beside it too.
+    box:ClearAllPoints()
+    box:SetPoint("LEFT", CharacterFrame, "RIGHT", 0, 40)
+    CharacterFrame:Show()
+    Up(charTab)
+    p, rel, rp, x, y = box:GetPoint(1)
+    check("a box centred on the right edge rides the drawer", rel == win and p == "LEFT" and rp == "RIGHT" and y == 40, tostring(rel))
+    Up(charTab); Undocked()
+    eq("  and comes home", Rel(box), CharacterFrame)
     CharacterFrame:Hide()
     D.Remember("character", false)
 

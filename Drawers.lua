@@ -93,11 +93,18 @@ end
 -- One of Blizzard's side tabs (or the box holding them) hung from `edge`,
 -- the drawer's outer edge or the window's, where it hangs off the window's
 -- right edge or the drawer's (`from`): a point whose own side is LEFT, on that
--- frame's RIGHT. Each point keeps its shape and its offsets; only the frame
--- it hangs from changes, so Blizzard's own layout is kept as it is, and so is
--- a skin's. One laid out elsewhere - a row along the window's bottom - is
--- left alone (#607). True when it hangs off that edge: our tab may go under
--- the last of them.
+-- frame's RIGHT, at the same height (TOPLEFT on TOPRIGHT, LEFT on RIGHT,
+-- BOTTOMLEFT on BOTTOMRIGHT) - beside the edge, not under the corner, where a
+-- right-aligned row below the window hangs from (Codex on #608). Each point
+-- keeps its shape and its offsets; only the frame it hangs from changes, so
+-- Blizzard's own layout is kept as it is, and so is a skin's. One laid out
+-- elsewhere - a row along the window's bottom - is left alone (#607). True
+-- when it hangs off that edge: our tab may go under the last of them.
+local function Beside(p, rp)
+    if type(p) ~= "string" or type(rp) ~= "string" then return false end
+    local side, onto = p:match("^(%u-)LEFT$"), rp:match("^(%u-)RIGHT$")
+    return side ~= nil and side == onto
+end
 local function Carry(region, from, edge)
     if not region then return false end
     local pts, onEdge, move = {}, false, false
@@ -105,9 +112,7 @@ local function Carry(region, from, edge)
         local p, rel, rp, x, y = region:GetPoint(i)
         pts[i] = { p, rel, rp, x, y }
         if from[rel] then
-            if type(p) == "string" and type(rp) == "string" and p:find("LEFT$") and rp:find("RIGHT$") then
-                onEdge = true
-            end
+            if Beside(p, rp) then onEdge = true end
             if rel ~= edge then move = true end
         end
     end
