@@ -157,6 +157,20 @@ function G.TotalAt(t)
     return any and total or nil
 end
 
+-- How many counted characters the totals carry at their last point because
+-- their gold can't be read now (a secret): the gold tooltip's headline leaves
+-- them out, the history's totals don't (Codex review of #602).
+function G.Carried()
+    local s = rawget(_G, "AltStableGoldHistory")
+    local chars = type(s) == "table" and type(s.chars) == "table" and s.chars or {}
+    local n = 0
+    for guid, c in pairs(type(AltStableDB) == "table" and AltStableDB or {}) do
+        local pts = chars[guid]
+        if Counted(guid, c) and Plain(c.money) == nil and type(pts) == "table" and pts[1] then n = n + 1 end
+    end
+    return n
+end
+
 -- The weekly reset this week began with, and the label for it. The last 7
 -- days when the client gives nothing usable.
 function G.WeekStart(now)

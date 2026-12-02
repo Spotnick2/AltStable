@@ -419,7 +419,8 @@ end
 local function lineIndex(tt, text)
     for i, l in ipairs(tt._lines or {}) do if l == text then return i end end
 end
-AltStable.FormatMoneyShort = function(c) return "s" .. tostring(c) end
+-- The whole-gold formatter, as RowRenderer's: the caption must not use it.
+AltStable.FormatMoneyShort = function(c) return "s" .. math.floor(c / 10000) end
 reset()
 AltStableDB.a = { guid = "a", name = "Ann", money = 100 }
 G.Note("a", MIDNIGHT - 3 * DAY)
@@ -431,8 +432,10 @@ check("  shown", inserted[1].f:IsShown())
 local cap = lineIndex(tt, "Last 30 days")
 check("its caption: the last 30 days", cap ~= nil)
 check("  after the change lines", cap and cap > lineIndex(tt, "Last 7 days"))
-eq("  with the lowest and highest", tt._linesRight[cap], "s100 \226\128\147 s400")
+eq("  with the lowest and highest, to the copper", tt._linesRight[cap], "m100 \226\128\147 m400")
 check("  and the Shift hint", lineIndex(tt, "Shift: the last year") ~= nil)
+check("  every gold readable: no last-known note",
+      not table.concat(tt._lines, "\n"):find("last known", 1, true))
 local f = inserted[1].f
 local shown = 0
 for _, l in ipairs(f.lines) do if l:IsShown() then shown = shown + 1 end end
@@ -486,6 +489,23 @@ tt = chartTip(false)
 eq("off: no chart", #inserted, n)
 check("  no caption", lineIndex(tt, "Last 30 days") == nil)
 AltStableConfig.goldHistory = nil
+-- A character whose gold can't be read now: in the chart at its last known
+-- gold, not in the headline, and the chart says so (Codex review of #602).
+local NOTE1 = "The chart counts the last known gold of 1 character whose gold can't be read now."
+AltStableDB.b = { guid = "b", name = "Bea", money = 2000 }
+G.Note("b", MIDNIGHT - 3 * DAY)
+eq("gold readable: nothing carried", G.Carried(), 0)
+AltStableDB.b.money = nil
+eq("a secret reading: carried", G.Carried(), 1)
+tt = WoW.makeFrame("GameTooltip")
+AltStable.AddGoldChart(tt, false)
+check("  the chart says so", lineIndex(tt, NOTE1) ~= nil)
+AltStableConfig.hiddenCharacters = { b = true }
+eq("  hidden: not counted, not carried", G.Carried(), 0)
+AltStableConfig.hiddenCharacters = {}
+AltStableDB.c = { guid = "c", name = "Cy" }
+eq("  unreadable with no history: not carried", G.Carried(), 1)
+AltStableDB.b, AltStableDB.c = nil, nil
 GameTooltip_InsertFrame = nil
 
 ------------------------------------------------------------

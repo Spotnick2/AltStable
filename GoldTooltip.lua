@@ -179,9 +179,17 @@ function AltStable.AddGoldChart(tt, shift)
     local series = shift and G.Series(WEEKS, 7) or G.Series(DAYS, 1)
     if series.known < 2 then return false end
     DrawChart(tt, series)
-    local short = AltStable.FormatMoneyShort or Money
+    -- To the copper: the line fills its height whatever the range, so a range
+    -- under 1g would read "12g - 12g" in whole gold (Codex review of #602).
     tt:AddDoubleLine(shift and "Last year, by week" or "Last 30 days",
-        short(series.low) .. " \226\128\147 " .. short(series.high), .55, .55, .55, .55, .55, .55)   -- U+2013
+        Money(series.low) .. " \226\128\147 " .. Money(series.high), .55, .55, .55, .55, .55, .55)   -- U+2013
+    -- A character whose gold can't be read now is in the chart at its last
+    -- known gold (so it isn't a fake loss), but not in the total above it.
+    local carried = G.Carried()
+    if carried > 0 then
+        tt:AddLine("The chart counts the last known gold of " .. Plural(carried, "character", "characters")
+            .. " whose gold can't be read now.", .55, .55, .55, true)
+    end
     if not shift then tt:AddLine("Shift: the last year", .45, .45, .45) end
     return true
 end
