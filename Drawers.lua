@@ -15,7 +15,9 @@
 --
 -- Blizzard's frames are only hooked (OnShow, OnHide, and the method that lays
 -- their side tabs out), and only their unprotected side tabs are moved, so a
--- click in combat works. A bag addon that replaces the bank hides BankFrame,
+-- click in combat works. They move only while the drawer is out, and only
+-- where they hang off the window's right edge: a skin that lays them out
+-- elsewhere keeps its layout (#607). A bag addon that replaces the bank hides BankFrame,
 -- and the tab with it. Each window's tab has its own Options box (on unless
 -- switched off); the bank's also needs the Warband module, the Legacy
 -- window's the Legacy Challenges one.
@@ -88,13 +90,55 @@ function D.Paint(key)
     tab:SetChecked(win ~= nil and not closing)
 end
 
+-- One of Blizzard's side tabs (or the box holding them) hung from `edge`,
+-- the drawer's outer edge or the window's, where it hangs off the window's
+-- right edge or the drawer's (`from`): a point whose own side is LEFT, on that
+-- frame's RIGHT, at the same height (TOPLEFT on TOPRIGHT, LEFT on RIGHT,
+-- BOTTOMLEFT on BOTTOMRIGHT) - beside the edge, not under the corner, where a
+-- right-aligned row below the window hangs from (Codex on #608). Each point
+-- keeps its shape and its offsets; only the frame it hangs from changes, so
+-- Blizzard's own layout is kept as it is, and so is a skin's. One laid out
+-- elsewhere - a row along the window's bottom - is left alone (#607). True
+-- when it hangs off that edge: our tab may go under the last of them.
+local function Beside(p, rp)
+    if type(p) ~= "string" or type(rp) ~= "string" then return false end
+    local side, onto = p:match("^(%u-)LEFT$"), rp:match("^(%u-)RIGHT$")
+    return side ~= nil and side == onto
+end
+local function Carry(region, from, edge)
+    if not region then return false end
+    local pts, onEdge, move = {}, false, false
+    for i = 1, region:GetNumPoints() do
+        local p, rel, rp, x, y = region:GetPoint(i)
+        pts[i] = { p, rel, rp, x, y }
+        if from[rel] then
+            if Beside(p, rp) then onEdge = true end
+            if rel ~= edge then move = true end
+        end
+    end
+    if onEdge and move then
+        region:ClearAllPoints()
+        for _, pt in ipairs(pts) do
+            region:SetPoint(pt[1], from[pt[2]] and edge or pt[2], pt[3], pt[4], pt[5])
+        end
+    end
+    return onEdge
+end
+D.Carry = Carry
+
 -- Blizzard's side tabs and ours on the drawer's outer edge, or the window's
--- with the drawer shut.
+-- with the drawer shut. Blizzard's are only moved while the drawer is out,
+-- and back once it is in: with it shut, or our tab switched off, they stay
+-- where Blizzard or a skin put them (#607).
 function D.Place(key)
     local spec = D.hosts[key]
     local host = D.Host(key)
     if not (spec and spec.tab and host) then return end
-    spec.place(host, D.Docked(key) or host, spec.tab)
+    local edge = D.Docked(key) or host
+    local from = { [host] = true }
+    if spec.carried then from[spec.carried] = true end
+    spec.place(host, edge, spec.tab, function(region) return Carry(region, from, edge) end)
+    spec.carried = edge ~= host and edge or nil
 end
 
 -- Another of these windows up besides this one. The game puts a second one
@@ -300,7 +344,7 @@ D.Define({
             AltStable.OpenSheetOn("warband", { keepGameUI = true, args = { "bank" } })
         end
     end,
-    place = function(bf, edge, tab)
+    place = function(bf, edge, tab, carry)
         local pool, active, from, isTab = bf.bankPageTabPool, {}, {}, {}
         if pool and pool.EnumerateActive then
             for t in pool:EnumerateActive() do active[#active + 1] = t end
@@ -314,11 +358,7 @@ D.Define({
         for _, t in ipairs(active) do
             if not from[t] then last = t end
         end
-        if first then
-            first:ClearAllPoints()
-            first:SetPoint("TOPLEFT", edge, "TOPRIGHT", 0, D.BANK_TOP)
-        end
-        Under(tab, last, edge, D.BANK_TOP)
+        Under(tab, carry(first) and last or nil, edge, D.BANK_TOP)
     end,
     hook = function(bf)
         if type(bf.RefreshPageTabs) == "function" then
@@ -329,7 +369,9 @@ D.Define({
 
 -- The character window (Camelot CharacterFrame.xml): its mode tabs live in one
 -- container, ModeTabs, at its top right; UpdateTabLayout stacks the shown ones
--- inside it. The container moves; ours goes under the last shown tab.
+-- inside it. The container rides the drawer; ours goes under the last shown
+-- tab. A skin's row along the window's bottom stays there, ours on its own at
+-- the right edge (#607).
 D.CHARACTER_TOP = -30
 D.Define({
     key = "character", setting = "drawerCharacter",
@@ -340,12 +382,10 @@ D.Define({
     open = function()
         if AltStable._OpenSection then AltStable._OpenSection("summary", { keepGameUI = true }) end
     end,
-    place = function(cf, edge, tab)
+    place = function(cf, edge, tab, carry)
         local box = cf.ModeTabs
         local last
-        if box then
-            box:ClearAllPoints()
-            box:SetPoint("TOPLEFT", edge, "TOPRIGHT", 0, D.CHARACTER_TOP)
+        if carry(box) then
             for _, t in ipairs(box.Tabs or {}) do
                 if t:IsShown() then last = t end
             end
@@ -373,16 +413,14 @@ D.Define({
     open = function()
         if AltStable._OpenSection then AltStable._OpenSection("skills", { keepGameUI = true }) end
     end,
-    place = function(pf, edge, tab)
+    place = function(pf, edge, tab, carry)
         local overview = pf.ProfessionsOverviewTab
         local last
-        if overview then
-            overview:ClearAllPoints()
-            overview:SetPoint("TOPLEFT", edge, "TOPRIGHT", 0, D.PROFESSION_TOP)
+        if carry(overview) then
             if overview:IsShown() then last = overview end
-        end
-        for _, t in ipairs(pf.rightProfessionTabs or {}) do
-            if t:IsShown() then last = t end
+            for _, t in ipairs(pf.rightProfessionTabs or {}) do
+                if t:IsShown() then last = t end
+            end
         end
         Under(tab, last, edge, D.PROFESSION_TOP)
     end,
@@ -413,15 +451,13 @@ D.Define({
             AltStable.OpenSheetOn("legacy", { keepGameUI = true, args = { "drawer" } })
         end
     end,
-    place = function(lf, edge, tab)
+    place = function(lf, edge, tab, carry)
         local tabs = lf.Tabs or {}
         local last
-        if tabs[1] then
-            tabs[1]:ClearAllPoints()
-            tabs[1]:SetPoint("TOPLEFT", edge, "TOPRIGHT", 0, D.LEGACY_TOP)
-        end
-        for _, t in ipairs(tabs) do
-            if t:IsShown() then last = t end
+        if carry(tabs[1]) then
+            for _, t in ipairs(tabs) do
+                if t:IsShown() then last = t end
+            end
         end
         Under(tab, last, edge, D.LEGACY_TOP)
     end,
