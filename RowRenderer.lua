@@ -530,18 +530,20 @@ end
 
 -- count (nil with none), and why it stands out: "lost" (a deletion due within
 -- the window), "soon" (an expiry due), "past" (the soonest has expired, more
--- may wait) or nil.
+-- may wait) or nil. A deletion due comes first, as the login alert checks it
+-- on its own: an earlier mail past its date doesn't make one about to be
+-- deleted any less urgent (Codex review of #618).
 function AltStable.MailState(char, now)
     local count = char and tonumber(char.mail_count)
     if not count or count <= 0 then return nil, nil end
     now = now or time()
     local threshold = now + (AltStable.MAIL_ALERT_DAYS or 7) * 86400
     local exp, del = tonumber(char.mail_expiry), tonumber(char.mail_lost)
+    if del and del > now and del <= threshold then return count, "lost" end
     if exp and exp <= now then
         if count <= 1 then return nil, nil end
         return count, "past"
     end
-    if del and del > now and del <= threshold then return count, "lost" end
     if exp and exp <= threshold then return count, "soon" end
     return count, nil
 end
@@ -572,10 +574,13 @@ function AltStable.MailTooltip(char, now)
     else
         title = "Mail: " .. count .. " with items or gold"
         local exp, del = tonumber(char.mail_expiry), tonumber(char.mail_lost)
-        if state == "past" then
+        -- The soonest expiry, read from its own date, not the cell's colour: a
+        -- deletion due turns the cell red whether or not it has passed.
+        if exp and exp <= now then
             lines[#lines + 1] = MAIL_COLOUR.past .. "The soonest has expired: visit the mailbox again|r"
         elseif exp then
-            local c = (state == "soon" or state == "lost") and MAIL_COLOUR.soon or ""
+            local due = exp <= now + (AltStable.MAIL_ALERT_DAYS or 7) * 86400
+            local c = due and MAIL_COLOUR.soon or ""
             lines[#lines + 1] = "Soonest expires in " .. c .. MailIn(exp, now) .. (c ~= "" and "|r" or "")
         end
         if del and del > now then

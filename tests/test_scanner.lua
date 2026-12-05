@@ -2765,6 +2765,19 @@ do
        "|cffffcc002|r")
     eq("the soonest expired, more waiting: dim",
        AltStable.MailText(M({ mail_count = 4, mail_expiry = NOW - 60 }), NOW), "|cff8888884|r")
+    -- An earlier mail past its date, another to be deleted tomorrow: the
+    -- deletion still warns (Codex review of #618), as the login alert does.
+    local both = M({ mail_count = 2, mail_expiry = NOW - 60, mail_lost = NOW + DAY })
+    eq("past and a deletion due: red, not dim", AltStable.MailText(both, NOW), "|cffff20202|r")
+    local _, bothLines = AltStable.MailTooltip(both, NOW)
+    local bothText = table.concat(bothLines, "|")
+    check("  the hover still says the soonest has expired",
+          bothText:find("The soonest has expired: visit the mailbox again", 1, true) ~= nil, bothText)
+    check("  never 'expires in' for a date gone", not bothText:find("Soonest expires in", 1, true), bothText)
+    check("  and names the deletion", bothText:find("One will be deleted, not returned, in 1d", 1, true) ~= nil, bothText)
+    eq("  past and a deletion beyond the window: dim",
+       AltStable.MailText(M({ mail_count = 2, mail_expiry = NOW - 60, mail_lost = NOW + 9 * DAY }), NOW),
+       "|cff8888882|r")
     eq("  one mail past its date is gone: blank",
        AltStable.MailText(M({ mail_count = 1, mail_expiry = NOW - 60 }), NOW), "")
     eq("the sort: the count", AltStable.MailSortValue(M({ mail_count = 5, mail_expiry = NOW + 20 * DAY }), NOW), 5)
@@ -2781,6 +2794,9 @@ do
     check("  the deletion, in red", text:find("|cffff2020One will be deleted, not returned, in 5h|r", 1, true) ~= nil, text)
     check("  the gold", text:find("Gold in it: ", 1, true) ~= nil, text)
     check("  and that it is as of the last visit", text:find("last mailbox visit", 1, true) ~= nil, text)
+    _, lines = AltStable.MailTooltip(M({ mail_count = 3, mail_expiry = NOW + 20 * DAY }), NOW)
+    check("an expiry beyond the window: uncoloured",
+          table.concat(lines, "|"):find("Soonest expires in 20d|", 1, true) ~= nil, table.concat(lines, "|"))
     title, lines = AltStable.MailTooltip(M({ mail_count = 4, mail_expiry = NOW - 60 }), NOW)
     check("past: visit the mailbox again", table.concat(lines, "|"):find("visit the mailbox again", 1, true) ~= nil)
     title, lines = AltStable.MailTooltip(M({}), NOW)
