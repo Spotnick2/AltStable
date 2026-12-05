@@ -127,6 +127,12 @@ AltStable.Columns = {
     -- Bag space (#346): free / total in the bags that take anything. Sorted by
     -- the free slots, so the fullest bags come first or last.
     { label="Bags",        field="bags_free",   width=55,  align="RIGHT", type="bags",       group="always" },
+    -- Mail (#617): how many mails hold items or gold, at the character's last
+    -- mailbox visit (Core's ScanMail), coloured as the login alert warns.
+    -- Hidden until chosen. None sorts with the blanks.
+    { label="Mail",        field="mail_count",  width=40,  align="RIGHT", type="mail",       group="always",
+      defaultHidden=true, orderWords={ "fewest first", "most first" },
+      sortValue=function(c, now) return AltStable.MailSortValue and AltStable.MailSortValue(c, now) or nil end },
     -- Durability (#508): the lowest worn item, red below 25 %, orange below
     -- 50 %. Unknown (nothing read yet) sorts last.
     { label="Durability",  field="durMin",      width=70,  align="RIGHT", type="durability", group="always",

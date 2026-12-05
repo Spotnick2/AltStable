@@ -509,6 +509,89 @@ function AltStable.BagSpaceTooltip(char)
 end
 
 ------------------------------------------------------------
+-- Mail (#617): the Mail cell and its tooltip
+--
+-- The mail with something to lose (items or gold, days left) at the
+-- character's last mailbox visit, as Core's ScanMail keeps it: mail_count,
+-- mail_expiry (the soonest, absolute), mail_money, mail_lost (the soonest
+-- the game deletes rather than returns, #517). Synced like the rest of the
+-- record. Coloured as the login alert warns (CheckMailAlerts, its 7 days):
+-- red when a deletion is due, yellow when an expiry is, dim once the soonest
+-- has passed and more may be waiting. One mail past its date is gone
+-- (returned or deleted), so it counts as none, as the alert reads it.
+------------------------------------------------------------
+
+local function MailIn(at, now)
+    local left = at - now
+    if left >= 86400 then return math.floor(left / 86400) .. "d" end
+    if left >= 3600 then return math.floor(left / 3600) .. "h" end
+    return math.max(1, math.floor(left / 60)) .. "m"
+end
+
+-- count (nil with none), and why it stands out: "lost" (a deletion due within
+-- the window), "soon" (an expiry due), "past" (the soonest has expired, more
+-- may wait) or nil.
+function AltStable.MailState(char, now)
+    local count = char and tonumber(char.mail_count)
+    if not count or count <= 0 then return nil, nil end
+    now = now or time()
+    local threshold = now + (AltStable.MAIL_ALERT_DAYS or 7) * 86400
+    local exp, del = tonumber(char.mail_expiry), tonumber(char.mail_lost)
+    if exp and exp <= now then
+        if count <= 1 then return nil, nil end
+        return count, "past"
+    end
+    if del and del > now and del <= threshold then return count, "lost" end
+    if exp and exp <= threshold then return count, "soon" end
+    return count, nil
+end
+
+local MAIL_COLOUR = { lost = "|cffff2020", soon = "|cffffcc00", past = "|cff888888" }
+
+-- "3", coloured as above; blank with none.
+function AltStable.MailText(char, now)
+    local count, state = AltStable.MailState(char, now)
+    if not count then return "" end
+    local c = MAIL_COLOUR[state]
+    return c and (c .. count .. "|r") or tostring(count)
+end
+
+-- The sort: the count, none sorting with the blanks.
+function AltStable.MailSortValue(char, now)
+    return (AltStable.MailState(char, now))
+end
+
+-- The hover: a title and ready-coloured lines.
+function AltStable.MailTooltip(char, now)
+    now = now or time()
+    local count, state = AltStable.MailState(char, now)
+    local lines = {}
+    local title
+    if not count then
+        title = "Mail: none with items or gold"
+    else
+        title = "Mail: " .. count .. " with items or gold"
+        local exp, del = tonumber(char.mail_expiry), tonumber(char.mail_lost)
+        if state == "past" then
+            lines[#lines + 1] = MAIL_COLOUR.past .. "The soonest has expired: visit the mailbox again|r"
+        elseif exp then
+            local c = (state == "soon" or state == "lost") and MAIL_COLOUR.soon or ""
+            lines[#lines + 1] = "Soonest expires in " .. c .. MailIn(exp, now) .. (c ~= "" and "|r" or "")
+        end
+        if del and del > now then
+            lines[#lines + 1] = MAIL_COLOUR.lost .. "One will be deleted, not returned, in "
+                .. MailIn(del, now) .. "|r"
+        end
+        local money = tonumber(char.mail_money)
+        if money and money > 0 then lines[#lines + 1] = "Gold in it: " .. FormatMoney(money) end
+        lines[#lines + 1] = " "
+    end
+    lines[#lines + 1] = "|cff888888As of this character's last mailbox visit. Letters with nothing "
+        .. "attached aren't counted.|r"
+    return title, lines
+end
+
+------------------------------------------------------------
 -- Gear slot coloring — standard WoW item quality colors
 --   0 Poor      : grey
 --   1 Common    : white
@@ -838,7 +921,7 @@ local function MakeColumnWidgets(row, col, height)
     or col.field=="level" or col.type=="restXP"
     or col.field=="restPercent" or col.type=="profSkill" or col.type=="bags"
     or col.type=="played" or col.type=="spec" or col.type=="cooldown"
-    or col.type=="durability" or col.type=="guild" then
+    or col.type=="durability" or col.type=="guild" or col.type=="mail" then
         local tip = CreateFrame("Button", nil, row)
         tip:SetSize(col.width, height)
         -- The Bags tooltip (#346) is built on hover, not at render: the
@@ -1433,6 +1516,14 @@ function AltStable.RenderRow(row, char, index, columns)
             value = AltStable.DurabilityText(char)
             if tip then
                 tip.line1, tip.cdLines = AltStable.DurabilityTooltip(char)
+                tip.line2, tip.line3 = nil, nil
+            end
+        elseif col.type=="mail"         then
+            -- Mail (#617): the count, coloured as the login alert warns; the
+            -- hover says when, the gold, and that it is as of the last visit.
+            value = AltStable.MailText(char)
+            if tip then
+                tip.line1, tip.cdLines = AltStable.MailTooltip(char)
                 tip.line2, tip.line3 = nil, nil
             end
         elseif col.type=="location"     then
