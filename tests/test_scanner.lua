@@ -2143,7 +2143,7 @@ do
     check("a Hearthstone column exists", col ~= nil)
     check("  sorted as text", col and col.sortText)
     check("  on Account Summary, after Bags and Durability",
-          io.open("SheetUI.lua"):read("*a"):find('"bags_free","durMin","bind","zone","lastUpdate"', 1, true) ~= nil)
+          io.open("SheetUI.lua"):read("*a"):find('"bags_free","mail_count","durMin","bind","zone","lastUpdate"', 1, true) ~= nil)
     if col then
         local row = AltStable.CreateRow(nil, 20, { col })
         AltStable.RenderRow(row, { guid = "Player-Hs-1", name = "H", bind = "The Crossroads" }, 1, { col })
@@ -2735,6 +2735,83 @@ do
     WoW.now = t0
     AltStable.GoldHistory = nil
     AltStableGoldHistory = savedHistory
+end
+
+------------------------------------------------------------
+-- The Mail column (#617): ScanMail's summary, coloured as the login alert warns
+------------------------------------------------------------
+do
+    local col
+    for _, x in ipairs(AltStable.Columns) do if x.field == "mail_count" then col = x end end
+    check("a Mail column exists", col ~= nil and col.type == "mail")
+    check("  hidden until chosen", col and col.defaultHidden == true)
+    check("  on Account Summary, after Bags",
+          io.open("SheetUI.lua"):read("*a"):find('"bags_free","mail_count",', 1, true) ~= nil)
+
+    local NOW, DAY = 1700000000, 86400
+    local function M(t) t.guid = t.guid or "Player-Mail-1"; t.name = t.name or "M"; return t end
+    eq("none: blank", AltStable.MailText(M({}), NOW), "")
+    eq("  zero: blank", AltStable.MailText(M({ mail_count = 0 }), NOW), "")
+    eq("a count, nothing due: plain", AltStable.MailText(M({ mail_count = 3, mail_expiry = NOW + 20 * DAY }), NOW), "3")
+    eq("  one expiring within 7 days: yellow",
+       AltStable.MailText(M({ mail_count = 3, mail_expiry = NOW + 6 * DAY }), NOW), "|cffffcc003|r")
+    eq("  just past 7 days: plain",
+       AltStable.MailText(M({ mail_count = 3, mail_expiry = NOW + 7 * DAY + 60 }), NOW), "3")
+    eq("  a deletion within 7 days: red, over the yellow",
+       AltStable.MailText(M({ mail_count = 2, mail_expiry = NOW + DAY, mail_lost = NOW + 2 * DAY }), NOW),
+       "|cffff20202|r")
+    eq("  a deletion further off: the expiry's yellow",
+       AltStable.MailText(M({ mail_count = 2, mail_expiry = NOW + DAY, mail_lost = NOW + 9 * DAY }), NOW),
+       "|cffffcc002|r")
+    eq("the soonest expired, more waiting: dim",
+       AltStable.MailText(M({ mail_count = 4, mail_expiry = NOW - 60 }), NOW), "|cff8888884|r")
+    -- An earlier mail past its date, another to be deleted tomorrow: the
+    -- deletion still warns (Codex review of #618), as the login alert does.
+    local both = M({ mail_count = 2, mail_expiry = NOW - 60, mail_lost = NOW + DAY })
+    eq("past and a deletion due: red, not dim", AltStable.MailText(both, NOW), "|cffff20202|r")
+    local _, bothLines = AltStable.MailTooltip(both, NOW)
+    local bothText = table.concat(bothLines, "|")
+    check("  the hover still says the soonest has expired",
+          bothText:find("The soonest has expired: visit the mailbox again", 1, true) ~= nil, bothText)
+    check("  never 'expires in' for a date gone", not bothText:find("Soonest expires in", 1, true), bothText)
+    check("  and names the deletion", bothText:find("One will be deleted, not returned, in 1d", 1, true) ~= nil, bothText)
+    eq("  past and a deletion beyond the window: dim",
+       AltStable.MailText(M({ mail_count = 2, mail_expiry = NOW - 60, mail_lost = NOW + 9 * DAY }), NOW),
+       "|cff8888882|r")
+    eq("  one mail past its date is gone: blank",
+       AltStable.MailText(M({ mail_count = 1, mail_expiry = NOW - 60 }), NOW), "")
+    eq("the sort: the count", AltStable.MailSortValue(M({ mail_count = 5, mail_expiry = NOW + 20 * DAY }), NOW), 5)
+    eq("  the gone one sorts with the blanks", AltStable.MailSortValue(M({ mail_count = 1, mail_expiry = NOW - 1 }), NOW), nil)
+    eq("  and the column sorts by it",
+       col and col.sortValue(M({ mail_count = 1, mail_expiry = NOW - 1 }), NOW), nil)
+
+    -- The hover.
+    local title, lines = AltStable.MailTooltip(M({ mail_count = 3, mail_expiry = NOW + 2 * DAY,
+        mail_lost = NOW + 5 * 3600, mail_money = 12345 }), NOW)
+    local text = table.concat(lines, "|")
+    eq("the hover's title", title, "Mail: 3 with items or gold")
+    check("  when the soonest expires, in yellow", text:find("Soonest expires in |cffffcc002d|r", 1, true) ~= nil, text)
+    check("  the deletion, in red", text:find("|cffff2020One will be deleted, not returned, in 5h|r", 1, true) ~= nil, text)
+    check("  the gold", text:find("Gold in it: ", 1, true) ~= nil, text)
+    check("  and that it is as of the last visit", text:find("last mailbox visit", 1, true) ~= nil, text)
+    _, lines = AltStable.MailTooltip(M({ mail_count = 3, mail_expiry = NOW + 20 * DAY }), NOW)
+    check("an expiry beyond the window: uncoloured",
+          table.concat(lines, "|"):find("Soonest expires in 20d|", 1, true) ~= nil, table.concat(lines, "|"))
+    title, lines = AltStable.MailTooltip(M({ mail_count = 4, mail_expiry = NOW - 60 }), NOW)
+    check("past: visit the mailbox again", table.concat(lines, "|"):find("visit the mailbox again", 1, true) ~= nil)
+    title, lines = AltStable.MailTooltip(M({}), NOW)
+    eq("none: its title", title, "Mail: none with items or gold")
+    eq("  and only the note", #lines, 1)
+
+    -- A row.
+    if col then
+        local row = AltStable.CreateRow(nil, 20, { col })
+        AltStable.RenderRow(row, M({ mail_count = 2, mail_expiry = time() + 20 * DAY }), 1, { col })
+        eq("a row shows the count", row.cells[1]:GetText(), "2")
+        local t = row.cellTips[1]
+        if t then t:GetScript("OnEnter")(t) end
+        check("  with its hover", t ~= nil and t.line1 == "Mail: 2 with items or gold")
+    end
 end
 
 WoW.finish("test_scanner", passed, failed)

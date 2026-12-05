@@ -3575,6 +3575,7 @@ AltStable.RequestLockouts = function() if RequestRaidInfo then RequestRaidInfo()
 -- fields, lastUpdate and the sheet stay as they were.
 ------------------------------------------------------------
 local MAIL_ALERT_DAYS = 7   -- warn on login about mail expiring within this window
+AltStable.MAIL_ALERT_DAYS = MAIL_ALERT_DAYS   -- the Mail column's colours (#617) warn alike
 
 local function ScanMail()
     local guid = UnitGUID("player")
