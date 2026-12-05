@@ -285,4 +285,20 @@ eq("loaded late: another addon's ADDON_LOADED paints nothing", o.text, "?")
 WoW.fire("ADDON_LOADED", "AltStable")
 eq("  AltStable's own paints the saved gold", o.text, "m4200")
 
+-- This ruleset's gold only (#600): the text follows the scope.
+do
+    local realCurrent = AltStable.CurrentRuleset
+    AltStable.CurrentRuleset = function() return "PvP" end
+    AltStableConfig.hiddenCharacters = {}
+    AltStableDB = {
+        a = { guid = "a", name = "Pve", money = 1000, ruleset = "Normal" },
+        b = { guid = "b", name = "Pvp", money = 2000, ruleset = "PvP" },
+    }
+    eq("the text counts every ruleset by default", AltStable._test.broker.goldText(), "m3000")
+    AltStableConfig.goldRulesetOnly = true
+    eq("  on: this ruleset's only", AltStable._test.broker.goldText(), "m2000")
+    AltStableConfig.goldRulesetOnly = nil
+    AltStable.CurrentRuleset = realCurrent
+end
+
 WoW.finish("test_broker", passed, failed)

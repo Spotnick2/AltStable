@@ -6256,6 +6256,33 @@ local function CreateFrameIfNeeded()
     end
     Y = Y - 44
 
+    -- This ruleset's gold only (#600): gold can't move between rulesets, so a
+    -- sum across PvE and PvP isn't gold you can spend. Off by default; the
+    -- sheet's footer stays account-wide (Core.lua, AltStable.GoldScope).
+    do
+        local scope = MakeOptCheckRow("goldRulesetOnly", "Count only this ruleset's gold", Y,
+            function(checked)
+                AltStable.SetConfigValue("goldRulesetOnly", checked)
+                -- The data source repaints on the sheet's refresh notification.
+                if AltStable.RefreshSheet then AltStable.RefreshSheet() end
+            end,
+            function() return type(AltStableConfig) == "table" and AltStableConfig.goldRulesetOnly == true end)
+        scope:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine("This ruleset's gold", 1, 1, 1)
+            GameTooltip:AddLine("Gold can't be mailed between rulesets. On: the data source's gold and the gold "
+                .. "tooltip (its total, changes and chart) count only the characters on the ruleset of the one "
+                .. "you're playing (PvE, PvP, ...), with the others' gold on one line under them.",
+                nil, nil, nil, true)
+            GameTooltip:AddLine("The sheet's footer still counts every character.", nil, nil, nil, true)
+            GameTooltip:Show()
+        end)
+        scope:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        OptDesc(scope, "For the data source and the gold tooltip. Off: every character, as the footer.")
+        AltStable._test.OptGoldRulesetOnly = scope
+    end
+    Y = Y - 44
+
     -- ── Tabs on the game's windows (#446, #445, #442) ──────
     -- A side tab on the bank, the character, profession and Legacy windows
     -- that slides the sheet out beside it (Drawers.lua). Each on unless

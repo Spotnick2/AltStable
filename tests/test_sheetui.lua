@@ -5417,6 +5417,25 @@ do
         eq("  ticking saves true", AltStableConfig.goldHistory, true)
         AltStableConfig.goldHistory = held
     end
+    -- #600: this ruleset's gold only, off unless ticked; a tick repaints the
+    -- data source (through the sheet's refresh).
+    local rs = AltStable._test.OptGoldRulesetOnly
+    check("Options has the ruleset gold box", rs ~= nil)
+    if rs then
+        eq("  its label", rs.label:GetText(), "Count only this ruleset's gold")
+        local held, realRefresh = AltStableConfig.goldRulesetOnly, AltStable.RefreshSheet
+        AltStableConfig.goldRulesetOnly = nil
+        check("  never chosen: off", rs._getter() == false)
+        local refreshed = 0
+        AltStable.RefreshSheet = function() refreshed = refreshed + 1 end
+        rs:SetChecked(true); rs:GetScript("OnClick")(rs)
+        eq("  ticking saves true", AltStableConfig.goldRulesetOnly, true)
+        eq("  and refreshes, so the data source repaints", refreshed, 1)
+        rs:SetChecked(false); rs:GetScript("OnClick")(rs)
+        eq("  unticking saves false", AltStableConfig.goldRulesetOnly, false)
+        AltStable.RefreshSheet = realRefresh
+        AltStableConfig.goldRulesetOnly = held
+    end
     local T = AltStable._test
     local hover = T.frame.totalsBar.goldHover
     check("the footer's gold total takes the hover", hover ~= nil and hover:IsMouseEnabled())

@@ -36,9 +36,10 @@ local ICON = 8197123   -- the TOC's IconTexture, as GlassPanel's block shows
 local HINT = { 0.3, 1, 0.3 }
 
 -- The footer's total as text: "?" when no counted character's gold can be
--- read (unknown, never 0), the coins plus " ?" when only some can.
+-- read (unknown, never 0), the coins plus " ?" when only some can. With the
+-- gold scope on (#600, Core.lua), this ruleset's characters only.
 local function GoldText()
-    local t = AltStable.CharacterTotals()
+    local t = AltStable.CharacterTotals(AltStable.GoldFilter and AltStable.GoldFilter() or nil)
     if t.characters - t.unknown <= 0 then return "?" end
     local text = AltStable.FormatMoney(t.money)
     if t.unknown > 0 then text = text .. " ?" end
