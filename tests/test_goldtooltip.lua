@@ -214,6 +214,21 @@ do
     eq("the footer's totals stay account-wide", AltStable.CharacterTotals().money, 51300)
     eq("  without the other-rulesets fields", AltStable.CharacterTotals().others, nil)
 
+    -- This ruleset's characters all hidden, another's visible (Codex review of
+    -- #615): the tooltip still shows, its total 0, the others' line there.
+    AltStableConfig.hiddenCharacters = { a = true, c = true }
+    WoW.tooltipShown = false
+    all = text()
+    eq("  with this ruleset's characters all hidden, the tooltip still shows", WoW.tooltipShown, true)
+    check("  its total 0, not unknown", all:find("Gold on PvE characters|m0", 1, true) ~= nil, all)
+    check("  and the other rulesets' line", all:find("Other rulesets (2 characters)|m50000 ?", 1, true) ~= nil, all)
+    -- Everyone hidden: nothing to show, so no tooltip, as before.
+    AltStableConfig.hiddenCharacters = { a = true, b = true, c = true, d = true }
+    WoW.tooltipShown = false
+    text()
+    eq("  everyone hidden: no tooltip", WoW.tooltipShown, false)
+    AltStableConfig.hiddenCharacters = {}
+
     AltStableConfig.goldRulesetOnly = nil
     AltStable.CurrentRuleset = realCurrent
     AltStableDB = {}

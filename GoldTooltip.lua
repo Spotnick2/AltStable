@@ -65,6 +65,13 @@ function AltStable.GoldTooltipRows()
     return totals, rows
 end
 
+-- Whether GoldTooltipRows() gave anything to show: a row, or the gold scope's
+-- other-rulesets line (#600; Codex review of #615: with this ruleset's
+-- characters all hidden, the others' gold is still there).
+function AltStable.GoldTooltipHasLines(totals, rows)
+    return #rows > 0 or ((totals and totals.others) or 0) > 0
+end
+
 local function Plural(n, one, many)
     return n .. " " .. (n == 1 and one or many)
 end
@@ -201,7 +208,10 @@ function AltStable.AddGoldChart(tt, shift)
 end
 
 function AltStable.AddGoldTooltipLines(tt, totals, rows)
-    local total = (totals.characters - totals.unknown > 0) and Money(totals.money) or "?"
+    -- No character in the scope at all (only other rulesets', #615 review):
+    -- nothing here, 0, not unknown.
+    local total = (totals.characters == 0 or totals.characters - totals.unknown > 0)
+        and Money(totals.money) or "?"
     -- The scope's name as a player says it: "Gold on PvE characters" (#600).
     local scopeName = totals.scope and AltStable.RulesetName({ ruleset = totals.scope })
     tt:AddDoubleLine(scopeName and ("Gold on " .. scopeName .. " characters") or "Gold on all characters",
@@ -274,8 +284,10 @@ function AltStable.ShowGoldTooltip(owner, anchor)
     if not tt then return end
     local totals, rows = AltStable.GoldTooltipRows()
     -- Before SetOwner: hovering with nothing to show must leave GameTooltip to
-    -- whoever has it (review of #466's plan).
-    if #rows == 0 then return end
+    -- whoever has it (review of #466's plan). The gold scope's other rulesets
+    -- are something to show too: this one's characters all hidden, theirs
+    -- still have their line (Codex review of #615).
+    if not AltStable.GoldTooltipHasLines(totals, rows) then return end
     -- The live sync's safety net (#603): an own account not heard from for a
     -- while is asked; the next hover shows its answer.
     if AltStable.LivePullIfStale then AltStable.LivePullIfStale() end

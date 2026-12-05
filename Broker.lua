@@ -40,6 +40,8 @@ local HINT = { 0.3, 1, 0.3 }
 -- gold scope on (#600, Core.lua), this ruleset's characters only.
 local function GoldText()
     local t = AltStable.CharacterTotals(AltStable.GoldFilter and AltStable.GoldFilter() or nil)
+    -- The scope's characters all hidden, others there (#615 review): 0 here.
+    if t.characters == 0 and (t.others or 0) > 0 then return AltStable.FormatMoney(0) end
     if t.characters - t.unknown <= 0 then return "?" end
     local text = AltStable.FormatMoney(t.money)
     if t.unknown > 0 then text = text .. " ?" end
@@ -60,7 +62,7 @@ local function OnTooltipShow(tt)
     if AltStable.LivePullIfStale then AltStable.LivePullIfStale() end
     tt:AddLine("AltStable")
     local totals, rows = AltStable.GoldTooltipRows()
-    if #rows > 0 then
+    if AltStable.GoldTooltipHasLines(totals, rows) then
         AltStable.AddGoldTooltipLines(tt, totals, rows)
     else
         tt:AddLine("No visible characters yet.", .55, .55, .55, true)

@@ -297,6 +297,18 @@ do
     eq("the text counts every ruleset by default", AltStable._test.broker.goldText(), "m3000")
     AltStableConfig.goldRulesetOnly = true
     eq("  on: this ruleset's only", AltStable._test.broker.goldText(), "m2000")
+    -- This ruleset's characters all hidden, another's visible (Codex review of
+    -- #615): 0, and the tooltip still has the others' line.
+    AltStableConfig.hiddenCharacters = { b = true }
+    eq("  this ruleset's all hidden: 0, not unknown", AltStable._test.broker.goldText(), "m0")
+    local stt = displayTooltip()
+    obj.OnTooltipShow(stt)
+    local sall = table.concat(stt.lines, "\n")
+    check("  the tooltip keeps the total and the others' line",
+          sall:find("Gold on PvP characters|m0", 1, true) ~= nil
+          and sall:find("Other rulesets (1 character)|m1000", 1, true) ~= nil, sall)
+    check("  not 'no visible characters'", not sall:find("No visible characters yet.", 1, true), sall)
+    AltStableConfig.hiddenCharacters = {}
     AltStableConfig.goldRulesetOnly = nil
     AltStable.CurrentRuleset = realCurrent
 end
