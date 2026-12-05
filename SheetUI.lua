@@ -6331,6 +6331,25 @@ local function CreateFrameIfNeeded()
         AltStable._test.OptDrawerTabs = rows
     end
 
+    -- ── What's new (#511) ──────────────────────────────────
+    -- The window after an update (WhatsNew.lua): on unless switched off, the
+    -- same setting as its "Don't show this again". The button opens it.
+    OptSection("WHAT'S NEW")
+    do
+        local news = MakeOptCheckRow("whatsNew", "Show what's new after an update", Y,
+            function(checked)
+                if AltStable.WhatsNew then AltStable.WhatsNew.SetEnabled(checked) end
+            end)
+        OptDesc(news, "A window with the release notes, once, the first time you log in after updating.")
+        local open = CreateFrame("Button", nil, optionsFrame, "UIPanelButtonTemplate")
+        open:SetSize(120, 22)
+        open:SetPoint("TOPRIGHT", -P, Y + 4)
+        open:SetText("What's new")
+        open:SetScript("OnClick", function() if AltStable.WhatsNew then AltStable.WhatsNew.Open() end end)
+        AltStable._test.OptWhatsNew, AltStable._test.OptWhatsNewOpen = news, open
+    end
+    Y = Y - 44
+
     -- ── Accounts & sync page ──────────────────────────────
     OptPage("sync")
 

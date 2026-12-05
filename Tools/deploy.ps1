@@ -26,7 +26,10 @@
 #>
 
 param(
-    [string]$AddOnsPath = "C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns"
+    [string]$AddOnsPath = "C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns",
+    # A test version (#511): "v1.22.0" makes the What's new window open as the
+    # release would, without writing whatsNewSeen ("## X-Dev: 1").
+    [string]$Version = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -88,10 +91,15 @@ foreach ($lib in $libs) {
 # the kept copy is replaced only when the installed version is a different one
 # (CurseForge updated it). VERSION is written last, so a copy without it was
 # itself interrupted, and is taken again from a tree nothing had touched yet.
+# A deployed copy says "## X-Dev: 1" (deploy.ps1), whatever its version: one
+# deployed with -Version v1.22.0 (#511) is still a dev copy, never a release.
 function Get-TocVersion([string]$toc) {
     if (-not (Test-Path -LiteralPath $toc)) { return $null }
     $m = Select-String -LiteralPath $toc -Pattern '^## Version:\s*(\S+)' | Select-Object -First 1
-    if ($m) { $m.Matches[0].Groups[1].Value } else { $null }
+    if (-not $m) { return $null }
+    $v = $m.Matches[0].Groups[1].Value
+    if ($v -notlike "dev*" -and (Select-String -LiteralPath $toc -Pattern '^## X-Dev:\s*1' -Quiet)) { return "dev ($v)" }
+    $v
 }
 $installed = Get-TocVersion (Join-Path $dest "AltStable.toc")
 $snapshot = Join-Path (Split-Path -Parent $AddOnsPath) "AddOns-release\AltStable"
@@ -221,10 +229,19 @@ if (Get-Command git -ErrorAction SilentlyContinue) {
     try { $rev = (git -C $RepoRoot rev-parse --short HEAD 2>$null) } catch { $rev = $null }
 }
 $label = if ($rev) { "dev-$rev" } else { "dev" }
+if ($Version) {
+    if ($Version -notmatch '^v?\d+(\.\d+)*(-\w+)?$') {
+        Write-Error "-Version must look like v1.22.0 or 1.22.0-beta1 (got '$Version')"; exit 1
+    }
+    $label = $Version
+}
 foreach ($toc in $deployedTocs) {
     if (Test-Path $toc) {
-        (Get-Content $toc -Raw).Replace('@project-version@', $label) |
-            Set-Content $toc -NoNewline
+        $text = (Get-Content $toc -Raw).Replace('@project-version@', $label)
+        # Every deployed copy is a dev build: the What's new window writes
+        # nothing from one (WhatsNew.lua).
+        $text = $text -replace '(## Version: [^\r\n]*)(\r?\n)', '$1$2## X-Dev: 1$2'
+        $text | Set-Content $toc -NoNewline
     }
 }
 Write-Host "  version -> $label (deployed copies only)" -ForegroundColor DarkGray

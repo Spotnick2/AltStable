@@ -52,3 +52,5 @@ PublicAPI.lua
 Broker.lua
 Export.lua
 Search.lua
+Releases.lua
+WhatsNew.lua

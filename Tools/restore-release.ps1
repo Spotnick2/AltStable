@@ -30,10 +30,15 @@ if (-not (Test-Path $AddOnsPath)) {
     throw "AddOns path not found: $AddOnsPath"
 }
 
+# A deployed copy says "## X-Dev: 1" (deploy.ps1), whatever its version: one
+# deployed with -Version v1.22.0 (#511) is still a dev copy, never a release.
 function Get-TocVersion([string]$toc) {
     if (-not (Test-Path -LiteralPath $toc)) { return $null }
     $m = Select-String -LiteralPath $toc -Pattern '^## Version:\s*(\S+)' | Select-Object -First 1
-    if ($m) { $m.Matches[0].Groups[1].Value } else { $null }
+    if (-not $m) { return $null }
+    $v = $m.Matches[0].Groups[1].Value
+    if ($v -notlike "dev*" -and (Select-String -LiteralPath $toc -Pattern '^## X-Dev:\s*1' -Quiet)) { return "dev ($v)" }
+    $v
 }
 
 if ($Tag) {

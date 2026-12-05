@@ -5424,6 +5424,7 @@ AltStable.HELP_LINES = {
     "|cffffff00/alts account|r <n> - this account's number in the sheet",
     "|cffffff00/alts search|r [words] - find an item on every character",
     "|cffffff00/alts export|r - every character as a spreadsheet",
+    "|cffffff00/alts whatsnew|r - what changed in the latest versions",
     "|cffffff00/alts config|r - options",
 }
 
@@ -5969,6 +5970,12 @@ SlashCmdList["ALTSTABLE"] = function(args)
     -- opened the sheet and pinged every peer, and never said the word meant
     -- nothing. Now it says so and lists what does.
     ----------------------------------------------------
+
+    -- The What's new window (#511), whenever the player wants it.
+    if cmd == "whatsnew" or cmd == "news" then
+        if AltStable.WhatsNew then AltStable.WhatsNew.Open() end
+        return
+    end
 
     if cmd == "status" then
         local lines, copy = AltStable.StatusLines()
