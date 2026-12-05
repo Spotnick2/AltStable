@@ -1220,6 +1220,43 @@ the issue). `ShowingHelm()` / `ShowingCloak()` still say hidden for everything. 
 - Each slot's per-outfit choice is Unassigned, Show Equipped Gear, a hidden appearance or an item.
   The model reading gives the result of any of them.
 
+## Build 1.60.1.71309 (2026-12-05) — documented surface identical, four recipes' reagents changed
+
+Dumped (`forever-api-1.60.1.71309.md`, client built Dec 4 2026, Interface still 16001) and compared
+with `Compare-Dumps.ps1` against 71139:
+
+```
+Documented functions - no change (6624)
+Documented events - no change (1816)
+Documented tables - no change (801)
+Widget methods - no change (7530)
+Namespace functions - no change (5435)
+Global functions - +35 -47 (walks _G: addon noise, not listed)
+Namespace candidates - +1941 -263 (walks _G: addon noise, not listed)
+
+Documented surface identical.
+```
+
+**Client tables** (#612). The five recipe tables are saved at 71309 (`References\Forever\db`).
+`gen-recipes.py --check --client-build 1.60.1.71309` found `2211 recipes: 0 added, 0 removed,
+4 changed`, all in SpellReagents:
+
+| Spell | Recipe | 71139 | 71309 |
+|---|---|---|---|
+| 1266893 | Engineering: SAF-T Tabs | 2570 ×1, 249409 ×1 | **2589** ×1, 249409 ×1 |
+| 1266906 | Engineering: SAF-T Copper Bomb | 2840, 4359, 4357 ×2, 2570, 260784 ×2 | 2840, 4359, 4357 ×2, **2589**, 260784 ×2 |
+| 1270633 | Cooking: Skywall Souffle | 6889 ×2, 10284 ×1 | 6889 **×1**, **2678** ×1 |
+| 1270635 | Cooking: Pincer Bites | 2675 ×1, 10284 ×1 | 2675 ×1, **2678** ×1 |
+
+2570 is Linen Cloak, 2589 Linen Cloth, 10284 Simple Flour and 2678 Mild Spices: the two
+Engineering recipes look like a data fix (Linen Cloth was meant). All four were already among the
+9 where the cached Wowhead pages disagree and the client's reagents are kept, and they still are.
+`RecipeData.lua` is regenerated at 71309 (nothing fetched); the check then gives `0 changed`. The
+new shared reference is `forever-recipes-2026-12-05.md/.tsv`, handed off to LibForeverRecipes
+(LibForeverRecipes#1, the RUNBOOK step from #611).
+
+**Test kit.** `tests\kit.pin` stays where it is: the documented lists are unchanged.
+
 ## The live install (from 2026-11-04) — persistence holds, own-account sync works
 
 `_forever_` was installed new at launch: nothing in its `WTF` came from the beta. Read from disk

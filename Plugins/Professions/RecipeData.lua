@@ -16,7 +16,7 @@
 -- Season of Discovery recipes are left out: the client files them under their own
 -- TradeSkillCategory, and Forever does not offer them.
 AltStableRecipeData = {
-source = "wowhead forever 2026-11-27",
+source = "wowhead forever 2026-12-05",
 recipes = {
 [818]={skill={185},learn=25,colors={0,25,50,75},reagents={4470,1}},
 [2149]={skill={165},learn=1,colors={1,40,55,70},makes=2302,reagents={2318,2,2320,1}},
@@ -1949,9 +1949,9 @@ recipes = {
 [1263082]={skill={333},learn=300,colors={0,300,300,300},makes=279987,items={273116},reagents={273128,1,14344,2,16203,4}},
 [1263083]={skill={202},learn=300,colors={0,300,300,300},makes=279989,items={273117},reagents={273129,1,15994,2}},
 [1263425]={skill={197},learn=20,colors={0,20,22,25},makes=279973,src={4,6},reagents={2996,1,2320,1}},
-[1266893]={skill={202},learn=25,colors={0,25,27,30},makes=260784,src={5},items={264201},favor=45,reagents={2570,1,249409,1}},
+[1266893]={skill={202},learn=25,colors={0,25,27,30},makes=260784,src={5},items={264201},favor=45,reagents={2589,1,249409,1}},
 [1266905]={skill={202},learn=25,colors={0,25,30,35},makes=260792,src={5},items={264202},favor=45,reagents={4357,2,2589,1}},
-[1266906]={skill={202},learn=55,colors={0,55,60,65},makes=260793,src={5},items={264203},favor=45,reagents={2840,1,4359,1,4357,2,2570,1,260784,2}},
+[1266906]={skill={202},learn=55,colors={0,55,60,65},makes=260793,src={5},items={264203},favor=45,reagents={2840,1,4359,1,4357,2,2589,1,260784,2}},
 [1266907]={skill={202},learn=100,colors={0,100,102,105},makes=260794,src={5},items={264204},favor=45,reagents={2592,1,249410,1}},
 [1266908]={skill={202},learn=130,colors={0,130,155,180},makes=260795,src={5},items={264205},favor=45,reagents={2840,3,4364,4,4404,1,260794,1}},
 [1266909]={skill={202},learn=145,colors={0,145,147,150},makes=260796,src={5},items={264206},favor=45,reagents={4234,1,249430,1}},
@@ -1990,8 +1990,8 @@ recipes = {
 [1266942]={skill={202},learn=320,colors={0,320,330,340},makes=260829,items={264239},reagents={238788,1,260815,1}},
 [1266943]={skill={202},learn=320,colors={0,320,330,340},makes=260830,items={264240},reagents={238786,1,260813,2}},
 [1270632]={skill={185},learn=80,colors={0,80,82,85},reagents={10284,5}},
-[1270633]={skill={185},learn=20,colors={0,20,32,45},makes=263509,src={4},items={263511},reagents={6889,2,10284,1}},
-[1270635]={skill={185},learn=30,colors={0,30,42,55},makes=263512,src={4},items={263513},reagents={2675,1,10284,1}},
+[1270633]={skill={185},learn=20,colors={0,20,32,45},makes=263509,src={4},items={263511},reagents={6889,1,2678,1}},
+[1270635]={skill={185},learn=30,colors={0,30,42,55},makes=263512,src={4},items={263513},reagents={2675,1,2678,1}},
 [1283400]={skill={185},learn=90,colors={0,90,115,140},makes=279961,items={273087},reagents={11291,1}},
 [1286792]={skill={202},learn=190,colors={0,190,197,205},makes=269900,src={5},items={269901},reagents={4387,6,4389,2,10558,4,4234,30}},
 [1286796]={skill={202},learn=150,colors={0,150,155,160},makes=269902,src={5},items={269903},reagents={4387,3,4382,2,4389,1,10558,1,4234,4}},

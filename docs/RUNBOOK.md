@@ -338,6 +338,19 @@ The build number is in the launcher under the Play button. Two cases, by the sha
   it read (`client tables <build>: ...`). Exit 0 means no recipe changed and there
   is nothing to do. Exit 1 lists the recipes added, removed or changed, and then a PR regenerates
   the file (the same command without `--check`) and records it in `docs/forever-api-notes.md`.
+  **Then hand the new TSV off.** Regenerating also writes the shared
+  `C:\Projects\WoW\References\Forever\recipes\forever-recipes-<date>.md/.tsv`, and the TSV has a
+  second reader: LibForeverRecipes (`Spotnick2/LibForeverRecipes`, its `Tools\gen.py`), whose data
+  stays on the old TSV until it is told (#611). Run the root `wow-propagate` skill with
+  `-Data forever-recipes-<date>.tsv`: it files the `[upstream]` issue there. Until it knows that
+  reader (wow-dev-tools#114), file the issue by hand:
+  ```
+  gh issue create -R Spotnick2/LibForeverRecipes --title "[upstream] New forever-recipes-<date>.tsv"
+  ```
+  Its body names the new TSV's path and the recipes the `--check` run listed as added, removed or
+  changed. If an issue for that build is already open there, comment on it with the TSV's name
+  instead. The same goes for any other run that writes a TSV whose rows changed (a
+  `gen-recipes.py --refresh` of the Wowhead pages, outside a client update).
   The shared new-build routine runs this step for the repos that generate data from client tables
   (wow-dev-tools#100); until it does, run it here when a build comes out.
 - **An Interface bump** (a new `## Interface:` for the TOCs) **is the full re-check**, below, even
