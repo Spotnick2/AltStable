@@ -41,13 +41,17 @@ end
 
 -- The totals (CharacterTotals) and one row per character the totals count:
 -- { name, class, money } with money nil when unreadable. Richest first; the
--- unreadable last; ties by name.
+-- unreadable last; ties by name. With the gold scope on (#600, Core.lua), the
+-- scope's characters only; the others are counted apart in the totals
+-- (`others`, `othersMoney`, `othersUnknown`) and `totals.scope` names it.
 function AltStable.GoldTooltipRows()
     local Plain = AltStable.API.PlainNumber
+    local filter = AltStable.GoldFilter and AltStable.GoldFilter() or nil
     local rows = {}
     for _, c in pairs(type(AltStableDB) == "table" and AltStableDB or {}) do
         if type(c) == "table" and c.name
-           and not (AltStable.IsCharacterHidden and AltStable.IsCharacterHidden(c.guid)) then
+           and not (AltStable.IsCharacterHidden and AltStable.IsCharacterHidden(c.guid))
+           and (filter == nil or filter(c)) then
             rows[#rows + 1] = { name = c.name, class = c.class, money = Plain(c.money) }
         end
     end
@@ -56,7 +60,16 @@ function AltStable.GoldTooltipRows()
         if a.money ~= b.money then return a.money > b.money end
         return a.name < b.name
     end)
-    return AltStable.CharacterTotals(), rows
+    local totals = AltStable.CharacterTotals(filter)
+    totals.scope = filter and AltStable.GoldScope() or nil
+    return totals, rows
+end
+
+-- Whether GoldTooltipRows() gave anything to show: a row, or the gold scope's
+-- other-rulesets line (#600; Codex review of #615: with this ruleset's
+-- characters all hidden, the others' gold is still there).
+function AltStable.GoldTooltipHasLines(totals, rows)
+    return #rows > 0 or ((totals and totals.others) or 0) > 0
 end
 
 local function Plural(n, one, many)
@@ -195,8 +208,14 @@ function AltStable.AddGoldChart(tt, shift)
 end
 
 function AltStable.AddGoldTooltipLines(tt, totals, rows)
-    local total = (totals.characters - totals.unknown > 0) and Money(totals.money) or "?"
-    tt:AddDoubleLine("Gold on all characters", total, 1, .82, 0, 1, 1, 1)
+    -- No character in the scope at all (only other rulesets', #615 review):
+    -- nothing here, 0, not unknown.
+    local total = (totals.characters == 0 or totals.characters - totals.unknown > 0)
+        and Money(totals.money) or "?"
+    -- The scope's name as a player says it: "Gold on PvE characters" (#600).
+    local scopeName = totals.scope and AltStable.RulesetName({ ruleset = totals.scope })
+    tt:AddDoubleLine(scopeName and ("Gold on " .. scopeName .. " characters") or "Gold on all characters",
+        total, 1, .82, 0, 1, 1, 1)
     -- How it moved (#507): GoldHistory.lua, nothing until it has a point, and
     -- nothing when Options turns it off.
     local ch = AltStable.GoldHistory and AltStable.GoldHistoryShown() and AltStable.GoldHistory.Changes()
@@ -215,6 +234,14 @@ function AltStable.AddGoldTooltipLines(tt, totals, rows)
         else
             tt:AddDoubleLine(left, "?", cc.r, cc.g, cc.b, .55, .55, .55)
         end
+    end
+    -- The rest, in one line, so the scope never hides gold silently (#600).
+    if (totals.others or 0) > 0 then
+        local known = totals.others - (totals.othersUnknown or 0)
+        local amount = (known > 0) and Money(totals.othersMoney or 0) or "?"
+        if known > 0 and (totals.othersUnknown or 0) > 0 then amount = amount .. " ?" end
+        tt:AddDoubleLine("Other rulesets (" .. Plural(totals.others, "character", "characters") .. ")",
+            amount, .55, .55, .55, .55, .55, .55)
     end
     if totals.unknown > 0 then
         tt:AddLine(" ")
@@ -257,8 +284,10 @@ function AltStable.ShowGoldTooltip(owner, anchor)
     if not tt then return end
     local totals, rows = AltStable.GoldTooltipRows()
     -- Before SetOwner: hovering with nothing to show must leave GameTooltip to
-    -- whoever has it (review of #466's plan).
-    if #rows == 0 then return end
+    -- whoever has it (review of #466's plan). The gold scope's other rulesets
+    -- are something to show too: this one's characters all hidden, theirs
+    -- still have their line (Codex review of #615).
+    if not AltStable.GoldTooltipHasLines(totals, rows) then return end
     -- The live sync's safety net (#603): an own account not heard from for a
     -- while is asked; the next hover shows its answer.
     if AltStable.LivePullIfStale then AltStable.LivePullIfStale() end

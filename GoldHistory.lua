@@ -9,6 +9,9 @@
 --     arrival is never income;
 --   - a forgotten character goes from every total, past ones too;
 --   - a hidden one is left out, as in the footer and the gold tooltip;
+--   - with the gold scope on (#600, AltStable.GoldFilter), another ruleset's
+--     characters are left out of the totals, changes and chart; their points
+--     are still written, so turning it off loses nothing;
 --   - gold that can't be read (a secret) adds no point: the last known stays.
 --
 -- The changes shown (Changes): this session (since this login), today (since
@@ -64,10 +67,17 @@ G.Midnight = Midnight
 
 local function DayKey(t) return date("%Y%m%d", t) end
 
--- Whether a character's gold counts in the totals: the footer's set.
-local function Counted(guid, c)
+-- Whether a character's gold counts in the totals: the footer's set, narrowed
+-- by `filter` (the gold scope's, #600) when there is one.
+local function Counted(guid, c, filter)
     return type(c) == "table" and c.name
         and not (AltStable.IsCharacterHidden and AltStable.IsCharacterHidden(guid))
+        and (filter == nil or filter(c))
+end
+
+-- The gold scope's filter (Core.lua), or nil for every character.
+local function Scope()
+    return AltStable.GoldFilter and AltStable.GoldFilter() or nil
 end
 
 -- Writes a character's current gold, when it changed since its last point.
@@ -147,9 +157,9 @@ end
 
 -- The total at `t` over the counted characters with a point.
 function G.TotalAt(t)
-    local total, any = 0, false
+    local total, any, filter = 0, false, Scope()
     for guid, c in pairs(type(AltStableDB) == "table" and AltStableDB or {}) do
-        if Counted(guid, c) then
+        if Counted(guid, c, filter) then
             local v = G.ValueAt(guid, t)
             if v then total, any = total + v, true end
         end
@@ -163,10 +173,10 @@ end
 function G.Carried()
     local s = rawget(_G, "AltStableGoldHistory")
     local chars = type(s) == "table" and type(s.chars) == "table" and s.chars or {}
-    local n = 0
+    local n, filter = 0, Scope()
     for guid, c in pairs(type(AltStableDB) == "table" and AltStableDB or {}) do
         local pts = chars[guid]
-        if Counted(guid, c) and Plain(c.money) == nil and type(pts) == "table" and pts[1] then n = n + 1 end
+        if Counted(guid, c, filter) and Plain(c.money) == nil and type(pts) == "table" and pts[1] then n = n + 1 end
     end
     return n
 end
@@ -208,9 +218,9 @@ function G.Series(count, step, now)
     now = now or time()
     local values, low, high, known = {}, nil, nil, 0
     local first
-    local s = rawget(_G, "AltStableGoldHistory")
+    local s, filter = rawget(_G, "AltStableGoldHistory"), Scope()
     for guid, c in pairs(type(AltStableDB) == "table" and AltStableDB or {}) do
-        local pts = Counted(guid, c) and type(s) == "table" and type(s.chars) == "table" and s.chars[guid]
+        local pts = Counted(guid, c, filter) and type(s) == "table" and type(s.chars) == "table" and s.chars[guid]
         if type(pts) == "table" and pts[1] and (first == nil or pts[1][1] < first) then first = pts[1][1] end
     end
     local d = date("*t", now)

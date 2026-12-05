@@ -347,14 +347,24 @@ end
 -- UNREADABLE (a secret value, see Compat.lua) is counted as unknown, not as 0:
 -- counting it as zero would present the sum as the whole account's gold while
 -- silently leaving one character out.
-function AltStable.CharacterTotals()
+--
+-- `filter` (optional, the gold scope's, #600): a character it refuses is left
+-- out of every number and counted apart, as `others` characters holding
+-- `othersMoney` (known amounts) with `othersUnknown` unreadable. Without one,
+-- the table is the footer's and GetTotals()'s, those fields absent.
+function AltStable.CharacterTotals(filter)
     local Plain = AltStable.API.PlainNumber
     local t = { money = 0, unknown = 0, characters = 0, hidden = 0, levels = 0,
                 played = 0, playedUnknown = 0 }
+    if filter then t.others, t.othersMoney, t.othersUnknown = 0, 0, 0 end
     for _, char in pairs(type(AltStableDB) == "table" and AltStableDB or {}) do
         if type(char) == "table" and char.name then
             if AltStable.IsCharacterHidden and AltStable.IsCharacterHidden(char.guid) then
                 t.hidden = t.hidden + 1
+            elseif filter and not filter(char) then
+                t.others = t.others + 1
+                local m = Plain(char.money)
+                if m == nil then t.othersUnknown = t.othersUnknown + 1 else t.othersMoney = t.othersMoney + m end
             else
                 t.characters = t.characters + 1
                 t.levels = t.levels + (Plain(char.level) or 0)
@@ -367,6 +377,34 @@ function AltStable.CharacterTotals()
         end
     end
     return t
+end
+
+-- The gold scope (#600): gold can't move between rulesets (mail doesn't cross
+-- them), so a player may want the gold they can spend here, not a sum across
+-- PvE and PvP. Options' "Count only this ruleset's gold" (goldRulesetOnly,
+-- off by default, not synced) narrows the data source's text and every gold
+-- tooltip, with its changes and chart. The sheet's footer and GetTotals()
+-- stay account-wide.
+--
+-- The ruleset to count, or nil for all: nil too while the logged-in
+-- character's own can't be read (CurrentRuleset says "Unknown").
+function AltStable.GoldScope()
+    if not (type(AltStableConfig) == "table" and AltStableConfig.goldRulesetOnly == true) then return nil end
+    local r = AltStable.CurrentRuleset and AltStable.CurrentRuleset()
+    if r == nil or r == "Unknown" then return nil end
+    return r
+end
+
+-- The scope as a filter for CharacterTotals and the gold history, or nil for
+-- all. A character whose ruleset can't be read (an old record, no realm
+-- stored) stays in: leaving its gold out would be a guess too, and a silent one.
+function AltStable.GoldFilter()
+    local scope = AltStable.GoldScope()
+    if not scope then return nil end
+    return function(c)
+        local r = AltStable.RulesetOf(c)
+        return r == scope or r == "Unknown"
+    end
 end
 
 ------------------------------------------------------------

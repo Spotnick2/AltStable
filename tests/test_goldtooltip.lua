@@ -166,4 +166,72 @@ do
     AltStable.LivePullIfStale = real
 end
 
+------------------------------------------------------------
+-- This ruleset's gold only (#600)
+------------------------------------------------------------
+do
+    local realCurrent = AltStable.CurrentRuleset
+    local current = "Normal"
+    AltStable.CurrentRuleset = function() return current end
+    AltStableConfig.hiddenCharacters = {}
+    AltStableDB = {
+        a = { guid = "a", name = "Pve",    class = "MAGE",    money = 1000,  ruleset = "Normal" },
+        b = { guid = "b", name = "Pvp",    class = "PRIEST",  money = 50000, ruleset = "PvP" },
+        c = { guid = "c", name = "Old",    class = "WARRIOR", money = 300 },              -- no ruleset, no realm
+        d = { guid = "d", name = "Vault",  class = "ROGUE",   money = WoW.secret(5), ruleset = "PvP" },
+    }
+    local function text() return table.concat(hover(gold), "\n") end
+
+    eq("off by default: no scope", AltStable.GoldScope(), nil)
+    local all = text()
+    check("  every character counts", all:find("Gold on all characters|m51300", 1, true) ~= nil, all)
+    check("  and no other-rulesets line", not all:find("Other rulesets", 1, true), all)
+
+    AltStableConfig.goldRulesetOnly = true
+    eq("on: the logged-in character's ruleset", AltStable.GoldScope(), "Normal")
+    all = text()
+    check("  the headline names it, the total is its characters'",
+          all:find("Gold on PvE characters|m1300", 1, true) ~= nil, all)
+    check("  a character on another ruleset has no row", not all:find("Pvp|", 1, true), all)
+    check("  one whose ruleset can't be read stays in", all:find("Old|m300", 1, true) ~= nil, all)
+    check("  the others on one line, an unreadable one marked",
+          all:find("Other rulesets (2 characters)|m50000 ?", 1, true) ~= nil, all)
+    check("  the unreadable note counts only this ruleset's", not all:find("leaves out", 1, true), all)
+
+    current = "PvP"
+    all = text()
+    check("on PvP: its gold, the unreadable one partial",
+          all:find("Gold on PvP characters|m50300", 1, true) ~= nil
+          and all:find("leaves out 1 character whose gold can't be read", 1, true) ~= nil, all)
+    check("  PvE on the other line", all:find("Other rulesets (1 character)|m1000", 1, true) ~= nil, all)
+
+    current = "Unknown"
+    eq("the logged-in character's ruleset unread: no scope", AltStable.GoldScope(), nil)
+    all = text()
+    check("  every character counts", all:find("Gold on all characters|m51300", 1, true) ~= nil, all)
+
+    current = "Normal"
+    eq("the footer's totals stay account-wide", AltStable.CharacterTotals().money, 51300)
+    eq("  without the other-rulesets fields", AltStable.CharacterTotals().others, nil)
+
+    -- This ruleset's characters all hidden, another's visible (Codex review of
+    -- #615): the tooltip still shows, its total 0, the others' line there.
+    AltStableConfig.hiddenCharacters = { a = true, c = true }
+    WoW.tooltipShown = false
+    all = text()
+    eq("  with this ruleset's characters all hidden, the tooltip still shows", WoW.tooltipShown, true)
+    check("  its total 0, not unknown", all:find("Gold on PvE characters|m0", 1, true) ~= nil, all)
+    check("  and the other rulesets' line", all:find("Other rulesets (2 characters)|m50000 ?", 1, true) ~= nil, all)
+    -- Everyone hidden: nothing to show, so no tooltip, as before.
+    AltStableConfig.hiddenCharacters = { a = true, b = true, c = true, d = true }
+    WoW.tooltipShown = false
+    text()
+    eq("  everyone hidden: no tooltip", WoW.tooltipShown, false)
+    AltStableConfig.hiddenCharacters = {}
+
+    AltStableConfig.goldRulesetOnly = nil
+    AltStable.CurrentRuleset = realCurrent
+    AltStableDB = {}
+end
+
 WoW.finish("test_goldtooltip", passed, failed)

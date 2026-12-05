@@ -145,6 +145,24 @@ AltStableConfig.hiddenCharacters = {}
 -- Forgotten (no record): gone from every total.
 AltStableDB.n = nil
 eq("a forgotten character is in no total", G.TotalAt(NOW), 4200)
+-- This ruleset's gold only (#600): another ruleset's character is in no total,
+-- and its points are still written.
+do
+    local realCurrent = AltStable.CurrentRuleset
+    AltStable.CurrentRuleset = function() return "Normal" end
+    AltStableDB.p = { guid = "p", name = "Pvp", money = 90000, lastUpdate = NOW, ruleset = "PvP" }
+    eq("another ruleset's character is noted", G.Note("p", NOW - 7200), true)
+    eq("  and counted while the scope is off", G.TotalAt(NOW), 94200)
+    AltStableConfig.goldRulesetOnly = true
+    eq("  in no total with it on", G.TotalAt(NOW), 4200)
+    AltStableDB.p.money = 95000
+    eq("  its change still makes a point", G.Note("p", NOW), true)
+    eq("  and isn't this session's change", G.Changes(NOW).session, ch.session)
+    AltStableConfig.goldRulesetOnly = nil
+    eq("  off again: back in, with its history", G.TotalAt(NOW), 99200)
+    AltStableDB.p = nil
+    AltStable.CurrentRuleset = realCurrent
+end
 -- A loss reads as negative.
 AltStableDB.a.money = 3000; G.Note("a", NOW)
 eq("a loss this session: negative", G.Changes(NOW).session, -500)
