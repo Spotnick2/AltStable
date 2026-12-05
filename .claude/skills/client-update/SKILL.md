@@ -31,7 +31,8 @@ build twice a week or more (22 from 69977 to 71139, all Interface 16001).
   client updates". Always name the build in both: without `--client-build` the check falls back
   to the newest complete set, which is the previous build's while wago.tools still lacks a table,
   and passes on old inputs. Exit 0 is done; exit 1 lists the changed recipes and calls for a
-  regenerate PR; an error naming missing tables means try again later. Until the shared routine does it (wow-dev-tools#100), it's this
+  regenerate PR, after which the new `forever-recipes-<date>.tsv` is handed off to
+  LibForeverRecipes (the RUNBOOK step, #611); an error naming missing tables means try again later. Until the shared routine does it (wow-dev-tools#100), it's this
   repo's to run.
 - **Interface bump** (a new `## Interface:` for the TOCs): the full routine below, even when the
   diff is empty.
