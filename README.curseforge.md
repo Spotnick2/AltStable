@@ -93,19 +93,19 @@ If your WoW accounts share a Battle.net account, they find each other and sync a
 whenever both are online with AltStable, even across factions and rulesets. Nothing to set up.
 Playing both at once? They can stay in step as you play.
 
-## New in 1.20
+## New in 1.21
 
-**Both accounts in step while you play.** Playing two accounts at once? Mail gold from one to the
-other, level up or loot, and the other usually sees it within a minute or two, once any fight is
-over. Tick it in Options on each account.
+**Which flight points is each alt missing?** A new Flight Paths column counts the flight points
+every character knows, and its hover lists them all, known in green and missing in red. Open a
+flight master once on each continent and it's remembered.
 
-**Your gold, charted.** The gold tooltip draws your total across every character for the last 30
-days. Hold Shift for the whole year.
+**Who has mail waiting?** A Mail column counts each character's mails with items or gold, and
+turns yellow or red before they expire. Tick both in Columns.
 
-**A quieter chat.** Sync keeps its routine messages to itself; `/alts synclog` lists them when
-you want them.
+**Gold you can actually spend.** Gold can't cross rulesets, so the gold total can now count only
+the ruleset you're playing on.
 
-**EllesmereUI users:** AltStable no longer moves your character window's tabs.
+**Quieter tooltips for cooks.** The "Can craft" lines on crafted items have their own setting.
 
 ## Getting started
 
