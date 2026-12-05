@@ -1,5 +1,53 @@
 # Changelog
 
+## v1.21.0 - 2026-12-05
+
+Four players' requests: a **Flight Paths** column, how many flight points each character knows,
+and a **Mail** column, the mail waiting for each character. The gold total can count **only this
+ruleset's gold**, and the "Can craft" lines on item tooltips have **their own setting**. Built for
+client 1.60.1.71309, the live build. v1.21.0 syncs with everything v1.20.0 does.
+
+**Updating with the game running?** This version adds files to the addon, so restart the game
+rather than `/reload`.
+
+### AltStable Companion
+
+The Armory's character portraits come from **AltStable Companion**, a free Windows app that turns
+your `/alts portrait` captures into the transparent cutouts the scene draws (and can enhance them).
+It can also keep your characters in a Google Sheet in your own Google Drive. Get it from
+[AltStable Companion releases](https://github.com/Spotnick2/AltStableCompanion/releases).
+**Companion v1.4.0** is the current version: with the app on two PCs, the one played less
+recently no longer writes its older copies over the sheet
+([Companion #99](https://github.com/Spotnick2/AltStableCompanion/issues/99)). Update it on both.
+
+### New
+
+- **Flight Paths column** ([#601](https://github.com/Spotnick2/AltStable/issues/601)): on the Account Summary, how many flight points each
+  character knows out of those its faction can use, its own and the neutral ones. Hover it for
+  every flight point, the Eastern Kingdoms beside Kalimdor, north to south: known in green, missing
+  in red. Off until you tick it in **Columns**.
+  - The game only says which flight points a character knows while it talks to a flight master,
+    one continent at a time. So a character shows a dash until it opens a flight master's map, and
+    a continent it hasn't opened one on yet is greyed out in the hover.
+  - The list of flight points comes from LibTaxiTime, now part of AltStable.
+- **Mail column** ([#617](https://github.com/Spotnick2/AltStable/issues/617)): how many mails with items or gold each character has waiting,
+  as of its last mailbox visit. Yellow when one expires within 7 days, red when one will be deleted
+  rather than returned, as the login warning says. Hover it for when, and the gold in them. Off
+  until you tick it in **Columns**.
+- **Count only this ruleset's gold** ([#600](https://github.com/Spotnick2/AltStable/issues/600)): **Options** > **General** > **Gold**. The
+  gold tooltip, its changes and chart, and the Titan Panel / LibDataBroker total then count only
+  the characters on the ruleset you're playing, since gold can't move between rulesets. The other
+  rulesets' characters show as one line. Off by default; the total at the bottom of AltStable's
+  window stays account-wide.
+- **"Can craft" has its own setting** ([#590](https://github.com/Spotnick2/AltStable/issues/590)): the lines on a crafted item's tooltip,
+  naming the alts who can make it, are now called **Can craft** (they were "Crafted by").
+  **Options** > **General** > **Item tooltips** > **Show who can craft an item on its tooltip**
+  turns them off while keeping the recipe lines. On by default, as before.
+
+### Changed
+
+- **Recipe data at client 1.60.1.71309**: four recipes' reagents changed in this build.
+
 ## v1.20.0 - 2026-12-02
 
 **Two accounts online at once stay in step**: a change on one usually reaches the other within a

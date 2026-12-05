@@ -138,9 +138,10 @@ lists them: with an alt picked and **Missing**, it's what that alt could buy.
 
 Recipe items in the game (at a vendor, in the auction house) can also show who already knows
 them, who has the skill to learn them and whose skill is too low, one character per line with its
-skill. Crafted items show who can make them. **Options, General, Item tooltips** turns these lines
-on or off (the same setting as the Recipe Book tab's box), and lays them out one per line or side
-by side, with a preview.
+skill. Crafted items show who can make them, under **Can craft**. **Options, General, Item
+tooltips** turns these lines on or off (the same setting as the Recipe Book tab's box), and lays
+them out one per line or side by side, with a preview. **Show who can craft an item on its
+tooltip**, under it, turns off the Can craft lines alone.
 
 Click a recipe for its details in a pane beside the list: the crafted item and the level it needs,
 the skill thresholds, where the recipe comes from, who knows it and its reagents.
@@ -291,6 +292,16 @@ Rank**, sorted in the guild's own rank order. Hover a name for its lowest durabi
 was left, or the guild for the rank. These are read when the character logs in and as you play, so
 a character not played since installing this version shows a dash.
 
+Two more are off until you tick them:
+- **Mail**: how many mails with items or gold each character has waiting, as of its last mailbox
+  visit. Yellow when one expires within 7 days, red when one will be deleted rather than returned.
+  Hover it for when, and the gold in them.
+- **Flight Paths**: how many flight points the character knows, out of those its faction can use
+  (its own and the neutral ones). Hover it for every one, the Eastern Kingdoms beside Kalimdor,
+  north to south: known in green, missing in red. The game only says which ones a character knows
+  while it talks to a flight master, one continent at a time. So a character shows a dash until it
+  opens a flight master's map, and a continent it hasn't opened one on yet is grey in the hover.
+
 The **Skills** tab has every profession and secondary skill. **Lockpicking** and **Comprehension**
 appear once one of your characters has them, so Lockpicking needs a rogue.
 
@@ -311,6 +322,11 @@ total at the bottom of AltStable's window shows the same tooltip.
 
 **Options** > **General** > **Gold** > **Show how your gold moves** turns the changes and the chart
 off. The history is still kept, so turning them back on loses nothing.
+
+Gold can't move between rulesets. **Options** > **General** > **Gold** > **Count only this
+ruleset's gold** makes the gold tooltip, its changes and chart, and the LibDataBroker total below
+count only the characters on the ruleset you're playing; the others show as one line. The total
+at the bottom of AltStable's window stays account-wide.
 
 With **Titan Panel** or another LibDataBroker display, add AltStable to it: it shows the same
 total, and on hover the per-character list and the changes. Left-click opens AltStable,
