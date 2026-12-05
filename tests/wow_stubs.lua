@@ -534,9 +534,8 @@ function Methods.IsEnabled(self) return self._enabled ~= false end
 -- 71037 UIPanelButtonTemplate leaves them; the same nil rule.
 function Methods.SetMotionScriptsWhileDisabled(self, v) self._motionDisabled = not not v; return self end
 function Methods.GetMotionScriptsWhileDisabled(self) return self._motionDisabled == true end
--- Word wrap: on unless turned off; the same nil rule.
-function Methods.SetWordWrap(self, v) self._wrap = not not v; return self end
-function Methods.GetWordWrap(self) return self._wrap ~= false end
+-- Word wrap (SetWordWrap / CanWordWrap, its _wordWrap) is the kit's core's
+-- since WowTestKit#133 (#606). The client has no GetWordWrap.
 -- SetNonSpaceWrap / CanNonSpaceWrap (SimpleFontStringAPI): off by default.
 function Methods.SetNonSpaceWrap(self, v) self._nonSpaceWrap = not not v; return self end
 function Methods.CanNonSpaceWrap(self) return self._nonSpaceWrap == true end
