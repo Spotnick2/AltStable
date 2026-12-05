@@ -45,7 +45,8 @@ $pkgmeta = Get-Content -LiteralPath (Join-Path $RepoRoot ".pkgmeta")
 $libs = @(@{ Name = "LibGlass"; Major = "LibGlass-1.0"; Env = $env:LIBGLASS; EnvName = "LIBGLASS" },
           @{ Name = "LibShowcase"; Major = "LibShowcase-1.0"; Env = $env:LIBSHOWCASE; EnvName = "LIBSHOWCASE" },
           @{ Name = "LibAccountSync"; Major = "LibAccountSync-1.0"; Env = $env:LIBACCOUNTSYNC; EnvName = "LIBACCOUNTSYNC" },
-          @{ Name = "LibMailbox"; Major = "LibMailbox-1.0"; Env = $env:LIBMAILBOX; EnvName = "LIBMAILBOX" })
+          @{ Name = "LibMailbox"; Major = "LibMailbox-1.0"; Env = $env:LIBMAILBOX; EnvName = "LIBMAILBOX" },
+          @{ Name = "LibTaxiTime"; Major = "LibTaxiTime-1.0"; Env = $env:LIBTAXITIME; EnvName = "LIBTAXITIME" })
 foreach ($lib in $libs) {
     $lib.Root = Get-CheckoutRoot -RepoRoot $RepoRoot -Name $lib.Name -EnvValue $lib.Env -Marker "$($lib.Major).xml"
     if (-not (Test-Path -LiteralPath (Join-Path $lib.Root "Tools\deploy.ps1"))) {

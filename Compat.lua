@@ -395,6 +395,17 @@ function API.BindLocation()
     return v
 end
 
+-- The flight master's map (#601): GetAllTaxiNodes for the taxi map open now,
+-- or nil (no flight master's map open, or the call failed).
+function API.TaxiMapNodes()
+    if not (C_TaxiMap and C_TaxiMap.GetAllTaxiNodes and GetTaxiMapID) then return nil end
+    local okMap, mapID = pcall(GetTaxiMapID)
+    if not okMap or type(mapID) ~= "number" or API.IsSecretValue(mapID) then return nil end
+    local ok, nodes = pcall(C_TaxiMap.GetAllTaxiNodes, mapID)
+    if not ok or type(nodes) ~= "table" then return nil end
+    return nodes
+end
+
 ----------------------------------------------------------------------------
 -- Addon loading
 ----------------------------------------------------------------------------

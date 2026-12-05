@@ -2292,6 +2292,82 @@ do
 end
 WoW.reset()
 
+-- The flight points known (#601): read at a flight master, sticky, synced as
+-- text, and cleared when an accepted record no longer carries them.
+WoW.reset()
+do
+    dofile("tests/libtaxitime.lua")
+    LoadTaxiTime()
+    local S = Enum and Enum.FlightPathState
+    local CUR, REACH, UNREACH = S and S.Current or 0, S and S.Reachable or 1, S and S.Unreachable or 2
+    check(T.frame:IsEventRegistered("TAXIMAP_OPENED"), "the core listens for a flight master's map")
+    local guid = UnitGUID("player")
+    AltStableDB = { [guid] = { guid = guid, name = "Live", class = "DRUID", faction = "Alliance",
+                               lastUpdate = WoW.now - 500 } }
+    local open, mapNodes = 1464, nil
+    local saved = { C_TaxiMap = rawget(_G, "C_TaxiMap"), GetTaxiMapID = rawget(_G, "GetTaxiMapID") }
+    C_TaxiMap = { GetAllTaxiNodes = function(map) return map == open and mapNodes or {} end }
+    GetTaxiMapID = function() return open end
+
+    -- Rut'theran: here, Auberdine reachable, Astranaar not, a zzOLD node here.
+    mapNodes = { { nodeID = 27, state = CUR }, { nodeID = 26, state = REACH },
+                 { nodeID = 28, state = UNREACH }, { nodeID = 3208, state = REACH } }
+    local watermark = WoW.now - 100
+    onEvent(T.frame, "TAXIMAP_OPENED")
+    local c = AltStableDB[guid]
+    eq(c.taxi, "26,27", "at a flight master, the ones here and reachable are known")
+    eq(c.taxiRead, "1", "  its continent read")
+    check(c.lastUpdate >= watermark, "  stamped")
+    check(T.SerializeFullDB(false, watermark):find("taxi:26,27", 1, true) ~= nil, "  and the delta carries it")
+
+    -- Later at Auberdine with Rut'theran unreachable: it stays known.
+    c.lastUpdate = WoW.now - 500
+    mapNodes = { { nodeID = 26, state = CUR }, { nodeID = 27, state = UNREACH }, { nodeID = 28, state = REACH } }
+    onEvent(T.frame, "TAXIMAP_OPENED")
+    eq(c.taxi, "26,27,28", "known stays known; Astranaar added")
+    -- The same map again: nothing changed, no stamp.
+    onEvent(T.frame, "TAXIMAP_OPENED")
+    eq(c.lastUpdate, WoW.now, "  (stamped by the change)")
+    c.lastUpdate = WoW.now - 500
+    onEvent(T.frame, "TAXIMAP_OPENED")
+    eq(c.lastUpdate, WoW.now - 500, "the same map again changes nothing, stamps nothing")
+
+    -- The Eastern Kingdoms: Stormwind here.
+    open = 1455
+    mapNodes = { { nodeID = 2, state = CUR }, { nodeID = 4, state = UNREACH } }
+    onEvent(T.frame, "TAXIMAP_OPENED")
+    eq(c.taxi, "2,26,27,28", "a second continent adds its own")
+    eq(c.taxiRead, "0,1", "  and is read too")
+
+    -- No map open (the call answers nothing): nothing changes.
+    mapNodes = nil
+    onEvent(T.frame, "TAXIMAP_OPENED")
+    eq(c.taxi, "2,26,27,28", "no answer: the known stay")
+    GetTaxiMapID = function() error("no map") end
+    onEvent(T.frame, "TAXIMAP_OPENED")
+    eq(c.taxi, "2,26,27,28", "  nor when the map can't be read")
+    rawset(_G, "C_TaxiMap", saved.C_TaxiMap); rawset(_G, "GetTaxiMapID", saved.GetTaxiMapID)
+
+    -- The wire: text, a lone ID included.
+    local wire = T.SerializeChar({ guid = "Player-Tx-2", name = "Tx", class = "MAGE", level = 30,
+                                   taxi = "2,26", taxiRead = "0", lastUpdate = 100 })
+    local back = T.DeserializeChar(wire)
+    eq(back.taxi, "2,26", "the known points ride the wire")
+    eq(back.taxiRead, "0", "  the continents read arrive as text, a lone one too")
+    eq(T.DeserializeChar(T.SerializeChar({ guid = "Player-Tx-3", name = "Tx", taxi = "27", lastUpdate = 1 })).taxi,
+       "27", "  a lone known point stays text")
+
+    AltStableDB = { ["Player-Tx-2"] = { guid = "Player-Tx-2", name = "Tx", class = "MAGE", level = 30,
+                                        taxi = "2,26", taxiRead = "0", lastUpdate = 100 } }
+    T.DeserializeFullDB(T.SerializeChar(
+        { guid = "Player-Tx-2", name = "Tx", class = "MAGE", level = 30, lastUpdate = 200 }
+    ) .. "\n" .. T.CHAR_SEP, "Peer")
+    eq(AltStableDB["Player-Tx-2"].lastUpdate, 200, "a newer record without them is accepted")
+    eq(AltStableDB["Player-Tx-2"].taxi, nil, "  and the old points don't linger")
+    eq(AltStableDB["Player-Tx-2"].taxiRead, nil, "  nor the continents read")
+end
+WoW.reset()
+
 ------------------------------------------------------------
 -- Retired fields (#8)
 ------------------------------------------------------------

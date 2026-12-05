@@ -2814,4 +2814,95 @@ do
     end
 end
 
+------------------------------------------------------------
+-- The Flight Paths column (#601): known of usable, from LibTaxiTime's list
+------------------------------------------------------------
+do
+    dofile("tests/libtaxitime.lua")
+    local LTT = LoadTaxiTime()
+    local nodes = LTT:Nodes()
+    local col
+    for _, x in ipairs(AltStable.Columns) do if x.field == "taxi" then col = x end end
+    check("a Flight Paths column exists", col ~= nil and col.type == "taxi" and col.label == "Flight Paths")
+    check("  hidden until chosen", col and col.defaultHidden == true)
+    check("  on Account Summary, last, after Played",
+          io.open("SheetUI.lua"):read("*a"):find('"lastUpdate","played","taxi",', 1, true) ~= nil)
+    check("the library's list is the one read", AltStable.TaxiNodes() == nodes)
+
+    -- What the faction can use, counted from the library on its own.
+    local usable = { Alliance = 0, Horde = 0 }
+    for _, n in pairs(nodes) do
+        if n.faction == "Neutral" then usable.Alliance = usable.Alliance + 1; usable.Horde = usable.Horde + 1
+        else usable[n.faction] = usable[n.faction] + 1 end
+    end
+    check("  each faction can use fewer than the 71", usable.Alliance < 71 and usable.Horde < 71,
+          usable.Alliance .. "/" .. usable.Horde)
+
+    local function C(t) t.guid = t.guid or "Player-Taxi-1"; t.name = t.name or "T"; t.faction = t.faction or "Alliance"; return t end
+    eq("never at a flight master: no count", AltStable.TaxiCount(C({})), nil)
+    eq("  a dash in the cell (nil here)", AltStable.TaxiText(C({})), nil)
+    eq("  known points but no continent read: still none", AltStable.TaxiCount(C({ taxi = "27" })), nil)
+    local have, total = AltStable.TaxiCount(C({ taxi = "26,27", taxiRead = "1" }))
+    eq("two known, Kalimdor read: 2", have, 2)
+    eq("  of the Alliance's own and the neutral ones", total, usable.Alliance)
+    eq("  the cell", AltStable.TaxiText(C({ taxi = "26,27", taxiRead = "1" })), "2/" .. usable.Alliance)
+    have, total = AltStable.TaxiCount(C({ faction = "Horde", taxi = "26,27,23", taxiRead = "1" }))
+    eq("a Horde character: the Alliance's points don't count", have, 1)
+    eq("  its total is the Horde's", total, usable.Horde)
+    eq("a lone ID relayed as a number still reads", (AltStable.TaxiCount(C({ taxi = 27, taxiRead = 1 }))), 1)
+    local all = {}
+    for id, n in pairs(nodes) do if n.faction ~= "Horde" then all[#all + 1] = id end end
+    eq("every one known: green", AltStable.TaxiText(C({ taxi = table.concat(all, ","), taxiRead = "0,1" })),
+       "|cff20ff20" .. usable.Alliance .. "/" .. usable.Alliance .. "|r")
+    eq("sorted by the count", AltStable.TaxiSortValue(C({ taxi = "26,27", taxiRead = "1" })), 2)
+    eq("  none read: with the blanks", AltStable.TaxiSortValue(C({})), nil)
+
+    -- The hover: two continents side by side, north to south.
+    local title, lines = AltStable.TaxiTooltip(C({ taxi = "26,27", taxiRead = "1" }))
+    eq("the hover's title", title, "Flight points: 2 of " .. usable.Alliance .. " known")
+    check("  a pair per row", type(lines[1]) == "table" and #lines[1] == 2)
+    eq("  Eastern Kingdoms on the left, not read yet", lines[1][1], "Eastern Kingdoms|cff888888 (not read yet)|r")
+    eq("  Kalimdor on the right, read", lines[1][2], "Kalimdor")
+    local right, left = {}, {}
+    for i = 2, #lines do
+        if type(lines[i]) == "table" then
+            if lines[i][2] ~= " " then right[#right + 1] = lines[i][2] end
+            if lines[i][1] ~= " " then left[#left + 1] = lines[i][1] end
+        end
+    end
+    local function At(list, text)
+        for i, v in ipairs(list) do if v:find(text, 1, true) then return i, v end end
+    end
+    local iR, rut = At(right, "Rut'theran Village")
+    local iA, aub = At(right, "Auberdine")
+    local iS, ast = At(right, "Astranaar")
+    eq("  known: green", rut, "|cff20ff20Rut'theran Village, Teldrassil|r")
+    eq("  Auberdine too", aub, "|cff20ff20Auberdine, Darkshore|r")
+    eq("  missing on a continent read: red", ast, "|cffff4040Astranaar, Ashenvale|r")
+    check("  north to south", iR and iA and iS and iR < iA and iA < iS)
+    local _, sw = At(left, "Stormwind")
+    eq("  a continent not read: grey", sw, "|cff888888Stormwind, Elwynn|r")
+    check("  the Horde's points left out", At(right, "Orgrimmar") == nil and At(left, "Undercity") == nil)
+    check("  the neutral ones in", At(right, "Gadgetzan") ~= nil)
+    check("  no zzOLD node", At(right, "zzOLD") == nil and At(left, "zzOLD") == nil)
+    eq("  every usable point listed once", #right + #left, usable.Alliance)
+    check("  and how it is read", lines[#lines]:find("opens a flight master's map", 1, true) ~= nil)
+    title = AltStable.TaxiTooltip(C({}))
+    eq("none read: its title", title, "Flight points: no flight master's map opened yet")
+
+    -- A row.
+    if col then
+        local row = AltStable.CreateRow(nil, 20, { col })
+        AltStable.RenderRow(row, C({}), 1, { col })
+        eq("a row never at a flight master shows a dash", row.cells[1]:GetText(), "|cff888888\226\128\148|r")
+        AltStable.RenderRow(row, C({ taxi = "26,27", taxiRead = "1" }), 1, { col })
+        eq("a row shows known of usable", row.cells[1]:GetText(), "2/" .. usable.Alliance)
+        local t = row.cellTips[1]
+        if t then t:GetScript("OnEnter")(t) end
+        check("  with its hover", t ~= nil and t.line1 == "Flight points: 2 of " .. usable.Alliance .. " known")
+        local drawn = table.concat(WoW.tooltipLines or {}, "\n")
+        check("  drawn as two columns", drawn:find("Eastern Kingdoms|cff888888 (not read yet)|r|Kalimdor", 1, true) ~= nil, drawn)
+    end
+end
+
 WoW.finish("test_scanner", passed, failed)

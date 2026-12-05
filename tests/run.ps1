@@ -41,7 +41,8 @@ try {
     # LibShowcase-1.0 from $env:LIBSHOWCASE, else ..\LibShowcase
     # (tests/libshowcase.lua), and LibAccountSync-1.0 from
     # $env:LIBACCOUNTSYNC, else ..\LibAccountSync (tests/libaccountsync.lua), and
-    # LibMailbox-1.0 from $env:LIBMAILBOX, else ..\LibMailbox (tests/libmailbox.lua).
+    # LibMailbox-1.0 from $env:LIBMAILBOX, else ..\LibMailbox (tests/libmailbox.lua), and
+    # LibTaxiTime-1.0 from $env:LIBTAXITIME, else ..\LibTaxiTime (tests/libtaxitime.lua).
     # They take them as they are; CI loads the
     # .pkgmeta pins. Running against something else is fine (a library change
     # before a pin bump) but must not pass for a check of what ships.
@@ -52,7 +53,8 @@ try {
     foreach ($lib in @(@{ Name = "LibGlass"; Major = "LibGlass-1.0"; Env = $env:LIBGLASS },
                        @{ Name = "LibShowcase"; Major = "LibShowcase-1.0"; Env = $env:LIBSHOWCASE },
                        @{ Name = "LibAccountSync"; Major = "LibAccountSync-1.0"; Env = $env:LIBACCOUNTSYNC },
-                       @{ Name = "LibMailbox"; Major = "LibMailbox-1.0"; Env = $env:LIBMAILBOX })) {
+                       @{ Name = "LibMailbox"; Major = "LibMailbox-1.0"; Env = $env:LIBMAILBOX },
+                       @{ Name = "LibTaxiTime"; Major = "LibTaxiTime-1.0"; Env = $env:LIBTAXITIME })) {
         $marker = "$($lib.Major).xml"
         $root = Get-CheckoutRoot -RepoRoot $RepoRoot -Name $lib.Name -EnvValue $lib.Env -Marker $marker
         if (-not $lib.Env -and (Test-Path -LiteralPath (Join-Path $root $marker))) {

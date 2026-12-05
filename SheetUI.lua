@@ -83,7 +83,7 @@ local SECTIONS = {
         preferH = 400,
         fields = {
             "class","race","level","talentSpec","ilvl",
-            "guild","guildRank","restPercent","money","bags_free","mail_count","durMin","bind","zone","lastUpdate","played",
+            "guild","guildRank","restPercent","money","bags_free","mail_count","durMin","bind","zone","lastUpdate","played","taxi",
         },
     },
     {

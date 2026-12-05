@@ -54,6 +54,7 @@ Lua files at the repo root, loaded in the order listed in `AltStable.toc` (order
 
 `Libs\LibGlass-1.0\LibGlass-1.0.xml` → `Libs\LibShowcase-1.0\LibShowcase-1.0.xml` →
 `Libs\LibAccountSync-1.0\LibAccountSync-1.0.xml` → `Libs\LibMailbox-1.0\LibMailbox-1.0.xml` →
+`Libs\LibTaxiTime-1.0\LibTaxiTime-1.0.xml` →
 `Libs/` (LibStub, CallbackHandler-1.0, LibDataBroker-1.1, LibDeflate, ChatThrottleLib) →
 `Compat.lua` → `Glass.lua` → `Theme.lua` → `Skin.lua` → `Prompt.lua` → `Core.lua` →
 `Scanner.lua` → `Reputations.lua` → `Config.lua` → `Toasts.lua` → `Columns.lua` →
@@ -120,8 +121,9 @@ Lua is first on `PATH`).
   defaults to the path above). It runs every `tests/test_*.lua` from the repo root and exits
   non-zero on failure. The tests need a **LibGlass checkout** (`$env:LIBGLASS`, else
   `..\LibGlass`), a **LibShowcase checkout** (`$env:LIBSHOWCASE`, else `..\LibShowcase`), a
-  **LibAccountSync checkout** (`$env:LIBACCOUNTSYNC`, else `..\LibAccountSync`) and a **LibMailbox
-  checkout** (`$env:LIBMAILBOX`, else `..\LibMailbox`), and fail loudly
+  **LibAccountSync checkout** (`$env:LIBACCOUNTSYNC`, else `..\LibAccountSync`), a **LibMailbox
+  checkout** (`$env:LIBMAILBOX`, else `..\LibMailbox`) and a **LibTaxiTime checkout**
+  (`$env:LIBTAXITIME`, else `..\LibTaxiTime`), and fail loudly
   without them; `run.ps1` warns when one is not at its `.pkgmeta`
   pin. From a git worktree kept elsewhere (a scratch folder has no `..\LibGlass`), the
   checkouts next to the **main** checkout are used, through `git rev-parse --git-common-dir`:
@@ -358,6 +360,26 @@ through `tests/libmailbox.lua`). Its `Summary` over a live scan is ScanMail's ol
   the same terms (looked up, `Ready()`), and take a read only when `scan.resolved` (every row
   back, none withheld, every attachment linked). Currencies are left out; a count below 1 refuses
   the read. A missing count is the library's 1.
+
+## The flight points (LibTaxiTime)
+
+The **Flight Paths** column (#601, hidden until chosen) counts the flight points a character knows
+of those its faction can use. The list is **LibTaxiTime-1.0**'s `LTT:Nodes()` (`..\LibTaxiTime`,
+github.com/Spotnick2/LibTaxiTime, shared with GlassPanel and GlassUnitFrames; embedded like the
+others: `.pkgmeta` external `tag: r3`, its non-dot ignores repeated, gitignored, its XML loaded
+before our files, deployed through its own `Tools\deploy.ps1`, tests load it through
+`tests/libtaxitime.lua`). Only the node list is used, never `AddStore`, so the library's flight
+timer stays off.
+- **Read at a flight master only** (`TAXIMAP_OPENED`, Core's `ReadTaxiMap`): its Current and
+  Reachable nodes are known, and its continent is read. Away from one, nothing says what a
+  character knows (`docs/forever-api-notes.md`, "Flight points").
+- **Known is sticky**: Unreachable is either not discovered or known with no route from here, so a
+  read never removes a node. A point is learned at its own flight master, where it reads Current.
+- **Synced** as `taxi` (the known node IDs, comma-separated) and `taxiRead` (the continents read,
+  0 Eastern Kingdoms, 1 Kalimdor), both in `TEXT_FIELDS`: a lone ID would turn into a number.
+- **Not done:** the request's grey for a zone above the character's level. The client tables carry
+  no zone levels (every zone's `ContentTuningID` is 0 in `UiMap` and `AreaTable`, 71309), so grey
+  means a continent not read yet.
 
 ## Own-account sync (LibAccountSync)
 
