@@ -5874,8 +5874,9 @@ local function CreateFrameIfNeeded()
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:AddLine("Recipe tooltips", 1, 1, 1)
             GameTooltip:AddLine("On a recipe's tooltip, the Recipe Book's lines: who knows it, whose skill "
-                .. "meets it, whose is too low. The same setting as the Recipe Book tab's "
-                .. "\"On item tooltips\" box.", nil, nil, nil, true)
+                .. "meets it, whose is too low. On a crafted item, who can craft it (its own box "
+                .. "below). The same setting as the Recipe Book tab's \"On item tooltips\" box.",
+                nil, nil, nil, true)
             GameTooltip:Show()
         end)
         recipes:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -5898,6 +5899,25 @@ local function CreateFrameIfNeeded()
         wish:HookScript("OnClick", function() refreshAll() end)
         OptDependsOn(wish, recipes)
         AltStable._test.OptWishTooltip = wish
+        Y = Y - 24
+
+        -- Who can craft an item, on its tooltip (#590): on unless turned off.
+        -- A trainer's recipe names every alt with the profession, so a cook
+        -- may want food tooltips without the list. The item search keeps it.
+        local crafters = MakeOptCheckRow("professionsCraftersTooltip", "Show who can craft an item on its tooltip", Y,
+            nil, nil, 20)
+        crafters:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine("Can craft", 1, 1, 1)
+            GameTooltip:AddLine("On a crafted item's tooltip (food, a potion, a bar), the alts that know a "
+                .. "recipe making it. Basic recipes from a trainer list everyone with the "
+                .. "profession.", nil, nil, nil, true)
+            GameTooltip:Show()
+        end)
+        crafters:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        crafters:HookScript("OnClick", function() refreshAll() end)
+        OptDependsOn(crafters, recipes)
+        AltStable._test.OptCraftersTooltip = crafters
         Y = Y - 28
 
         -- The layout (#542): one per line (the default) or side by side.

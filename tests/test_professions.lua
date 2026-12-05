@@ -1566,8 +1566,15 @@ check("a profession only a hidden alt has is not 'nobody has'", tip["AltStable"]
 AltStableProfessionsDB[H].profs[164] = nil
 
 tip = tipFor(118)
-eq("a crafted item lists its crafters across every recipe, once each", tip["Crafted by"], "Alder, Birch")
-eq("a crafted item nobody can make gets no line", tipFor(2456)["Crafted by"], nil)
+eq("a crafted item lists who can craft it across every recipe, once each", tip["Can craft"], "Alder, Birch")
+eq("  under 'Can craft', never 'Crafted by' (#590: that reads as this copy's maker)", tip["Crafted by"], nil)
+eq("a crafted item nobody can make gets no line", tipFor(2456)["Can craft"], nil)
+check("the crafters line is on by default", T.CraftersTooltipOn())
+AltStable.SetConfigValue("professionsCraftersTooltip", false)
+eq("turned off, a crafted item gets no line (#590)", tipFor(118)["Can craft"], nil)
+check("  and a recipe item keeps its lines", next(tipFor(5555)) ~= nil)
+AltStable.SetConfigValue("professionsCraftersTooltip", nil)
+eq("back on, the line is back", tipFor(118)["Can craft"], "Alder, Birch")
 
 -- A recipe on two lines: an alt who knows it through the second is "Known",
 -- whatever the first line's skill (it was judged by the first line only).
