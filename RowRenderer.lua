@@ -597,6 +597,82 @@ function AltStable.MailTooltip(char, now)
 end
 
 ------------------------------------------------------------
+-- Flight Paths (#601): the flight points a character knows, of those its
+-- faction can use (its own and the neutral ones, LibTaxiTime's list). Read at
+-- a flight master, one continent at a time (Core's ReadTaxiMap): a dash until
+-- the character has opened one.
+------------------------------------------------------------
+local TAXI_CONTINENTS = { { id = 0, name = "Eastern Kingdoms" }, { id = 1, name = "Kalimdor" } }
+local TAXI_COLOUR = { known = "|cff20ff20", missing = "|cffff4040", unread = "|cff888888" }
+
+local function TaxiUsable(n, faction)
+    return n.faction == "Neutral" or (faction ~= nil and n.faction == faction)
+end
+
+-- known, total for the character, or nil before its first flight master.
+function AltStable.TaxiCount(char)
+    local nodes = AltStable.TaxiNodes and AltStable.TaxiNodes()
+    if not (nodes and char) or next(AltStable.TaxiIdSet(char.taxiRead)) == nil then return nil end
+    local known, have, total = AltStable.TaxiIdSet(char.taxi), 0, 0
+    for id, n in pairs(nodes) do
+        if TaxiUsable(n, char.faction) then
+            total = total + 1
+            if known[id] then have = have + 1 end
+        end
+    end
+    return have, total
+end
+
+function AltStable.TaxiText(char)
+    local have, total = AltStable.TaxiCount(char)
+    if not have then return nil end
+    local text = have .. "/" .. total
+    if have == total then return TAXI_COLOUR.known .. text .. "|r" end
+    return text
+end
+
+function AltStable.TaxiSortValue(char)
+    return (AltStable.TaxiCount(char))
+end
+
+-- The hover: the two continents side by side, north to south, known green,
+-- missing red, a continent not read yet grey. Lines are { left, right } pairs.
+function AltStable.TaxiTooltip(char)
+    local nodes = AltStable.TaxiNodes and AltStable.TaxiNodes()
+    if not (nodes and char) then return nil, nil end
+    local have, total = AltStable.TaxiCount(char)
+    local known, read = AltStable.TaxiIdSet(char.taxi), AltStable.TaxiIdSet(char.taxiRead)
+    local cols = {}
+    for i, cont in ipairs(TAXI_CONTINENTS) do
+        local list = {}
+        for id, n in pairs(nodes) do
+            if n.continent == cont.id and TaxiUsable(n, char.faction) then list[#list + 1] = n end
+        end
+        table.sort(list, function(a, b)
+            if (a.ns or 0) ~= (b.ns or 0) then return (a.ns or 0) > (b.ns or 0) end
+            return a.id < b.id
+        end)
+        local col = { cont.name .. (read[cont.id] and "" or TAXI_COLOUR.unread .. " (not read yet)|r") }
+        for _, n in ipairs(list) do
+            local c = known[n.id] and TAXI_COLOUR.known
+                or (read[cont.id] and TAXI_COLOUR.missing or TAXI_COLOUR.unread)
+            col[#col + 1] = c .. tostring(n.name) .. "|r"
+        end
+        cols[i] = col
+    end
+    local lines = {}
+    for row = 1, math.max(#cols[1], #cols[2]) do
+        lines[#lines + 1] = { cols[1][row] or " ", cols[2][row] or " " }
+    end
+    lines[#lines + 1] = " "
+    lines[#lines + 1] = "|cff888888Read when this character opens a flight master's map, one continent "
+        .. "at a time.|r"
+    local title = have and ("Flight points: " .. have .. " of " .. total .. " known")
+        or "Flight points: no flight master's map opened yet"
+    return title, lines
+end
+
+------------------------------------------------------------
 -- Gear slot coloring — standard WoW item quality colors
 --   0 Poor      : grey
 --   1 Common    : white
@@ -926,7 +1002,7 @@ local function MakeColumnWidgets(row, col, height)
     or col.field=="level" or col.type=="restXP"
     or col.field=="restPercent" or col.type=="profSkill" or col.type=="bags"
     or col.type=="played" or col.type=="spec" or col.type=="cooldown"
-    or col.type=="durability" or col.type=="guild" or col.type=="mail" then
+    or col.type=="durability" or col.type=="guild" or col.type=="mail" or col.type=="taxi" then
         local tip = CreateFrame("Button", nil, row)
         tip:SetSize(col.width, height)
         -- The Bags tooltip (#346) is built on hover, not at render: the
@@ -958,7 +1034,12 @@ local function MakeColumnWidgets(row, col, height)
             if tip.cdLines then
                 GameTooltip:AddLine(" ", 1,1,1)  -- spacer
                 for _, line in ipairs(tip.cdLines) do
-                    GameTooltip:AddLine(line, 1,1,1)
+                    -- A pair is two columns (the Flight Paths' continents, #601).
+                    if type(line) == "table" then
+                        GameTooltip:AddDoubleLine(line[1], line[2], 1,1,1, 1,1,1)
+                    else
+                        GameTooltip:AddLine(line, 1,1,1)
+                    end
                 end
             end
             GameTooltip:Show()
@@ -1529,6 +1610,14 @@ function AltStable.RenderRow(row, char, index, columns)
             value = AltStable.MailText(char)
             if tip then
                 tip.line1, tip.cdLines = AltStable.MailTooltip(char)
+                tip.line2, tip.line3 = nil, nil
+            end
+        elseif col.type=="taxi"         then
+            -- Flight Paths (#601): known of usable, a dash before the first
+            -- flight master; the hover lists them by continent.
+            value = AltStable.TaxiText(char) or DASH
+            if tip then
+                tip.line1, tip.cdLines = AltStable.TaxiTooltip(char)
                 tip.line2, tip.line3 = nil, nil
             end
         elseif col.type=="location"     then

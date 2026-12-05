@@ -2721,3 +2721,25 @@ answers what the synced-fields plan (#508) needed to know.
     between `TIME_UNTIL_DELETED` and `TIME_UNTIL_RETURNED`.
 - **XP lock: none.** `IsXPUserDisabled()` was `false` on both characters, and Wowhead Forever lists
   neither XP-lock NPC (Behsten, Slahtz). #516 was closed on this.
+
+## Flight points: known only at a flight master — MEASURED (1.60.1.71309, #601)
+
+Probe `/fp steps as taxi` (branch `probe/601-taxi`, 2 revisions), on an Alliance level-11 night elf
+at Rut'theran (taxi map 1464).
+
+- **Away from a flight master**, `C_TaxiMap.GetTaxiNodesForMap(uiMapID)` answers on Kalimdor
+  (**1414**) and the Eastern Kingdoms (**1415**): 74 nodes, both factions' and the neutral ones,
+  each with its `faction`. **`isUndiscovered` is false on every one**, Gadgetzan and Everlook
+  included, so it can't say what a character knows. The world map draws every point.
+- **At a flight master**, `C_TaxiMap.GetAllTaxiNodes(GetTaxiMapID())` lists the faction's whole
+  continent (19 nodes): the one here **Current**, the ones with a route from here **Reachable**,
+  the rest **Unreachable** (17, which Blizzard's flight map hides, `FM_FlightPathDataProvider.lua`).
+  `TaxiNodeGetType` per slot says **DISTANT** for the Unreachable ones, not Classic's NONE. No call
+  tells a node known with no route from here apart from one not discovered.
+- **So known is read at each flight master and kept** (a point is learned at its own flight master,
+  where it reads Current). `TAXI_NODE_STATUS_CHANGED` didn't fire in either run (nothing learned).
+- **The real nodes:** the client lists exactly the `TaxiNodes` rows on continents 0 and 1 with a
+  faction bit in `Flags` (`& 1` Alliance, `& 2` Horde, both neutral), plus three `zzOLD...`
+  leftovers: 71 real ones. LibTaxiTime r3's `Nodes()` is that list (LibTaxiTime#8).
+- **No zone levels in the client tables:** every zone's `ContentTuningID` is 0 in `UiMap` and
+  `AreaTable` (71309). `C_Map.GetMapLevels` is not measured.

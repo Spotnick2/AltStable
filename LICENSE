@@ -56,6 +56,11 @@ terms and remains the work of its authors:
                            Fetched at build time, not kept in this
                            repository. It bundles its own copy of LibStub.
 
+  Libs/LibTaxiTime-1.0     LibTaxiTime-1.0, copyright (c) 2026 Spotnick2.
+                           MIT License; its own LICENSE ships beside it.
+                           Fetched at build time, not kept in this
+                           repository. It bundles its own copy of LibStub.
+
   Libs/CallbackHandler-1.0 CallbackHandler-1.0, by Nevcairiel and the Ace3
                            Development Team. BSD License, full text in
                            Libs/CallbackHandler-1.0/LICENSE.txt.

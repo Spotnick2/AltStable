@@ -1230,7 +1230,10 @@ end
 -- player or the game chooses, which may be all digits (#515; zones for the
 -- same reason, #395). An older build still turns them into numbers when it
 -- relays them; accepted.
-local TEXT_FIELDS = { guild = true, guildRank = true, zone = true, subzone = true }
+-- The flight points (#601) too: a lone node ID or continent ("2", "0") would
+-- otherwise turn into a number.
+local TEXT_FIELDS = { guild = true, guildRank = true, zone = true, subzone = true,
+                      taxi = true, taxiRead = true }
 
 local function DeserializeChar(msg)
 
@@ -1621,6 +1624,75 @@ end
 -- writes (LiveBump). A merge never does - it replaces records - so incoming
 -- data can't make us announce a change. test_comm fails on a direct
 -- `lastUpdate = time()` anywhere else.
+------------------------------------------------------------
+-- The flight points a character knows (#601, the Flight Paths column)
+--
+-- Read at a flight master only. Away from one, the world map's
+-- C_TaxiMap.GetTaxiNodesForMap lists every node with isUndiscovered=false,
+-- known or not (probe, 1.60.1.71309). At one, GetAllTaxiNodes lists the
+-- faction's whole continent: Current (this one) and Reachable are known;
+-- Unreachable is not discovered, or known with no route from here, and no
+-- call tells those apart (TaxiNodeGetType says DISTANT for both). So known is
+-- sticky: flight points are never unlearned, and a point is learned at its
+-- own flight master, where it reads Current.
+--
+-- char.taxi: the known node IDs, ascending, comma-separated. char.taxiRead:
+-- the continents (LibTaxiTime's: 0 Eastern Kingdoms, 1 Kalimdor) whose
+-- flight map the character has opened. Both synced, as text (TEXT_FIELDS).
+------------------------------------------------------------
+
+-- "2,4,6" (or a number, from an older build's relay) as a set of numbers.
+function AltStable.TaxiIdSet(s)
+    local set = {}
+    if type(s) == "number" or type(s) == "string" then
+        for id in tostring(s):gmatch("%d+") do set[tonumber(id)] = true end
+    end
+    return set
+end
+
+local function TaxiIdList(set)
+    local ids = {}
+    for id in pairs(set) do ids[#ids + 1] = id end
+    if #ids == 0 then return nil end
+    table.sort(ids)
+    return table.concat(ids, ",")
+end
+
+-- LibTaxiTime's flight points (r3), keyed by node ID; nil without the library
+-- (a broken install), or a copy too old to have them.
+function AltStable.TaxiNodes()
+    local LTT = LibStub and LibStub("LibTaxiTime-1.0", true)
+    if not (LTT and type(LTT.Nodes) == "function") then return nil end
+    local ok, nodes = pcall(LTT.Nodes, LTT)
+    return ok and type(nodes) == "table" and next(nodes) ~= nil and nodes or nil
+end
+
+-- nodes: GetAllTaxiNodes' list at a flight master; libNodes: TaxiNodes().
+-- Adds the known ones to the character's and marks the flight master's
+-- continent read. Returns true when the record changed.
+function AltStable.ReadTaxiMap(char, nodes, libNodes)
+    if type(char) ~= "table" or type(nodes) ~= "table" or type(libNodes) ~= "table" then return false end
+    local S = Enum and Enum.FlightPathState
+    local current = S and S.Current or 0
+    local reachable = S and S.Reachable or 1
+    local known, read = AltStable.TaxiIdSet(char.taxi), AltStable.TaxiIdSet(char.taxiRead)
+    for _, node in ipairs(nodes) do
+        local id = type(node) == "table" and tonumber(node.nodeID)
+        local n = id and libNodes[id]
+        if n and node.state == current then
+            known[id] = true
+            -- The continent read: the one this flight master stands on.
+            if tonumber(n.continent) then read[tonumber(n.continent)] = true end
+        elseif n and node.state == reachable then
+            known[id] = true
+        end
+    end
+    local taxi, taxiRead = TaxiIdList(known), TaxiIdList(read)
+    if taxi == char.taxi and taxiRead == char.taxiRead then return false end
+    char.taxi, char.taxiRead = taxi, taxiRead
+    return true
+end
+
 function AltStable.TouchCharacter(guid)
     if guid and AltStableDB[guid] then
         AltStableDB[guid].lastUpdate = time()
@@ -1763,6 +1835,8 @@ local function ClearSyncedStateFields(t)
     t.favor = nil
     -- Hearthstone (#371): absent from an older peer's record = unknown.
     t.bind = nil
+    -- The flight points known (#601): the same.
+    t.taxi = nil; t.taxiRead = nil
     -- Time played (#378): the same.
     t.played = nil; t.playedLevel = nil
     -- The Legacy talents (#500): the same.
@@ -3767,6 +3841,7 @@ frame:RegisterEvent("PLAYER_MONEY")
 frame:RegisterEvent("CURRENCY_DISPLAY_UPDATE")   -- Merchant's Favor (#270)
 frame:RegisterEvent("BAG_UPDATE_DELAYED")        -- bag space (#346)
 frame:RegisterEvent("HEARTHSTONE_BOUND")         -- the hearthstone was set (#371)
+frame:RegisterEvent("TAXIMAP_OPENED")            -- a flight master's map: the flight points known (#601)
 frame:RegisterEvent("BANKFRAME_OPENED")
 frame:RegisterEvent("BANKFRAME_CLOSED")
 frame:RegisterEvent("BANK_TABS_CHANGED")
@@ -4687,6 +4762,17 @@ frame:SetScript("OnEvent", function(self, event, ...)
         local bind = char and AltStable.API.BindLocation()
         if bind and bind ~= char.bind then
             char.bind = bind
+            if AltStable.TouchCharacter then AltStable.TouchCharacter(guid) end
+            if AltStable.RefreshSheet then AltStable.RefreshSheet() end
+        end
+        return
+    end
+
+    -- A flight master's map (#601): the flight points this character knows.
+    if event == "TAXIMAP_OPENED" then
+        local guid = UnitGUID("player")
+        local char = guid and AltStableDB[guid]
+        if char and AltStable.ReadTaxiMap(char, AltStable.API.TaxiMapNodes(), AltStable.TaxiNodes()) then
             if AltStable.TouchCharacter then AltStable.TouchCharacter(guid) end
             if AltStable.RefreshSheet then AltStable.RefreshSheet() end
         end

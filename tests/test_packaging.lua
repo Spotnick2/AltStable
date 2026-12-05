@@ -223,6 +223,7 @@ check("Loremaster moves to its own folder",
     dofile("tests/libshowcase.lua")
     dofile("tests/libaccountsync.lua")
     dofile("tests/libmailbox.lua")
+    dofile("tests/libtaxitime.lua")
     -- Line by line: a pattern that eats the newline on both sides skips every
     -- other entry.
     local function entries(block)
@@ -240,7 +241,8 @@ check("Loremaster moves to its own folder",
     for _, lib in ipairs({ { "LibGlass", "LibGlass-1.0", LibGlassRoot },
                            { "LibShowcase", "LibShowcase-1.0", LibShowcaseRoot },
                            { "LibAccountSync", "LibAccountSync-1.0", LibAccountSyncRoot },
-                           { "LibMailbox", "LibMailbox-1.0", LibMailboxRoot } }) do
+                           { "LibMailbox", "LibMailbox-1.0", LibMailboxRoot },
+                           { "LibTaxiTime", "LibTaxiTime-1.0", LibTaxiTimeRoot } }) do
         local name, major, root = lib[1], lib[2], lib[3]
         local libPkg = read(root() .. "/.pkgmeta") or ""
         local libIgnore = libPkg:match("ignore:%s*\n(.*)$") or ""
@@ -286,6 +288,11 @@ do
     check("the TOC loads LibMailbox's XML", mailbox ~= nil)
     check("  before the addon's own files", mailbox ~= nil and order["Compat.lua"] ~= nil
           and mailbox < order["Compat.lua"] and mailbox < order["Core.lua"])
+    -- The Flight Paths column (#601) reads its flight points from LibTaxiTime.
+    local taxi = order[ [[Libs\LibTaxiTime-1.0\LibTaxiTime-1.0.xml]] ]
+    check("the TOC loads LibTaxiTime's XML", taxi ~= nil)
+    check("  before the addon's own files", taxi ~= nil and order["Compat.lua"] ~= nil
+          and taxi < order["Compat.lua"] and taxi < order["Core.lua"])
 end
 
 check("CHANGELOG.md exists", read("CHANGELOG.md") ~= nil)

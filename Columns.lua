@@ -133,6 +133,12 @@ AltStable.Columns = {
     { label="Mail",        field="mail_count",  width=40,  align="RIGHT", type="mail",       group="always",
       defaultHidden=true, orderWords={ "fewest first", "most first" },
       sortValue=function(c, now) return AltStable.MailSortValue and AltStable.MailSortValue(c, now) or nil end },
+    -- Flight Paths (#601): the flight points known, of those the faction can
+    -- use, read at a flight master (Core's ReadTaxiMap). Hidden until chosen.
+    -- A dash before the first flight master sorts with the blanks.
+    { label="Flight Paths", field="taxi",   width=60,  align="RIGHT", type="taxi",       group="always",
+      defaultHidden=true, orderWords={ "fewest first", "most first" },
+      sortValue=function(c) return AltStable.TaxiSortValue and AltStable.TaxiSortValue(c) or nil end },
     -- Durability (#508): the lowest worn item, red below 25 %, orange below
     -- 50 %. Unknown (nothing read yet) sorts last.
     { label="Durability",  field="durMin",      width=70,  align="RIGHT", type="durability", group="always",
