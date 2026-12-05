@@ -391,6 +391,12 @@ and it doesn't try to match every Altoholic feature.
 Raid lockouts come from the game's saved-instance list, which is read at login. Where something
 is missing, the tab says what to open.
 
+After an update, the first login opens a **What's new** window with that version's changes
+(every version you skipped, newest first), once things are quiet: a few seconds after the loading
+screen, and never in combat. **Don't show this again** stops it, **Options** > **General** >
+**What's new** brings it back, and `/alts whatsnew` (or that page's button) opens it whenever you
+like.
+
 ## Multiple accounts and sync
 
 Sync swaps the recorded characters between copies of AltStable. Both sides need AltStable
@@ -515,6 +521,7 @@ The Companion has its own **Check for updates** under **Help → About**.
 | `/alts account` &lt;n&gt; | This account's number in the sheet |
 | `/alts tooltip` [ignore / unignore &lt;item&gt;] | Items whose tooltips get no counts (shift-click the item) |
 | `/alts export` | Every character as a spreadsheet: press Ctrl+C, then paste into cell A1 of a Google Sheet |
+| `/alts whatsnew` | What changed in the latest versions |
 | `/alts config` | Options (also a right-click on the minimap button) |
 
 ## Reporting a problem

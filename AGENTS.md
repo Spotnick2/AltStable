@@ -58,7 +58,7 @@ Lua files at the repo root, loaded in the order listed in `AltStable.toc` (order
 `Libs/` (LibStub, CallbackHandler-1.0, LibDataBroker-1.1, LibDeflate, ChatThrottleLib) →
 `Compat.lua` → `Glass.lua` → `Theme.lua` → `Skin.lua` → `Prompt.lua` → `Core.lua` →
 `Scanner.lua` → `Reputations.lua` → `Config.lua` → `Toasts.lua` → `Columns.lua` →
-`Cooldowns.lua` → `RowRenderer.lua` → `CharacterMenu.lua` → `ItemActions.lua` → `Appearance.lua` → `SheetUI.lua` → `Capture.lua` → `AutoCapture.lua` → `GoldTooltip.lua` → `PublicAPI.lua` → `Broker.lua` → `Export.lua`.
+`Cooldowns.lua` → `RowRenderer.lua` → `CharacterMenu.lua` → `ItemActions.lua` → `Appearance.lua` → `SheetUI.lua` → `Capture.lua` → `AutoCapture.lua` → `GoldTooltip.lua` → `PublicAPI.lua` → `Broker.lua` → `Export.lua` → `Search.lua` → `Releases.lua` → `WhatsNew.lua`.
 
 `ItemActions.lua` (`AltStable.Items`, #584) is every item's hover, clicks, menu and link popup.
 A view that shows an item hands it a spec (`{ link, itemString, id, unit, slot }`) and uses
@@ -360,6 +360,24 @@ through `tests/libmailbox.lua`). Its `Summary` over a live scan is ScanMail's ol
   the same terms (looked up, `Ready()`), and take a read only when `scan.resolved` (every row
   back, none withheld, every attachment linked). Currencies are left out; a count below 1 refuses
   the read. A missing count is the library's 1.
+
+## What's new after an update (WhatsNew.lua)
+
+A window with the release notes, once, the first time an account logs in after an update (#511,
+taken from ParsePartout's #45). Never on a fresh install (no characters saved at our
+`ADDON_LOADED`), a downgrade or a dev build (`dev-<sha>`); a copy deployed with
+`Tools/deploy.ps1 -Version v1.22.0` (its TOC gets `## X-Dev: 1`) opens it but writes nothing.
+It waits for a quiet moment: 5 s after the last loading screen, out of combat.
+- **`AltStableConfig.whatsNewSeen`** is the newest version whose notes the account has had,
+  written only when the window opens. An account from before the window gets the running
+  release's notes only; several releases skipped show them all, newest first. **`whatsNew`**
+  `false` is "Don't show this again" (the Options box, General > What's new). Neither is synced.
+- **The notes are `Releases.lua`**, generated from `CHANGELOG.md` by `Tools\releases.lua` (the
+  newest 10 releases, the summary without its build and sync lines, and the sections but
+  AltStable Companion and For addon authors). **Run `lua Tools\releases.lua` after every
+  changelog edit**: `test_whatsnew` fails while they disagree. `CHANGELOG.md` itself doesn't ship.
+- `/alts whatsnew` and the Options button open it by hand: the notes still waiting, else the
+  three newest releases.
 
 ## The flight points (LibTaxiTime)
 

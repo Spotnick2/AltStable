@@ -469,7 +469,10 @@ fail `check`, and tags older than v0.15.0 have no `X-Wago-ID` and fail `wago`. T
 `C:\Projects\WoW\References\Docs\RELEASING.md`.
 
 1. Update `CHANGELOG.md` — it is the release notes. The tag's section must be headed exactly
-   `## vX.Y.Z` (the tag name).
+   `## vX.Y.Z` (the tag name). Then **regenerate the What's new window's notes**:
+   `lua Tools\releases.lua` writes `Releases.lua` from it (#511), and `test_whatsnew` fails while
+   the two disagree. The window shows the summary paragraph and the New / Changed / Fixed
+   sections, so write them for players.
 2. `git tag -a vX.Y.Z -m "..."` and `git push origin vX.Y.Z`, with a version that has not been
    used before (`git tag -l` lists them).
 3. The tag name sets the release type: a bare `vX.Y.Z` publishes as a **release**, `-beta` as a
