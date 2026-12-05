@@ -183,8 +183,8 @@ do
     eq("  the sheet's own", surface and surface._colorTexture and surface._colorTexture[1],
        AltStable.SkinDataColor()[1])
     eq("  inside the window's corners", surface and surface:GetMaskTexture(1), Window()._glass.mask)
-    check("a row's item name stays on one line", not Window().rows[1].name:GetWordWrap())
-    check("  and its holders line", not Window().rows[1].who:GetWordWrap())
+    check("a row's item name stays on one line", not Window().rows[1].name:CanWordWrap())
+    check("  and its holders line", not Window().rows[1].who:CanWordWrap())
     check("an uncached name is asked for", Requested(102))
     check("a cached one isn't", not Requested(101))
     Type("l")

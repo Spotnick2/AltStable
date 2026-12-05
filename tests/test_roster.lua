@@ -2487,24 +2487,24 @@ do
                   table.sort(t); return t end)(), "+"))
         check("  and not on a bare RIGHT, which would collapse it", not points.RIGHT)
         -- The stub has to MODEL wrapping for the line above to mean anything:
-        -- a chaining no-op leaves GetWordWrap returning the frame itself,
+        -- a chaining no-op leaves CanWordWrap returning the frame itself,
         -- which is truthy, and the assertion passes either way. Pinned here
         -- rather than assumed.
         local scratch = CreateFrame("Frame"):CreateFontString()
         scratch:SetWordWrap(false)
-        eq("wrapping is real state in the stubs", scratch:GetWordWrap(), false)
+        eq("wrapping is real state in the stubs", scratch:CanWordWrap(), false)
         scratch:SetWordWrap(true)
-        eq("  both ways", scratch:GetWordWrap(), true)
+        eq("  both ways", scratch:CanWordWrap(), true)
         -- And nil is FALSE, not "leave it alone". These take a boolean, so a
         -- missing argument is a falsy one - the stub wrote `v ~= false`, which
         -- turned SetWordWrap(nil) into SetWordWrap(true) and made a caller
         -- passing a nil flag by mistake look correct here and do the opposite in
         -- game.
         scratch:SetWordWrap(nil)
-        eq("  and nil turns it off, as the client does", scratch:GetWordWrap(), false)
+        eq("  and nil turns it off, as the client does", scratch:CanWordWrap(), false)
         -- Untouched is still ON, which is what a fresh FontString is.
         eq("  while a fresh one wraps",
-           CreateFrame("Frame"):CreateFontString():GetWordWrap(), true)
+           CreateFrame("Frame"):CreateFontString():CanWordWrap(), true)
 
         -- A FontString's height is TEXT-DEPENDENT, and empty means zero.
         --
@@ -2559,7 +2559,7 @@ do
               c[1] == 0.25 and c[2] == 0.5 and c[3] == 0.75, tostring(c[1]))
 
         check("  and wrapping is on for the reason line",
-              none:GetWordWrap() == true)
+              none:CanWordWrap() == true)
     end
 
     -- The gear icons themselves.

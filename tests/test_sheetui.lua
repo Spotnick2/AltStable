@@ -3384,7 +3384,7 @@ do
         eq("  saying which tab", st:GetText(), sheetBtn.lbl:GetText())
         local _, rr = st:GetPoint(2)
         check("  and stopping short of Columns", rr == T.colBtn)
-        check("  cut short, never wrapped", st._wrap == false)
+        check("  cut short, never wrapped", st._wordWrap == false)
         pbtn:GetScript("OnClick")(pbtn)
         eq("  a plugin tab: its name", st:GetText(), "Test 150")
         _, rr = st:GetPoint(2)
@@ -6647,7 +6647,7 @@ do
     local wrapped = false
     for i = 1, F.rtip.n do
         local r = F.rtip.lines[i].right
-        if r:IsShown() and r:GetWordWrap() and (r:GetWidth() or 0) > 0 then wrapped = true end
+        if r:IsShown() and r:CanWordWrap() and (r:GetWidth() or 0) > 0 then wrapped = true end
     end
     check("  the right-hand text wraps in what is left", wrapped)
     -- The page shrinking under an open preview (its OnSizeChanged runs Layout
