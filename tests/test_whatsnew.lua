@@ -271,6 +271,36 @@ W.Open()
 check("by hand with notes waiting: those", W.IsShown() and versions(T.showing()) == AltStable.RELEASES[1].version)
 eq("  seen", AltStableConfig.whatsNewSeen, CUR)
 
+-- The game UI hidden (the sheet's camera presentation hides UIParent): the
+-- window is lifted out from under it, by hand and after an update, and goes
+-- back under it once closed (Codex review of #621).
+do
+    local lifted = {}
+    AltStable.IsGameUIHidden = function() return true end
+    AltStable.LiftAboveHiddenUI = function(f, state, strata)
+        lifted[#lifted + 1] = { state = state, strata = strata }
+        if state then f:SetParent(nil) else f:SetParent(UIParent) end
+    end
+    login({ db = ALT, config = { whatsNewSeen = PREV } }, CUR)
+    UIParent:Hide()
+    WoW.flushTimers()
+    check("UI hidden, after an update: the window is visible", T.frame():IsVisible())
+    eq("  lifted to DIALOG", lifted[#lifted] and lifted[#lifted].strata, "DIALOG")
+    eq("  and counted as seen", AltStableConfig.whatsNewSeen, CUR)
+    T.frame():Hide()
+    check("  closed: back under UIParent", lifted[#lifted].state == false and T.frame():GetParent() == UIParent)
+    W.Open()
+    check("UI hidden, by hand: visible too", T.frame():IsVisible())
+    T.frame():Hide()
+    AltStable.IsGameUIHidden = function() return false end
+    W.Open()
+    check("UI shown: not lifted", lifted[#lifted].state == false and T.frame():GetParent() == UIParent)
+    UIParent:Show()
+    check("  and visible with it", T.frame():IsVisible())
+    T.frame():Hide()
+    AltStable.IsGameUIHidden, AltStable.LiftAboveHiddenUI = nil, nil
+end
+
 -- No notes at all (an empty table): by hand says so.
 local saved = AltStable.RELEASES
 AltStable.RELEASES = {}

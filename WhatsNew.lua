@@ -215,6 +215,10 @@ local function Build()
 
     -- The tick is read again on every show: Options can change it meanwhile.
     f:SetScript("OnShow", function() WhatsNew.Refresh() end)
+    -- Back under UIParent once closed, as the export window does (#434).
+    f:SetScript("OnHide", function(self)
+        if AltStable.LiftAboveHiddenUI then AltStable.LiftAboveHiddenUI(self, false) end
+    end)
     return f
 end
 
@@ -229,7 +233,15 @@ end
 function WhatsNew.Show(list)
     if not frame then frame = Build() end
     showing = list
+    -- With the game UI hidden (the sheet's camera presentation), a child of
+    -- UIParent is invisible whatever its strata: lifted out first, to DIALOG
+    -- as the item search is, the sheet's (Codex review of #621).
+    if AltStable.LiftAboveHiddenUI and AltStable.IsGameUIHidden then
+        AltStable.LiftAboveHiddenUI(frame, AltStable.IsGameUIHidden(), "DIALOG")
+    end
     if frame:IsShown() then WhatsNew.Refresh() else frame:Show() end
+    -- Above the sheet: both are DIALOG and toplevel, the last raised wins.
+    if frame.Raise then frame:Raise() end
     frame.scroll:SetVerticalScroll(0)
 end
 
