@@ -4867,6 +4867,17 @@ do
     end
     AltStableConfig.professionsWishTooltip = nil
 
+    -- Who can craft an item, on its tooltip (#590): on unless turned off.
+    local oc = T.OptCraftersTooltip
+    check("the crafters tooltip option shows checked by default", oc and oc:GetChecked())
+    if oc then
+        oc:SetChecked(false); oc:GetScript("OnClick")(oc)
+        eq("  turned off, it is saved off", AltStableConfig.professionsCraftersTooltip, false)
+        oc:SetChecked(true); oc:GetScript("OnClick")(oc)
+        eq("  and back on", AltStableConfig.professionsCraftersTooltip, true)
+    end
+    AltStableConfig.professionsCraftersTooltip = nil
+
     AltStableDB = savedDB
     AltStableConfig.sheetSort = nil
     T.ForgetSessionSorts()
@@ -5994,6 +6005,7 @@ do
     eq("  the item counts", On(T.OptItemCounts), pages.general)
     eq("  with their faction and ruleset options", On(T.OptTooltipFilter.faction), pages.general)
     eq("  the wishlist on recipe tooltips", On(T.OptWishTooltip), pages.general)
+    eq("  who can craft an item", On(T.OptCraftersTooltip), pages.general)
     eq("  and mail tracking", On(T.OptWarbandMail), pages.general)
     eq("  and the game windows' tabs", On(T.OptDrawerTabs and T.OptDrawerTabs.character), pages.general)
     eq("the skin is on Appearance", On(T.skinBtns[1]), pages.appearance)
@@ -6593,6 +6605,7 @@ do
     F.refresh()
     check("the recipe box shows on, unset", F.recipes:GetChecked())
     eq("  who wants a recipe hangs under it", AltStable._test.OptWishTooltip.parentRow, F.recipes)
+    eq("  and who can craft an item (#590)", AltStable._test.OptCraftersTooltip.parentRow, F.recipes)
     check("one per line is chosen, unset", F.recipeRadios[1]:GetChecked() and not F.recipeRadios[2]:GetChecked())
     local t = P(F.rtipText())
     check("the preview has a recipe", F.rtip:IsShown() and t:find("Pattern: Mooncloth", 1, true) ~= nil, t)

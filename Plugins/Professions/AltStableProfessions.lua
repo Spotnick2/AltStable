@@ -1060,7 +1060,7 @@ end
 -- Who can craft what, for the core's item search (#503), in one pass:
 --   { [itemID] = { crafters = { { guid, name, class, line } }, aliases = { name } } }
 -- A crafter is a character the sheet lists (named, not hidden) who KNOWS a
--- recipe making the item - Verdict's "known", the "Crafted by" tooltip's
+-- recipe making the item - Verdict's "known", the "Can craft" tooltip's
 -- rule; a partial scan's learned recipe is known too. One entry per
 -- character however many of its recipes make it, `line` the profession's name.
 -- `aliases`: the recipes' own names, so "Transmute" finds Arcanite Bar. A name
@@ -1503,7 +1503,9 @@ end
 --   Meets skill    complete scan, the skill, not known - skill ONLY
 --   Skill too low  complete scan, not known, under the requirement
 --   Not scanned    owners of the profession we cannot speak for
--- On a crafted item: Crafted by, across every recipe that makes it.
+-- On a crafted item: Can craft, across every recipe that makes it, unless
+-- turned off (#590). Not "Crafted by": that reads as the one who made this
+-- copy, and a trainer's recipe names every alt with the profession.
 -- Hidden characters are left out, as everywhere in the tab.
 ------------------------------------------------------------
 
@@ -1515,6 +1517,11 @@ local VERDICT_RANK = { known = 5, meets = 4, low = 3, unknown = 2, unscanned = 1
 -- The "Wanted by" line, on unless turned off in Options (#271).
 local function WishTooltipOn()
     return not (AltStableConfig and AltStableConfig.professionsWishTooltip == false)
+end
+
+-- The "Can craft" line on a crafted item, on unless turned off in Options (#590).
+local function CraftersTooltipOn()
+    return not (AltStableConfig and AltStableConfig.professionsCraftersTooltip == false)
 end
 
 -- A group of characters for the tooltip (#542): { label, names = { { name,
@@ -1592,6 +1599,7 @@ local function TooltipGroups(itemID)
         if #groups.unscanned > 0 then out[#out + 1] = Group("Not scanned", groups.unscanned) end
     end
 
+    if not CraftersTooltipOn() then return out end
     local crafters, seen = {}, {}
     for _, id in ipairs(byOutput[itemID] or {}) do
         local r = Data()[id]
@@ -1606,7 +1614,7 @@ local function TooltipGroups(itemID)
             end
         end
     end
-    if #crafters > 0 then out[#out + 1] = Group("Crafted by", crafters) end
+    if #crafters > 0 then out[#out + 1] = Group("Can craft", crafters) end
     return out
 end
 
@@ -2704,7 +2712,7 @@ end
 local function WishExports(t)
     t.Wants, t.CanWish, t.SetWish, t.ClearLearnedWishes = Wants, CanWish, SetWish, ClearLearnedWishes
     t.ParseWish, t.StarState, t.StarOnClick, t.StarOnEnter = ParseWish, StarState, StarOnClick, StarOnEnter
-    t.WishTooltipOn, t.FILTERS = WishTooltipOn, FILTERS
+    t.WishTooltipOn, t.CraftersTooltipOn, t.FILTERS = WishTooltipOn, CraftersTooltipOn, FILTERS
     t.DetailLines, t.ItemInfo, t.itemInfoAsked = DetailLines, ItemInfo, itemInfoAsked
     t.Pane = function() return pane end
     return t
