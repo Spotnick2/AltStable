@@ -391,9 +391,10 @@ and it doesn't try to match every Altoholic feature.
 Raid lockouts come from the game's saved-instance list, which is read at login. Where something
 is missing, the tab says what to open.
 
-After an update, the first login opens a **What's new** window with that version's changes
-(every version you skipped, newest first), once things are quiet: a few seconds after the loading
-screen, and never in combat. **Don't show this again** stops it, **Options** > **General** >
+After an update, the first login opens a **What's new** window with that version's changes, once
+things are quiet: a few seconds after the loading screen, and never in combat. It remembers the
+last version you saw, so an update that skips versions shows each one since, newest first (up to
+the last ten releases; the first update with the window, 1.22.0, shows only its own). **Don't show this again** stops it, **Options** > **General** >
 **What's new** brings it back, and `/alts whatsnew` (or that page's button) opens it whenever you
 like.
 

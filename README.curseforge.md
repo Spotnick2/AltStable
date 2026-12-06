@@ -96,8 +96,8 @@ Playing both at once? They can stay in step as you play.
 ## New in 1.22
 
 **See what changed.** After an update, a What's new window shows the new version's changes, once,
-at a quiet moment and never in combat. Skipped a few versions? It shows them all. Type
-`/alts whatsnew` to see it again.
+at a quiet moment and never in combat. From now on, skip a few versions and it shows each one you
+missed. Type `/alts whatsnew` to see it again.
 
 **One look.** The export window now wears the same theme as the rest of AltStable.
 

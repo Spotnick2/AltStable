@@ -2,8 +2,7 @@
 
 ## v1.22.0 - 2026-12-06
 
-A **What's new** window: after an update, the first login shows what changed, every version you
-skipped included. Also a fix for an **error in the gold tooltip's chart**, and the export window
+A **What's new** window: after an update, the first login shows what changed. Also a fix for an **error in the gold tooltip's chart**, and the export window
 now follows the theme you picked. Built for client 1.60.1.71309, the live build. v1.22.0 syncs
 with everything v1.21.0 does.
 
@@ -21,8 +20,10 @@ It can also keep your characters in a Google Sheet in your own Google Drive. Get
 ### New
 
 - **What's new after an update** ([#511](https://github.com/Spotnick2/AltStable/issues/511)): the first login after an update opens a
-  window with that version's changes, every version you skipped included, newest first. It waits
-  for a quiet moment: a few seconds after the loading screen, and never in combat.
+  window with that version's changes. It waits for a quiet moment: a few seconds after the loading
+  screen, and never in combat.
+  - This time it shows 1.22.0's notes. From now on it remembers the last version you saw, so an
+    update that skips versions shows each one since, newest first (up to the last ten releases).
   - **Don't show this again** turns it off. **Options** > **General** > **What's new** turns it back
     on, and that page's button or `/alts whatsnew` opens it whenever you like.
   - It shows nothing after a fresh install, and follows the theme you picked in Options.
