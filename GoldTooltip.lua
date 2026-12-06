@@ -148,6 +148,15 @@ local function ChartFrame(tt)
     f.dot:SetColorTexture(1, .82, 0, 1)
     f.dot:SetSize(5, 5)
     f.lines = {}
+    -- Its size never changes, so it answers it itself. Blizzard's insert reads
+    -- the frame's height before it adds its rows and its width after it has
+    -- anchored it to the tooltip (71309), and the client gives both as secret
+    -- while the frame's anchoring is secret (the shared GameTooltip, after a
+    -- secret on its lines): arithmetic on them threw (#623), or, after the
+    -- rows, left them blank (Codex review of #625). Only this frame, and only
+    -- for Lua callers: the layout isn't changed by it.
+    f.GetWidth = function() return CHART_W end
+    f.GetHeight = function() return CHART_H end
     charts[tt] = f
     -- A tooltip that doesn't clear its inserted frames: hidden when cleared.
     if tt.HasScript and tt:HasScript("OnTooltipCleared") and tt.HookScript then
@@ -156,12 +165,12 @@ local function ChartFrame(tt)
     return f
 end
 
--- Whether every value GameTooltip_InsertFrame reads is plain (71309: the
--- tooltip's line spacing, its line 2's height, the frame's height and width,
--- the tooltip's minimum width). Read here first, since the insert adds its
--- blank rows before it reads the widths: one secret there would leave the
--- rows with no chart on them (Codex review of #624).
-local function InsertReadable(tt, f)
+-- Whether the tooltip's values GameTooltip_InsertFrame reads are plain
+-- (71309: its line spacing, its line 2's height, its minimum width; the
+-- frame's own size it answers itself, ChartFrame). Read here first, since the
+-- insert adds its blank rows before it reads the widths: one secret there
+-- would leave the rows with no chart on them (Codex review of #624).
+local function InsertReadable(tt)
     local secret = AltStable.API.IsSecretValue
     local function plain(obj, method)
         if not (obj and obj[method]) then return true end   -- not read, or read as nil
@@ -173,7 +182,7 @@ local function InsertReadable(tt, f)
     local okLine, line2 = pcall(tt.GetLeftLine, tt, 2)
     if not okLine then return false end
     return plain(tt, "GetCustomLineSpacing") and plain(line2, "GetLineHeight")
-        and plain(f, "GetHeight") and plain(f, "GetWidth") and plain(tt, "GetMinimumWidth")
+        and plain(tt, "GetMinimumWidth")
 end
 
 -- Draws the series in the tooltip's chart frame; false when it can't (no
@@ -203,14 +212,12 @@ local function DrawChart(tt, series)
     -- GameTooltip is shared. Since its last showing, the chart is still
     -- anchored to one of its lines, and a tooltip with a secret on that line
     -- since (a unit's name) makes the chart's anchoring secret, and so its
-    -- height: Blizzard's insert does arithmetic on it and threw "attempt to
+    -- size: Blizzard's insert did arithmetic on it and threw "attempt to
     -- perform arithmetic on a secret number value" (SharedTooltipTemplates.lua
-    -- :208, a player on CurseForge, 2026-12-06). Its anchors are cleared first
-    -- (the insert anchors it again). If a value it reads still can't be, or
-    -- the insert fails anyway, no line: the caption still says the range.
-    f:ClearAllPoints()
-    f:SetSize(CHART_W, CHART_H)
-    if not InsertReadable(tt, f) then f:Hide(); return false end
+    -- :208, a player on CurseForge, 2026-12-06). The frame answers its own
+    -- size now (ChartFrame). If a tooltip value the insert reads isn't plain,
+    -- or it fails anyway, no line: the caption still says the range.
+    if not InsertReadable(tt) then f:Hide(); return false end
     if not pcall(insert, tt, f, 4) then f:Hide(); return false end
     return true
 end
