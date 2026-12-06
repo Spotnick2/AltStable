@@ -378,6 +378,10 @@ function WhatsNew.Start(hadData)
         if not isDev then AltStable.SetConfigValue(key, mark) end
         return
     end
+    -- A test copy whose own notes aren't bundled yet (older ones are): it
+    -- marks the newest it shows, so its own still open once generated
+    -- (Codex review of #631).
+    if isDev and WhatsNew.Compare(list[1].version, cur) ~= 0 then mark = "v" .. list[1].version end
     pending = { list = list, mark = mark, key = key }
     Attempt()
 end

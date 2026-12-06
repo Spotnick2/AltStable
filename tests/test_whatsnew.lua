@@ -277,6 +277,32 @@ do
     eq("  and now it's marked", AltStableConfig.whatsNewTest, NEXT)
     table.remove(AltStable.RELEASES, 1)
     T.frame():Hide()
+    -- Its own notes not yet there, but an older release's are: those show,
+    -- marked as what was shown, not as the test version.
+    login({ db = ALT, config = { whatsNewSeen = PREV } }, NEXT, true)
+    WoW.flushTimers()
+    check("a test version with only older notes: they open", W.IsShown()
+          and versions(T.showing()) == AltStable.RELEASES[1].version)
+    eq("  marked as the newest shown, not the test version", AltStableConfig.whatsNewTest, CUR)
+    -- A release in the same case (its own notes missing) marks itself: only
+    -- a test copy holds back.
+    local saveCfg = AltStableConfig
+    login({ db = ALT, config = { whatsNewSeen = PREV } }, NEXT)
+    WoW.flushTimers()
+    eq("  a release without its own notes still marks itself", AltStableConfig.whatsNewSeen, NEXT)
+    T.frame():Hide()
+    AltStableConfig = saveCfg
+    local cfg3 = AltStableConfig
+    login({ db = ALT, config = cfg3 }, NEXT, true)
+    WoW.flushTimers()
+    check("  the next login: shut", not W.IsShown())
+    table.insert(AltStable.RELEASES, 1, { version = "99.0.0", summary = { "Next." }, sections = {} })
+    login({ db = ALT, config = cfg3 }, NEXT, true)
+    WoW.flushTimers()
+    check("  redeployed with its own notes: they open", W.IsShown() and versions(T.showing()) == "99.0.0")
+    eq("  and now it's marked", AltStableConfig.whatsNewTest, NEXT)
+    table.remove(AltStable.RELEASES, 1)
+    T.frame():Hide()
 end
 login({ db = ALT, config = { whatsNewSeen = PREV, whatsNewTest = PREV } }, CUR, true)
 WoW.flushTimers()
