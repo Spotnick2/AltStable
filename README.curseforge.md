@@ -93,19 +93,15 @@ If your WoW accounts share a Battle.net account, they find each other and sync a
 whenever both are online with AltStable, even across factions and rulesets. Nothing to set up.
 Playing both at once? They can stay in step as you play.
 
-## New in 1.21
+## New in 1.22
 
-**Which flight points is each alt missing?** A new Flight Paths column counts the flight points
-every character knows, and its hover lists them all, known in green and missing in red. Open a
-flight master once on each continent and it's remembered.
+**See what changed.** After an update, a What's new window shows the new version's changes, once,
+at a quiet moment and never in combat. From now on, skip a few versions and it shows each one you
+missed. Type `/alts whatsnew` to see it again.
 
-**Who has mail waiting?** A Mail column counts each character's mails with items or gold, and
-turns yellow or red before they expire. Tick both in Columns.
+**One look.** The export window now wears the same theme as the rest of AltStable.
 
-**Gold you can actually spend.** Gold can't cross rulesets, so the gold total can now count only
-the ruleset you're playing on.
-
-**Quieter tooltips for cooks.** The "Can craft" lines on crafted items have their own setting.
+**Fixed:** a rare error in the gold tooltip's chart.
 
 ## Getting started
 
