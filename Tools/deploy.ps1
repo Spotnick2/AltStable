@@ -194,14 +194,13 @@ $excludeDirs = @(
     (Join-Path $RepoRoot ".idea"),
     (Join-Path $RepoRoot "dist"),
     (Join-Path $RepoRoot "__pycache__"),
-    # Deployed from the library checkouts above; a stray local copy must not
-    # overwrite them.
-    (Join-Path $RepoRoot "Libs\LibGlass-1.0"),
-    (Join-Path $RepoRoot "Libs\LibShowcase-1.0"),
-    (Join-Path $RepoRoot "Libs\LibAccountSync-1.0"),
     # Plugins are separate addons; they are deployed below, not nested here.
     (Join-Path $RepoRoot "Plugins")
 )
+# Every library deployed above, from $libs: a stray local copy (Libs\ is
+# gitignored for them) must not overwrite the pinned files (Codex review of
+# #626: only three of the five were listed).
+$excludeDirs += @($libs | ForEach-Object { Join-Path $RepoRoot "Libs\$($_.Major)" })
 # *.png is source art only - WoW loads TGA/BLP, never PNG.
 $excludeFiles = @("*.log", "*.zip", "*.md", "*.png", ".*")
 
