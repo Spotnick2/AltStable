@@ -36,7 +36,8 @@
 param(
     [string]$AddOnsPath = "C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns",
     # A test version (#511): "v1.22.0" makes the What's new window open as the
-    # release would, without writing whatsNewSeen ("## X-Dev: 1").
+    # release would, once per test version, without writing whatsNewSeen
+    # ("## X-Dev: 1": it marks whatsNewTest instead).
     [string]$Version = "",
     # The libraries from $env:LIB* or the sibling checkouts, not the pins (#622).
     [switch]$SiblingLibs,

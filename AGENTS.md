@@ -381,12 +381,14 @@ through `tests/libmailbox.lua`). Its `Summary` over a live scan is ScanMail's ol
 A window with the release notes, once, the first time an account logs in after an update (#511,
 taken from ParsePartout's #45). Never on a fresh install (no characters saved at our
 `ADDON_LOADED`), a downgrade or a dev build (`dev-<sha>`); a copy deployed with
-`Tools/deploy.ps1 -Version v1.22.0` (its TOC gets `## X-Dev: 1`) opens it but writes nothing.
+`Tools/deploy.ps1 -Version v1.22.0` (its TOC gets `## X-Dev: 1`) opens it once per test version:
+it marks **`whatsNewTest`**, never `whatsNewSeen`, so the release still opens its notes.
 It waits for a quiet moment: 5 s after the last loading screen, out of combat.
 - **`AltStableConfig.whatsNewSeen`** is the newest version whose notes the account has had,
   written only when the window opens. An account from before the window gets the running
   release's notes only; several releases skipped show them all, newest first. **`whatsNew`**
-  `false` is "Don't show this again" (the Options box, General > What's new). Neither is synced.
+  `false` is "Never show What's new" (the window's tick box and the Options box, General >
+  What's new). None of the three is synced.
 - **The notes are `Releases.lua`**, generated from `CHANGELOG.md` by `Tools\releases.lua` (the
   newest 10 releases, the summary without its build and sync lines, and the sections but
   AltStable Companion and For addon authors). **Run `lua Tools\releases.lua` after every
