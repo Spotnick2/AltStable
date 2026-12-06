@@ -5,6 +5,36 @@
 AltStable = AltStable or {}
 AltStable.RELEASES = {
     {
+        version = "1.22.0",
+        date = "2026-12-06",
+        summary = {
+            "A What's new window: after an update, the first login shows what changed. Also a fix for an error in the gold tooltip's chart, and the export window now follows the theme you picked.",
+        },
+        sections = {
+            {
+                title = "New",
+                items = {
+                    "• |cffffd100What's new after an update|r (#511): the first login after an update opens a window with that version's changes. It waits for a quiet moment: a few seconds after the loading screen, and never in combat.",
+                    "    – This time it shows 1.22.0's notes. From now on it remembers the last version you saw, so an update that skips versions shows each one since, newest first (up to the last ten releases).",
+                    "    – Don't show this again turns it off. Options > General > What's new turns it back on, and that page's button or |cffa8d8f0/alts whatsnew|r opens it whenever you like.",
+                    "    – It shows nothing after a fresh install, and follows the theme you picked in Options.",
+                },
+            },
+            {
+                title = "Changed",
+                items = {
+                    "• |cffffd100The export window follows your theme|r: with the glass theme, |cffa8d8f0/alts export|r opens on the same glass as the item search, no longer on the old gold-bordered dialog.",
+                },
+            },
+            {
+                title = "Fixed",
+                items = {
+                    "• |cffffd100Gold tooltip chart error|r (#623): \"attempt to perform arithmetic on a secret number value\" could come up when the gold tooltip drew its chart after the game's tooltip had shown something it protects. The chart no longer errors; when the game won't let it be drawn, the tooltip shows the range line without it. Thanks to the player who reported it on CurseForge.",
+                },
+            },
+        },
+    },
+    {
         version = "1.21.0",
         date = "2026-12-05",
         summary = {
@@ -260,58 +290,6 @@ AltStable.RELEASES = {
                 items = {
                     "• |cffffd100The gold tooltip|r on the bag window's money shows \"?\" for the total when no character's gold can be read, instead of 0. A real zero still shows as 0.",
                     "• AltStable now embeds LibDataBroker-1.1 and CallbackHandler-1.0, the libraries every broker display uses.",
-                },
-            },
-        },
-    },
-    {
-        version = "1.12.0",
-        date = "2026-11-22",
-        summary = {
-            "Invite your other account's alts from their right-click menu, the Salt Shaker's cooldown, a faction filter on the Warband tab, a clearer export window, and a long list of fixes from a full review of v1.11.0.",
-        },
-        sections = {
-            {
-                title = "New",
-                items = {
-                    "• |cffffd100Invite to group|r (#448): right-click a character, on a sheet row or a Roster card, to invite it. That's for an alt logged in on your other account. The entry is greyed, with the reason on hover, for the character you're playing, one of the other faction, and one of this WoW account, which can't be online while you play.",
-                    "• |cffffd100The Salt Shaker's cooldown|r (#460), for Leatherworking, is tracked like the other profession cooldowns. It's in the sheet's tooltip and the Professions tab, it syncs, and you're told when it's ready.",
-                    "• |cffffd100Warband tab: a faction filter|r (#461) next to the ruleset one: your current faction (the default), both, Alliance or Horde. Both filters are kept between sessions, and a reset button puts them back to your current ruleset and faction.",
-                },
-            },
-            {
-                title = "Changed",
-                items = {
-                    "• |cffffd100The export window|r (#470) no longer shows the raw spreadsheet text, whose columns drew as boxes. It says how many characters and columns are ready: press Ctrl+C, then paste into cell A1 of a Google Sheet, and the columns split by themselves. Select again selects it again if you clicked away. An info icon beside the close button tells you about AltStable Companion's Google Sheet. |cffa8d8f0/alts export|r from a key also shows while the game UI is hidden (#434).",
-                    "• |cffffd100Loremaster's quests|r come from QuestieDB 1.1.3 and Questie 12.11.1 (#472). QuestieDB has 68 more quests and corrections to others; how many of them a character can count depends on its faction, race and class, as before. The old Khan quests that Forever replaced are no longer counted, and the Darkspear Islands brackets count as alternatives: once you've done one, the others drop out. Each alt's quest lists show again once that alt logs in.",
-                    "• |cffffd100Camps|r hold 50 at most (#427): the + button is greyed past that. A longer list from a sync is never cut, so no camp comes back after you removed it.",
-                    "• |cffffd100Fewer redraws|r (#435): the Warband, Roster and Raids tabs redraw once however many characters a sync brings, and not at all while the sheet is closed. A tab that changed meanwhile redraws once when you open it.",
-                    "• |cffffd100The camera|r (LibShowcase r15, #474, #479): closing the sheet's camera showcase no longer leaves the camera on a view that stops following your character. A camera an earlier version left there is put back once, at a login with a Camera Following Style that follows, when it is still on AltStable's saved-view slot (view 5). On \"Never adjust camera\", the close snaps back as before.",
-                    "• |cffffd100LibGlass r13|r (was r11), the glass material AltStable shares with the other glass addons, is what this release was tested with. Nothing changes in AltStable's look.",
-                },
-            },
-            {
-                title = "Fixed",
-                items = {
-                    "• |cffffd100A plugin's data at login|r (#418): a wishlist, a talent snapshot or a quest history is no longer deleted when the main save is missing that character.",
-                    "• |cffffd100A plugin switched off and back on|r through the game's AddOns list now gets what your other account sent meanwhile (#449).",
-                    "• |cffffd100The bank:|r",
-                    "    – closing it right after a move keeps that move (#419);",
-                    "    – an older bank from a sync no longer replaces a newer one (#420);",
-                    "    – a visit with no change no longer leaves \"over a week old\" (#432);",
-                    "    – a character with an empty purchased bank bag slot has its bank recorded (#439).",
-                    "• |cffffd100Sync:|r",
-                    "    – a slightly older snapshot no longer rolls a character back (#421);",
-                    "    – a change made to an alt you aren't playing, such as a recipe star, reaches your other account (#422).",
-                    "• |cffffd100Settings sync:|r camps, list order and preference groups agree on both accounts again, even when both changed in the same second (#428). Both accounts need v1.12.0 for this.",
-                    "• |cffffd100Professions:|r \"nobody has it\" no longer shows while some alts' bags or bank were never read, and a crafter who holds some says \"nobody else\" (#423).",
-                    "• |cffffd100The mail alert|r keeps warning about an alt whose soonest mail expired while more is waiting (#424).",
-                    "• |cffffd100Rested XP and XP %|r stay current below the level cap (#425).",
-                    "• |cffffd100Level, skills and reputation|r update as they change, not only at the next full scan (#426).",
-                    "• |cffffd100Loremaster|r follows a quest's prerequisites through the whole chain (#429).",
-                    "• |cffffd100Legacy:|r exploration found while the tab is closed is kept (#430).",
-                    "• |cffffd100Raids:|r the footer counts every save, including folded rows and rows past the columns shown (#431).",
-                    "• |cffffd100Export:|r a Skyborne character with no recorded faction gets a blank faction, not \"A\" (#433).",
                 },
             },
         },

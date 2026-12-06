@@ -1,5 +1,45 @@
 # Changelog
 
+## v1.22.0 - 2026-12-06
+
+A **What's new** window: after an update, the first login shows what changed. Also a fix for an **error in the gold tooltip's chart**, and the export window
+now follows the theme you picked. Built for client 1.60.1.71309, the live build. v1.22.0 syncs
+with everything v1.21.0 does.
+
+**Updating with the game running?** This version adds files to the addon, so restart the game
+rather than `/reload`.
+
+### AltStable Companion
+
+The Armory's character portraits come from **AltStable Companion**, a free Windows app that turns
+your `/alts portrait` captures into the transparent cutouts the scene draws (and can enhance them).
+It can also keep your characters in a Google Sheet in your own Google Drive. Get it from
+[AltStable Companion releases](https://github.com/Spotnick2/AltStableCompanion/releases).
+**Companion v1.4.0** is the current version.
+
+### New
+
+- **What's new after an update** ([#511](https://github.com/Spotnick2/AltStable/issues/511)): the first login after an update opens a
+  window with that version's changes. It waits for a quiet moment: a few seconds after the loading
+  screen, and never in combat.
+  - This time it shows 1.22.0's notes. From now on it remembers the last version you saw, so an
+    update that skips versions shows each one since, newest first (up to the last ten releases).
+  - **Don't show this again** turns it off. **Options** > **General** > **What's new** turns it back
+    on, and that page's button or `/alts whatsnew` opens it whenever you like.
+  - It shows nothing after a fresh install, and follows the theme you picked in Options.
+
+### Changed
+
+- **The export window follows your theme**: with the glass theme, `/alts export` opens on the same
+  glass as the item search, no longer on the old gold-bordered dialog.
+
+### Fixed
+
+- **Gold tooltip chart error** ([#623](https://github.com/Spotnick2/AltStable/issues/623)): "attempt to perform arithmetic on a secret
+  number value" could come up when the gold tooltip drew its chart after the game's tooltip had
+  shown something it protects. The chart no longer errors; when the game won't let it be drawn,
+  the tooltip shows the range line without it. Thanks to the player who reported it on CurseForge.
+
 ## v1.21.0 - 2026-12-05
 
 Four players' requests: a **Flight Paths** column, how many flight points each character knows,
