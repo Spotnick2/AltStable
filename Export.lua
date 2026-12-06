@@ -192,13 +192,24 @@ local function CreateExportFrame()
     exportFrame:SetPoint("CENTER")
     exportFrame:SetFrameStrata("DIALOG")
     exportFrame:SetToplevel(true)
-    exportFrame:SetBackdrop({
-        bgFile   = "Interface/Tooltips/UI-Tooltip-Background",
-        edgeFile = "Interface/DialogFrame/UI-DialogBox-Border",
-        tile=true,tileSize=16,edgeSize=32,
-        insets={left=8,right=8,top=8,bottom=8},
-    })
-    exportFrame:SetBackdropColor(0.05,0.05,0.08,0.97)
+    -- The theme picked in Options, as the item search and What's new windows
+    -- have it (owner, 2026-12-06): the glass skin's small window, else the
+    -- flat dark backdrop. Read when the window is built (a change shows
+    -- after /reload).
+    if not (AltStable.SkinWindow and AltStable.SkinWindow(exportFrame, "small")) then
+        AltStable.ApplyBackdrop(exportFrame, 0.05, 0.05, 0.08, 0.97)
+    end
+    -- Glass: the text on the sheet's reading surface, opaque, inside the
+    -- window's corners: glass alone lets the sheet's rows show through it.
+    if AltStable.SkinIsGlass and AltStable.SkinIsGlass() and AltStable.SkinDataColor then
+        local surface = exportFrame:CreateTexture(nil, "BACKGROUND", nil, -3)
+        surface:SetPoint("TOPLEFT", exportFrame, "TOPLEFT", 6, -38)
+        surface:SetPoint("BOTTOMRIGHT", exportFrame, "BOTTOMRIGHT", -6, 6)
+        surface:SetColorTexture(unpack(AltStable.SkinDataColor()))
+        local g = exportFrame._glass
+        if g and g.mask and surface.AddMaskTexture then surface:AddMaskTexture(g.mask) end
+        exportFrame.surface = surface
+    end
     exportFrame:SetMovable(true)
     exportFrame:EnableMouse(true)
     exportFrame:RegisterForDrag("LeftButton")
@@ -214,6 +225,7 @@ local function CreateExportFrame()
     local title = exportFrame:CreateFontString(nil,"OVERLAY","GameFontHighlightLarge")
     title:SetPoint("TOP",0,-16)
     title:SetText("AltStable — Export to Spreadsheet")
+    exportFrame.title = title
 
     -- What is ready, and what to do with it (#470). Only characters the
     -- game's fonts draw: an arrow came out as a box.
@@ -226,6 +238,9 @@ local function CreateExportFrame()
     how:SetPoint("TOP",status,"BOTTOM",0,-10)
     how:SetWidth(400)
     exportFrame.how = how
+    if AltStable.SkinText then
+        AltStable.SkinText(title); AltStable.SkinText(status); AltStable.SkinText(how)
+    end
 
     local close = CreateFrame("Button",nil,exportFrame,"UIPanelCloseButton")
     close:SetPoint("TOPRIGHT",-5,-5)

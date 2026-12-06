@@ -112,6 +112,26 @@ do
     ex:Hide()
 end
 
+-- The export window follows the theme picked in Options, as the item search
+-- has it (owner, 2026-12-06): built here with the glass skin on.
+do
+    local ex = _G["AltStableExport"]
+    check("(the glass skin is on)", AltStable.SkinIsGlass())
+    check("the export window wears the glass skin", ex._glass ~= nil)
+    check("  not the old dialog border", not (ex:GetBackdrop() and ex:GetBackdrop().edgeFile
+          == "Interface/DialogFrame/UI-DialogBox-Border"))
+    local surface = ex.surface
+    check("  its text on a reading surface", surface ~= nil)
+    local col = surface and (surface._color or surface._colorTexture) or {}
+    eq("  the sheet's own colour", col[1], AltStable.SkinDataColor()[1])
+    eq("  opaque", col[4], 1)
+    eq("  inside the window's corners", surface and surface:GetMaskTexture(1), ex._glass and ex._glass.mask)
+    local sx, sy = ex.title:GetShadowOffset()
+    check("  its title shadowed, as the skin's text is", sx == 1 and sy == -1)
+    sx, sy = ex.how:GetShadowOffset()
+    check("  and its instructions", sx == 1 and sy == -1)
+end
+
 local GOLD = 10000   -- copper per gold
 
 -- Footer text carries colour codes between the numbers and their labels, so
