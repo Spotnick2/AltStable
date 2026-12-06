@@ -984,10 +984,18 @@ do
     local raised = 0
     local held = AltStable._test and AltStable._test.ExportFrame
     AltStableDB = AltStableDB or {}
+    -- Built with the glass skin off (the flat skin): the flat dark backdrop,
+    -- as the item search has it (owner, 2026-12-06; glass is test_sheetui's).
+    local realGlass = AltStable.SkinIsGlass
+    AltStable.SkinIsGlass = function() return false end
     local ok = pcall(AltStable.ShowExport)
+    AltStable.SkinIsGlass = realGlass
     check("the export window opens", ok == true)
     local f = _G["AltStableExport"]
     check("  and is a real frame", f ~= nil)
+    eq("  the flat skin: the flat backdrop", f and f:GetBackdrop() and f:GetBackdrop().bgFile,
+       "Interface/Buttons/WHITE8X8")
+    check("  no reading surface", f and f.surface == nil)
     if f then
         f.Raise = function(self) raised = raised + 1; return self end
         pcall(AltStable.ShowExport)
