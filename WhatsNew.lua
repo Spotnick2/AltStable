@@ -157,13 +157,24 @@ local function Build()
     f:SetFrameStrata("DIALOG")
     f:SetToplevel(true)
     f:SetClampedToScreen(true)
-    f:SetBackdrop({
-        bgFile   = "Interface/Tooltips/UI-Tooltip-Background",
-        edgeFile = "Interface/DialogFrame/UI-DialogBox-Border",
-        tile = true, tileSize = 16, edgeSize = 32,
-        insets = { left = 8, right = 8, top = 8, bottom = 8 },
-    })
-    f:SetBackdropColor(0.05, 0.05, 0.08, 0.97)
+    -- The theme picked in Options, as the item search window has it: the
+    -- glass skin's small window, else the flat dark backdrop. Read when the
+    -- window is built, as every window's is (a change shows after /reload).
+    if not (AltStable.SkinWindow and AltStable.SkinWindow(f, "small")) then
+        AltStable.ApplyBackdrop(f, 0.05, 0.05, 0.08, 0.97)
+    end
+    -- Glass: the notes on the sheet's reading surface, opaque, inside the
+    -- window's corners (the item search's, #503): glass alone lets whatever
+    -- is behind show through the text.
+    if AltStable.SkinIsGlass and AltStable.SkinIsGlass() and AltStable.SkinDataColor then
+        local surface = f:CreateTexture(nil, "BACKGROUND", nil, -3)
+        surface:SetPoint("TOPLEFT", f, "TOPLEFT", 6, -38)
+        surface:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -6, 40)
+        surface:SetColorTexture(unpack(AltStable.SkinDataColor()))
+        local g = f._glass
+        if g and g.mask and surface.AddMaskTexture then surface:AddMaskTexture(g.mask) end
+        f.surface = surface
+    end
     f:SetMovable(true)
     f:EnableMouse(true)
     f:RegisterForDrag("LeftButton")
@@ -175,6 +186,7 @@ local function Build()
     local title = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
     title:SetPoint("TOP", 0, -16)
     title:SetText("AltStable \226\128\148 What's new")
+    if AltStable.SkinText then AltStable.SkinText(title) end
     f.title = title
 
     local x = CreateFrame("Button", nil, f, "UIPanelCloseButton")
@@ -204,6 +216,7 @@ local function Build()
     local label = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     label:SetPoint("LEFT", box, "RIGHT", 4, 0)
     label:SetText("Don't show this again")
+    if AltStable.SkinText then AltStable.SkinText(label) end
     f.dontShow, f.dontShowLabel = box, label
 
     local close = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")

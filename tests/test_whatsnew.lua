@@ -106,6 +106,7 @@ check("every release has a summary or a section", (function()
     end
     return #AltStable.RELEASES > 0
 end)())
+dofile("Theme.lua")   -- ApplyBackdrop, loaded before us in the TOC
 dofile("WhatsNew.lua")
 local W, T = AltStable.WhatsNew, AltStable.WhatsNew._test
 
@@ -321,5 +322,46 @@ check("Options: the box and the button", ui:find('MakeOptCheckRow("whatsNew", "S
       and ui:find('open:SetText("What\'s new")', 1, true) ~= nil)
 local toc = io.open("AltStable.toc"):read("*a")
 check("the TOC loads Releases.lua, then WhatsNew.lua", toc:find("Releases.lua\r?\nWhatsNew.lua") ~= nil)
+
+------------------------------------------------------------
+-- The theme picked in Options, as the item search has it (owner, 2026-12-06)
+------------------------------------------------------------
+-- The glass skin off (no SkinWindow here): the flat dark backdrop.
+eq("glass off: the flat backdrop", T.frame():GetBackdrop() and T.frame():GetBackdrop().bgFile,
+   "Interface/Buttons/WHITE8X8")
+check("  no reading surface", T.frame().surface == nil)
+-- The glass skin on: its small window, the notes on the sheet's opaque
+-- reading surface inside its corners, the text shadowed. The module is loaded
+-- again, so the window is built with it.
+do
+    local skinned, texts = {}, {}
+    local mask = T.frame():CreateTexture()
+    AltStable.SkinIsGlass = function() return true end
+    AltStable.SkinWindow = function(f, size)
+        skinned[#skinned + 1] = size
+        f._glass = { mask = mask }
+        return f._glass
+    end
+    AltStable.SkinDataColor = function() return { 0.11, 0.12, 0.13, 1 } end
+    AltStable.SkinText = function(fs) texts[fs] = true end
+    T.frame():Hide()
+    dofile("WhatsNew.lua")
+    local W2, T2 = AltStable.WhatsNew, AltStable.WhatsNew._test
+    W2.Open()
+    local f = T2.frame()
+    check("glass on: the window opens", f:IsShown())
+    eq("  as the glass skin's small window", skinned[1], "small")
+    check("  no flat backdrop over it", f:GetBackdrop() == nil)
+    local surface = f.surface
+    check("  the notes on a reading surface", surface ~= nil)
+    local c = surface and (surface._color or surface._colorTexture) or {}
+    eq("  the sheet's own colour", c[1], 0.11)
+    eq("  opaque", c[4], 1)
+    eq("  inside the window's corners", surface and surface:GetMaskTexture(1), mask)
+    check("  the title's text skinned", texts[f.title] == true)
+    check("  and the tick's label", texts[f.dontShowLabel] == true)
+    f:Hide()
+    AltStable.SkinIsGlass, AltStable.SkinWindow, AltStable.SkinDataColor, AltStable.SkinText = nil, nil, nil, nil
+end
 
 WoW.finish("test_whatsnew", passed, failed)
