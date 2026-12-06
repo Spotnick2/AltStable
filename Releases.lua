@@ -8,18 +8,18 @@ AltStable.RELEASES = {
         version = "1.21.0",
         date = "2026-12-05",
         summary = {
-            "Four players' requests: a |cffffd100Flight Paths|r column, how many flight points each character knows, and a |cffffd100Mail|r column, the mail waiting for each character. The gold total can count |cffffd100only this ruleset's gold|r, and the \"Can craft\" lines on item tooltips have |cffffd100their own setting|r.",
+            "Four players' requests: a Flight Paths column, how many flight points each character knows, and a Mail column, the mail waiting for each character. The gold total can count only this ruleset's gold, and the \"Can craft\" lines on item tooltips have their own setting.",
         },
         sections = {
             {
                 title = "New",
                 items = {
-                    "• |cffffd100Flight Paths column|r (#601): on the Account Summary, how many flight points each character knows out of those its faction can use, its own and the neutral ones. Hover it for every flight point, the Eastern Kingdoms beside Kalimdor, north to south: known in green, missing in red. Off until you tick it in |cffffd100Columns|r.",
+                    "• |cffffd100Flight Paths column|r (#601): on the Account Summary, how many flight points each character knows out of those its faction can use, its own and the neutral ones. Hover it for every flight point, the Eastern Kingdoms beside Kalimdor, north to south: known in green, missing in red. Off until you tick it in Columns.",
                     "    – The game only says which flight points a character knows while it talks to a flight master, one continent at a time. So a character shows a dash until it opens a flight master's map, and a continent it hasn't opened one on yet is greyed out in the hover.",
                     "    – The list of flight points comes from LibTaxiTime, now part of AltStable.",
-                    "• |cffffd100Mail column|r (#617): how many mails with items or gold each character has waiting, as of its last mailbox visit. Yellow when one expires within 7 days, red when one will be deleted rather than returned, as the login warning says. Hover it for when, and the gold in them. Off until you tick it in |cffffd100Columns|r.",
-                    "• |cffffd100Count only this ruleset's gold|r (#600): |cffffd100Options|r > |cffffd100General|r > |cffffd100Gold|r. The gold tooltip, its changes and chart, and the Titan Panel / LibDataBroker total then count only the characters on the ruleset you're playing, since gold can't move between rulesets. The other rulesets' characters show as one line. Off by default; the total at the bottom of AltStable's window stays account-wide.",
-                    "• |cffffd100\"Can craft\" has its own setting|r (#590): the lines on a crafted item's tooltip, naming the alts who can make it, are now called |cffffd100Can craft|r (they were \"Crafted by\"). |cffffd100Options|r > |cffffd100General|r > |cffffd100Item tooltips|r > |cffffd100Show who can craft an item on its tooltip|r turns them off while keeping the recipe lines. On by default, as before.",
+                    "• |cffffd100Mail column|r (#617): how many mails with items or gold each character has waiting, as of its last mailbox visit. Yellow when one expires within 7 days, red when one will be deleted rather than returned, as the login warning says. Hover it for when, and the gold in them. Off until you tick it in Columns.",
+                    "• |cffffd100Count only this ruleset's gold|r (#600): Options > General > Gold. The gold tooltip, its changes and chart, and the Titan Panel / LibDataBroker total then count only the characters on the ruleset you're playing, since gold can't move between rulesets. The other rulesets' characters show as one line. Off by default; the total at the bottom of AltStable's window stays account-wide.",
+                    "• |cffffd100\"Can craft\" has its own setting|r (#590): the lines on a crafted item's tooltip, naming the alts who can make it, are now called Can craft (they were \"Crafted by\"). Options > General > Item tooltips > Show who can craft an item on its tooltip turns them off while keeping the recipe lines. On by default, as before.",
                 },
             },
             {
@@ -34,19 +34,19 @@ AltStable.RELEASES = {
         version = "1.20.0",
         date = "2026-12-02",
         summary = {
-            "|cffffd100Two accounts online at once stay in step|r: a change on one usually reaches the other within a minute or two, not at its next login. Also |cffffd100a chart of your gold|r over the last 30 days (or the last year) in the gold tooltip, an option to turn the gold history off, and a fix for |cffffd100EllesmereUI|r's character window tabs.",
+            "Two accounts online at once stay in step: a change on one usually reaches the other within a minute or two, not at its next login. Also a chart of your gold over the last 30 days (or the last year) in the gold tooltip, an option to turn the gold history off, and a fix for EllesmereUI's character window tabs.",
         },
         sections = {
             {
                 title = "New",
                 items = {
                     "• |cffffd100Keep your online accounts in step|r (#603): with two of your accounts online at once, mail gold from one to the other, level up or loot, and the other usually sees it within a minute or two. Before, it waited for its next login, |cffa8d8f0/reload|r or |cffa8d8f0/alts sync|r.",
-                    "    – |cffffd100Options|r > |cffffd100Accounts & sync|r > |cffffd100Keep your online accounts in step during play|r. Off until you tick it, on each account, and only with Battle.net sync on.",
+                    "    – Options > Accounts & sync > Keep your online accounts in step during play. Off until you tick it, on each account, and only with Battle.net sync on.",
                     "    – It waits while either character is in combat, and catches up once the fight is over.",
                     "    – Gold received by mail counts once it's collected from the mailbox.",
-                    "• |cffffd100Sync stays out of your chat|r (#603): the routine lines (an account found, a request, data received, sync complete) go to a log that |cffa8d8f0/alts synclog|r lists, with their times. Questions for you, and the answers to a sync you typed, still show in chat. |cffffd100Options|r > |cffffd100Accounts & sync|r > |cffffd100Show sync activity in chat|r brings them all back.",
-                    "• |cffffd100A chart of your gold|r (#507): the gold tooltip adds a line of the total across your characters at the end of each day, for the last 30 days, with the lowest and highest totals under it. Hold |cffffd100Shift|r for the last year, a point a week. It also shows when you hover the gold total at the bottom of AltStable's window. The 30-day chart starts once AltStable has two days of history, and the year chart once it has two weeks.",
-                    "• |cffffd100Turn the gold history off|r: |cffffd100Options|r > |cffffd100General|r > |cffffd100Gold|r > |cffffd100Show how your gold moves|r hides the session, today and week lines and the chart. The history is still kept, so turning it back on loses nothing.",
+                    "• |cffffd100Sync stays out of your chat|r (#603): the routine lines (an account found, a request, data received, sync complete) go to a log that |cffa8d8f0/alts synclog|r lists, with their times. Questions for you, and the answers to a sync you typed, still show in chat. Options > Accounts & sync > Show sync activity in chat brings them all back.",
+                    "• |cffffd100A chart of your gold|r (#507): the gold tooltip adds a line of the total across your characters at the end of each day, for the last 30 days, with the lowest and highest totals under it. Hold Shift for the last year, a point a week. It also shows when you hover the gold total at the bottom of AltStable's window. The 30-day chart starts once AltStable has two days of history, and the year chart once it has two weeks.",
+                    "• |cffffd100Turn the gold history off|r: Options > General > Gold > Show how your gold moves hides the session, today and week lines and the chart. The history is still kept, so turning it back on loses nothing.",
                 },
             },
             {
@@ -62,17 +62,17 @@ AltStable.RELEASES = {
         version = "1.19.0",
         date = "2026-12-01",
         summary = {
-            "|cffffd100AltStable beside the game's own windows|r: a tab on the bank, the character window, the profession window and the Legacy window slides AltStable out beside it. Also |cffffd100how your gold moved|r this session, today and this week, |cffffd100the same item clicks everywhere|r, and fixes for the window's size in the camera presentation and the scale slider.",
+            "AltStable beside the game's own windows: a tab on the bank, the character window, the profession window and the Legacy window slides AltStable out beside it. Also how your gold moved this session, today and this week, the same item clicks everywhere, and fixes for the window's size in the camera presentation and the scale slider.",
         },
         sections = {
             {
                 title = "New",
                 items = {
-                    "• |cffffd100AltStable beside the game's windows|r (#446, #445, #442): a tab with AltStable's icon under each window's own side tabs. Click it and AltStable slides out beside the window like a drawer: the bank opens the |cffffd100Warband Bank|r, the character window the |cffffd100Account Summary|r, the profession window |cffffd100Skills|r, and the Legacy window |cffffd100Legacy Challenges|r. Click again, or AltStable's ×, to slide it back in.",
+                    "• |cffffd100AltStable beside the game's windows|r (#446, #445, #442): a tab with AltStable's icon under each window's own side tabs. Click it and AltStable slides out beside the window like a drawer: the bank opens the Warband Bank, the character window the Account Summary, the profession window Skills, and the Legacy window Legacy Challenges. Click again, or AltStable's ×, to slide it back in.",
                     "    – A drawer you left out comes back with its window, on each character.",
                     "    – One at a time: another window's tab moves it there. With two of these windows open at once, there's no drawer, since the game puts the second window where it would be. The tab then opens AltStable as a normal window, as it does when there's no room beside the window.",
-                    "    – |cffffd100Options|r > |cffffd100General|r > |cffffd100Game windows|r has a box for each window's tab.",
-                    "• |cffffd100How your gold moved|r (#507): the gold tooltip (the bags' money, and the LibDataBroker entry) adds |cffffd100This session|r, |cffffd100Today|r and |cffffd100This week|r (since the weekly reset) under the total, green for a gain and red for a loss. The history starts with this version and stays on this computer.",
+                    "    – Options > General > Game windows has a box for each window's tab.",
+                    "• |cffffd100How your gold moved|r (#507): the gold tooltip (the bags' money, and the LibDataBroker entry) adds This session, Today and This week (since the weekly reset) under the total, green for a gain and red for a loss. The history starts with this version and stays on this computer.",
                     "• |cffffd100The same item clicks everywhere|r (#584): Shift-click links an item in chat, Ctrl-click opens the dressing room, and right-click opens a menu to link it, send it to your guild, party or raid, whisper it, or copy it. That now works in the Warband Bank, on the sheet's gear and the Armory's paper doll, on a recipe's item in the Recipe Book and on the next Legacy reward, as it did in Find an item. Their hover ends with a grey reminder.",
                 },
             },
@@ -91,26 +91,26 @@ AltStable.RELEASES = {
         version = "1.18.0",
         date = "2026-11-28",
         summary = {
-            "|cffffd100Durability, location and guild rank for every alt|r, and a login warning before the game deletes an alt's mail. Also |cffffd100Reputations with one row per faction|r, |cffffd100Lockpicking and Comprehension|r on the Skills tab, and fixes for missing column lines and the camera presentation's toggle. Most of it came from players' comments on CurseForge.",
+            "Durability, location and guild rank for every alt, and a login warning before the game deletes an alt's mail. Also Reputations with one row per faction, Lockpicking and Comprehension on the Skills tab, and fixes for missing column lines and the camera presentation's toggle. Most of it came from players' comments on CurseForge.",
         },
         sections = {
             {
                 title = "New",
                 items = {
                     "• |cffffd100Durability|r in the Account Summary (#508), after Bags: each character's most worn item, \"83%\", orange below 50 % and red below 25 %. Hover it for every slot below 100 %, lowest first. The Armory's paper doll colours a worn slot's border the same way.",
-                    "• |cffffd100Location|r (#395): where each character was last, \"The Drag, Orgrimmar\". |cffffd100Guild Rank|r (#515): its rank's name, sorted in the guild's own order. Both are off by default: tick them in |cffffd100Columns|r. The Guild cell's hover names the rank too, and the character name's hover adds its lowest durability and where it was left.",
+                    "• |cffffd100Location|r (#395): where each character was last, \"The Drag, Orgrimmar\". Guild Rank (#515): its rank's name, sorted in the guild's own order. Both are off by default: tick them in Columns. The Guild cell's hover names the rank too, and the character name's hover adds its lowest durability and where it was left.",
                     "• |cffffd100Mail the game will delete|r (#517): the login warning about expiring mail now starts with a red section: for each character, when its next mail the game will delete (items and gold with it), rather than return to its sender, is due. It's read at each mailbox visit.",
                     "• Each character's durability, location and rank are read the next time it logs in, and sync like the rest. Until then its cell shows a dash.",
-                    "• |cffffd100Reputations, one row per faction|r (#566): in the Reputations tab, |cffffd100Columns|r > |cffffd100One row per faction|r puts the factions down the side, whole names, and the characters across the top by first name. Pick it again to switch back; it's kept on this computer.",
+                    "• |cffffd100Reputations, one row per faction|r (#566): in the Reputations tab, Columns > One row per faction puts the factions down the side, whole names, and the characters across the top by first name. Pick it again to switch back; it's kept on this computer.",
                     "    – Click a character's header to sort the factions by its standing, right-click it for the character's menu.",
-                    "    – The Columns menu hides and brings back factions, and |cffffd100Show all factions|r brings them all back.",
+                    "    – The Columns menu hides and brings back factions, and Show all factions brings them all back.",
                     "• |cffffd100Lockpicking and Comprehension|r on the Skills tab (#565), after Riding. Each column appears once a character has the skill, so Lockpicking shows only when you have a rogue. Each character's rank is read the next time it logs in.",
                 },
             },
             {
                 title = "Changed",
                 items = {
-                    "• |cffffd100Loremaster's quest data is updated|r (#552) to the newest Questie data. Craftsman's Writs are repeatable now, so they no longer count and their row is gone. About 50 quests were added, mostly the Ironforge and Orgrimmar versions of Ahn'Qiraj-era quests, and a few others removed. |cffffd100Each alt's quest lists stay hidden until it logs in again|r, since they were counted with the old data. Its counts still show, and their hover says they're from the old data.",
+                    "• |cffffd100Loremaster's quest data is updated|r (#552) to the newest Questie data. Craftsman's Writs are repeatable now, so they no longer count and their row is gone. About 50 quests were added, mostly the Ironforge and Orgrimmar versions of Ahn'Qiraj-era quests, and a few others removed. Each alt's quest lists stay hidden until it logs in again, since they were counted with the old data. Its counts still show, and their hover says they're from the old data.",
                 },
             },
             {
@@ -129,7 +129,7 @@ AltStable.RELEASES = {
         version = "1.17.0",
         date = "2026-11-28",
         summary = {
-            "|cffffd100Find any item on every character|r: type part of an item's name and see who holds it, where, and who can craft it. Also |cffffd100Shift-click links in the Warband Bank tab|r and the |cffffd100Dedicated Study|r Legacy talent in the Cooldowns view, both asked for by guild members.",
+            "Find any item on every character: type part of an item's name and see who holds it, where, and who can craft it. Also Shift-click links in the Warband Bank tab and the Dedicated Study Legacy talent in the Cooldowns view, both asked for by guild members.",
         },
         sections = {
             {
@@ -137,10 +137,10 @@ AltStable.RELEASES = {
                 items = {
                     "• |cffffd100Find an item on every character|r (#503): the magnifier in the title bar, or |cffa8d8f0/alts search [words]|r, opens a search window.",
                     "    – Type at least two letters of an item's name. Each result shows its total and who holds it, and its hover says where: \"5 in bags, 3 in the bank\". Worn gear counts too.",
-                    "    – |cffffd100Who can craft it:|r with the Recipe Book module on, a result also lists the characters who know a recipe for it, and a recipe's name finds its item: \"transmute\" finds Arcanite Bar. An item nobody holds says \"None recorded\", then who can craft it.",
-                    "    – |cffffd100Filters and sorting:|r quality, slot, armour or weapon type, a required-level range, and one character. A filter alone is a search: \"Slot: Chest\" with levels 20 to 24 finds the chest items that need level 20 to 24, of any armour type. Sort by total, name, quality, item level or where the item is. The filters are kept until you reload or log out.",
-                    "    – |cffffd100Enter|r opens the Warband Bank tab (with the Warband module on) on the first character with the item in its bags, bank or mail, with the item lit. |cffffd100Back to previous view|r returns to the Warband view you had. An item that's only worn or only craftable keeps the search open and says who wears it or can craft it.",
-                    "    – |cffffd100Shift+Enter|r or a Shift-click puts its link in your chat box. While the camera presentation hides the game UI, it opens a line with the link selected instead, to copy with Ctrl+C. |cffffd100Right-click|r a result for a menu: link it in chat, send it to your guild, party or raid (this works with the game UI hidden too), whisper it to your target or to a name you type, or copy it.",
+                    "    – Who can craft it: with the Recipe Book module on, a result also lists the characters who know a recipe for it, and a recipe's name finds its item: \"transmute\" finds Arcanite Bar. An item nobody holds says \"None recorded\", then who can craft it.",
+                    "    – Filters and sorting: quality, slot, armour or weapon type, a required-level range, and one character. A filter alone is a search: \"Slot: Chest\" with levels 20 to 24 finds the chest items that need level 20 to 24, of any armour type. Sort by total, name, quality, item level or where the item is. The filters are kept until you reload or log out.",
+                    "    – Enter opens the Warband Bank tab (with the Warband module on) on the first character with the item in its bags, bank or mail, with the item lit. Back to previous view returns to the Warband view you had. An item that's only worn or only craftable keeps the search open and says who wears it or can craft it.",
+                    "    – Shift+Enter or a Shift-click puts its link in your chat box. While the camera presentation hides the game UI, it opens a line with the link selected instead, to copy with Ctrl+C. Right-click a result for a menu: link it in chat, send it to your guild, party or raid (this works with the game UI hidden too), whisper it to your target or to a name you type, or copy it.",
                     "    – It counts the characters the sheet shows: hidden and forgotten characters are left out, and mail follows the same rules as the item tooltips.",
                     "• |cffffd100Shift-click an item in the Warband Bank tab|r to link it in chat, as in your bags (#556). Ctrl-click opens the dressing room. The grid keeps only each item's ID, so a random-suffix or enchanted item links as its base item.",
                     "• |cffffd100Dedicated Study|r in the Cooldowns view (#557): the Professions Legacy talent's 23-hour cooldown, for every character who has taken it, with the login notification like the other cooldowns. It shows even with the Recipe Book module off, and the column appears once one of your characters has the talent. A cooldown recorded before a talent reset is ignored.",
@@ -158,18 +158,18 @@ AltStable.RELEASES = {
         version = "1.16.0",
         date = "2026-11-27",
         summary = {
-            "|cffffd100Profession cooldowns at a glance|r: the Skills tab has a Cooldowns view with live countdowns, every cooldown your alts have or could learn. Also |cffffd100recipe tooltips one character per line|r, and |cffffd100Blackrock Spire as Lower and Upper|r in the Loremaster tab. Most of it came from players' comments on CurseForge.",
+            "Profession cooldowns at a glance: the Skills tab has a Cooldowns view with live countdowns, every cooldown your alts have or could learn. Also recipe tooltips one character per line, and Blackrock Spire as Lower and Upper in the Loremaster tab. Most of it came from players' comments on CurseForge.",
         },
         sections = {
             {
                 title = "New",
                 items = {
-                    "• |cffffd100A Cooldowns view in the Skills tab|r (#543, #545). The sidebar's Skill Levels is now |cffffd100Skills|r, with two views at the top: |cffffd100Skill Levels|r and |cffffd100Cooldowns · N available|r.",
+                    "• |cffffd100A Cooldowns view in the Skills tab|r (#543, #545). The sidebar's Skill Levels is now Skills, with two views at the top: Skill Levels and Cooldowns · N available.",
                     "    – With the Recipe Book module on (the default), Cooldowns has a column per cooldown (the transmutes, Iron to Gold, Mithril to Truesilver, Mooncloth, the Salt Shaker) and a row per character with Alchemy, Tailoring or Leatherworking. Without it, the cooldowns your characters have recorded.",
-                    "    – A cell says |cffffd100Available|r or counts down live, to the second in the last hour. With the Recipe Book, a character without the cooldown shows where it stands: |cffffd100Known|r (its cooldown not read yet), |cffffd100Learnable|r, |cffffd100Needs 275|r when its skill is too low, |cffffd100Usable|r for the Salt Shaker, or |cffffd100Not scanned|r. Its tooltip gives the skill needed and the character's, and where each recipe is learned.",
+                    "    – A cell says Available or counts down live, to the second in the last hour. With the Recipe Book, a character without the cooldown shows where it stands: Known (its cooldown not read yet), Learnable, Needs 275 when its skill is too low, Usable for the Salt Shaker, or Not scanned. Its tooltip gives the skill needed and the character's, and where each recipe is learned.",
                     "    – The Columns menu chooses which cooldowns show. A note at the top says whether the login notifications are on; click it to change them.",
                     "• |cffffd100Recipe tooltips, one character per line|r (#542): on a recipe item, each group (Known by, Meets skill, Skill too low...) lists one character per line with its skill, like the item counts above it. The old layout, names side by side, is still a choice.",
-                    "    – |cffffd100Options, General, Item tooltips|r now has the recipe settings: show them or not (the same setting as the Recipe Book tab's box), who wants the recipe, and the layout. The preview shows an example recipe.",
+                    "    – Options, General, Item tooltips now has the recipe settings: show them or not (the same setting as the Recipe Book tab's box), who wants the recipe, and the layout. The preview shows an example recipe.",
                     "• |cffffd100Blackrock Spire as Lower and Upper|r in the Loremaster tab (#537): two rows in Dungeons. Upper's row shows Seal of Ascension, the key to Upper, the way a raid shows its attunement; the quests stay counted in Lower, where they're done. A character counted before this version shows its old count in Lower's row, marked \"*\", until it logs in again.",
                     "• |cffffd100Rows nobody can count are named|r in the Loremaster tab (#538): a group's header says how many of its rows aren't listed, such as \"Dungeons · 2 not listed\", and its tooltip names them. A row shows only when one of the characters shown has quests counted there, or a raid attunement it can do: the Deadmines, for one, has no quest for a Horde character.",
                     "• |cffffd100A Leatherworking box|r in Options, Notifications (#540): the Salt Shaker's notification can be turned off like the others, and shows Leatherworking's icon.",
@@ -195,18 +195,18 @@ AltStable.RELEASES = {
         version = "1.15.0",
         date = "2026-11-26",
         summary = {
-            "|cffffd100A new look for the window|r, the first part of a pass over AltStable's interface: the title bar and the sidebar, with new icons and tab names. Also |cffffd100each alt's Legacy talents|r, a |cffffd100Played|r and a |cffffd100Spec|r column, and the choice of the columns on every sheet tab. Several came from players' comments on CurseForge.",
+            "A new look for the window, the first part of a pass over AltStable's interface: the title bar and the sidebar, with new icons and tab names. Also each alt's Legacy talents, a Played and a Spec column, and the choice of the columns on every sheet tab. Several came from players' comments on CurseForge.",
         },
         sections = {
             {
                 title = "New",
                 items = {
-                    "• |cffffd100A new title bar|r (#523): \"AltStable\", then the tab you're on. |cffffd100Columns|r opens the tab's column menu under it, and the sidebar's collapse button now sits beside Maximize. The menu is easier to read over the grid.",
-                    "• |cffffd100A new sidebar|r (#528): new icons, and new names in a new order. Account Summary, |cffffd100Armory|r (was Roster), Gear Progression, |cffffd100Skill Levels|r (was Skills), |cffffd100Recipe Book|r (was Professions), |cffffd100Warband Bank|r (was Warband), Reputations, |cffffd100Raid Lockouts|r (was Raids), Loremaster, |cffffd100Legacy Challenges|r (was Legacy). Options sits apart at the bottom, and the sidebar is only as wide as its names.",
-                    "• |cffffd100Choose the columns of each sheet tab|r (#378): on Account Summary, Gear Progression, Skill Levels and Reputations, the |cffffd100Columns|r button lists the columns the tab can show. The character's name always shows. Tick or untick the others, or show them all again; each tab keeps its own choice. Options has a |cffffd100Show all columns|r button for every tab at once.",
+                    "• |cffffd100A new title bar|r (#523): \"AltStable\", then the tab you're on. Columns opens the tab's column menu under it, and the sidebar's collapse button now sits beside Maximize. The menu is easier to read over the grid.",
+                    "• |cffffd100A new sidebar|r (#528): new icons, and new names in a new order. Account Summary, Armory (was Roster), Gear Progression, Skill Levels (was Skills), Recipe Book (was Professions), Warband Bank (was Warband), Reputations, Raid Lockouts (was Raids), Loremaster, Legacy Challenges (was Legacy). Options sits apart at the bottom, and the sidebar is only as wide as its names.",
+                    "• |cffffd100Choose the columns of each sheet tab|r (#378): on Account Summary, Gear Progression, Skill Levels and Reputations, the Columns button lists the columns the tab can show. The character's name always shows. Tick or untick the others, or show them all again; each tab keeps its own choice. Options has a Show all columns button for every tab at once.",
                     "• |cffffd100A Played column|r (#378): each character's time played, read whenever it's logged in, with the total along the bottom.",
                     "• |cffffd100A Spec column|r (#506), on Account Summary and Gear Progression: the talent tree with the most points, such as \"Frost\", when one tree leads. A tie, no points spent, or talents not read yet show a dash. The tooltip gives the points in each tree, as last recorded.",
-                    "• |cffffd100Each alt's Legacy talents|r (#500): a character opened in the Armory has a |cffffd100Legacy|r group, with the points spent and each tree's points. Hover a tree for its talents. |cffffd100View|r opens the three trees, read-only, as they were when the character was last played. Each alt needs one login on this version to be read.",
+                    "• |cffffd100Each alt's Legacy talents|r (#500): a character opened in the Armory has a Legacy group, with the points spent and each tree's points. Hover a tree for its talents. View opens the three trees, read-only, as they were when the character was last played. Each alt needs one login on this version to be read.",
                     "• |cffffd100Reputation progress|r (#396): a reputation cell's tooltip gives the progress within the standing, such as \"Honored 1234 / 12000\".",
                     "• |cffffd100Item counts only while Shift is held|r (#493): an option under the item tooltip counts.",
                     "• |cffffd100An entry in the minimap's AddOn Compartment|r (#510): left-click opens AltStable, right-click its Options, and its tooltip gives your gold.",
@@ -225,7 +225,7 @@ AltStable.RELEASES = {
         version = "1.14.0",
         date = "2026-11-25",
         summary = {
-            "|cffffd100Raid attunements|r in the Loremaster tab, and the Roster's gear hover for your other account's characters. Both came from a player's comment on CurseForge.",
+            "Raid attunements in the Loremaster tab, and the Roster's gear hover for your other account's characters. Both came from a player's comment on CurseForge.",
         },
         sections = {
             {
@@ -246,7 +246,7 @@ AltStable.RELEASES = {
         version = "1.13.0",
         date = "2026-11-24",
         summary = {
-            "A small release: |cffffd100AltStable on Titan Panel|r and other LibDataBroker displays.",
+            "A small release: AltStable on Titan Panel and other LibDataBroker displays.",
         },
         sections = {
             {
@@ -259,7 +259,7 @@ AltStable.RELEASES = {
                 title = "Changed",
                 items = {
                     "• |cffffd100The gold tooltip|r on the bag window's money shows \"?\" for the total when no character's gold can be read, instead of 0. A real zero still shows as 0.",
-                    "• AltStable now embeds |cffffd100LibDataBroker-1.1|r and |cffffd100CallbackHandler-1.0|r, the libraries every broker display uses.",
+                    "• AltStable now embeds LibDataBroker-1.1 and CallbackHandler-1.0, the libraries every broker display uses.",
                 },
             },
         },
@@ -268,7 +268,7 @@ AltStable.RELEASES = {
         version = "1.12.0",
         date = "2026-11-22",
         summary = {
-            "|cffffd100Invite your other account's alts|r from their right-click menu, the |cffffd100Salt Shaker's|r cooldown, a |cffffd100faction filter|r on the Warband tab, a clearer export window, and a long list of fixes from a full review of v1.11.0.",
+            "Invite your other account's alts from their right-click menu, the Salt Shaker's cooldown, a faction filter on the Warband tab, a clearer export window, and a long list of fixes from a full review of v1.11.0.",
         },
         sections = {
             {
@@ -282,7 +282,7 @@ AltStable.RELEASES = {
             {
                 title = "Changed",
                 items = {
-                    "• |cffffd100The export window|r (#470) no longer shows the raw spreadsheet text, whose columns drew as boxes. It says how many characters and columns are ready: press Ctrl+C, then paste into cell A1 of a Google Sheet, and the columns split by themselves. |cffffd100Select again|r selects it again if you clicked away. An info icon beside the close button tells you about AltStable Companion's Google Sheet. |cffa8d8f0/alts export|r from a key also shows while the game UI is hidden (#434).",
+                    "• |cffffd100The export window|r (#470) no longer shows the raw spreadsheet text, whose columns drew as boxes. It says how many characters and columns are ready: press Ctrl+C, then paste into cell A1 of a Google Sheet, and the columns split by themselves. Select again selects it again if you clicked away. An info icon beside the close button tells you about AltStable Companion's Google Sheet. |cffa8d8f0/alts export|r from a key also shows while the game UI is hidden (#434).",
                     "• |cffffd100Loremaster's quests|r come from QuestieDB 1.1.3 and Questie 12.11.1 (#472). QuestieDB has 68 more quests and corrections to others; how many of them a character can count depends on its faction, race and class, as before. The old Khan quests that Forever replaced are no longer counted, and the Darkspear Islands brackets count as alternatives: once you've done one, the others drop out. Each alt's quest lists show again once that alt logs in.",
                     "• |cffffd100Camps|r hold 50 at most (#427): the + button is greyed past that. A longer list from a sync is never cut, so no camp comes back after you removed it.",
                     "• |cffffd100Fewer redraws|r (#435): the Warband, Roster and Raids tabs redraw once however many characters a sync brings, and not at all while the sheet is closed. A tab that changed meanwhile redraws once when you open it.",
