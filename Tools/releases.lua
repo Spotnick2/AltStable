@@ -19,9 +19,10 @@
 --     and "For addon authors";
 --   * each bullet and sub-bullet as one line of client text: its lines
 --     joined, "|" doubled, a link's text without its address, `code` in a
---     light blue. Gold only for a bullet's lead (a **bold** it starts with,
---     the feature's name); any other **bold** (a menu path, the summary's
---     highlights) is plain text, so the names stand out (owner, 2026-12-06).
+--     light blue. Gold only for a top-level bullet's lead (a **bold** it
+--     starts with, the feature's name); any other **bold** (a menu path or a
+--     key a sub-bullet starts with, the summary's highlights) is plain text,
+--     so the names stand out (owner and Codex review of #628, 2026-12-06).
 -- Only the newest KEEP releases: the window shows what was skipped since the
 -- last one seen, and the whole changelog would ship 120 KB.
 
@@ -78,7 +79,7 @@ function M.parse(text)
     local releases = {}
     local rel, paras, para, section, item
     local function flushItem()
-        if item and section then section.items[#section.items + 1] = item.prefix .. M.inline(table.concat(item, " "), true) end
+        if item and section then section.items[#section.items + 1] = item.prefix .. M.inline(table.concat(item, " "), item.prefix == M.BULLET) end
         item = nil
     end
     local function flushPara()

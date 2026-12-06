@@ -53,6 +53,7 @@ local fixture = table.concat({
     "### New", "",
     "- **Two", "  lines** ([#12](https://github.com/x/y/issues/12)): `/alts whatsnew`, a | bar.",
     "  - a sub-bullet", "    wrapped", "- second, in **Options** > **General**", "",
+    "  - **Options** > **General** starts this sub-bullet", "",
     "### For addon authors", "", "- never shown", "",
     "### Fixed", "", "- a fix", "",
     "## v1.9.0", "", "A `/reload` is enough after updating with the game running.", "",
@@ -71,6 +72,8 @@ eq("  a bullet: lines joined, its lead gold across lines, the link's text, code,
 eq("  a sub-bullet, its wrapped line joined", parsed[1].sections[1].items[2], SUB .. "a sub-bullet wrapped")
 eq("  the next bullet: a bold not leading it is plain (owner, 2026-12-06)",
    parsed[1].sections[1].items[3], B .. "second, in Options > General")
+eq("a sub-bullet's leading bold (a menu path) is plain too (Codex review of #628)",
+   parsed[1].sections[1].items[4], SUB .. "Options > General starts this sub-bullet")
 eq("a lead with code in it: gold, no code colour inside (colours don't nest)",
    R.inline("**`/alts x` now** works", true), GOLD .. "/alts x now|r works")
 eq("  not a bullet: no gold at all", R.inline("**Bold** start"), "Bold start")
