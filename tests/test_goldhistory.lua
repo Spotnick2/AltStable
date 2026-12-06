@@ -524,6 +524,56 @@ AltStableConfig.hiddenCharacters = {}
 AltStableDB.c = { guid = "c", name = "Cy" }
 eq("  unreadable with no history: not carried", G.Carried(), 1)
 AltStableDB.b, AltStableDB.c = nil, nil
+-- GameTooltip is shared: since the chart was last anchored to one of its
+-- lines, the tooltip showed a secret there, and the chart's height reads
+-- secret until its anchors are cleared. Blizzard's insert adds to it
+-- (SharedTooltipTemplates.lua:208) and threw (CurseForge, 2026-12-06).
+do
+    local secretTip = WoW.makeFrame("GameTooltip")
+    AltStable.AddGoldChart(secretTip, false)
+    local sf = inserted[#inserted].f
+    local realInsert = GameTooltip_InsertFrame
+    GameTooltip_InsertFrame = function(t, fr, pad)
+        local _ = fr:GetHeight() + pad   -- as Blizzard's line 208
+        return realInsert(t, fr, pad)
+    end
+    local anchoredSecret, stays = true, false
+    local baseClear, baseHeight = sf.ClearAllPoints, sf.GetHeight
+    sf.ClearAllPoints = function(self, ...)
+        if not stays then anchoredSecret = false end
+        return baseClear(self, ...)
+    end
+    sf.GetHeight = function(self)
+        if anchoredSecret then return WoW.secret(44) end
+        return baseHeight(self)
+    end
+    local before = #inserted
+    local ok, err = pcall(AltStable.AddGoldChart, secretTip, false)
+    check("a chart left on a secret tooltip line: no error", ok, tostring(err))
+    eq("  its anchors cleared, the chart drawn", #inserted, before + 1)
+    check("  shown", sf:IsShown())
+    -- Still secret after clearing: no line, the caption, no error.
+    anchoredSecret, stays = true, true
+    secretTip:ClearLines()
+    before = #inserted
+    ok, err = pcall(AltStable.AddGoldChart, secretTip, false)
+    check("a height that stays secret: no error", ok, tostring(err))
+    eq("  no chart inserted", #inserted, before)
+    check("  its frame hidden", not sf:IsShown())
+    check("  the caption still there", lineIndex(secretTip, "Last 30 days") ~= nil)
+    -- The insert failing anyway: the same.
+    anchoredSecret, stays = false, false
+    GameTooltip_InsertFrame = function(_, fr)
+        fr:Show()   -- shown from the last tooltip, or by the insert before it threw
+        error("attempt to perform arithmetic on a secret number value")
+    end
+    secretTip:ClearLines()
+    ok, err = pcall(AltStable.AddGoldChart, secretTip, false)
+    check("the insert failing: no error", ok, tostring(err))
+    check("  its frame hidden", not sf:IsShown())
+    check("  the caption still there", lineIndex(secretTip, "Last 30 days") ~= nil)
+    sf.ClearAllPoints, sf.GetHeight = baseClear, baseHeight
+end
 GameTooltip_InsertFrame = nil
 
 ------------------------------------------------------------

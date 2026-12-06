@@ -180,7 +180,19 @@ local function DrawChart(tt, series)
     local last = pts[#pts]
     f.dot:ClearAllPoints()
     f.dot:SetPoint("CENTER", f, "BOTTOMLEFT", last[1], last[2])
-    insert(tt, f, 4)
+    -- GameTooltip is shared. Since its last showing, the chart is still
+    -- anchored to one of its lines, and a tooltip with a secret on that line
+    -- since (a unit's name) makes the chart's anchoring secret, and so its
+    -- height: Blizzard's insert does arithmetic on it and threw "attempt to
+    -- perform arithmetic on a secret number value" (SharedTooltipTemplates.lua
+    -- :208, a player on CurseForge, 2026-12-06). Its anchors are cleared first
+    -- (the insert anchors it again). If its height still can't be read, or the
+    -- insert fails anyway, no line: the caption still says the range.
+    f:ClearAllPoints()
+    f:SetSize(CHART_W, CHART_H)
+    local okH, h = pcall(f.GetHeight, f)
+    if not okH or AltStable.API.IsSecretValue(h) then f:Hide(); return false end
+    if not pcall(insert, tt, f, 4) then f:Hide(); return false end
     return true
 end
 
