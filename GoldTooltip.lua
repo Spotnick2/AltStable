@@ -156,6 +156,26 @@ local function ChartFrame(tt)
     return f
 end
 
+-- Whether every value GameTooltip_InsertFrame reads is plain (71309: the
+-- tooltip's line spacing, its line 2's height, the frame's height and width,
+-- the tooltip's minimum width). Read here first, since the insert adds its
+-- blank rows before it reads the widths: one secret there would leave the
+-- rows with no chart on them (Codex review of #624).
+local function InsertReadable(tt, f)
+    local secret = AltStable.API.IsSecretValue
+    local function plain(obj, method)
+        if not (obj and obj[method]) then return true end   -- not read, or read as nil
+        local ok, v = pcall(obj[method], obj)
+        return ok and not secret(v)
+    end
+    -- No line 2 (GameTooltip's template always has one): the insert throws
+    -- on it before any row, which its pcall catches.
+    local okLine, line2 = pcall(tt.GetLeftLine, tt, 2)
+    if not okLine then return false end
+    return plain(tt, "GetCustomLineSpacing") and plain(line2, "GetLineHeight")
+        and plain(f, "GetHeight") and plain(f, "GetWidth") and plain(tt, "GetMinimumWidth")
+end
+
 -- Draws the series in the tooltip's chart frame; false when it can't (no
 -- Line objects, no room-making). Its frame is then hidden.
 local function DrawChart(tt, series)
@@ -186,12 +206,11 @@ local function DrawChart(tt, series)
     -- height: Blizzard's insert does arithmetic on it and threw "attempt to
     -- perform arithmetic on a secret number value" (SharedTooltipTemplates.lua
     -- :208, a player on CurseForge, 2026-12-06). Its anchors are cleared first
-    -- (the insert anchors it again). If its height still can't be read, or the
-    -- insert fails anyway, no line: the caption still says the range.
+    -- (the insert anchors it again). If a value it reads still can't be, or
+    -- the insert fails anyway, no line: the caption still says the range.
     f:ClearAllPoints()
     f:SetSize(CHART_W, CHART_H)
-    local okH, h = pcall(f.GetHeight, f)
-    if not okH or AltStable.API.IsSecretValue(h) then f:Hide(); return false end
+    if not InsertReadable(tt, f) then f:Hide(); return false end
     if not pcall(insert, tt, f, 4) then f:Hide(); return false end
     return true
 end

@@ -573,6 +573,42 @@ do
     check("  its frame hidden", not sf:IsShown())
     check("  the caption still there", lineIndex(secretTip, "Last 30 days") ~= nil)
     sf.ClearAllPoints, sf.GetHeight = baseClear, baseHeight
+    -- A value the insert reads after adding its blank rows (the tooltip's
+    -- minimum width, a line's height): read first, so a secret there stops
+    -- it before any row; the caption follows the lines before it (Codex
+    -- review of #624).
+    GameTooltip_InsertFrame = function(t, fr, pad)
+        t:AddLine(" ")   -- Blizzard's rows come first
+        local _ = (t:GetMinimumWidth() or 0) + fr:GetWidth()   -- the kit's is nil
+        return realInsert(t, fr, pad)
+    end
+    local function captionFollows(t)
+        local i = lineIndex(t, "Last 30 days")
+        return i ~= nil and t._lines[i - 1] ~= " "
+    end
+    local baseMin = secretTip.GetMinimumWidth
+    secretTip.GetMinimumWidth = function() return WoW.secret(200) end
+    secretTip:ClearLines()
+    ok, err = pcall(AltStable.AddGoldChart, secretTip, false)
+    check("the tooltip's minimum width secret: no error", ok, tostring(err))
+    check("  no blank rows: the caption follows the line before", captionFollows(secretTip))
+    check("  its frame hidden", not sf:IsShown())
+    secretTip.GetMinimumWidth = baseMin
+    local baseLeft = secretTip.GetLeftLine
+    -- The kit's tooltip has no line 2; GameTooltip's template always has.
+    secretTip.GetLeftLine = function(t, i)
+        if i == 2 then return { GetLineHeight = function() return WoW.secret(12) end } end
+        return baseLeft(t, i)
+    end
+    secretTip:ClearLines()
+    ok, err = pcall(AltStable.AddGoldChart, secretTip, false)
+    check("line 2's height secret: no error", ok, tostring(err))
+    check("  no blank rows either", captionFollows(secretTip))
+    secretTip.GetLeftLine = baseLeft
+    secretTip:ClearLines()
+    before = #inserted
+    AltStable.AddGoldChart(secretTip, false)
+    eq("all plain again: the chart drawn", #inserted, before + 1)
 end
 GameTooltip_InsertFrame = nil
 
