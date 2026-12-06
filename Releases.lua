@@ -16,7 +16,7 @@ AltStable.RELEASES = {
                 items = {
                     "• |cffffd100What's new after an update|r (#511): the first login after an update opens a window with that version's changes. It waits for a quiet moment: a few seconds after the loading screen, and never in combat.",
                     "    – This time it shows 1.22.0's notes. From now on it remembers the last version you saw, so an update that skips versions shows each one since, newest first (up to the last ten releases).",
-                    "    – Don't show this again turns it off. Options > General > What's new turns it back on, and that page's button or |cffa8d8f0/alts whatsnew|r opens it whenever you like.",
+                    "    – Closing it keeps it shut until the next update. Never show What's new turns it off for good; Options > General > What's new turns it back on, and that page's button or |cffa8d8f0/alts whatsnew|r opens it whenever you like.",
                     "    – It shows nothing after a fresh install, and follows the theme you picked in Options.",
                 },
             },
