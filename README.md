@@ -394,9 +394,10 @@ is missing, the tab says what to open.
 After an update, the first login opens a **What's new** window with that version's changes, once
 things are quiet: a few seconds after the loading screen, and never in combat. It remembers the
 last version you saw, so an update that skips versions shows each one since, newest first (up to
-the last ten releases; the first update with the window, 1.22.0, shows only its own). **Don't show this again** stops it, **Options** > **General** >
-**What's new** brings it back, and `/alts whatsnew` (or that page's button) opens it whenever you
-like.
+the last ten releases; the first update with the window, 1.22.0, shows only its own). Closing it
+keeps it shut until the next update. **Never show What's new** turns it off for good, **Options** >
+**General** > **What's new** brings it back, and `/alts whatsnew` (or that page's button) opens it
+whenever you like.
 
 ## Multiple accounts and sync
 

@@ -7,8 +7,8 @@
 -- It opens by itself once after an update, at a quiet moment: the first
 -- login with a newer version, never on a fresh install, a downgrade or a dev
 -- build ("dev-<sha>"); a build deployed with a version (deploy.ps1 -Version,
--- "## X-Dev: 1") opens it but writes nothing, so a test can't hide a
--- release's notes. AltStableConfig.whatsNewSeen is the newest version whose
+-- "## X-Dev: 1") opens it once per test version, marked in whatsNewTest,
+-- never whatsNewSeen, so a test can't hide a release's notes. AltStableConfig.whatsNewSeen is the newest version whose
 -- notes this account has had; an account from before this window (none
 -- stored) gets the running release's notes only. Every release past it, up to
 -- the running one, is shown, newest first. Neither key is synced: each
@@ -18,9 +18,9 @@
 -- (a PLAYER_LEAVING_WORLD cancels the wait, the next PLAYER_ENTERING_WORLD
 -- starts it again), out of combat. Until then the notes wait, the whole
 -- session if need be; whatsNewSeen is written only when the window opens, so
--- a session without one tries again at the next login. With "Don't show this
--- again" (the setting whatsNew off), the update is taken as seen and nothing
--- opens.
+-- a session without one tries again at the next login. With "Never show
+-- What's new" (the setting whatsNew off), the update is taken as seen and
+-- nothing opens.
 --
 -- Opened by hand (/alts whatsnew, the Options button) it shows the notes
 -- still waiting, else the WhatsNew.BY_HAND newest releases up to the running
@@ -229,15 +229,24 @@ local function Build()
     f.scroll, f.child = scroll, child
     f.rows = {}   -- { mark, text } font strings, one per line (Refresh)
 
-    -- The footer: "Don't show this again" (the setting whatsNew, the other
+    -- The footer: "Never show What's new" (the setting whatsNew, the other
     -- way round) and Close.
     local box = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
     box:SetSize(22, 22)
     box:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 16, 14)
     box:SetScript("OnClick", function(self) SetSetting(self:GetChecked() ~= true) end)
+    -- It means never, not "not this release": closing already does that.
+    box:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Never show What's new", 1, 1, 1)
+        GameTooltip:AddLine("Not after any update. Closing the window already keeps it shut until the next one.", nil, nil, nil, true)
+        GameTooltip:AddLine("Turn it back on in Options > General > What's new, where its button opens it any time.", nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    box:SetScript("OnLeave", function() GameTooltip:Hide() end)
     local label = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     label:SetPoint("LEFT", box, "RIGHT", 4, 0)
-    label:SetText("Don't show this again")
+    label:SetText("Never show What's new")
     if AltStable.SkinText then AltStable.SkinText(label) end
     f.dontShow, f.dontShowLabel = box, label
 
@@ -337,7 +346,7 @@ local settled = false  -- this world entry's delay has passed
 local function Consume()
     local p = pending
     pending = nil
-    if p.mark then AltStable.SetConfigValue("whatsNewSeen", p.mark) end
+    if p.mark then AltStable.SetConfigValue(p.key, p.mark) end
     return p
 end
 
@@ -350,17 +359,30 @@ local function Attempt()
 end
 
 -- At our ADDON_LOADED, once: the saved variables are in.
+-- A copy deployed with -Version (X-Dev) keeps its own mark, whatsNewTest:
+-- once its notes are shown it stays shut until another test version (the
+-- owner, 2026-12-06: not at every login), and whatsNewSeen, the release's,
+-- is never written by it, so the release still opens its notes.
 function WhatsNew.Start(hadData)
     local cur, isDev = WhatsNew.RunningVersion()
-    local seen = type(AltStableConfig) == "table" and AltStableConfig.whatsNewSeen or nil
+    local cfg = type(AltStableConfig) == "table" and AltStableConfig or {}
+    local key = isDev and "whatsNewTest" or "whatsNewSeen"
+    local seen = cfg[key]
+    if isDev and seen == nil then seen = cfg.whatsNewSeen end   -- the release's, read only
     local list, mark = WhatsNew.Pending(seen, cur, releases(), hadData)
     if not mark then return end
-    if isDev then mark = false end
     if #list == 0 then
-        if mark then AltStable.SetConfigValue("whatsNewSeen", mark) end
+        -- Nothing to show. A release takes it as seen; a test copy leaves its
+        -- mark alone, so the same version, redeployed once its notes are
+        -- generated, still opens them (Codex review of #631).
+        if not isDev then AltStable.SetConfigValue(key, mark) end
         return
     end
-    pending = { list = list, mark = mark }
+    -- A test copy whose own notes aren't bundled yet (older ones are): it
+    -- marks the newest it shows, so its own still open once generated
+    -- (Codex review of #631).
+    if isDev and WhatsNew.Compare(list[1].version, cur) ~= 0 then mark = "v" .. list[1].version end
+    pending = { list = list, mark = mark, key = key }
     Attempt()
 end
 

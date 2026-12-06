@@ -220,7 +220,12 @@ check("  then they open", W.IsShown())
 eq("  and count as seen", AltStableConfig.whatsNewSeen, CUR)
 local frame = T.frame()
 check("  the notes in the window", frame.rows[1] and frame.rows[1].text:GetText():find("AltStable " .. AltStable.RELEASES[1].version, 1, true) ~= nil)
-check("  Don't show this again, unticked", frame.dontShowLabel:GetText() == "Don't show this again" and not frame.dontShow:GetChecked())
+check("  Never show What's new, unticked", frame.dontShowLabel:GetText() == "Never show What's new" and not frame.dontShow:GetChecked())
+WoW.tooltipLines = {}
+frame.dontShow:GetScript("OnEnter")(frame.dontShow)
+check("  its hover says it means never, and where to turn it back on",
+      GameTooltip:IsShown() and table.concat(WoW.tooltipLines, " "):find("Options > General > What's new", 1, true) ~= nil)
+frame.dontShow:GetScript("OnLeave")(frame.dontShow)
 check("  closed by Escape", (function()
     for _, n in ipairs(UISpecialFrames) do if n == T.FRAME_NAME then return true end end
 end)())
@@ -241,7 +246,67 @@ check("a dev build: nothing", not W.IsShown() and AltStableConfig.whatsNewSeen =
 login({ db = ALT, config = { whatsNewSeen = PREV } }, CUR, true)
 WoW.flushTimers()
 check("a test deploy (-Version, X-Dev): it opens", W.IsShown())
-eq("  but writes nothing", AltStableConfig.whatsNewSeen, PREV)
+eq("  the notes since the release's last seen", versions(T.showing()), AltStable.RELEASES[1].version)
+eq("  the release's mark untouched", AltStableConfig.whatsNewSeen, PREV)
+eq("  its own mark written", AltStableConfig.whatsNewTest, CUR)
+local cfg = AltStableConfig
+login({ db = ALT, config = cfg }, CUR, true)
+WoW.flushTimers()
+check("  the next login (or /reload) on it: shut (owner, 2026-12-06)", not W.IsShown() and T.pending() == nil)
+login({ db = ALT, config = cfg }, CUR)
+WoW.flushTimers()
+check("  the release itself, after it: still opens its notes", W.IsShown())
+eq("    and marks them seen", AltStableConfig.whatsNewSeen, CUR)
+login({ db = ALT, config = { whatsNewSeen = "v" .. AltStable.RELEASES[3].version } }, CUR, true)
+WoW.flushTimers()
+eq("  a first test copy: the notes since the release's last seen, two skipped", versions(T.showing()),
+   AltStable.RELEASES[1].version .. "," .. AltStable.RELEASES[2].version)
+-- A test version deployed before its notes are generated: nothing to show,
+-- and no mark, so redeployed with its notes it opens them (Codex review of #631).
+do
+    local NEXT = "v99.0.0"
+    login({ db = ALT, config = { whatsNewSeen = CUR } }, NEXT, true)
+    WoW.flushTimers()
+    check("a test version with no notes yet: nothing opens", not W.IsShown())
+    eq("  and no test mark", AltStableConfig.whatsNewTest, nil)
+    local cfg2 = AltStableConfig
+    table.insert(AltStable.RELEASES, 1, { version = "99.0.0", summary = { "Next." }, sections = {} })
+    login({ db = ALT, config = cfg2 }, NEXT, true)
+    WoW.flushTimers()
+    check("  redeployed with its notes: they open", W.IsShown() and versions(T.showing()) == "99.0.0")
+    eq("  and now it's marked", AltStableConfig.whatsNewTest, NEXT)
+    table.remove(AltStable.RELEASES, 1)
+    T.frame():Hide()
+    -- Its own notes not yet there, but an older release's are: those show,
+    -- marked as what was shown, not as the test version.
+    login({ db = ALT, config = { whatsNewSeen = PREV } }, NEXT, true)
+    WoW.flushTimers()
+    check("a test version with only older notes: they open", W.IsShown()
+          and versions(T.showing()) == AltStable.RELEASES[1].version)
+    eq("  marked as the newest shown, not the test version", AltStableConfig.whatsNewTest, CUR)
+    -- A release in the same case (its own notes missing) marks itself: only
+    -- a test copy holds back.
+    local saveCfg = AltStableConfig
+    login({ db = ALT, config = { whatsNewSeen = PREV } }, NEXT)
+    WoW.flushTimers()
+    eq("  a release without its own notes still marks itself", AltStableConfig.whatsNewSeen, NEXT)
+    T.frame():Hide()
+    AltStableConfig = saveCfg
+    local cfg3 = AltStableConfig
+    login({ db = ALT, config = cfg3 }, NEXT, true)
+    WoW.flushTimers()
+    check("  the next login: shut", not W.IsShown())
+    table.insert(AltStable.RELEASES, 1, { version = "99.0.0", summary = { "Next." }, sections = {} })
+    login({ db = ALT, config = cfg3 }, NEXT, true)
+    WoW.flushTimers()
+    check("  redeployed with its own notes: they open", W.IsShown() and versions(T.showing()) == "99.0.0")
+    eq("  and now it's marked", AltStableConfig.whatsNewTest, NEXT)
+    table.remove(AltStable.RELEASES, 1)
+    T.frame():Hide()
+end
+login({ db = ALT, config = { whatsNewSeen = PREV, whatsNewTest = PREV } }, CUR, true)
+WoW.flushTimers()
+check("  a newer test version than its mark: opens again", W.IsShown())
 
 login({ db = ALT, config = { whatsNewSeen = "v" .. AltStable.RELEASES[3].version } }, CUR)
 WoW.flushTimers()
