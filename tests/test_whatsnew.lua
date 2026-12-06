@@ -261,6 +261,23 @@ login({ db = ALT, config = { whatsNewSeen = "v" .. AltStable.RELEASES[3].version
 WoW.flushTimers()
 eq("  a first test copy: the notes since the release's last seen, two skipped", versions(T.showing()),
    AltStable.RELEASES[1].version .. "," .. AltStable.RELEASES[2].version)
+-- A test version deployed before its notes are generated: nothing to show,
+-- and no mark, so redeployed with its notes it opens them (Codex review of #631).
+do
+    local NEXT = "v99.0.0"
+    login({ db = ALT, config = { whatsNewSeen = CUR } }, NEXT, true)
+    WoW.flushTimers()
+    check("a test version with no notes yet: nothing opens", not W.IsShown())
+    eq("  and no test mark", AltStableConfig.whatsNewTest, nil)
+    local cfg2 = AltStableConfig
+    table.insert(AltStable.RELEASES, 1, { version = "99.0.0", summary = { "Next." }, sections = {} })
+    login({ db = ALT, config = cfg2 }, NEXT, true)
+    WoW.flushTimers()
+    check("  redeployed with its notes: they open", W.IsShown() and versions(T.showing()) == "99.0.0")
+    eq("  and now it's marked", AltStableConfig.whatsNewTest, NEXT)
+    table.remove(AltStable.RELEASES, 1)
+    T.frame():Hide()
+end
 login({ db = ALT, config = { whatsNewSeen = PREV, whatsNewTest = PREV } }, CUR, true)
 WoW.flushTimers()
 check("  a newer test version than its mark: opens again", W.IsShown())

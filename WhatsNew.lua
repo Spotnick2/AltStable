@@ -372,7 +372,10 @@ function WhatsNew.Start(hadData)
     local list, mark = WhatsNew.Pending(seen, cur, releases(), hadData)
     if not mark then return end
     if #list == 0 then
-        AltStable.SetConfigValue(key, mark)
+        -- Nothing to show. A release takes it as seen; a test copy leaves its
+        -- mark alone, so the same version, redeployed once its notes are
+        -- generated, still opens them (Codex review of #631).
+        if not isDev then AltStable.SetConfigValue(key, mark) end
         return
     end
     pending = { list = list, mark = mark, key = key }
