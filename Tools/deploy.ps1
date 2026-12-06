@@ -20,16 +20,29 @@
     embedded LibAccountSync-1.0 (#198). The packager fetches them into
     Libs\ (.pkgmeta externals); for a dev copy this script hands that job to
     each checkout's own deploy.ps1, FIRST, which checks the checkout and may
-    refuse. The checkouts are $env:LIBGLASS, else ..\LibGlass,
-    $env:LIBSHOWCASE, else ..\LibShowcase, and $env:LIBACCOUNTSYNC, else
-    ..\LibAccountSync.
+    refuse.
+
+    Which checkouts (#622): by default, each library at its .pkgmeta pin, a
+    clean cached copy made by the shared Use-LibAt.ps1 (wow-dev-tools#131),
+    never the sibling checkout, which another session may have left on any
+    branch. A $env:LIBGLASS (etc.) already set wins: Use-LibAt's
+    -Lib LibGlass -PR <n> -Deploy, or a path set on purpose. If a pin can't be
+    resolved (no network for one not cached yet), nothing is deployed.
+    -SiblingLibs is the old way, for local library work: $env:LIBGLASS, else
+    ..\LibGlass, and the same for LibShowcase, LibAccountSync, LibMailbox and
+    LibTaxiTime.
 #>
 
 param(
     [string]$AddOnsPath = "C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns",
     # A test version (#511): "v1.22.0" makes the What's new window open as the
     # release would, without writing whatsNewSeen ("## X-Dev: 1").
-    [string]$Version = ""
+    [string]$Version = "",
+    # The libraries from $env:LIB* or the sibling checkouts, not the pins (#622).
+    [switch]$SiblingLibs,
+    # The shared tool that resolves the pins. Another path only to test the
+    # deploy against another copy of it (or one that fails).
+    [string]$LibAt = "C:\Projects\WoW\References\Tools\Use-LibAt.ps1"
 )
 
 $ErrorActionPreference = "Stop"
@@ -45,11 +58,35 @@ $dest = Join-Path $AddOnsPath "AltStable"
 $pkgmeta = Get-Content -LiteralPath (Join-Path $RepoRoot ".pkgmeta")
 # From a worktree kept elsewhere, the checkouts beside the main one (#477).
 . (Join-Path $PSScriptRoot "Checkouts.ps1")
-$libs = @(@{ Name = "LibGlass"; Major = "LibGlass-1.0"; Env = $env:LIBGLASS; EnvName = "LIBGLASS" },
-          @{ Name = "LibShowcase"; Major = "LibShowcase-1.0"; Env = $env:LIBSHOWCASE; EnvName = "LIBSHOWCASE" },
-          @{ Name = "LibAccountSync"; Major = "LibAccountSync-1.0"; Env = $env:LIBACCOUNTSYNC; EnvName = "LIBACCOUNTSYNC" },
-          @{ Name = "LibMailbox"; Major = "LibMailbox-1.0"; Env = $env:LIBMAILBOX; EnvName = "LIBMAILBOX" },
-          @{ Name = "LibTaxiTime"; Major = "LibTaxiTime-1.0"; Env = $env:LIBTAXITIME; EnvName = "LIBTAXITIME" })
+# The libraries at their .pkgmeta pins (#622), before any library path is
+# read. -PassThru sets no variable, so a second deploy in the same shell
+# resolves its own pins; -KeepSet leaves a caller's $env:LIB* as it is. A
+# failure stops the deploy: never a silent fall back to the siblings.
+$pinned = $null
+if (-not $SiblingLibs) {
+    if (-not (Test-Path -LiteralPath $LibAt)) { throw "Use-LibAt.ps1 not found at $LibAt (deploy -SiblingLibs for the sibling checkouts)" }
+    Write-Host "Libraries at their .pkgmeta pins (-SiblingLibs for the sibling checkouts):" -ForegroundColor DarkGray
+    $global:LASTEXITCODE = 0
+    try { $pinned = & $LibAt -Repo $RepoRoot -Pin -KeepSet -PassThru }
+    catch { throw "the .pkgmeta pins could not be resolved, nothing was deployed: $($_.Exception.Message)" }
+    if ($LASTEXITCODE -ne 0 -or -not ($pinned -is [System.Collections.IDictionary])) {
+        throw "the .pkgmeta pins could not be resolved (Use-LibAt.ps1 exit $LASTEXITCODE), nothing was deployed"
+    }
+}
+function Get-LibPath([string]$envName) {
+    if ($pinned) {
+        $p = $pinned[$envName]
+        if (-not $p) { throw "Use-LibAt.ps1 gave no copy for `$env:$envName, nothing was deployed" }
+        return $p
+    }
+    [Environment]::GetEnvironmentVariable($envName)
+}
+$libs = @(@{ Name = "LibGlass"; Major = "LibGlass-1.0"; EnvName = "LIBGLASS" },
+          @{ Name = "LibShowcase"; Major = "LibShowcase-1.0"; EnvName = "LIBSHOWCASE" },
+          @{ Name = "LibAccountSync"; Major = "LibAccountSync-1.0"; EnvName = "LIBACCOUNTSYNC" },
+          @{ Name = "LibMailbox"; Major = "LibMailbox-1.0"; EnvName = "LIBMAILBOX" },
+          @{ Name = "LibTaxiTime"; Major = "LibTaxiTime-1.0"; EnvName = "LIBTAXITIME" })
+foreach ($lib in $libs) { $lib.Env = Get-LibPath $lib.EnvName }
 foreach ($lib in $libs) {
     $lib.Root = Get-CheckoutRoot -RepoRoot $RepoRoot -Name $lib.Name -EnvValue $lib.Env -Marker "$($lib.Major).xml"
     if (-not (Test-Path -LiteralPath (Join-Path $lib.Root "Tools\deploy.ps1"))) {
@@ -157,14 +194,13 @@ $excludeDirs = @(
     (Join-Path $RepoRoot ".idea"),
     (Join-Path $RepoRoot "dist"),
     (Join-Path $RepoRoot "__pycache__"),
-    # Deployed from the library checkouts above; a stray local copy must not
-    # overwrite them.
-    (Join-Path $RepoRoot "Libs\LibGlass-1.0"),
-    (Join-Path $RepoRoot "Libs\LibShowcase-1.0"),
-    (Join-Path $RepoRoot "Libs\LibAccountSync-1.0"),
     # Plugins are separate addons; they are deployed below, not nested here.
     (Join-Path $RepoRoot "Plugins")
 )
+# Every library deployed above, from $libs: a stray local copy (Libs\ is
+# gitignored for them) must not overwrite the pinned files (Codex review of
+# #626: only three of the five were listed).
+$excludeDirs += @($libs | ForEach-Object { Join-Path $RepoRoot "Libs\$($_.Major)" })
 # *.png is source art only - WoW loads TGA/BLP, never PNG.
 $excludeFiles = @("*.log", "*.zip", "*.md", "*.png", ".*")
 

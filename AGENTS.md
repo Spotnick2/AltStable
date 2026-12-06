@@ -180,6 +180,20 @@ deployed as its own top-level addon folder named after its `.toc` (`AltStableWar
 `AltStableInstances`) — WoW only discovers addons as top-level folders. Then `/reload` in-game.
 Deploy is a file copy — low-stakes, no build.
 
+**The libraries come at their `.pkgmeta` pins** (#622, wow-dev-tools#131). Before anything is
+read, `deploy.ps1` calls the shared `C:\Projects\WoW\References\Tools\Use-LibAt.ps1 -Pin
+-KeepSet -PassThru`. That gives each library as a clean cached copy at its pin
+(`C:\Projects\WoW\.cache\libs`), and its output names each commit. The sibling checkouts
+(`..\LibGlass` and the others) are never read: another session may have left one on any branch.
+- **A `$env:LIBGLASS` (etc.) already set wins.** For example, to try a library PR:
+  `Use-LibAt.ps1 -Repo . -Lib LibGlass -PR <n> -Deploy`, or `-Ref <tag>`.
+- **Nothing is set in the shell,** so a second deploy resolves its pins again.
+- **If a pin can't be resolved** (no network for one not cached yet), nothing is deployed. There
+  is no fall back to the siblings.
+- **`pwsh Tools/deploy.ps1 -SiblingLibs`** is the old way, for local library work:
+  `$env:LIBGLASS`, else `..\LibGlass`, and the same for the others, with a warning for any
+  checkout off its pin.
+
 The default target is the **live** client's `_forever_` (from 2026-11-04). The beta's
 `_classic_beta_` is gone, and `_forever_` is the only deploy path. It is also the owner's play
 install, with CurseForge's release in it. So `deploy.ps1` first keeps an installed release in
@@ -301,9 +315,10 @@ upgrade rules).
   LibGlass issue; never edit `..\LibGlass` from this repo's session.
 - **How it's embedded:** `.pkgmeta` externals put it in `Libs\LibGlass-1.0\` (the only supported
   path: `MEDIA` is derived from it), and the TOC loads its XML first. Only `Libs/LibGlass-1.0/`
-  is gitignored; the other libraries stay vendored. A dev copy comes from the LibGlass checkout
-  (`$env:LIBGLASS`, default `..\LibGlass`) through its own `Tools\deploy.ps1`, which
-  `Tools\deploy.ps1` here calls first. The tests load the same checkout (`tests/libglass.lua`).
+  is gitignored; the other libraries stay vendored. A dev copy comes from LibGlass at its pin
+  (a cached copy, see "Deploying for in-game testing"; `-SiblingLibs` for `$env:LIBGLASS`, else
+  `..\LibGlass`) through its own `Tools\deploy.ps1`, which `Tools\deploy.ps1` here calls first.
+  The tests load `$env:LIBGLASS`, else the sibling checkout (`tests/libglass.lua`).
 - **The pin:** `.pkgmeta` pins a tag (`tag: r5`), **never `tag: latest`**, and no comment on a
   value line. Bump it only in a release made anyway: players get library fixes earlier through
   whichever glass addon ships the newest copy. CI fetches the pin (`tests/fetch_libglass.sh`),
