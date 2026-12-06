@@ -18,8 +18,10 @@
 --   * each section but "AltStable Companion" (the same words every release)
 --     and "For addon authors";
 --   * each bullet and sub-bullet as one line of client text: its lines
---     joined, "|" doubled, a link's text without its address, **bold** in
---     gold, `code` in a light blue.
+--     joined, "|" doubled, a link's text without its address, `code` in a
+--     light blue. Gold only for a bullet's lead (a **bold** it starts with,
+--     the feature's name); any other **bold** (a menu path, the summary's
+--     highlights) is plain text, so the names stand out (owner, 2026-12-06).
 -- Only the newest KEEP releases: the window shows what was skipped since the
 -- last one seen, and the whole changelog would ship 120 KB.
 
@@ -32,13 +34,20 @@ M.BULLET = "\226\128\162 "   -- U+2022 and a space
 M.SUB = "    \226\128\147 "  -- an indent, U+2013 and a space
 M.SKIP_SECTIONS = { ["AltStable Companion"] = true, ["For addon authors"] = true }
 
--- One note's markdown, its lines already joined, as client text.
-function M.inline(s)
+-- One note's markdown, its lines already joined, as client text. `lead`: a
+-- bullet, whose leading **bold** is gold; every other **bold** is plain.
+function M.inline(s, lead)
     s = s:gsub("|", "||")   -- first: the codes below add the only single bars
     s = s:gsub("%[([^%]]+)%]%([^%)]+%)", "%1")
-    s = s:gsub("%*%*(.-)%*%*", function(x) return M.GOLD .. x .. "|r" end)
+    local head = ""
+    if lead then
+        local b, rest = s:match("^%*%*(.-)%*%*(.*)$")
+        -- A code span in the lead stays gold: colours don't nest.
+        if b then head, s = M.GOLD .. b:gsub("`", "") .. "|r", rest end
+    end
+    s = s:gsub("%*%*(.-)%*%*", "%1")
     s = s:gsub("`([^`]+)`", function(x) return M.CODE .. x .. "|r" end)
-    return s
+    return head .. s
 end
 
 -- "## v1.21.0 - 2026-12-05" -> "1.21.0", "2026-12-05"; nil for any other heading.
@@ -69,7 +78,7 @@ function M.parse(text)
     local releases = {}
     local rel, paras, para, section, item
     local function flushItem()
-        if item and section then section.items[#section.items + 1] = item.prefix .. M.inline(table.concat(item, " ")) end
+        if item and section then section.items[#section.items + 1] = item.prefix .. M.inline(table.concat(item, " "), true) end
         item = nil
     end
     local function flushPara()

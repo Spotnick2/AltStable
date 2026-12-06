@@ -52,7 +52,7 @@ local fixture = table.concat({
     "### AltStable Companion", "", "The same words every time.", "- even a bullet", "",
     "### New", "",
     "- **Two", "  lines** ([#12](https://github.com/x/y/issues/12)): `/alts whatsnew`, a | bar.",
-    "  - a sub-bullet", "    wrapped", "- second", "",
+    "  - a sub-bullet", "    wrapped", "- second, in **Options** > **General**", "",
     "### For addon authors", "", "- never shown", "",
     "### Fixed", "", "- a fix", "",
     "## v1.9.0", "", "A `/reload` is enough after updating with the game running.", "",
@@ -62,14 +62,18 @@ local parsed = R.parse(fixture)
 eq("parse: the versioned sections only", #parsed, 2)
 eq("  the heading's version, without its v", parsed[1].version, "2.0.0")
 eq("  and its date", parsed[1].date, "2026-12-01")
-check("  the summary without its build and sync lines, nor the restart paragraph",
-      same(parsed[1].summary, { GOLD .. "Big news|r: a thing." }), parsed[1].summary[1])
+check("  the summary without its build and sync lines, nor the restart paragraph; its bold plain",
+      same(parsed[1].summary, { "Big news: a thing." }), parsed[1].summary[1])
 eq("  sections: New and Fixed (Companion and addon authors skipped)", #parsed[1].sections, 2)
 eq("  New first", parsed[1].sections[1].title, "New")
-eq("  a bullet: lines joined, bold across lines, the link's text, code, a bar doubled",
+eq("  a bullet: lines joined, its lead gold across lines, the link's text, code, a bar doubled",
    parsed[1].sections[1].items[1], B .. GOLD .. "Two lines|r (#12): " .. CODE .. "/alts whatsnew|r, a || bar.")
 eq("  a sub-bullet, its wrapped line joined", parsed[1].sections[1].items[2], SUB .. "a sub-bullet wrapped")
-eq("  the next bullet", parsed[1].sections[1].items[3], B .. "second")
+eq("  the next bullet: a bold not leading it is plain (owner, 2026-12-06)",
+   parsed[1].sections[1].items[3], B .. "second, in Options > General")
+eq("a lead with code in it: gold, no code colour inside (colours don't nest)",
+   R.inline("**`/alts x` now** works", true), GOLD .. "/alts x now|r works")
+eq("  not a bullet: no gold at all", R.inline("**Bold** start"), "Bold start")
 eq("  Fixed", parsed[1].sections[2].title, "Fixed")
 check("  v1.9.0: its prose without the /reload line, no sections",
       same(parsed[2].summary, { "One line." }) and #parsed[2].sections == 0, parsed[2].summary[1])
@@ -149,10 +153,24 @@ check("two skipped: both, newest first, none newer than the running one", s == "
 eq("by hand: the three newest up to the running one", versions(W.Latest("v1.2.0", REL)), "1.2.0,1.1.0,1.0.0")
 eq("  in a dev build, the three newest", versions(W.Latest("dev-abc1234", REL)), "1.3.0,1.2.0,1.1.0")
 
-local text = W.Text({ { version = "1.2.0", date = "2026-12-01", summary = { "Sum." },
-                        sections = { { title = "New", items = { "a", "b" } } } } })
-eq("the text: version and date, the summary, a section's title and its items",
-   text, "|cffffd100AltStable 1.2.0|r|cff888888  2026-12-01|r\n\nSum.\n\n|cffffd100New|r\na\nb")
+eq("the window's bullet marks are the generator's", W.BULLET .. "|" .. W.SUB, B .. "|" .. SUB)
+local ONE = { version = "1.2.0", date = "2026-12-01", summary = { "Sum." },
+              sections = { { title = "New", items = { B .. "a", SUB .. "a's detail", B .. "b" } } } }
+local L = W.Lines({ ONE, { version = "1.1.0", summary = { "Older." }, sections = {} } })
+local kinds = {}
+for _, l in ipairs(L) do kinds[#kinds + 1] = l.kind end
+eq("the lines: a release's heading, its summary, a section's title, bullets and sub-bullets",
+   table.concat(kinds, ","), "release,para,title,item,sub,item,release,para")
+eq("  the heading: version and date", L[1].text, "|cffffd100AltStable 1.2.0|r|cff888888  2026-12-01|r")
+eq("  a bullet's text without its mark", L[4].text, "a")
+eq("  its mark apart", L[4].mark, "\226\128\162")
+eq("  a sub-bullet's", L[5].text .. "|" .. L[5].mark, "a's detail|\226\128\147")
+check("  no mark on a paragraph or a title", L[2].mark == nil and L[3].mark == nil)
+eq("  nothing above the first line", L[1].gap, 0)
+check("  more space above the next release than above a bullet", L[7].gap > L[4].gap and L[4].gap > 0)
+eq("the text: each line, its mark before it",
+   W.Text({ ONE }), "|cffffd100AltStable 1.2.0|r|cff888888  2026-12-01|r\nSum.\n|cffffd100New|r\n"
+   .. "\226\128\162 a\n\226\128\147 a's detail\n\226\128\162 b")
 
 ------------------------------------------------------------
 -- In the client
@@ -198,7 +216,7 @@ WoW.flushTimers()
 check("  then they open", W.IsShown())
 eq("  and count as seen", AltStableConfig.whatsNewSeen, CUR)
 local frame = T.frame()
-check("  the notes in the window", frame.body:GetText():find("AltStable " .. AltStable.RELEASES[1].version, 1, true) ~= nil)
+check("  the notes in the window", frame.rows[1] and frame.rows[1].text:GetText():find("AltStable " .. AltStable.RELEASES[1].version, 1, true) ~= nil)
 check("  Don't show this again, unticked", frame.dontShowLabel:GetText() == "Don't show this again" and not frame.dontShow:GetChecked())
 check("  closed by Escape", (function()
     for _, n in ipairs(UISpecialFrames) do if n == T.FRAME_NAME then return true end end
@@ -322,6 +340,47 @@ check("Options: the box and the button", ui:find('MakeOptCheckRow("whatsNew", "S
       and ui:find('open:SetText("What\'s new")', 1, true) ~= nil)
 local toc = io.open("AltStable.toc"):read("*a")
 check("the TOC loads Releases.lua, then WhatsNew.lua", toc:find("Releases.lua\r?\nWhatsNew.lua") ~= nil)
+
+------------------------------------------------------------
+-- The layout: one line per paragraph, heading and bullet, a bullet's text
+-- hanging beside its mark (owner, 2026-12-06)
+------------------------------------------------------------
+do
+    -- The repo's stub gives every string 10; here, a wrap at the width set
+    -- (6 per character, 14 a line), as the kit's core counts it.
+    local baseHeight = WoW.Methods.GetStringHeight
+    WoW.Methods.GetStringHeight = function(fs)
+        local t, w = fs._text or "", fs:GetWidth() or 0
+        if t == "" then return 0 end
+        return (w > 0 and math.max(1, math.ceil(#t * 6 / w)) or 1) * 14
+    end
+    local wrap = string.rep("word ", 200)   -- wraps over several lines
+    W.Show({ { version = "1.2.0", summary = { wrap }, sections = { { title = "New",
+             items = { B .. wrap, SUB .. wrap, B .. "short" } } } } })
+    local rows = T.frame().rows
+    local function x(fs) local _, _, _, px = fs:GetPoint(1); return px end
+    local function y(fs) local _, _, _, _, py = fs:GetPoint(1); return py end
+    eq("a paragraph from the left edge", x(rows[2].text), 0)
+    eq("a bullet's mark at the left edge", x(rows[4].mark), 0)
+    eq("  its text beside it", x(rows[4].text), 14)
+    eq("  as wide as what's left, so its wrapped lines hang beside the mark",
+       rows[4].text:GetWidth(), W.WIDTH - 64 - 14)
+    check("a sub-bullet's mark one step in", x(rows[5].mark) > x(rows[4].mark))
+    eq("  its text further in", x(rows[5].text), 32)
+    check("no mark on a paragraph", not rows[2].mark:IsShown())
+    check("  (a wrapped bullet is taller than a short one)",
+          rows[4].text:GetStringHeight() > rows[6].text:GetStringHeight())
+    check("each line under the one before, past its wrapped lines and a gap",
+          y(rows[5].text) < y(rows[4].text) - rows[4].text:GetStringHeight())
+    eq("  the scroll area holds them all", T.frame().child:GetHeight(),
+       -y(rows[6].text) + rows[6].text:GetStringHeight())
+    -- Other notes the next time: a bullet's row now a paragraph's, fewer lines.
+    W.Show({ { version = "1.0.0", summary = { "One.", "Two.", "Three." }, sections = {} } })
+    check("a bullet's row reused for a paragraph: no mark", rows[4].text:IsShown() and not rows[4].mark:IsShown())
+    check("fewer lines: the extra ones hidden", not rows[5].text:IsShown() and not rows[5].mark:IsShown())
+    T.frame():Hide()
+    WoW.Methods.GetStringHeight = baseHeight
+end
 
 ------------------------------------------------------------
 -- The theme picked in Options, as the item search has it (owner, 2026-12-06)

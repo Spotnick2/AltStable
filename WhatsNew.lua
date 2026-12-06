@@ -108,19 +108,47 @@ function WhatsNew.Latest(cur, list)
     return out
 end
 
--- The window's text for these releases.
-function WhatsNew.Text(list)
-    local blocks = {}
-    for _, r in ipairs(list) do
-        local parts = { GOLD .. "AltStable " .. r.version .. "|r"
-            .. (r.date and (GREY .. "  " .. r.date .. "|r") or "") }
-        for _, s in ipairs(r.summary or {}) do parts[#parts + 1] = s end
-        for _, sec in ipairs(r.sections or {}) do
-            parts[#parts + 1] = GOLD .. sec.title .. "|r\n" .. table.concat(sec.items or {}, "\n")
-        end
-        blocks[#blocks + 1] = table.concat(parts, "\n\n")
+-- The window's lines for these releases, top to bottom: { kind, text,
+-- mark, gap }. kind: release (its version and date), para (the summary),
+-- title (a section's), item (a bullet), sub (a sub-bullet). An item's mark
+-- (its bullet) gets a column of its own, so its wrapped lines hang beside it
+-- (owner, 2026-12-06); gap: the space above it, in pixels.
+WhatsNew.BULLET = "\226\128\162 "    -- as Tools/releases.lua writes them
+WhatsNew.SUB = "    \226\128\147 "
+local GAP = { release = 22, para = 8, title = 12, item = 5, sub = 3 }
+function WhatsNew.Lines(list)
+    local out = {}
+    local function add(kind, text, mark)
+        out[#out + 1] = { kind = kind, text = text, mark = mark, gap = (#out > 0) and GAP[kind] or 0 }
     end
-    return table.concat(blocks, "\n\n\n")
+    for _, r in ipairs(list) do
+        add("release", GOLD .. "AltStable " .. r.version .. "|r"
+            .. (r.date and (GREY .. "  " .. r.date .. "|r") or ""))
+        for _, p in ipairs(r.summary or {}) do add("para", p) end
+        for _, sec in ipairs(r.sections or {}) do
+            add("title", GOLD .. sec.title .. "|r")
+            for _, it in ipairs(sec.items or {}) do
+                if it:sub(1, #WhatsNew.SUB) == WhatsNew.SUB then
+                    add("sub", it:sub(#WhatsNew.SUB + 1), "\226\128\147")
+                elseif it:sub(1, #WhatsNew.BULLET) == WhatsNew.BULLET then
+                    add("item", it:sub(#WhatsNew.BULLET + 1), "\226\128\162")
+                else
+                    add("item", it)
+                end
+            end
+        end
+    end
+    return out
+end
+
+-- The same as one text (a test's view, and a fallback): each line's mark
+-- before its text.
+function WhatsNew.Text(list)
+    local parts = {}
+    for _, l in ipairs(WhatsNew.Lines(list)) do
+        parts[#parts + 1] = (l.mark and (l.mark .. " ") or "") .. l.text
+    end
+    return table.concat(parts, "\n")
 end
 
 -- The running version and whether it's a deployed test copy.
@@ -199,13 +227,7 @@ local function Build()
     child:SetSize(WhatsNew.WIDTH - 64, 1)
     scroll:SetScrollChild(child)
     f.scroll, f.child = scroll, child
-    local body = child:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-    body:SetPoint("TOPLEFT", child, "TOPLEFT", 0, 0)
-    body:SetWidth(WhatsNew.WIDTH - 64)
-    body:SetJustifyH("LEFT")
-    body:SetJustifyV("TOP")
-    body:SetWordWrap(true)
-    f.body = body
+    f.rows = {}   -- { mark, text } font strings, one per line (Refresh)
 
     -- The footer: "Don't show this again" (the setting whatsNew, the other
     -- way round) and Close.
@@ -235,10 +257,52 @@ local function Build()
     return f
 end
 
+-- Where a line's text starts, and its mark: a bullet's text hangs beside
+-- its mark, a sub-bullet's one step further in.
+local TEXT_X = { item = 14, sub = 32 }
+local MARK_X = { item = 0, sub = 18 }
+
+local function Row(i)
+    local r = frame.rows[i]
+    if r then return r end
+    r = {}
+    r.mark = frame.child:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    r.mark:SetJustifyH("LEFT")
+    r.text = frame.child:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    r.text:SetJustifyH("LEFT")
+    r.text:SetJustifyV("TOP")
+    r.text:SetWordWrap(true)
+    frame.rows[i] = r
+    return r
+end
+
 function WhatsNew.Refresh()
     if not frame then return end
-    frame.body:SetText(WhatsNew.Text(showing))
-    frame.child:SetHeight(math.max(1, frame.body:GetStringHeight() or 1))
+    local width = WhatsNew.WIDTH - 64
+    local lines, y = WhatsNew.Lines(showing), 0
+    for i, l in ipairs(lines) do
+        local r = Row(i)
+        y = y + l.gap
+        local x = TEXT_X[l.kind] or 0
+        r.text:ClearAllPoints()
+        r.text:SetPoint("TOPLEFT", frame.child, "TOPLEFT", x, -y)
+        r.text:SetWidth(width - x)
+        r.text:SetText(l.text)
+        r.text:Show()
+        r.mark:ClearAllPoints()
+        if l.mark then
+            r.mark:SetPoint("TOPLEFT", frame.child, "TOPLEFT", MARK_X[l.kind] or 0, -y)
+            r.mark:SetText(l.mark)
+            r.mark:Show()
+        else
+            r.mark:Hide()
+        end
+        y = y + (r.text:GetStringHeight() or 0)
+    end
+    for i = #lines + 1, #frame.rows do
+        frame.rows[i].text:Hide(); frame.rows[i].mark:Hide()
+    end
+    frame.child:SetHeight(math.max(1, y))
     frame.dontShow:SetChecked(not SettingOn())
 end
 
