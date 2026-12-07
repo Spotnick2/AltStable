@@ -1255,6 +1255,21 @@ Engineering recipes look like a data fix (Linen Cloth was meant). All four were 
 new shared reference is `forever-recipes-2026-12-05.md/.tsv`, handed off to LibForeverRecipes
 (LibForeverRecipes#1, the RUNBOOK step from #611).
 
+**The skill a recipe is learned at is the client's, not Wowhead's** (#632, a CurseForge report,
+measured on 71309's tables). Wowhead's spell field `learnedat` is Classic's number. Forever lowered
+many recipes, and the recipe item says so: ItemSparse `RequiredSkillRank` on *Pattern: Runecloth
+Bag* (14468) is 215, as Wowhead's own item tooltip shows, while spell 18405's `learnedat` is 260.
+Of 1,588 recipe items, 1,095 asked for less than `learnedat`, 16 for more, and 477 the same.
+First Aid's newer manuals name the sub-line 2942 (parent 129) as their skill.
+SkillLineAbility's `TrivialSkillLineRankLow`/`High` are the yellow and grey thresholds: on the
+1,770 recipes where Wowhead's colours agreed with them, green was their midpoint rounded down every
+time, and no recipe was learned above its yellow. `MinSkillLineRank` is 1 on every recipe, so it
+says nothing, and a trainer recipe's requirement isn't in the client's tables at all. The
+generator now takes `learn` from the recipe items and the colours from SkillLineAbility, and caps
+an itemless recipe's `learnedat` at the client's yellow (142 recipes, e.g. Coarse Sharpening
+Stone: 65 on Wowhead, grey at 55 in the client). `RecipeData.lua` regenerated: 1,481 of 2,211
+rows changed, 27 recipes that had no known requirement now have their item's.
+
 **Test kit.** `tests\kit.pin` stays where it is: the documented lists are unchanged.
 
 ## The live install (from 2026-11-04) — persistence holds, own-account sync works

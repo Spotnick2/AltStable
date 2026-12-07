@@ -58,14 +58,15 @@ the client does: it files each under a TradeSkillCategory named "SEASON OF
 DISCOVERY". So the run also reads client tables from wago.tools, fetched with the
 shared tool (the `wago-tools` skill), never by hand:
 
-    python C:\Projects\WoW\References\Tools\Wago\wago.py get SkillLineAbility TradeSkillCategory SpellReagents SpellCooldowns SpellCategories
+    python C:\Projects\WoW\References\Tools\Wago\wago.py get SkillLineAbility TradeSkillCategory SpellReagents SpellCooldowns SpellCategories ItemSparse SkillLine
 
 (SpellCooldowns and SpellCategories since #545: which recipes have a cooldown, and
-which share one - see CATEGORY_LABELS.)
+which share one - see CATEGORY_LABELS. ItemSparse and SkillLine since #632: the
+skill each recipe is learned at, below.)
 
 It saves them as forever-<table lowercase>-<build>.csv in
 C:\Projects\WoW\References\Forever\db (--client-db DIR); the newest build that has
-all five is used, or --client-build's, which must have all five. After a new client
+all of them is used, or --client-build's, which must have all of them. After a new client
 build, get them again at that build (--build) and rerun with --client-build. A recipe goes when every row the client has for it is in such a
 category. One that the client does not list at all stays: no row is no evidence.
 The drop comes after the recipe items are linked, so an SoD recipe still makes a
@@ -75,6 +76,25 @@ Reagents (#268) come from the client's SpellReagents, in its order. Wowhead's
 listing carries them too, and is the fallback for a recipe the table lacks (27 on
 1.60.1.70532). Where both have a recipe they agreed on every one (2177); a
 disagreement is logged, and the client's wins.
+
+The skill to learn a recipe, and its colours (#632). Wowhead's `learnedat` is
+Classic's number, and Forever lowered many: Pattern: Runecloth Bag says "Requires
+Tailoring (215)", on Wowhead's own tooltip too, while its spell's `learnedat` is
+260. On 1.60.1.71309, 1,095 of 1,588 recipe items asked for less than
+`learnedat`. So the client's tables win where they have the number:
+  * A recipe an item teaches is learned at the item's ItemSparse
+    RequiredSkillRank (the lowest, when two items teach it): the number the game
+    checks. The item's RequiredSkill must be the recipe's line or one under it
+    (First Aid's items name 2942, a child of 129).
+  * The colours come from SkillLineAbility where its row has them (a 0 there is
+    "none"): yellow TrivialSkillLineRankLow, grey TrivialSkillLineRankHigh, green
+    their midpoint rounded down. On the 1,770 recipes where Wowhead and the
+    client agreed on yellow and grey, green was that midpoint every time.
+    Orange is where the recipe is learned.
+  * A recipe no item teaches (a trainer's, mostly) has no client number: Wowhead's
+    stays, but never above the client's yellow. None of those 1,770 was learned
+    above its yellow, and 143 itemless recipes had `learnedat` past it (Coarse
+    Sharpening Stone: 65, when the client makes it grey at 55).
 
 Merchant's Favor (#270). Forever's profession quartermasters sell recipes for its
 currency 3402, and which ones is on Wowhead's currency page alone ("Currency for",
@@ -465,7 +485,7 @@ def check_page(records, skill_line, path):
 # ---------------------------------------------------------------------------
 
 CLIENT_TABLES = ("skilllineability", "tradeskillcategory", "spellreagents",
-                 "spellcooldowns", "spellcategories")
+                 "spellcooldowns", "spellcategories", "itemsparse", "skillline")
 _DB_FILE = re.compile(r"^forever-(%s)-(\d+(?:\.\d+)+)\.csv$" % "|".join(CLIENT_TABLES))
 
 
@@ -577,10 +597,50 @@ def spell_cooldowns(cd_rows, cat_rows):
     return {s: tuple(v) for s, v in out.items()}
 
 
+def item_skill_ranks(rows):
+    """{item: (skill line, rank)} from ItemSparse rows, for the items that require a
+    skill rank. None at all is an error: every recipe would quietly keep Wowhead's
+    `learnedat`."""
+    out = {}
+    for r in rows:
+        rank = int(r["RequiredSkillRank"] or 0)
+        if rank > 0:
+            out[int(r["ID"])] = (int(r["RequiredSkill"] or 0), rank)
+    if not out:
+        raise DataError("ItemSparse has no item with a RequiredSkillRank")
+    return out
+
+
+def skill_parents(rows):
+    """{skill line: its parent line, or 0} from SkillLine rows. An empty table is an
+    error: no sub-line would be recognised."""
+    out = {int(r["ID"]): int(r["ParentSkillLineID"] or 0) for r in rows}
+    if not out:
+        raise DataError("SkillLine has no rows")
+    return out
+
+
+def trivial_ranks(abilities):
+    """{spell: [(skill line, low, high), ...]} from SkillLineAbility rows that carry
+    both thresholds (a 0 is the client's "none": 30 Forever recipes on 1.60.1.71309).
+    None at all is an error: every colour would quietly stay Wowhead's."""
+    out = {}
+    for a in abilities:
+        lo, hi = int(a["TrivialSkillLineRankLow"] or 0), int(a["TrivialSkillLineRankHigh"] or 0)
+        if lo > 0 and hi > 0:
+            out.setdefault(int(a["Spell"]), []).append((int(a["SkillLine"] or 0), lo, hi))
+    if not out:
+        raise DataError("SkillLineAbility has no trivial ranks")
+    return out
+
+
 def load_client(directory, log, want=None):
-    """The client tables' answers: {"build", "season" (spell IDs), "reagents", "cooldowns"}."""
+    """The client tables' answers: {"build", "season" (spell IDs), "reagents", "cooldowns",
+    "item_ranks", "parents", "trivial"}."""
     build, paths = client_tables(directory, want)
-    season = season_spells(_read_csv(paths["skilllineability"], ["Spell", "TradeSkillCategoryID"]),
+    abilities = _read_csv(paths["skilllineability"], ["Spell", "TradeSkillCategoryID", "SkillLine",
+                                                      "TrivialSkillLineRankLow", "TrivialSkillLineRankHigh"])
+    season = season_spells(abilities,
                            _read_csv(paths["tradeskillcategory"], ["ID", "Name_lang", "ParentTradeSkillCategoryID"]))
     reagents = spell_reagents(_read_csv(paths["spellreagents"],
                                         ["SpellID"] + ["Reagent_%d" % i for i in range(8)]
@@ -588,9 +648,68 @@ def load_client(directory, log, want=None):
     cooldowns = spell_cooldowns(
         _read_csv(paths["spellcooldowns"], ["SpellID", "CategoryRecoveryTime", "RecoveryTime"]),
         _read_csv(paths["spellcategories"], ["SpellID", "Category"]))
-    log("client tables %s: %d Season of Discovery spells, reagents for %d spells, %d spells with cooldown rows"
-        % (build, len(season), len(reagents), len(cooldowns)))
-    return {"build": build, "season": season, "reagents": reagents, "cooldowns": cooldowns}
+    item_ranks = item_skill_ranks(_read_csv(paths["itemsparse"], ["ID", "RequiredSkill", "RequiredSkillRank"]))
+    parents = skill_parents(_read_csv(paths["skillline"], ["ID", "ParentSkillLineID"]))
+    trivial = trivial_ranks(abilities)
+    log("client tables %s: %d Season of Discovery spells, reagents for %d spells, %d spells with cooldown rows, "
+        "%d items with a skill rank, %d spells with colours"
+        % (build, len(season), len(reagents), len(cooldowns), len(item_ranks), len(trivial)))
+    return {"build": build, "season": season, "reagents": reagents, "cooldowns": cooldowns,
+            "item_ranks": item_ranks, "parents": parents, "trivial": trivial}
+
+
+# ---------------------------------------------------------------------------
+# The skill to learn a recipe, and its colours (#632): the client's, where it has them
+# ---------------------------------------------------------------------------
+
+def _on_line(line, lines, parents):
+    """True when `line` is one of `lines` or sits under one (First Aid's 2942 under 129)."""
+    for _ in range(5):   # a loop in the parent links must not hang the run
+        if not line:
+            return False
+        if line in lines:
+            return True
+        line = parents.get(line, 0)
+    return False
+
+
+def apply_skill(recipes, client):
+    """The client's numbers replace Wowhead's in place (see the docstring, #632):
+    `learn` from the recipe items' RequiredSkillRank, the colours from
+    SkillLineAbility, an itemless `learn` no higher than the client's yellow.
+    Returns {"item": [...], "capped": [...], "colors": [...]}, the spell IDs each
+    rule changed. A recipe with two different client colour rows on its lines is
+    an error: which one the player sees is not known."""
+    item_ranks, parents, trivial = client["item_ranks"], client["parents"], client["trivial"]
+    changed = {"item": [], "capped": [], "colors": []}
+    for sid in sorted(recipes):
+        r = recipes[sid]
+        lines = set(r["skill"])
+        ranks = [item_ranks[i][1] for i in r.get("items", [])
+                 if i in item_ranks and _on_line(item_ranks[i][0], lines, parents)]
+        rows = {(lo, hi) for line, lo, hi in trivial.get(sid, []) if line in lines}
+        if len(rows) > 1:
+            raise DataError("recipe %d has %d different colour rows in SkillLineAbility: %s"
+                            % (sid, len(rows), sorted(rows)))
+        lo_hi = rows.pop() if rows else None
+        if ranks:
+            if r.get("learn") != min(ranks):
+                r["learn"] = min(ranks)
+                changed["item"].append(sid)
+        elif lo_hi and r.get("learn") is not None and r["learn"] > lo_hi[0]:
+            r["learn"] = lo_hi[0]
+            changed["capped"].append(sid)
+        if lo_hi:
+            lo, hi = lo_hi
+            colors = [r.get("learn", (r.get("colors") or [0])[0]), lo, (lo + hi) // 2, hi]
+            if r.get("colors") != colors:
+                r["colors"] = colors
+                changed["colors"].append(sid)
+        elif r.get("colors") and r.get("learn") is not None and r["colors"][0] not in (0, r["learn"]):
+            # Wowhead's colours stay, their orange where the recipe is now learned.
+            r["colors"] = [r["learn"]] + r["colors"][1:]
+            changed["colors"].append(sid)
+    return changed
 
 
 # ---------------------------------------------------------------------------
@@ -709,6 +828,8 @@ def render_lua(recipes, source):
         "--",
         "-- recipes[spellID] = { skill = {skill lines}, learn = required skill or nil (unknown),",
         "--                      colors = {orange, yellow, green, grey} or nil,",
+        "-- (learn: the recipe item's own requirement, else Wowhead's no higher than the client's",
+        "--  yellow; colours: the client's SkillLineAbility where it has them, orange = learn)",
         "--                      makes = crafted item or nil (enchants make none),",
         "--                      src = Wowhead source codes or nil (unknown),",
         "--                      items = recipe items that teach it, or nil (matched by name),",
@@ -812,13 +933,15 @@ def render_reference_md(rows, source):
         "plugin's data by `AltStable/Tools/RecipeData/gen-recipes.py`. %d recipes; the raw TSV" % len(rows),
         "is next to this file.",
         "",
-        "**Wowhead's, not the client's.** The client lists a profession's recipes only while its",
-        "window is open, and that list is the authority for what a character can see. Where the",
-        "two disagree the client wins: Leatherworking here carries 12 new \"Adaptive\" recipes",
-        "that the client's 592 (1.60.1.70124) do not appear to include.",
+        "**Wowhead's list, the client's numbers where it has them.** The client lists a profession's",
+        "recipes only while its window is open, and that list is the authority for what a character",
+        "can see. Where the two disagree the client wins: Leatherworking here carries 12 new",
+        "\"Adaptive\" recipes that the client's 592 (1.60.1.70124) do not appear to include.",
+        "The required skill is the recipe item's own (ItemSparse), else Wowhead's no higher than the",
+        "client's yellow; the colours are the client's (SkillLineAbility) where it has them (#632).",
         "",
-        "Columns: spell ID (= the client's recipe ID), required skill (`?` = Wowhead does not",
-        "know - not 0), difficulty thresholds (orange/yellow/green/grey), crafted item ID (empty",
+        "Columns: spell ID (= the client's recipe ID), required skill (`?` = unknown - not 0),",
+        "difficulty thresholds (orange/yellow/green/grey), crafted item ID (empty",
         "for enchants), the recipe items that teach it (matched by name, see the generator),",
         "sources, and Wowhead's change flag against Vanilla (`new` = Forever-only).",
         "Profession spells (ranks, specialisations, Find Herbs, Smelting...) are not recipes and",
@@ -961,6 +1084,14 @@ def main(argv=None):
     if disagree:
         log("  Wowhead disagreed on %d (the client's kept): %s%s"
             % (len(disagree), ", ".join(map(str, disagree[:40])), " ..." if len(disagree) > 40 else ""))
+    skill = apply_skill(recipes, client)
+    for key, what in (("item", "learned at their recipe item's skill rank"),
+                      ("capped", "learned no higher than the client's yellow"),
+                      ("colors", "with the client's colours")):
+        ids = skill[key]
+        log("skill: %d %s%s" % (len(ids), what,
+                                (": %s%s" % (", ".join(map(str, ids[:40])), " ..." if len(ids) > 40 else ""))
+                                if ids else ""))
     groups = apply_cooldowns(recipes, {sid: m.get("name") or "" for sid, m in meta.items()}, client["cooldowns"])
     for label in sorted(groups):
         log("cooldown %-22s %s" % (label, ", ".join(map(str, groups[label]))))

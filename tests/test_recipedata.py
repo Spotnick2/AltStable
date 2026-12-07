@@ -388,8 +388,28 @@ SCAT_ROWS = [
 ]
 
 
+# The skill to learn a recipe (#632), trimmed from 1.60.1.71309: Pattern: Runecloth
+# Bag asks Tailoring 215 (Wowhead's learnedat is 260), Manual: Greater Healing Potion
+# asks First Aid's sub-line 2942 at 155 (learnedat 175), the two Patterns: Argent
+# Boots ask 255 and 290, and an item that asks no skill.
+ISP_HEADER = "ID,Display_lang,RequiredSkill,RequiredSkillRank,RequiredLevel"
+ISP_ROWS = [
+    '14468,"Pattern: Runecloth Bag",197,215,0',
+    '255723,"Manual: Greater Healing Potion",2942,155,0',
+    '19216,"Pattern: Argent Boots",197,255,0',
+    '227896,"Pattern: Argent Boots",197,290,0',
+    '2318,"Light Leather",0,0,0',
+]
+SKL_HEADER = "DisplayName_lang,ID,CategoryID,ParentSkillLineID"
+SKL_ROWS = ['"First Aid",129,9,0', '"First Aid",2942,9,129', '"Tailoring",197,11,0']
+
+
 def write_client_db(directory, build, sla=True, tsc=True, tsc_rows=None, sr=True, sr_rows=None,
-                    scd_rows=None, scat_rows=None):
+                    scd_rows=None, scat_rows=None, isp_rows=None, skl_rows=None):
+    with open(os.path.join(directory, "forever-itemsparse-%s.csv" % build), "w", encoding="utf-8") as f:
+        f.write("\n".join([ISP_HEADER] + (ISP_ROWS if isp_rows is None else isp_rows)) + "\n")
+    with open(os.path.join(directory, "forever-skillline-%s.csv" % build), "w", encoding="utf-8") as f:
+        f.write("\n".join([SKL_HEADER] + (SKL_ROWS if skl_rows is None else skl_rows)) + "\n")
     with open(os.path.join(directory, "forever-spellcooldowns-%s.csv" % build), "w", encoding="utf-8") as f:
         f.write("\n".join([SCD_HEADER] + (SCD_ROWS if scd_rows is None else scd_rows)) + "\n")
     with open(os.path.join(directory, "forever-spellcategories-%s.csv" % build), "w", encoding="utf-8") as f:
@@ -528,6 +548,74 @@ check("recipes without a cooldown: nothing marked, no error",
 nocd = tempfile.mkdtemp()
 write_client_db(nocd, "1.60.1.70532", scd_rows=["5,0,0,0,1500,0,2329"])
 check("a SpellCooldowns with no cooldown at all is an error", raises(lambda: gen.load_client(nocd, lambda m: None)))
+# The skill to learn a recipe, and its colours (#632): the client's where it has them.
+check("the items that ask a skill rank, and nothing else",
+      client["item_ranks"] == {14468: (197, 215), 255723: (2942, 155), 19216: (197, 255), 227896: (197, 290)}, repr(client["item_ranks"]))
+check("a sub-line knows its parent", client["parents"].get(2942) == 129, repr(client["parents"]))
+check("the client's colour rows, the 0 rows left out",
+      client["trivial"].get(2329) == [(171, 55, 95)] and 90001 not in client["trivial"], repr(client["trivial"]))
+
+
+def skill_client(trivial):
+    return {"item_ranks": client["item_ranks"], "parents": client["parents"], "trivial": trivial}
+
+
+srec = {
+    # Runecloth Bag as Wowhead serves it: Classic's 260 and a 0 placeholder.
+    18405: {"skill": [197], "learn": 260, "colors": [260, 0, 260, 260], "items": [14468]},
+    # Greater Healing Potion (First Aid): its manual asks the sub-line 2942, at 155.
+    1244434: {"skill": [129], "learn": 175, "colors": [0, 175, 195, 215], "items": [255723]},
+    # Argent Boots: two patterns, 255 and 290. Either teaches it, so the lower.
+    23664: {"skill": [197], "learn": 290, "colors": [290, 0, 290, 300], "items": [19216, 227896]},
+    # Coarse Sharpening Stone: a trainer's, learnedat past the client's grey.
+    2665: {"skill": [164], "learn": 65, "colors": [0, 0, 0, 65]},
+    # A trainer's the client agrees with: untouched.
+    2329: {"skill": [171], "learn": 1, "colors": [1, 55, 75, 95]},
+    # Unknown to Wowhead, taught by an item: the item says.
+    1252982: {"skill": [197], "items": [14468]},
+    # The client has no colours for it: Wowhead's stay, orange where it's learned.
+    3000: {"skill": [197], "learn": 260, "colors": [260, 270, 280, 290], "items": [14468]},
+    # An item that asks another profession's skill teaches nothing here.
+    3001: {"skill": [165], "learn": 200, "items": [14468]},
+}
+strivial = {18405: [(197, 230, 260)], 1244434: [(129, 175, 215)], 23664: [(197, 270, 300)], 2665: [(164, 40, 55)], 2329: [(171, 55, 95)],
+            3001: [(165, 210, 230)]}
+done = gen.apply_skill(srec, skill_client(strivial))
+check("a recipe item's rank replaces Wowhead's learnedat", srec[18405]["learn"] == 215, repr(srec[18405]))
+check("  and the client's colours replace the placeholder, green the midpoint, orange the learn",
+      srec[18405]["colors"] == [215, 230, 245, 260], repr(srec[18405]))
+check("an item asking a sub-line of the recipe's skill counts", srec[1244434]["learn"] == 155, repr(srec[1244434]))
+check("two items teaching one recipe: the lower rank",
+      srec[23664]["learn"] == 255 and srec[23664]["colors"] == [255, 270, 285, 300], repr(srec[23664]))
+check("an itemless recipe is learned no higher than the client's yellow",
+      srec[2665]["learn"] == 40 and srec[2665]["colors"] == [40, 40, 47, 55], repr(srec[2665]))
+check("a recipe the client agrees with is untouched",
+      srec[2329] == {"skill": [171], "learn": 1, "colors": [1, 55, 75, 95]}, repr(srec[2329]))
+check("an unknown requirement is filled from the recipe item", srec[1252982].get("learn") == 215, repr(srec[1252982]))
+check("  and no colours are made up for it", "colors" not in srec[1252982], repr(srec[1252982]))
+check("no client colours: Wowhead's stay, with orange at the new learn",
+      srec[3000]["colors"] == [215, 270, 280, 290], repr(srec[3000]))
+check("an item of another skill is not the recipe's requirement",
+      srec[3001]["learn"] == 200 and srec[3001]["colors"] == [200, 210, 220, 230], repr(srec[3001]))
+check("each rule reports what it changed",
+      done == {"item": [3000, 18405, 23664, 1244434, 1252982], "capped": [2665],
+              "colors": [2665, 3000, 3001, 18405, 23664, 1244434]}, repr(done))
+check("two different colour rows on the recipe's lines are an error",
+      raises(lambda: gen.apply_skill({5: {"skill": [171], "learn": 1}},
+                                     skill_client({5: [(171, 10, 20), (171, 15, 25)]}))))
+check("  but a row on another line is not one of them",
+      not raises(lambda: gen.apply_skill({5: {"skill": [171], "learn": 1}},
+                                         skill_client({5: [(171, 10, 20), (164, 15, 25)]}))))
+for label, kw in (("an ItemSparse with no skill rank", {"isp_rows": ['2318,"Light Leather",0,0,0']}),
+                  ("an empty SkillLine", {"skl_rows": []})):
+    d = tempfile.mkdtemp()
+    write_client_db(d, "1.60.1.70532", **kw)
+    check("%s is an error, not a run on Wowhead's numbers" % label, raises(lambda: gen.load_client(d, lambda m: None)))
+check("a SkillLineAbility with no trivial ranks is an error",
+      raises(lambda: gen.trivial_ranks([{"Spell": "1", "SkillLine": "171", "TrivialSkillLineRankLow": "0",
+                                         "TrivialSkillLineRankHigh": "0"}])))
+check("a loop in the parent links ends", gen._on_line(5, {171}, {5: 6, 6: 5}) is False)
+
 lua = gen.render_lua({11479: {"skill": [171], "learn": 225, "cd": "Iron to Gold"}}, "test")
 check("the Lua row carries cd, quoted", '[11479]={skill={171},learn=225,cd="Iron to Gold"},' in lua, lua[-200:])
 
@@ -568,6 +656,8 @@ check("the shipped data has no SoD samples (#267)",
       not ({429348, 430397, 1213481, 1213490} & set(shipped)), repr({429348, 430397, 1213481, 1213490} & set(shipped)))
 check("the shipped data keeps Forever's recipes, listed by the client or not",
       {2329, 1250794, 1251750} <= set(shipped))
+check("the shipped Runecloth Bag is learned at its pattern's 215, not Classic's 260 (#632)",
+      shipped.get(18405, "").startswith("{skill={197},learn=215,colors={215,230,245,260},"), shipped.get(18405))
 
 # main(): a rerun with unchanged content keeps the old `source` date, so the file
 # only changes when the data does; --check says whether it would.
@@ -637,6 +727,18 @@ try:
     finally:
         sys.stdout = old_stdout
     check("main() leaves the SoD recipe out of the file", "[429348]" not in open(out, encoding="utf-8").read())
+
+    # ...and writes the client's skill rank over Wowhead's learnedat (#632).
+    with_item = {k: dict(v) for k, v in recipes.items()}
+    with_item[18405] = {"skill": [197], "learn": 260, "items": [14468]}
+    gen.build = lambda refresh, log, meta=None: with_item
+    old_stdout, sys.stdout = sys.stdout, quiet
+    try:
+        gen.main(["--out", out, "--reference", tmp, "--client-db", cdb])
+    finally:
+        sys.stdout = old_stdout
+    check("main() writes the recipe item's rank, not learnedat",
+          "[18405]={skill={197},learn=215,items={14468}}," in open(out, encoding="utf-8").read())
 
     # ...and without the client tables nothing is fetched or written at all.
     fetched = []
