@@ -7759,6 +7759,12 @@ do
     Click(plugins)
     tick(0.3)
     check("  closed again under it: back", GameTooltip:IsOwned(plugins) and GameTooltip:IsShown())
+    -- A plugin that registers while it's hovered joins the list (Codex on #638).
+    WoW.tooltipLines = {}
+    AltStable.RegisterPlugin({ id = "late638", label = "Late 638", _isPlugin = true, OnActivate = function() end })
+    tick(0.3)
+    check("  a late plugin joins the hovered tooltip",
+          table.concat(WoW.tooltipLines, "|"):find("Late 638", 1, true) ~= nil, table.concat(WoW.tooltipLines, "|"))
     plugins:GetScript("OnLeave")(plugins)
     Click(core)   -- closed too, on Account Summary
     eq("Core closed on Account Summary: 3 hidden", core.countText:GetText(), tostring(coreN - 1))
@@ -8025,7 +8031,7 @@ do
         if not (b:IsShown() and b:GetAlpha() == 1 and b:IsMouseEnabled()) then all = false end
     end
     check("  every tab shown, clickable", all)
-    eq("  the flat floor, Dock 633's tab added", AltStable.GetSidebarRequiredHeight(), flatFloor + 32)
+    eq("  the flat floor, Dock 633's tab added (and Late 638's, above)", AltStable.GetSidebarRequiredHeight(), flatFloor + 64)
     f:Hide()
     AltStableConfig.sidebarGroupClosed = {}
     AltStableConfig.enableOpenAnimation, AltStableConfig.sidebarCompact = savedAnim, savedCompact

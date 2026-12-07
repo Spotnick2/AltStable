@@ -386,9 +386,11 @@ DrawGroup = function(b, r, step, compact, tabs, active, maxSide)
     end
     -- Hovered, the tooltip redrawn when what it says changes: a click opens
     -- or closes the group under a pointer that doesn't move, so no OnEnter
-    -- comes (Codex on #638).
+    -- comes, and a late plugin adds a tab to the list (Codex on #638).
     if b._hover then
-        local key = r.kind .. ((open >= 0.5) and "1" or "0") .. tostring(active)
+        local ids = {}
+        for i, tab in ipairs(tabs) do ids[i] = tostring(tab.sectionId) end
+        local key = r.kind .. ((open >= 0.5) and "1" or "0") .. tostring(active) .. "|" .. table.concat(ids, ",")
         if key ~= b._tipKey then
             b._tipKey = key
             if GameTooltip:IsOwned(b) then GameTooltip:Hide() end
