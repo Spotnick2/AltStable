@@ -8,15 +8,16 @@ AltStable.RELEASES = {
         version = "1.22.1",
         date = "2026-12-07",
         summary = {
-            "Recipe skill levels that match the game.",
+            "Recipe skill levels from the game's own data.",
         },
         sections = {
             {
                 title = "Fixed",
                 items = {
                     "• |cffffd100Recipe skill levels|r (#632): many recipes asked for more skill than their recipe item does. Pattern: Runecloth Bag showed Tailoring 260 while the pattern itself asks 215. The levels came from Classic's numbers, and Forever lowered many recipes. Thanks to the player who reported it on CurseForge.",
-                    "    – A recipe taught by a recipe item now needs what that item asks. When two items teach it, the lower one counts, and hovering each item shows what that one asks.",
-                    "    – A recipe only a trainer teaches is never shown above the level where the game already makes it yellow.",
+                    "    – A recipe item's tooltip judges by the skill that item asks, as the game does.",
+                    "    – The Recipe Book shows the lowest way to learn a recipe. When two items teach it, or an item and a trainer, that's the lower of the two, so it can be below what one item's tooltip asks.",
+                    "    – A recipe only a trainer teaches still shows an estimate, as the game's data doesn't say. It is never above the level where the game already makes the recipe yellow.",
                     "    – In all, about 1,250 recipes now need less, 16 need a little more, and 27 that showed no requirement now have one.",
                     "    – The difficulty colours (orange, yellow, green, grey) are the game's own.",
                     "    – \"Meets skill\" and \"Skill too low\" follow, in the Recipe Book and in the recipe item tooltips.",

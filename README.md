@@ -132,6 +132,10 @@ missing, or the ones nobody has yet; the tab opens on the filter you last picked
 profession quartermasters sell for Merchant's Favor show their price, and the **Favor** filter
 lists them: with an alt picked and **Missing**, it's what that alt could buy.
 
+The skill shown is the lowest way to learn the recipe, from the game's own data. When two recipe
+items teach it, or an item and a trainer, it's the lower of the two, so one item's tooltip can ask
+more. A recipe only a trainer teaches shows an estimate, as the game's data doesn't say.
+
 ![The Recipe Book tab for Cooking: each recipe with its skill level, its source and which characters know it, and a progress card per cook](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/professions.jpg)
 
 *The Recipe Book tab: who knows each recipe, and where to get the ones nobody has.*
