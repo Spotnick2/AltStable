@@ -1255,6 +1255,34 @@ Engineering recipes look like a data fix (Linen Cloth was meant). All four were 
 new shared reference is `forever-recipes-2026-12-05.md/.tsv`, handed off to LibForeverRecipes
 (LibForeverRecipes#1, the RUNBOOK step from #611).
 
+**The skill a recipe is learned at is the client's, not Wowhead's** (#632, a CurseForge report,
+measured on 71309's tables). Wowhead's spell field `learnedat` is Classic's number. Forever lowered
+many recipes, and the recipe item says so: ItemSparse `RequiredSkillRank` on *Pattern: Runecloth
+Bag* (14468) is 215, as Wowhead's own item tooltip shows, while spell 18405's `learnedat` is 260.
+Of 1,588 recipe items, 1,095 asked for less than `learnedat`, 16 for more, and 477 the same.
+First Aid's newer manuals name the sub-line 2942 (parent 129) as their skill.
+SkillLineAbility's `TrivialSkillLineRankLow`/`High` are the yellow and grey thresholds: on the
+1,770 recipes where Wowhead's colours agreed with them, green was their midpoint rounded down every
+time, and no recipe was learned above its yellow. `MinSkillLineRank` is 1 on every recipe, so it
+says nothing, and a trainer recipe's requirement isn't in the client's tables at all. The
+generator now takes `learn` from the recipe items and the colours from SkillLineAbility, and caps
+an itemless recipe's `learnedat` at the client's yellow (142 recipes, e.g. Coarse Sharpening
+Stone: 65 on Wowhead, grey at 55 in the client). `RecipeData.lua` regenerated: 1,481 of 2,211
+rows changed, 27 recipes that had no known requirement now have their item's.
+
+**Which item teaches a recipe is in the client too** (Codex review of #634, same tables).
+ItemXItemEffect joins an item to its ItemEffect rows. A recipe item has a use effect
+(TriggerType 0, spell 402265) and a learn effect (TriggerType 6) whose `SpellID` is the recipe:
+*Pattern: Guardian Belt* (4298) teaches 3775. 3,329 items have a learn effect, none has two,
+and 2,738 of them are recipe items (class 9). Of the 1,617 links the generator had made by name,
+1,615 agreed; the two Spiritcaller patterns (274003, 276545) were swapped. Linking by the client
+first settled the 51 recipe items whose name two recipes share (most with a Season of Discovery
+namesake, as Guardian Belt's 439112): 36 recipes gained their item and 2 a second one, and
+the item's rank (Guardian Belt: 165 to 145). One link showed a trainer recipe taught by an item that asks more:
+*Formula: Imbue Cloak - Protection* (6345) asks Enchanting 90 for Enchant Cloak - Minor
+Protection (7771), which a trainer teaches at 70. So an item lowers a trainer recipe's `learn`
+and never raises it.
+
 **Test kit.** `tests\kit.pin` stays where it is: the documented lists are unchanged.
 
 ## The live install (from 2026-11-04) — persistence holds, own-account sync works

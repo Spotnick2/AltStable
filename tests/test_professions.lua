@@ -1590,6 +1590,20 @@ eq("known through a second line is known", tip["Known by"], "Ash")
 eq("  and not 'too low' on the first", tip["Skill too low"], nil)
 AltStableDB[ASH], AltStableProfessionsDB[ASH] = nil, nil
 
+-- Two patterns teach one recipe at different ranks (Guardian Cloak: 125 and 160;
+-- Codex review of #634): each pattern's tooltip judges by its own rank.
+AltStableRecipeData.recipes[7153] = { skill = { 171 }, learn = 50, makes = 5966, items = { 4295, 5974 },
+                                      ilearn = { 5974, 100 } }
+T.ResetState()
+tip = tipFor(5974)
+eq("the pattern that asks more: an alt under its rank is too low", tip["Skill too low"], "Birch (60, needs 100), Cedar (20, needs 100)")
+eq("  and only those at it meet the skill", tip["Meets skill"], "Alder (120)")
+tip = tipFor(4295)
+eq("the other pattern: the recipe's own requirement", tip["Meets skill"], "Alder (120), Birch (60)")
+eq("  and its 'needs'", tip["Skill too low"], "Cedar (20, needs 50)")
+AltStableRecipeData.recipes[7153] = nil
+T.ResetState()
+
 -- Name lists stop at four: a tooltip line does not wrap.
 local many = {}
 for i = 1, 6 do many[i] = { name = "Alt" .. i, class = "MAGE" } end
