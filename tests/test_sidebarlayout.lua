@@ -131,6 +131,23 @@ eq("turned on: the header where it goes", mid["g:core"].y, -8)
 eq("  fading in", mid["g:core"].alpha, 0.5)
 eq("  the tab slides down under it", mid.summary.y, -8 + (-30 + 8) * 0.75)
 
+-- Codex on #637: Plugins reopened in the second half of its close. Its tabs
+-- were leaving, at alpha 0; on their way back they take no clicks until they
+-- are there.
+local late = AltStable.SidebarLerpRows(open, shut, 0.75)
+eq("a close past half way: the tab out of sight", late.roster.alpha, 0)
+local again = AltStable.SidebarLerpRows(late, open, 0.1)
+eq("  reopened: a row caught leaving comes back arriving", again.roster.arriving, true)
+eq("  fading back in from where it was", again.roster.alpha, 0.1)
+eq("  so does one caught arriving", AltStable.SidebarLerpRows(again, open, 0.5).roster.arriving, true)
+eq("  a row that wasn't moving isn't marked", again.summary.arriving, nil)
+
+-- The chevron: the arrow file points up.
+eq("open: half a turn, pointing down", AltStable.SidebarChevronRotation(1), -math.pi)
+eq("closed: a quarter turn clockwise, pointing right", AltStable.SidebarChevronRotation(0), -math.pi / 2)
+eq("half open: between", AltStable.SidebarChevronRotation(0.5), -math.pi * 3 / 4)
+eq("past the ends: held", AltStable.SidebarChevronRotation(2), -math.pi)
+
 eq("the folder's icons: 13 at 32", AltStable.SidebarMiniIconSize(32), 13)
 eq("  18 at 53", AltStable.SidebarMiniIconSize(53), 18)
 eq("  in proportion (42: 15.4 -> 15)", AltStable.SidebarMiniIconSize(42), 15)

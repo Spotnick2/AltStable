@@ -137,7 +137,9 @@ end
 -- group's row while fading out over the first half, and a tab arriving unfolds
 -- from it, fading in over the second half. `from` may itself be a mid-way
 -- placing (a click reversing a transition), alphas and all. Marks rows
--- `leaving`/`arriving`, which take no clicks.
+-- `leaving`/`arriving`, which take no clicks - and a row caught moving in
+-- `from` stays `arriving` on its way back: reopened in the second half of a
+-- close, the tabs pass under the pointer still overlapping (Codex on #637).
 function AltStable.SidebarLerpRows(from, to, e)
     from, to, e = from or {}, to or {}, math.max(0, math.min(1, e or 0))
     local function L(a, b) return a + (b - a) * e end
@@ -146,7 +148,8 @@ function AltStable.SidebarLerpRows(from, to, e)
         local f = from[k]
         if f then
             out[k] = { y = L(f.y, t.y), h = L(f.h, t.h), kind = t.kind, group = t.group, count = t.count,
-                       open = L(f.open or t.open or 0, t.open or 0), alpha = L(f.alpha or 1, 1) }
+                       open = L(f.open or t.open or 0, t.open or 0), alpha = L(f.alpha or 1, 1),
+                       arriving = (f.leaving or f.arriving) or nil }
         else
             local g = t.kind == "tab" and t.group and from["g:" .. t.group]
             out[k] = { y = L(g and g.y or t.y, t.y), h = t.h, kind = t.kind, group = t.group, count = t.count,
@@ -161,6 +164,15 @@ function AltStable.SidebarLerpRows(from, to, e)
         end
     end
     return out
+end
+
+-- The chevron's angle for a group `open` (0..1). The arrow file points up
+-- (the sheet's sort arrows use it as is for ascending): turned half a turn it
+-- points down, for an open group, and a quarter turn clockwise it points
+-- right, for a closed one (Codex on #637). SetRotation turns counter-clockwise;
+-- opening turns it the short way, clockwise from right to down.
+function AltStable.SidebarChevronRotation(open)
+    return -math.pi / 2 * (1 + math.max(0, math.min(1, open or 0)))
 end
 
 -- A folder's four icons: 13px at the tightest step, up to 18 with room.
@@ -242,7 +254,8 @@ local function DrawGroup(b, r, step, compact, tabs)
     local open = r.open or 0
     b._open = open
     -- Down when open, right when closed, turning between.
-    b.chev:SetRotation((1 - open) * math.pi / 2)
+    b._rotation = AltStable.SidebarChevronRotation(open)
+    b.chev:SetRotation(b._rotation)
     b.chev:ClearAllPoints()
     if compact then
         -- A cap over the open group's tabs; a folder for a closed one. The two

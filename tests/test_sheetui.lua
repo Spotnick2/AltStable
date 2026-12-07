@@ -7683,6 +7683,7 @@ do
     eq("  the plugin tabs after Plugins' header", Y(pb), Y(plugins) - 22)
     eq("  open: no count", plugins.countText:GetAlpha(), 0)
     eq("  the chevron down", plugins._open, 1)
+    eq("  turned to point down (the arrow file points up)", plugins._rotation, -math.pi)
     eq("  the floor counts both headers", AltStable.GetSidebarRequiredHeight(), flatFloor + 44)
     check("  the window holds it", f:GetHeight() >= 30 + AltStable.GetSidebarRequiredHeight(), tostring(f:GetHeight()))
     do  -- at the floor: 32 apart, the headers' room counted, Options clear
@@ -7715,6 +7716,7 @@ do
     check("  it was moving", midY ~= pbY, tostring(midY))
     check("  its tabs gone", not pb:IsShown() and not pb2:IsShown())
     eq("  the chevron turned", plugins._open, 0)
+    eq("  pointing right", plugins._rotation, -math.pi / 2)
     eq("  the count of its tabs", plugins.countText:GetText(), tostring(#plugs))
     eq("  the count shown", plugins.countText:GetAlpha(), 1)
     eq("  never switches tab", T.sectionText:GetText(), title)
@@ -7735,6 +7737,22 @@ do
     check("  the header still clickable", plugins:IsMouseEnabled())
     tick(0.3)
     check("  closed again", not pb:IsShown() and AltStableConfig.sidebarGroupClosed.plugins == true)
+
+    -- Reopened in the second half of the close (Codex on #637): the tabs
+    -- coming back still overlap, so they take no clicks until they're there.
+    Click(plugins)   -- open
+    tick(0.3)
+    Click(plugins)   -- closing
+    tick(0.15)
+    check("  (past half way: out of sight)", not pb:IsShown())
+    Click(plugins)   -- reopened
+    tick(0.05)
+    check("reopened late in a close: coming back", pb:IsShown() and pb:GetAlpha() > 0, tostring(pb:GetAlpha()))
+    check("  taking no clicks yet", not pb:IsMouseEnabled())
+    tick(0.3)
+    check("  there: clickable", pb:IsMouseEnabled() and pb:GetAlpha() == 1)
+    Click(plugins)   -- closed, as the steps below expect
+    tick(0.3)
 
     -- A tab switch mid-way settles the rows at their end.
     Click(plugins)
