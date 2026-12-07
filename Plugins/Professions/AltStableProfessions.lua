@@ -113,10 +113,12 @@ local function Data() return (AltStableRecipeData and AltStableRecipeData.recipe
 -- is asked for: per-line recipes with a known requirement (the tab asks for a
 -- line's catalogue on every redraw), recipe item -> recipes, crafted item ->
 -- recipes (the tooltips).
-local lineIndex, byTeach, byOutput
+-- itemNeed[item]: the rank a recipe item asks when it isn't its recipe's
+-- `learn` (another item or a trainer teaches it for less; Codex review of #634).
+local lineIndex, byTeach, byOutput, itemNeed
 local function BuildIndexes()
     if lineIndex then return end
-    lineIndex, byTeach, byOutput = {}, {}, {}
+    lineIndex, byTeach, byOutput, itemNeed = {}, {}, {}, {}
     for id, r in pairs(Data()) do
         if r.learn then
             for _, s in ipairs(r.skill or {}) do
@@ -128,6 +130,8 @@ local function BuildIndexes()
             byTeach[item] = byTeach[item] or {}
             table.insert(byTeach[item], id)
         end
+        local il = r.ilearn or {}
+        for i = 1, #il - 1, 2 do itemNeed[il[i]] = il[i + 1] end
         if r.makes then
             byOutput[r.makes] = byOutput[r.makes] or {}
             table.insert(byOutput[r.makes], id)
@@ -1049,12 +1053,15 @@ end
 --   "meets"     complete scan, not known, meets the SKILL requirement - only that:
 --               specialisations, reputation and quests are not in the data
 --   "low"       complete scan, not known, under the requirement
-local function Verdict(o, id)
+-- `need`, when given, is the requirement instead of the recipe's `learn`: a
+-- recipe item's own rank (its tooltip).
+local function Verdict(o, id, need)
     if o.known[id] then return "known" end
     if o.state ~= "full" then return "unscanned" end
     local r = Data()[id]
-    if not (r and r.learn) then return "unknown" end
-    return o.rank >= r.learn and "meets" or "low"
+    need = need or (r and r.learn)
+    if not need then return "unknown" end
+    return o.rank >= need and "meets" or "low"
 end
 
 -- Who can craft what, for the core's item search (#503), in one pass:
@@ -1553,13 +1560,14 @@ local function TooltipGroups(itemID)
     local out = {}
     for _, id in ipairs(byTeach[itemID] or {}) do
         local r = Data()[id]
+        local need = itemNeed[itemID] or r.learn   -- this item's, when it asks more
         local best, order, hidden = {}, {}, 0
         for _, line in ipairs(r.skill or {}) do
             if BY_LINE[line] then
                 local o = OwnersOf(line)
                 hidden = hidden + o.hidden
                 for _, owner in ipairs(o.list) do
-                    local v = Verdict(owner, id)
+                    local v = Verdict(owner, id, need)
                     local held = best[owner.guid]
                     if not held then order[#order + 1] = owner.guid end
                     if not held or VERDICT_RANK[v] > VERDICT_RANK[held.v] then
@@ -1593,7 +1601,7 @@ local function TooltipGroups(itemID)
         end
         if #groups.low > 0 then
             out[#out + 1] = Group("Skill too low", groups.low, function(o)
-                return o.rank .. ", needs " .. r.learn end)
+                return o.rank .. ", needs " .. need end)
         end
         if #groups.unknown > 0 then out[#out + 1] = Group("Requirement unknown", groups.unknown) end
         if #groups.unscanned > 0 then out[#out + 1] = Group("Not scanned", groups.unscanned) end
@@ -2762,7 +2770,7 @@ local function BootstrapPlugin()
             DropForgottenOrphans = DropForgottenOrphans, Cleanup = Cleanup, BootstrapPlugin = BootstrapPlugin,
             PROFESSIONS = PROFESSIONS, scan = scan, names = names, requested = requested,
             ResetState = function()
-                pendingLoss = nil; lineIndex, byTeach, byOutput = nil, nil, nil
+                pendingLoss = nil; lineIndex, byTeach, byOutput = nil, nil, nil   -- BuildIndexes remakes itemNeed too
                 AT.cdCatalogue, AT.itemReadPending = nil, false
             end,
             Verdict = Verdict, NobodyText = NobodyText, NameList = NameList,

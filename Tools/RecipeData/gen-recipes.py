@@ -734,6 +734,8 @@ def apply_skill(recipes, client):
     `learn` from the recipe items' RequiredSkillRank (never above a trainer's,
     when one teaches it too), the colours from SkillLineAbility, an itemless
     `learn` no higher than the client's yellow.
+    An item asking another rank than the recipe's `learn` is kept in `ilearn`,
+    [[item, rank], ...], for that item's tooltip (Codex review of #634).
     Returns {"item": [...], "capped": [...], "colors": [...]}, the spell IDs each
     rule changed. A recipe with two different client colour rows on its lines is
     an error: which one the player sees is not known."""
@@ -742,8 +744,9 @@ def apply_skill(recipes, client):
     for sid in sorted(recipes):
         r = recipes[sid]
         lines = set(r["skill"])
-        ranks = [item_ranks[i][1] for i in r.get("items", [])
-                 if i in item_ranks and _on_line(item_ranks[i][0], lines, parents)]
+        own = [(i, item_ranks[i][1]) for i in r.get("items", [])
+               if i in item_ranks and _on_line(item_ranks[i][0], lines, parents)]
+        ranks = [rank for _, rank in own]
         rows = {(lo, hi) for line, lo, hi in trivial.get(sid, []) if line in lines}
         if len(rows) > 1:
             raise DataError("recipe %d has %d different colour rows in SkillLineAbility: %s"
@@ -765,6 +768,13 @@ def apply_skill(recipes, client):
         elif capped is not None and capped != r["learn"]:
             r["learn"] = capped
             changed["capped"].append(sid)
+        # An item that asks more than the recipe's `learn` (another item, or a
+        # trainer, teaches it for less): the item's tooltip judges by its own.
+        ilearn = [[i, rank] for i, rank in own if rank != r.get("learn")]
+        if ilearn:
+            r["ilearn"] = ilearn
+        else:
+            r.pop("ilearn", None)
         if lo_hi:
             lo, hi = lo_hi
             colors = [r.get("learn", (r.get("colors") or [0])[0]), lo, (lo + hi) // 2, hi]
@@ -898,7 +908,8 @@ def render_lua(recipes, source):
         "--  yellow; colours: the client's SkillLineAbility where it has them, orange = learn)",
         "--                      makes = crafted item or nil (enchants make none),",
         "--                      src = Wowhead source codes or nil (unknown),",
-        "--                      items = recipe items that teach it, or nil (matched by name),",
+        "--                      items = recipe items that teach it, or nil (the client's link, else by name),",
+        "--                      ilearn = {item, rank, ...}: an item that asks another rank than learn, or nil,",
         "--                      favor = its price in Merchant's Favor (currency 3402), or nil,",
         "--                      reagents = {item, count, item, count, ...} for one craft, or nil,",
         "--                      cd = the cooldown it is filed under (cd_<Profession>@<cd>), or nil }",
@@ -924,6 +935,8 @@ def render_lua(recipes, source):
             fields.append("src=%s" % _lua_list(r["src"]))
         if r.get("items"):
             fields.append("items=%s" % _lua_list(r["items"]))
+        if r.get("ilearn"):
+            fields.append("ilearn=%s" % _lua_list(v for p in r["ilearn"] for v in p))
         if "favor" in r:
             fields.append("favor=%d" % r["favor"])
         if r.get("reagents"):

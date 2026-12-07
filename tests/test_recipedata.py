@@ -680,6 +680,18 @@ check("a trainer's level is never raised by an item",
 check("  but an item may lower it", srec[3002]["learn"] == 215, repr(srec[3002]))
 check("  below the item only where the client's yellow caps the trainer's",
       srec[3003]["learn"] == 200 and srec[3003]["colors"] == [200, 200, 220, 240], repr(srec[3003]))
+check("an item asking more than the recipe keeps its own rank (Codex review of #634)",
+      srec[23664].get("ilearn") == [[227896, 290]] and srec[7771].get("ilearn") == [[6345, 90]]
+      and srec[3003].get("ilearn") == [[14468, 215]], repr((srec[23664], srec[7771], srec[3003])))
+check("  and none when every item asks the recipe's own",
+      "ilearn" not in srec[18405] and "ilearn" not in srec[3002], repr((srec[18405], srec[3002])))
+check("  an item of another skill has no rank here", "ilearn" not in srec[3001], repr(srec[3001]))
+stale = {5: {"skill": [197], "learn": 215, "items": [14468], "ilearn": [[14468, 260]]}}
+gen.apply_skill(stale, skill_client({}))
+check("  a rerun drops an ilearn that no longer differs", "ilearn" not in stale[5], repr(stale[5]))
+check("  written flat, after the items",
+      "items={19216,227896},ilearn={227896,290}}," in gen.render_lua({23664: srec[23664]}, "t"),
+      gen.render_lua({23664: srec[23664]}, "t")[-200:])
 check("each rule reports what it changed",
       done == {"item": [3000, 3002, 3003, 18405, 23664, 1244434, 1252982], "capped": [2665],
               "colors": [2665, 3000, 3001, 3003, 7771, 18405, 23664, 1244434]}, repr(done))
@@ -744,6 +756,8 @@ check("the shipped Runecloth Bag is learned at its pattern's 215, not Classic's 
       shipped.get(18405, "").startswith("{skill={197},learn=215,colors={215,230,245,260},"), shipped.get(18405))
 check("the shipped Guardian Belt has its pattern, and its 145 (Codex review of #634)",
       "items={4298}" in shipped.get(3775, "") and "learn=145," in shipped.get(3775, ""), shipped.get(3775))
+check("the shipped Guardian Cloak keeps its second pattern's 160 for that pattern",
+      "learn=125," in shipped.get(7153, "") and "ilearn={5974,160}" in shipped.get(7153, ""), shipped.get(7153))
 check("the shipped Spiritcaller patterns teach what the client says",
       "items={274003}" in shipped.get(1292972, "") and "items={276545}" in shipped.get(1299917, ""),
       repr((shipped.get(1292972), shipped.get(1299917))))
