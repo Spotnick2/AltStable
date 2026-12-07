@@ -153,6 +153,19 @@ eq("  20px icons (17 before round 2: +18%)", m, 20)
 eq("squeezed (26): 25 square", (AltStable.SidebarFolderSize(26, 45)), 25)
 eq("never under 20", (AltStable.SidebarFolderSize(10, 45)), 20)
 
+-- The folder's layout by how many icons it holds (45 square, 20px icons: a
+-- row of two is 41 wide, 2 in from each side).
+local function Slots(n) local s = {}
+    for _, p in ipairs(AltStable.SidebarFolderSlots(n, 45, 20)) do s[#s + 1] = p.x .. "," .. p.y end
+    return table.concat(s, " ")
+end
+eq("one: centred both ways", Slots(1), "12,12")
+eq("two: side by side, centred", Slots(2), "2,12 23,12")
+eq("three: two over one, the one centred", Slots(3), "2,2 23,2 12,23")
+eq("four: two by two", Slots(4), "2,2 23,2 2,23 23,23")
+eq("more: still four", Slots(6), Slots(4))
+eq("none: nothing", Slots(0), "")
+
 -- The count: what closing a group hides (#633 polish), the open tab staying.
 local function CountOf(closed, active, g)
     for _, r in ipairs((AltStable.SidebarModel(TEN, { grouped = true, closed = closed, active = active }))) do

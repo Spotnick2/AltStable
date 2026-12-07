@@ -7915,6 +7915,10 @@ do
     local minis = 0
     for i = 1, 4 do if core.mini[i]:IsShown() then minis = minis + 1 end end
     eq("  one icon a hidden tab", minis, math.min(4, coreN - 1))
+    if coreN - 1 == 3 then
+        eq("  three: the third centred under the two", select(4, core.mini[3]:GetPoint(1)),
+           math.floor((core.tile:GetWidth() - core.mini[3]:GetWidth()) / 2))
+    end
     f.sidebar.Place()
     -- The open tab (the first plugin) is in view: the folder previews the rest.
     for i = 1, 4 do

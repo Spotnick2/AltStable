@@ -181,6 +181,25 @@ function AltStable.SidebarFolderSize(step, maxSide)
     return side, math.floor((side - 2 * S.FOLDER_PAD - S.FOLDER_GAP) / 2)
 end
 
+-- Where a folder's `n` icons go (top-left offsets in a `side` square, icons
+-- `m` wide): laid out by how many it hides, so a part-full folder looks meant
+-- (#633 polish) - one centred, two side by side, three as two over one, four
+-- two by two. Centred both ways. Returns up to four { x, y }.
+function AltStable.SidebarFolderSlots(n, side, m)
+    n = math.max(0, math.min(4, n or 0))
+    local g = S.FOLDER_GAP
+    local rows = { math.min(n, 2), n - 2 }
+    if rows[2] <= 0 then rows[2] = nil end
+    local y = math.floor((side - (#rows * m + (#rows - 1) * g)) / 2)
+    local out = {}
+    for _, k in ipairs(rows) do
+        local x = math.floor((side - (k * m + (k - 1) * g)) / 2)
+        for i = 1, k do out[#out + 1] = { x = x + (i - 1) * (m + g), y = y } end
+        y = y + m + g
+    end
+    return out
+end
+
 ------------------------------------------------------------
 -- The group rows' widgets: one button a group, which is its header, its cap or
 -- its folder as the mode wants. Icons only, an open group's tabs sit in one
@@ -329,15 +348,18 @@ DrawGroup = function(b, r, step, compact, tabs, active, maxSide)
             if tab.sectionId ~= active then preview[#preview + 1] = tab end
         end
         if #preview == 0 then preview = tabs end
-        local off = math.floor((side - 2 * m - S.FOLDER_GAP) / 2)
+        local withArt = {}
+        for _, tab in ipairs(preview) do
+            if tab.iconPath then withArt[#withArt + 1] = tab end
+        end
+        local slots = AltStable.SidebarFolderSlots(#withArt, side, m)
         for i, t in ipairs(b.mini) do
-            local tab = preview[i]
-            if tab and tab.iconPath then
+            local tab, at = withArt[i], slots[i]
+            if tab and at then
                 t:SetTexture(tab.iconPath)
                 t:SetSize(m, m)
                 t:ClearAllPoints()
-                t:SetPoint("TOPLEFT", b.tile, "TOPLEFT", off + ((i - 1) % 2) * (m + S.FOLDER_GAP),
-                           -off - math.floor((i - 1) / 2) * (m + S.FOLDER_GAP))
+                t:SetPoint("TOPLEFT", b.tile, "TOPLEFT", at.x, -at.y)
                 t:Show()
             else
                 t:Hide()
