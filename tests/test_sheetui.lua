@@ -45,7 +45,7 @@ dofile("Cooldowns.lua")
 dofile("RowRenderer.lua")
 dofile("CharacterMenu.lua")
 dofile("ItemActions.lua")
-dofile("SheetUI.lua")
+dofile("SidebarLayout.lua"); dofile("SheetUI.lua")
 -- Capture.lua follows SheetUI in the .toc; the title-bar button hands off to it.
 dofile("Capture.lua")
 dofile("PublicAPI.lua")
@@ -3281,8 +3281,10 @@ do
     -- Nothing is pinned under the buttons now: the floor is the buttons and 8px.
     -- The buttons and 8px, then Options at the foot (#528): its separator's
     -- gap, the button and its inset.
-    eq("  the sidebar needs its buttons' height, 8px and Options' block", AltStable.GetSidebarRequiredHeight(),
-       -sidebar._pluginBtnY + 8 + 12 + 52 + 4)
+    -- At its tightest (#633): every tab and Options 32 apart, the 8px insets,
+    -- Options' separator gap and its inset.
+    eq("  the sidebar needs every tab and Options at 32, its insets and Options' gap",
+       AltStable.GetSidebarRequiredHeight(), 8 + (#sidebar.order + 1) * 32 + 12 + 4 + 8)
     -- The order of the owner's mock-up (#528), whatever order the tabs came in,
     -- and Options apart at the foot.
     do
@@ -3320,8 +3322,9 @@ do
         AltStable.RegisterPlugin({ id = "roster", label = "Armory", _isPlugin = true, OnActivate = function() end })
         local y = {}
         for _, b in ipairs(T.sidebarBtns) do y[b.sectionId] = select(5, b:GetPoint(1)) end
-        eq("  a late Armory goes second", y.roster, -8 - 53)
-        check("  Gear Progression moves down for it", y.gear == -8 - 2 * 53, tostring(y.gear))
+        local st = AltStable.SidebarStep(f:GetHeight() - 30, #sidebar.order + 1)
+        eq("  a late Armory goes second", y.roster, -8 - st)
+        check("  Gear Progression moves down for it", y.gear == -8 - 2 * st, tostring(y.gear))
         check("  a late Legacy Challenges goes after Reputations", y.legacy < y.rep, tostring(y.legacy))
         check("  and a tab not in the order after every listed one", y.test150 < y.legacy, tostring(y.test150))
         eq("  Options stays at the foot", (select(3, T.sidebarBtns[1]:GetParent().optBtn:GetPoint(1))), "BOTTOMLEFT")
@@ -3337,34 +3340,51 @@ do
         f:SetHeight(200)
         AltStable.RegisterPlugin({ id = "late529b", label = "Late B", _isPlugin = true, OnActivate = function() end })
         check("  and on a sheet tab", f:GetHeight() >= 30 + AltStable.GetSidebarRequiredHeight(), tostring(f:GetHeight()))
-        -- A window shorter than the floor, as on a screen too short for it
-        -- (maximized or not; Codex review of #529): the tabs close up, down to
-        -- 40 apart, and the last one stays clear of Options.
+        -- The tabs and Options at any height (#633): 53 apart with room, closer
+        -- as the window shortens, 32 at the floor, and below it - a screen too
+        -- short for the floor, maximized or not (Codex review of #529) - down to
+        -- 26. The last tab never reaches Options' separator, and every icon
+        -- follows the step, centred on one column.
         do
             local savedH = f:GetHeight()
-            local need = 30 + AltStable.GetSidebarRequiredHeight()
-            f:SetHeight(need - 40)
-            f:GetScript("OnSizeChanged")(f)
-            local order = sidebar.order
-            local last = order[#order]
-            local _, _, _, _, ly = last:GetPoint(1)
-            local lastBottom = -ly + last:GetHeight()
-            local optTop = (f:GetHeight() - 30) - 4 - 52
-            check("  a window short of the floor: the last tab clear of Options' separator",
-                  lastBottom <= optTop - 6, lastBottom .. " vs " .. (optTop - 6))
-            local _, _, _, _, y2 = order[2]:GetPoint(1)
-            check("  the tabs closer together", -8 - y2 < 53 and -8 - y2 >= 40, tostring(y2))
-            eq("  each as tall as its step, less 1", order[1]:GetHeight(), (-8 - y2) - 1)
-            eq("  the floor still counts the full step", AltStable.GetSidebarRequiredHeight(), need - 30)
-            f:SetHeight(200)
-            f:GetScript("OnSizeChanged")(f)
-            _, _, _, _, y2 = order[2]:GetPoint(1)
-            eq("  never closer than 40, however short", y2, -8 - 40)
-            f:SetHeight(need + 100)
-            f:GetScript("OnSizeChanged")(f)
-            _, _, _, _, y2 = order[2]:GetPoint(1)
-            eq("  a tall window: 53 apart again", y2, -8 - 53)
+            local order, o = sidebar.order, sidebar.optBtn
+            local units = #order + 1
+            local function At(h)
+                f:SetHeight(h)
+                f:GetScript("OnSizeChanged")(f)
+                local last = order[#order]
+                local _, _, _, _, ly = last:GetPoint(1)
+                local _, _, _, _, y2 = order[2]:GetPoint(1)
+                return { step = -8 - y2, lastBottom = -ly + last:GetHeight(),
+                         sepTop = (h - 30 - 1) - 4 - o:GetHeight() - 6 - 1 }
+            end
+            local floorH = 30 + AltStable.GetSidebarRequiredHeight()
+            eq("  the floor: 62 and 32 a unit", floorH, 62 + units * 32)
+            local r = At(floorH)
+            eq("  at the floor: 32 apart", r.step, 32)
+            check("  the last tab clear of Options' separator", r.lastBottom <= r.sepTop, r.lastBottom .. " vs " .. r.sepTop)
+            eq("  each as tall as its step, less 1", order[1]:GetHeight(), 31)
+            eq("  Options too", o:GetHeight(), 31)
+            eq("  the icons at 24", order[1].icon:GetWidth(), 24)
+            eq("  centred on the full icon's column", select(4, order[1].icon:GetPoint(1)), 16)
+            r = At(62 + units * 45)
+            eq("  between (Codex on #633): 45 apart", r.step, 45)
+            check("  the last tab clear of Options", r.lastBottom <= r.sepTop, r.lastBottom .. " vs " .. r.sepTop)
+            eq("  Options takes the step", o:GetHeight(), 44)
+            r = At(62 + units * 45 + units - 1)
+            eq("  one pixel short of the next step: still 45", r.step, 45)
+            r = At(floorH - 40)
+            check("  short of the floor: closer than 32", r.step < 32 and r.step >= 26, tostring(r.step))
+            check("  the last tab still clear of Options", r.lastBottom <= r.sepTop, r.lastBottom .. " vs " .. r.sepTop)
+            r = At(200)
+            eq("  never closer than 26, however short", r.step, 26)
+            r = At(floorH + units * 30)
+            eq("  a tall window: 53 apart again", r.step, 53)
             eq("  and 52 tall", order[1]:GetHeight(), 52)
+            eq("  Options too", o:GetHeight(), 52)
+            eq("  the icons back at 36", order[1].icon:GetWidth(), 36)
+            eq("  at x 10, as before", select(4, order[1].icon:GetPoint(1)), 10)
+            eq("  the floor counts 32 whatever the height", 30 + AltStable.GetSidebarRequiredHeight(), floorH)
             f:SetHeight(savedH)
             f:GetScript("OnSizeChanged")(f)
         end
@@ -5821,7 +5841,7 @@ do
     RAID_CLASS_COLORS.PRIEST = { r = 0.5, g = 1, b = 0.25 }
     local heldClass = WoW.player.class
     WoW.player.class = "PRIEST"
-    dofile("SheetUI.lua")
+    dofile("SidebarLayout.lua"); dofile("SheetUI.lua")
     AltStable.ShowSheet()
     local c = AltStable.glass and AltStable.glass.tint and AltStable.glass.tint._colorTexture
     check("the window is built in the class colour",
@@ -5844,7 +5864,7 @@ do
     local heldSkin = AltStableConfig.skin
     AltStableConfig.skin, AltStableConfig.skinClassTint = "reflective", false
     AltStable._ResetSkinCache()
-    dofile("SheetUI.lua")
+    dofile("SidebarLayout.lua"); dofile("SheetUI.lua")
     AltStable.ShowSheet()
     local rf = AltStable.glass and AltStable.glass.reflect
     check("the sheet's shell is lit (Glass.Reflect)", rf ~= nil)
@@ -5913,7 +5933,7 @@ do
     -- The window built with it on is the clean glass.
     AltStableConfig.skin = "clear"
     AltStable._ResetSkinCache()
-    dofile("SheetUI.lua")
+    dofile("SidebarLayout.lua"); dofile("SheetUI.lua")
     AltStable.ShowSheet()
     eq("the window is built with thin rims", AltStable.glass and AltStable.glass.size, "thin")
     if AltStable._test.frame:IsShown() then AltStable._test.frame:Hide() end
@@ -7274,8 +7294,8 @@ do
     local wantH = math.max(460, 501, 30 + AltStable.GetSidebarFloor())
     eq("  as tall as the bank, or its floors", f:GetHeight(), wantH)
     check("  the tab's floor counts", f:GetHeight() >= 501)
-    check("  the sidebar's at its tight step, not its full one",
-          AltStable.GetSidebarFloor() < AltStable.GetSidebarRequiredHeight())
+    eq("  the drawer's floor is the window's (#633: both at the tightest step)",
+       AltStable.GetSidebarFloor(), AltStable.GetSidebarRequiredHeight())
     eq("  the tab's width", f:GetWidth(), AltStable.LAYOUT.SIDEBAR_WIDTH + 1 + 740)
     eq("  no opening fade", T.OpenAnimTick(), nil)
     eq("  at full alpha", f:GetAlpha(), 1)
@@ -7387,7 +7407,9 @@ do
     p, rel, rp, x0 = f:GetPoint(1)
     check("  where the player left it", p == "TOPLEFT" and rel == UIParent and x0 == 120, tostring(x0))
     eq("  at its size", f:GetWidth(), 900)
-    eq("  its height", f:GetHeight(), 600)
+    -- Never below the sidebar's floor (#633), which this run's many tabs
+    -- put above 600.
+    eq("  its height", f:GetHeight(), math.max(600, 30 + AltStable.GetSidebarRequiredHeight()))
     eq("  its sidebar", f.sidebar:GetWidth(), fullSidebar)
     check("  maximize and the sidebar button back", f.maxBtn:IsShown() and f.navBtn:IsShown())
     check("  the clip frame gone", not clip:IsShown())
@@ -7570,6 +7592,8 @@ do
     -- A tab with a higher floor switched to in the drawer (Recipe Book's):
     -- the same, the floor then applied floating.
     bank.GetRight = function() return UIParent:GetWidth() - 1200 end
+    -- Floating taller than the drawer will be, so the two heights differ.
+    AltStable.RequestWindowSize(f:GetWidth(), 30 + AltStable.GetSidebarRequiredHeight() + 40)
     local hFloat = f:GetHeight()
     eq("docked again", AltStable._DockWindow(bank, opts), true)
     check("  (the drawer another height)", math.abs(f:GetHeight() - hFloat) > 1, tostring(hFloat))

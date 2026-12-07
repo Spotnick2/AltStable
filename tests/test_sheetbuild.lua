@@ -31,7 +31,7 @@ dofile("Cooldowns.lua")
 dofile("RowRenderer.lua")
 dofile("CharacterMenu.lua")
 dofile("ItemActions.lua")
-dofile("SheetUI.lua")
+dofile("SidebarLayout.lua"); dofile("SheetUI.lua")
 
 AltStableDB = {
     a = { guid = "a", name = "First One", class = "MAGE", realm = "R", level = 60, ilvl = 66, lastUpdate = 1 },
