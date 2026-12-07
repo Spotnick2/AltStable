@@ -376,10 +376,12 @@ local function EnsureDefaults()
     if AltStableConfig.sidebarCompact == nil then
         AltStableConfig.sidebarCompact = false
     end
-    -- The sidebar's tabs in groups (#633): off unless turned on; each group
-    -- open unless closed.
+    -- The sidebar's tabs in groups (#633): on unless turned off (the owner,
+    -- 2026-12-07: the default, with the old list one tick away on the
+    -- Appearance page, which the release notes say); each group open unless
+    -- closed. A player who unticked it keeps the flat list (false is saved).
     if AltStableConfig.sidebarGrouped == nil then
-        AltStableConfig.sidebarGrouped = false
+        AltStableConfig.sidebarGrouped = true
     end
     if type(AltStableConfig.sidebarGroupClosed) ~= "table" then
         AltStableConfig.sidebarGroupClosed = {}

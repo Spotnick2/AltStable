@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+<!-- Release prep: fold into the version's section. Keep the way back to the old list in the
+What's new notes (the owner, 2026-12-07). -->
+
+### Changed
+
+- **The sidebar groups its tabs** ([#633](https://github.com/Spotnick2/AltStable/issues/633)):
+  Core (Account Summary, Gear Progression, Skills, Reputations) and Plugins, each opened or
+  closed with a click on its name. In the icons-only sidebar, a closed group is a folder of its
+  icons. The tab that's open always stays in view, and the window can be shorter than before.
+  **Prefer the old list?** Untick **Group sidebar tabs** in Options > Appearance > Sidebar.
+
 ## v1.22.1 - 2026-12-07
 
 Recipe skill levels from the game's own data. Built for client 1.60.1.71309, the live build.

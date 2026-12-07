@@ -78,6 +78,20 @@ do
     end
 end
 
+-- The sidebar groups its tabs by default (#633, the owner 2026-12-07); a
+-- player who unticks it keeps the flat list. Most of this file measures the
+-- flat sidebar, so it's pinned flat here; the grouped block turns it on.
+AltStable.EnsureConfigDefaults()
+eq("the sidebar's tabs grouped by default", AltStableConfig.sidebarGrouped, true)
+do
+    local saved = AltStableConfig.sidebarGrouped
+    AltStableConfig.sidebarGrouped = false
+    AltStable.EnsureConfigDefaults()
+    eq("  unticked, it stays the flat list", AltStableConfig.sidebarGrouped, false)
+    AltStableConfig.sidebarGrouped = saved
+end
+AltStableConfig.sidebarGrouped = false
+
 -- /alts export while the game UI is hidden (#434): a child of UIParent can't
 -- be seen then, whatever its strata. It is lifted out, and closing it puts it
 -- back under UIParent.
@@ -908,7 +922,7 @@ end
 -- focused, so backspace-then-click-elsewhere is ordinary - and accountNumber is
 -- a sync-scope key, so clearing it forces a full re-send to every peer.
 
-AltStableConfig = {}
+AltStableConfig = { sidebarGrouped = false }   -- the flat sidebar this file measures (see the top)
 AltStableDB = {}
 local commit = AltStable._test.CommitAccountNumber
 local box = AltStable._test.AccountBox
@@ -2844,7 +2858,7 @@ do
     end
     local function fresh()
         WoW.reset(); AltStable._test.ResetSyncState(); AltStable._test.ResetSyncPrompts()
-        AltStableConfig = { peerWatermarks = {} }
+        AltStableConfig = { peerWatermarks = {}, sidebarGrouped = false }
         AltStable.EnsureSheetVisible()
     end
 
