@@ -93,18 +93,16 @@ If your WoW accounts share a Battle.net account, they find each other and sync a
 whenever both are online with AltStable, even across factions and rulesets. Nothing to set up.
 Playing both at once? They can stay in step as you play.
 
-## New in 1.22
+## New in 1.23
 
-**See what changed.** After an update, a What's new window shows the new version's changes, once,
-at a quiet moment and never in combat. From now on, skip a few versions and it shows each one you
-missed. Type `/alts whatsnew` to see it again.
+**A tidier sidebar.** Your tabs now sit in two groups, **Core** and **Plugins**, each opened or
+closed with a click. A closed group tells you how many tabs it holds back, the tab you're on always
+stays in view, and in the icons-only sidebar a closed group becomes a neat folder of its icons.
 
-**One look.** The export window now wears the same theme as the rest of AltStable.
+**A shorter window.** The sidebar's buttons shrink to fit, so AltStable no longer needs a tall
+window, and with a group closed it can be shorter still.
 
-**Fixed:** a rare error in the gold tooltip's chart.
-
-**1.22.1:** recipe skill levels come from the game's own data: a recipe item's tooltip asks what
-the item asks, with the game's own difficulty colours.
+Prefer the old list? Untick **Group sidebar tabs** in Options > Appearance.
 
 ## Getting started
 

@@ -1,17 +1,43 @@
 # Changelog
 
-## Unreleased
+## v1.23.0 - 2026-12-07
 
-<!-- Release prep: fold into the version's section. Keep the way back to the old list in the
-What's new notes (the owner, 2026-12-07). -->
+A **new sidebar**: the tabs in two groups, **Core** and **Plugins**, each opened or closed with a
+click, and a **window that can be much shorter**. Prefer the old list? Untick **"Group sidebar
+tabs"** in Options > Appearance. Built for client 1.60.1.71309, the live build. v1.23.0 syncs with
+everything v1.22.1 does.
+
+**Updating with the game running?** This version adds a file to the addon, so restart the game
+rather than `/reload`.
+
+### AltStable Companion
+
+The Armory's character portraits come from **AltStable Companion**, a free Windows app that turns
+your `/alts portrait` captures into the transparent cutouts the scene draws (and can enhance them).
+It can also keep your characters in a Google Sheet in your own Google Drive. Get it from
+[AltStable Companion releases](https://github.com/Spotnick2/AltStableCompanion/releases).
+**Companion v1.4.0** is the current version.
+
+### New
+
+- **The sidebar groups its tabs** ([#633](https://github.com/Spotnick2/AltStable/issues/633)):
+  **Core** (Account Summary, Gear Progression, Skills, Reputations) and **Plugins** (the other
+  six), each opened or closed with a click on its name. Thanks to the player who asked on
+  CurseForge.
+  - A closed group shows how many tabs it hides, and hovering it lists them.
+  - The tab you're on always stays in view, even in a closed group.
+  - In the icons-only sidebar, an open group's icons sit together in one panel, and a closed group
+    is a folder of the icons it hides. Hover the folder for the list.
+  - Groups open and close with a short animation, and the window grows with them when it needs the
+    room.
+  - **Prefer the old list?** Untick **"Group sidebar tabs"** in Options > Appearance > Sidebar. It
+    comes back as it was, and AltStable remembers your choice.
 
 ### Changed
 
-- **The sidebar groups its tabs** ([#633](https://github.com/Spotnick2/AltStable/issues/633)):
-  Core (Account Summary, Gear Progression, Skills, Reputations) and Plugins, each opened or
-  closed with a click on its name. In the icons-only sidebar, a closed group is a folder of its
-  icons. The tab that's open always stays in view, and the window can be shorter than before.
-  **Prefer the old list?** Untick **Group sidebar tabs** in Options > Appearance > Sidebar.
+- **The window can be much shorter** ([#633](https://github.com/Spotnick2/AltStable/issues/633)).
+  The sidebar's buttons and icons shrink on a short window, so the tabs no longer hold the window
+  644 tall: about 460 with both groups open (414 as one list), and about 270 with Plugins closed.
 
 ## v1.22.1 - 2026-12-07
 

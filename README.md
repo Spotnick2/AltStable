@@ -395,6 +395,14 @@ and it doesn't try to match every Altoholic feature.
 Raid lockouts come from the game's saved-instance list, which is read at login. Where something
 is missing, the tab says what to open.
 
+The **sidebar** groups the tabs in two: **Core** (Account Summary, Gear Progression, Skills,
+Reputations) and **Plugins** (the other six). Click a group's name to close or open it. A closed
+group shows how many tabs it hides (hover it for the list), and the tab you're on always stays in
+view. The title bar's **Collapse menu** button shrinks the sidebar to its icons: there an open
+group's icons sit together in one panel, and a closed group is a folder of the icons it hides. The sidebar's buttons shrink on a short window, so the window can be about 460 tall with
+both groups open, and less with one closed. Prefer one plain list? Untick **Group sidebar tabs** in
+**Options** > **Appearance**.
+
 After an update, the first login opens a **What's new** window with that version's changes, once
 things are quiet: a few seconds after the loading screen, and never in combat. It remembers the
 last version you saw, so an update that skips versions shows each one since, newest first (up to
