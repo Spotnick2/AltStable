@@ -7666,7 +7666,8 @@ do
     Click(summary)
 
     local cb = T.OptSidebarGrouped
-    check("grouped (#633): an option in Options > General", cb ~= nil)
+    check("grouped (#633): an option", cb ~= nil)
+    eq("  on the Appearance page (the owner: it's how the window looks)", cb:GetParent(), T.OptPages.appearance)
     check("  off unless asked for", not cb._getter())
     check("  flat: no group rows", not (sidebar.groupBtns and sidebar.groupBtns.core and sidebar.groupBtns.core:IsShown()))
     local flatFloor = AltStable.GetSidebarRequiredHeight()

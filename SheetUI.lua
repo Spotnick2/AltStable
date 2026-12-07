@@ -4345,7 +4345,7 @@ local function CreateFrameIfNeeded()
         closed[g] = (not closed[g]) or nil
         sidebar.Transition(function() AltStable.SetConfigValue("sidebarGroupClosed", closed) end)
     end
-    -- Options > General: the tabs in groups, or as they've always been.
+    -- Options > Appearance: the tabs in groups, or as they've always been.
     function AltStable.SetSidebarGrouped(on)
         on = on and true or false
         if on == (AltStableConfig.sidebarGrouped == true) then return end
@@ -5539,6 +5539,18 @@ local function CreateFrameIfNeeded()
         "Fade in when AltStable opens", Y)
     Y = Y - 22
 
+    OptSection("SIDEBAR")
+    -- The sidebar's tabs in two groups (#633), off unless asked for. On the
+    -- Appearance page: it's how the window looks (the owner, 2026-12-07).
+    do -- (scoped: the builder is at Lua 5.1's 200 locals)
+        local cb = MakeOptCheckRow("sidebarGrouped", "Group the sidebar's tabs", Y,
+            function(checked) AltStable.SetSidebarGrouped(checked) end,
+            function() return AltStableConfig and AltStableConfig.sidebarGrouped == true end)
+        OptDesc(cb, "Core and Plugins, each opened or closed with a click on its name.")
+        AltStable._test.OptSidebarGrouped = cb
+    end
+    Y = Y - 36
+
     -- ── Characters page: the Roster and portraits ─────────
     OptPage("characters")
     OptSection("ROSTER")
@@ -5713,16 +5725,6 @@ local function CreateFrameIfNeeded()
         optResetPosition:SetBackdropColor(0.12, 0.12, 0.12, 1)
     end)
     Y = Y - 22
-
-    -- The sidebar's tabs in two groups (#633), off unless asked for.
-    do -- (scoped: the builder is at Lua 5.1's 200 locals)
-        local cb = MakeOptCheckRow("sidebarGrouped", "Group the sidebar's tabs", Y,
-            function(checked) AltStable.SetSidebarGrouped(checked) end,
-            function() return AltStableConfig and AltStableConfig.sidebarGrouped == true end)
-        OptDesc(cb, "Core and Plugins, each opened or closed with a click on its name.")
-        AltStable._test.OptSidebarGrouped = cb
-    end
-    Y = Y - 36
 
     Y = Y - 8
     OptSection("CHARACTER LIST")
