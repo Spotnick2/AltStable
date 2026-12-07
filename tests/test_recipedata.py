@@ -176,6 +176,60 @@ check("an override to a recipe that is not there is an error",
 check("every shipped override names a different item",
       len(set(gen.ITEM_OVERRIDES)) == len(gen.ITEM_OVERRIDES))
 
+# The client's item -> spell decides first (Codex review of #634). Pattern: Guardian
+# Belt names Forever's 3775 and Season of Discovery's 439112 alike; the client says 3775.
+grec = {3775: {"skill": [165], "learn": 165}, 439112: {"skill": [165], "learn": 170}}
+gnames = {3775: "Guardian Belt", 439112: "Guardian Belt"}
+gitems = [{"id": 4298, "classs": 9, "subclass": 1, "name": "Pattern: Guardian Belt"}]
+counts = gen.link_items(grec, gnames, gitems, 165, subclass=1, teaches={4298: 3775})
+check("the client's link settles a name two recipes share",
+      grec[3775].get("items") == [4298] and "items" not in grec[439112], repr(grec))
+check("  and counts as linked", counts == (1, 0, 0), repr(counts))
+check("  without it the name stays ambiguous",
+      gen.link_items({k: dict(v) for k, v in grec.items()}, gnames, gitems, 165, subclass=1) == (0, 0, 1))
+# The two Spiritcaller patterns: their names point the other way round.
+srec2 = {1292972: {"skill": [165], "learn": 300}, 1299917: {"skill": [165], "learn": 300}}
+snames = {1292972: "Spiritcaller Treads", 1299917: "Spiritcaller Boots"}
+sitems = [{"id": 274003, "classs": 9, "subclass": 1, "name": "Pattern: Spiritcaller Boots"},
+          {"id": 276545, "classs": 9, "subclass": 1, "name": "Pattern: Spiritcaller Treads"}]
+gen.link_items(srec2, snames, sitems, 165, subclass=1, teaches={274003: 1292972, 276545: 1299917})
+check("the client's link wins over the name",
+      srec2[1292972].get("items") == [274003] and srec2[1299917].get("items") == [276545], repr(srec2))
+# The client names a spell that isn't a recipe of this profession: no link, the name aside.
+nrec = {3230: {"skill": [171], "learn": 1}, 7000: {"skill": [197], "learn": 1}}
+nitems = [{"id": 2553, "classs": 9, "subclass": 6, "name": "Recipe: Elixir of Minor Agility"}]
+counts = gen.link_items(nrec, {3230: "Elixir of Minor Agility"}, nitems, 171, subclass=6, teaches={2553: 7000})
+check("a client link to another profession's spell links nothing, whatever the name",
+      "items" not in nrec[3230] and "items" not in nrec[7000] and counts == (0, 1, 0), repr((nrec, counts)))
+counts = gen.link_items(nrec, {3230: "Elixir of Minor Agility"}, nitems, 171, subclass=6, teaches={2553: 99999})
+check("  nor does one to a spell that isn't a recipe", "items" not in nrec[3230] and counts == (0, 1, 0))
+# An item the client has no row for is still matched by name.
+frec2 = {3230: {"skill": [171], "learn": 1}}
+gen.link_items(frec2, {3230: "Elixir of Minor Agility"}, nitems, 171, subclass=6, teaches={4298: 3775})
+check("an item the client doesn't link falls back to its name", frec2[3230].get("items") == [2553], repr(frec2))
+# Overrides must agree with the client.
+check("an override the client contradicts is an error",
+      raises(lambda: gen.link_items({3188: {"skill": [171], "learn": 1}, 3189: {"skill": [171], "learn": 1}},
+                                    {}, ogre, 171, subclass=6, overrides={6211: 3188}, teaches={6211: 3189})))
+arec = {3188: {"skill": [171], "learn": 175}}
+gen.link_items(arec, {}, ogre, 171, subclass=6, overrides={6211: 3188}, teaches={6211: 3188})
+check("  one it agrees with links", arec[3188].get("items") == [6211], repr(arec))
+
+# The client's table: the learn effect (TriggerType 6), not the use spell every recipe item has.
+IE = [{"ID": "97532", "TriggerType": "0", "SpellID": "402265"}, {"ID": "222394", "TriggerType": "6", "SpellID": "3775"},
+      {"ID": "1", "TriggerType": "6", "SpellID": "10"}, {"ID": "2", "TriggerType": "6", "SpellID": "11"},
+      {"ID": "3", "TriggerType": "6", "SpellID": "0"}]
+IX = [{"ItemEffectID": "97532", "ItemID": "4298"}, {"ItemEffectID": "222394", "ItemID": "4298"},
+      {"ItemEffectID": "1", "ItemID": "50"}, {"ItemEffectID": "2", "ItemID": "50"},
+      {"ItemEffectID": "3", "ItemID": "51"}, {"ItemEffectID": "97532", "ItemID": "52"}]
+taught = gen.item_teaches(IE, IX)
+check("an item teaches the spell of its learn effect", taught.get(4298) == 3775, repr(taught))
+check("  an item with two learn spells is left to its name", 50 not in taught, repr(taught))
+check("  a learn effect with no spell, or a use effect alone, teaches nothing",
+      51 not in taught and 52 not in taught, repr(taught))
+check("no learn effect at all is an error, not a run on names alone",
+      raises(lambda: gen.item_teaches(IE[:1], IX[:1])))
+
 # ---------------------------------------------------------------------------
 # Merchant's Favor (#270): the currency page's items, priced onto their recipes
 # ---------------------------------------------------------------------------
@@ -226,6 +280,13 @@ orows = [{"id": 250378, "classs": 9, "subclass": 6, "name": "Recipe: Lesser Arca
 gen.apply_favor(orec, {1250791: "Lesser Arcane Elixir", 439960: "Lesser Arcane Elixir"}, orows)
 check("an override settles a name two recipes share",
       orec[1250791].get("favor") == 45 and "favor" not in orec[439960], repr(orec))
+crec = {1250791: {"skill": [171], "learn": 125}, 439960: {"skill": [171], "learn": 210}}
+crows = [{"id": 250999, "classs": 9, "subclass": 6, "name": "Recipe: Lesser Arcane Elixir",
+          "cost": [[0, [[3402, 45]], []]]}]
+gen.apply_favor(crec, {1250791: "Lesser Arcane Elixir", 439960: "Lesser Arcane Elixir"}, crows,
+                {250999: 1250791})
+check("  and so does the client's link, on the currency page too",
+      crec[1250791].get("favor") == 45 and "favor" not in crec[439960], repr(crec))
 
 # Reading the page from the shared tool's store.
 class Done(object):
@@ -398,14 +459,23 @@ ISP_ROWS = [
     '255723,"Manual: Greater Healing Potion",2942,155,0',
     '19216,"Pattern: Argent Boots",197,255,0',
     '227896,"Pattern: Argent Boots",197,290,0',
+    '6345,"Formula: Imbue Cloak - Protection",333,90,0',
     '2318,"Light Leather",0,0,0',
 ]
 SKL_HEADER = "DisplayName_lang,ID,CategoryID,ParentSkillLineID"
 SKL_ROWS = ['"First Aid",129,9,0', '"First Aid",2942,9,129', '"Tailoring",197,11,0']
+IEF_HEADER = "ID,LegacySlotIndex,TriggerType,Charges,CoolDownMSec,CategoryCoolDownMSec,SpellCategoryID,SpellID,ChrSpecializationID,PlayerConditionID"
+IEF_ROWS = ["99991,0,0,-1,-1,-1,0,402265,0,0", "222871,1,6,0,-1,-1,0,18405,0,0"]
+IXE_HEADER = "ID,ItemEffectID,ItemID"
+IXE_ROWS = ["138485,99991,14468", "153835,222871,14468"]
 
 
 def write_client_db(directory, build, sla=True, tsc=True, tsc_rows=None, sr=True, sr_rows=None,
-                    scd_rows=None, scat_rows=None, isp_rows=None, skl_rows=None):
+                    scd_rows=None, scat_rows=None, isp_rows=None, skl_rows=None, ief_rows=None):
+    with open(os.path.join(directory, "forever-itemeffect-%s.csv" % build), "w", encoding="utf-8") as f:
+        f.write("\n".join([IEF_HEADER] + (IEF_ROWS if ief_rows is None else ief_rows)) + "\n")
+    with open(os.path.join(directory, "forever-itemxitemeffect-%s.csv" % build), "w", encoding="utf-8") as f:
+        f.write("\n".join([IXE_HEADER] + IXE_ROWS) + "\n")
     with open(os.path.join(directory, "forever-itemsparse-%s.csv" % build), "w", encoding="utf-8") as f:
         f.write("\n".join([ISP_HEADER] + (ISP_ROWS if isp_rows is None else isp_rows)) + "\n")
     with open(os.path.join(directory, "forever-skillline-%s.csv" % build), "w", encoding="utf-8") as f:
@@ -550,7 +620,9 @@ write_client_db(nocd, "1.60.1.70532", scd_rows=["5,0,0,0,1500,0,2329"])
 check("a SpellCooldowns with no cooldown at all is an error", raises(lambda: gen.load_client(nocd, lambda m: None)))
 # The skill to learn a recipe, and its colours (#632): the client's where it has them.
 check("the items that ask a skill rank, and nothing else",
-      client["item_ranks"] == {14468: (197, 215), 255723: (2942, 155), 19216: (197, 255), 227896: (197, 290)}, repr(client["item_ranks"]))
+      client["item_ranks"] == {14468: (197, 215), 255723: (2942, 155), 19216: (197, 255), 227896: (197, 290),
+                               6345: (333, 90)}, repr(client["item_ranks"]))
+check("the items that teach a spell", client["teaches"] == {14468: 18405}, repr(client["teaches"]))
 check("a sub-line knows its parent", client["parents"].get(2942) == 129, repr(client["parents"]))
 check("the client's colour rows, the 0 rows left out",
       client["trivial"].get(2329) == [(171, 55, 95)] and 90001 not in client["trivial"], repr(client["trivial"]))
@@ -577,9 +649,15 @@ srec = {
     3000: {"skill": [197], "learn": 260, "colors": [260, 270, 280, 290], "items": [14468]},
     # An item that asks another profession's skill teaches nothing here.
     3001: {"skill": [165], "learn": 200, "items": [14468]},
+    # A trainer teaches it at 70, an unused formula at 90: the trainer's stays.
+    7771: {"skill": [333], "learn": 70, "src": [6], "items": [6345]},
+    # A trainer at 260, its item at 215: the item lowers it.
+    3002: {"skill": [197], "learn": 260, "src": [5, 6], "items": [14468]},
+    # A trainer's 260 past the client's yellow (200), its item at 215: the yellow.
+    3003: {"skill": [197], "learn": 260, "src": [6], "items": [14468]},
 }
 strivial = {18405: [(197, 230, 260)], 1244434: [(129, 175, 215)], 23664: [(197, 270, 300)], 2665: [(164, 40, 55)], 2329: [(171, 55, 95)],
-            3001: [(165, 210, 230)]}
+            3001: [(165, 210, 230)], 7771: [(333, 110, 150)], 3003: [(197, 200, 240)]}
 done = gen.apply_skill(srec, skill_client(strivial))
 check("a recipe item's rank replaces Wowhead's learnedat", srec[18405]["learn"] == 215, repr(srec[18405]))
 check("  and the client's colours replace the placeholder, green the midpoint, orange the learn",
@@ -597,9 +675,14 @@ check("no client colours: Wowhead's stay, with orange at the new learn",
       srec[3000]["colors"] == [215, 270, 280, 290], repr(srec[3000]))
 check("an item of another skill is not the recipe's requirement",
       srec[3001]["learn"] == 200 and srec[3001]["colors"] == [200, 210, 220, 230], repr(srec[3001]))
+check("a trainer's level is never raised by an item",
+      srec[7771]["learn"] == 70 and srec[7771]["colors"] == [70, 110, 130, 150], repr(srec[7771]))
+check("  but an item may lower it", srec[3002]["learn"] == 215, repr(srec[3002]))
+check("  below the item only where the client's yellow caps the trainer's",
+      srec[3003]["learn"] == 200 and srec[3003]["colors"] == [200, 200, 220, 240], repr(srec[3003]))
 check("each rule reports what it changed",
-      done == {"item": [3000, 18405, 23664, 1244434, 1252982], "capped": [2665],
-              "colors": [2665, 3000, 3001, 18405, 23664, 1244434]}, repr(done))
+      done == {"item": [3000, 3002, 3003, 18405, 23664, 1244434, 1252982], "capped": [2665],
+              "colors": [2665, 3000, 3001, 3003, 7771, 18405, 23664, 1244434]}, repr(done))
 check("two different colour rows on the recipe's lines are an error",
       raises(lambda: gen.apply_skill({5: {"skill": [171], "learn": 1}},
                                      skill_client({5: [(171, 10, 20), (171, 15, 25)]}))))
@@ -607,7 +690,8 @@ check("  but a row on another line is not one of them",
       not raises(lambda: gen.apply_skill({5: {"skill": [171], "learn": 1}},
                                          skill_client({5: [(171, 10, 20), (164, 15, 25)]}))))
 for label, kw in (("an ItemSparse with no skill rank", {"isp_rows": ['2318,"Light Leather",0,0,0']}),
-                  ("an empty SkillLine", {"skl_rows": []})):
+                  ("an empty SkillLine", {"skl_rows": []}),
+                  ("an ItemEffect with no learn effect", {"ief_rows": ["99991,0,0,-1,-1,-1,0,402265,0,0"]})):
     d = tempfile.mkdtemp()
     write_client_db(d, "1.60.1.70532", **kw)
     check("%s is an error, not a run on Wowhead's numbers" % label, raises(lambda: gen.load_client(d, lambda m: None)))
@@ -658,6 +742,11 @@ check("the shipped data keeps Forever's recipes, listed by the client or not",
       {2329, 1250794, 1251750} <= set(shipped))
 check("the shipped Runecloth Bag is learned at its pattern's 215, not Classic's 260 (#632)",
       shipped.get(18405, "").startswith("{skill={197},learn=215,colors={215,230,245,260},"), shipped.get(18405))
+check("the shipped Guardian Belt has its pattern, and its 145 (Codex review of #634)",
+      "items={4298}" in shipped.get(3775, "") and "learn=145," in shipped.get(3775, ""), shipped.get(3775))
+check("the shipped Spiritcaller patterns teach what the client says",
+      "items={274003}" in shipped.get(1292972, "") and "items={276545}" in shipped.get(1299917, ""),
+      repr((shipped.get(1292972), shipped.get(1299917))))
 
 # main(): a rerun with unchanged content keeps the old `source` date, so the file
 # only changes when the data does; --check says whether it would.
@@ -666,7 +755,7 @@ out = os.path.join(tmp, "RecipeData.lua")
 with open(out, "w", encoding="utf-8", newline="\n") as f:
     f.write(gen.render_lua(recipes, "wowhead forever 2026-01-01"))
 real_build = gen.build
-gen.build = lambda refresh, log, meta=None: {k: dict(v) for k, v in recipes.items()}
+gen.build = lambda refresh, log, meta=None, teaches=None: {k: dict(v) for k, v in recipes.items()}
 try:
     quiet = open(os.devnull, "w")
     old_stdout, sys.stdout = sys.stdout, quiet
@@ -681,7 +770,7 @@ try:
 
     grown = {k: dict(v) for k, v in recipes.items()}
     grown[99999] = {"skill": [185], "learn": 1}
-    gen.build = lambda refresh, log, meta=None: grown
+    gen.build = lambda refresh, log, meta=None, teaches=None: grown
     old_stdout, sys.stdout = sys.stdout, quiet
     try:
         rc_changed = gen.main(["--check", "--out", out, "--reference", tmp, "--client-db", cdb])
@@ -692,7 +781,7 @@ try:
 
     # --check covers the whole file, not only the rows: a header edited by hand
     # (or a changed row format) is a difference.
-    gen.build = lambda refresh, log, meta=None: {k: dict(v) for k, v in recipes.items()}
+    gen.build = lambda refresh, log, meta=None, teaches=None: {k: dict(v) for k, v in recipes.items()}
     body = open(out, encoding="utf-8").read()
     with open(out, "w", encoding="utf-8", newline="\n") as f:
         f.write(body.replace("-- GENERATED", "-- generated", 1))
@@ -720,7 +809,7 @@ try:
     # An SoD recipe Wowhead lists never reaches the file (#267)...
     with_sod = {k: dict(v) for k, v in recipes.items()}
     with_sod[429348] = {"skill": [164], "learn": 175, "colors": [0, 175, 190, 205]}
-    gen.build = lambda refresh, log, meta=None: with_sod
+    gen.build = lambda refresh, log, meta=None, teaches=None: with_sod
     old_stdout, sys.stdout = sys.stdout, quiet
     try:
         gen.main(["--out", out, "--reference", tmp, "--client-db", cdb])
@@ -731,7 +820,8 @@ try:
     # ...and writes the client's skill rank over Wowhead's learnedat (#632).
     with_item = {k: dict(v) for k, v in recipes.items()}
     with_item[18405] = {"skill": [197], "learn": 260, "items": [14468]}
-    gen.build = lambda refresh, log, meta=None: with_item
+    seen_teaches = []
+    gen.build = lambda refresh, log, meta=None, teaches=None: seen_teaches.append(teaches) or with_item
     old_stdout, sys.stdout = sys.stdout, quiet
     try:
         gen.main(["--out", out, "--reference", tmp, "--client-db", cdb])
@@ -739,10 +829,11 @@ try:
         sys.stdout = old_stdout
     check("main() writes the recipe item's rank, not learnedat",
           "[18405]={skill={197},learn=215,items={14468}}," in open(out, encoding="utf-8").read())
+    check("main() hands the client's item links to the build", seen_teaches == [{14468: 18405}], repr(seen_teaches))
 
     # ...and without the client tables nothing is fetched or written at all.
     fetched = []
-    gen.build = lambda refresh, log, meta=None: fetched.append(1) or {}
+    gen.build = lambda refresh, log, meta=None, teaches=None: fetched.append(1) or {}
     before = open(out, encoding="utf-8").read()
     old_stdout, sys.stdout = sys.stdout, quiet
     try:
@@ -753,6 +844,23 @@ try:
           no_tables and not fetched and open(out, encoding="utf-8").read() == before)
 finally:
     gen.build = real_build
+
+# build() hands the client's links to every item listing and to the Favor page.
+saved = (gen.fetch, gen.check_page, gen.check_item_page, gen.link_items, gen.apply_favor)
+passed_on = []
+gen.fetch = lambda url, refresh, parse: []
+gen.check_page = gen.check_item_page = lambda *a: None
+gen.link_items = lambda *a, **kw: passed_on.append(("items", a[-1] if len(a) > 6 else kw.get("teaches"))) or (0, 0, 0)
+gen.apply_favor = lambda *a, **kw: passed_on.append(("favor", a[3] if len(a) > 3 else kw.get("teaches"))) or (0, [])
+saved_overrides = gen.ITEM_OVERRIDES
+gen.ITEM_OVERRIDES = {}
+try:
+    gen.build(False, lambda m: None, favor=[], teaches={1: 2})
+finally:
+    gen.fetch, gen.check_page, gen.check_item_page, gen.link_items, gen.apply_favor = saved
+    gen.ITEM_OVERRIDES = saved_overrides
+check("build() hands the client's links to each listing and the Favor page",
+      len(passed_on) == len(gen.RECIPE_ITEM_PAGES) + 1 and all(t == {1: 2} for _, t in passed_on), repr(passed_on))
 
 # ---------------------------------------------------------------------------
 # The human-readable reference (C:\Projects\WoW\References\Forever\recipes, like the consumables list)

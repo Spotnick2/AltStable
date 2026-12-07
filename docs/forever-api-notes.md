@@ -1270,6 +1270,19 @@ an itemless recipe's `learnedat` at the client's yellow (142 recipes, e.g. Coars
 Stone: 65 on Wowhead, grey at 55 in the client). `RecipeData.lua` regenerated: 1,481 of 2,211
 rows changed, 27 recipes that had no known requirement now have their item's.
 
+**Which item teaches a recipe is in the client too** (Codex review of #634, same tables).
+ItemXItemEffect joins an item to its ItemEffect rows. A recipe item has a use effect
+(TriggerType 0, spell 402265) and a learn effect (TriggerType 6) whose `SpellID` is the recipe:
+*Pattern: Guardian Belt* (4298) teaches 3775. 3,329 items have a learn effect, none has two,
+and 2,738 of them are recipe items (class 9). Of the 1,617 links the generator had made by name,
+1,615 agreed; the two Spiritcaller patterns (274003, 276545) were swapped. Linking by the client
+first settled the 51 recipe items whose name two recipes share (most with a Season of Discovery
+namesake, as Guardian Belt's 439112): 36 recipes gained their item and 2 a second one, and
+the item's rank (Guardian Belt: 165 to 145). One link showed a trainer recipe taught by an item that asks more:
+*Formula: Imbue Cloak - Protection* (6345) asks Enchanting 90 for Enchant Cloak - Minor
+Protection (7771), which a trainer teaches at 70. So an item lowers a trainer recipe's `learn`
+and never raises it.
+
 **Test kit.** `tests\kit.pin` stays where it is: the documented lists are unchanged.
 
 ## The live install (from 2026-11-04) — persistence holds, own-account sync works

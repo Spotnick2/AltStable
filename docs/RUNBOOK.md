@@ -322,16 +322,16 @@ The build number is in the launcher under the Play button. Two cases, by the sha
   the diff removed or changed, and then only that name is verified. No `/run` line, nothing bumped,
   and `tests\kit.pin` moves only when verifying that name needs the build's kit data.
 - **Except the recipe data, at every build.** `Plugins/Professions/RecipeData.lua` is generated
-  from seven client tables (DB2, from wago.tools), and the API diff holds none of their rows: on
+  from nine client tables (DB2, from wago.tools), and the API diff holds none of their rows: on
   70938 the diff found nothing we use while SpellReagents gave five Tailoring recipes one more
   cloth. So at a new build, same Interface or not, with `<build>` the full version
   (`1.60.1.71139`; `wago.py builds` lists them):
   ```
-  python C:\Projects\WoW\References\Tools\Wago\wago.py get SkillLineAbility TradeSkillCategory SpellReagents SpellCooldowns SpellCategories ItemSparse SkillLine --build <build>
+  python C:\Projects\WoW\References\Tools\Wago\wago.py get SkillLineAbility TradeSkillCategory SpellReagents SpellCooldowns SpellCategories ItemSparse SkillLine ItemEffect ItemXItemEffect --build <build>
   python -I Tools\RecipeData\gen-recipes.py --check --client-build <build>
   ```
-  The first saves the seven tables at that build (ItemSparse and SkillLine since #632: the skill
-  a recipe is learned at). Its exit code doesn't say whether it got them
+  The first saves the nine tables at that build (ItemSparse and SkillLine since #632: the skill
+  a recipe is learned at; ItemEffect and ItemXItemEffect since #634: which item teaches it). Its exit code doesn't say whether it got them
   (a table wago.tools hasn't published yet is `missing` or `error` in its JSON, still with exit 0), so the build
   is named again in the second: `--client-build` uses that build's tables, and stops with an
   error naming any it lacks, instead of falling back to the previous build's. If it stops,

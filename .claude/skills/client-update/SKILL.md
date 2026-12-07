@@ -25,7 +25,7 @@ build twice a week or more (22 from 69977 to 71139, all Interface 16001).
   `docs/forever-api-notes.md`. No behaviour line, no bump PR. `tests/kit.pin` moves only when
   verifying that name needs the build's kit data.
 - **Every build, either case: the recipe tables.** The API diff holds no DB2 rows, and
-  `RecipeData.lua` is generated from seven of them (70938 changed five recipes' reagents with an
+  `RecipeData.lua` is generated from nine of them (70938 changed five recipes' reagents with an
   empty diff). Get the tables at the new build (`wago.py get ... --build <build>`) and run
   `gen-recipes.py --check --client-build <build>`: the commands are in the RUNBOOK's "When the
   client updates". Always name the build in both: without `--client-build` the check falls back
