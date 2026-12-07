@@ -5,6 +5,32 @@
 AltStable = AltStable or {}
 AltStable.RELEASES = {
     {
+        version = "1.23.0",
+        date = "2026-12-07",
+        summary = {
+            "A new sidebar: the tabs in two groups, Core and Plugins, each opened or closed with a click, and a window that can be much shorter. Prefer the old list? Untick \"Group sidebar tabs\" in Options > Appearance.",
+        },
+        sections = {
+            {
+                title = "New",
+                items = {
+                    "• |cffffd100The sidebar groups its tabs|r (#633): Core (Account Summary, Gear Progression, Skills, Reputations) and Plugins (the other six), each opened or closed with a click on its name. Thanks to the player who asked on CurseForge.",
+                    "    – A closed group shows how many tabs it hides, and hovering it lists them.",
+                    "    – The tab you're on always stays in view, even in a closed group.",
+                    "    – In the icons-only sidebar, an open group's icons sit together in one panel, and a closed group is a folder of the icons it hides. Hover the folder for the list.",
+                    "    – Groups open and close with a short animation, and the window grows with them when it needs the room.",
+                    "    – Prefer the old list? Untick \"Group sidebar tabs\" in Options > Appearance > Sidebar. It comes back as it was, and AltStable remembers your choice.",
+                },
+            },
+            {
+                title = "Changed",
+                items = {
+                    "• |cffffd100The window can be much shorter|r (#633). The sidebar's buttons and icons shrink on a short window, so the tabs no longer hold the window 644 tall: about 460 with both groups open (414 as one list), and about 270 with Plugins closed.",
+                },
+            },
+        },
+    },
+    {
         version = "1.22.1",
         date = "2026-12-07",
         summary = {
@@ -269,27 +295,6 @@ AltStable.RELEASES = {
                 title = "Fixed",
                 items = {
                     "• |cffffd100Rested XP above 150%|r (#526): an alt the game briefly reported over the cap showed 221% and was called Well Rested. Rested XP is now held at the cap. Well Rested's cap and rate follow its rank in the alt's Legacy talents: 156% at 1/5, 180% at 5/5.",
-                },
-            },
-        },
-    },
-    {
-        version = "1.14.0",
-        date = "2026-11-25",
-        summary = {
-            "Raid attunements in the Loremaster tab, and the Roster's gear hover for your other account's characters. Both came from a player's comment on CurseForge.",
-        },
-        sections = {
-            {
-                title = "New",
-                items = {
-                    "• |cffffd100Raid attunements in the Loremaster tab|r (#487): Onyxia's Lair (Alliance 16 steps, Horde 15), Blackwing Lair, Molten Core and Naxxramas show their attunement under the raid. The card says \"Attunement 3/16\" or \"Attuned\". The cell's hover and View quests open with the steps in order: done ones green, the next one gold, a missed one dim red. A step counted under another zone names it (\"counted under Blackrock Spire\"). The raid's row now shows for every character with a chain, and a cell with no quest counted shows the steps done, dimmed, such as \"0/15\". Display only: each quest is still counted once, under its own zone, and no count changes. Like the quest lists, it shows for the characters played on this WoW account.",
-                },
-            },
-            {
-                title = "Fixed",
-                items = {
-                    "• |cffffd100The Roster's gear hover for your other account's characters|r (#486): hovering a slot of a synced character showed nothing, or only its enchant. It now shows the item, with its enchant and gems, as long as the synced gear still matches it.",
                 },
             },
         },
