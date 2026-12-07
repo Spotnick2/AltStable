@@ -142,16 +142,31 @@ eq("  fading back in from where it was", again.roster.alpha, 0.1)
 eq("  so does one caught arriving", AltStable.SidebarLerpRows(again, open, 0.5).roster.arriving, true)
 eq("  a row that wasn't moving isn't marked", again.summary.arriving, nil)
 
--- The chevron: the arrow file points up.
-eq("open: half a turn, pointing down", AltStable.SidebarChevronRotation(1), -math.pi)
-eq("closed: a quarter turn clockwise, pointing right", AltStable.SidebarChevronRotation(0), -math.pi / 2)
-eq("half open: between", AltStable.SidebarChevronRotation(0.5), -math.pi * 3 / 4)
-eq("past the ends: held", AltStable.SidebarChevronRotation(2), -math.pi)
+-- A folder: a square that fits its row and the rail, padded evenly.
+local side, m = AltStable.SidebarFolderSize(32, 43)
+eq("the folder at 32: 30 square", side, 30)
+eq("  11px icons", m, 11)
+eq("  padding even: 2 icons, the gap, 3 a side", 2 * m + 2 + 2 * 3 <= side, true)
+side, m = AltStable.SidebarFolderSize(53, 43)
+eq("with room: as wide as the rail allows", side, 43)
+eq("  17px icons", m, 17)
+eq("squeezed (26): 24 square", (AltStable.SidebarFolderSize(26, 43)), 24)
+eq("never under 20", (AltStable.SidebarFolderSize(10, 43)), 20)
 
-eq("the folder's icons: 13 at 32", AltStable.SidebarMiniIconSize(32), 13)
-eq("  18 at 53", AltStable.SidebarMiniIconSize(53), 18)
-eq("  in proportion (42: 15.4 -> 15)", AltStable.SidebarMiniIconSize(42), 15)
-eq("  13 when squeezed", AltStable.SidebarMiniIconSize(26), 13)
+-- The count: what closing a group hides (#633 polish), the open tab staying.
+local function CountOf(closed, active, g)
+    for _, r in ipairs((AltStable.SidebarModel(TEN, { grouped = true, closed = closed, active = active }))) do
+        if r.key == "g:" .. g then return r.count end
+    end
+end
+eq("Core closed on Account Summary: 3", CountOf({ core = true }, "summary", "core"), 3)
+eq("Core closed on a plugin's tab: 4", CountOf({ core = true }, "warband", "core"), 4)
+eq("Plugins closed on Account Summary: 6", CountOf({ plugins = true }, "summary", "plugins"), 6)
+eq("Plugins closed on the Armory: 5", CountOf({ plugins = true }, "roster", "plugins"), 5)
+eq("a group of one, its tab open: 0", (function()
+    local rows = AltStable.SidebarModel(E({ "summary:core", "roster:plugins" }), { grouped = true, closed = { plugins = true }, active = "roster" })
+    return rows[3].count
+end)(), 0)
 
 print(string.format("test_sidebarlayout: %d passed, %d failed", passed, failed))
 if failed > 0 then os.exit(1) end

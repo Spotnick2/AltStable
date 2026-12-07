@@ -7664,6 +7664,11 @@ do
     local pb, pb2 = plugs[1], plugs[2]
     local summary = Btn("summary")
     Click(summary)
+    -- The containers and folders ask the skin for glass (a LibGlass pill);
+    -- without it, the theme's hover tone. Recorded, and refused, so the flat
+    -- path is the one drawn here.
+    local pillAsks, savedPill = {}, AltStable.SkinPill
+    AltStable.SkinPill = function(frame, opts) pillAsks[#pillAsks + 1] = opts; return nil end
 
     local cb = T.OptSidebarGrouped
     check("grouped (#633): an option", cb ~= nil)
@@ -7684,7 +7689,15 @@ do
     eq("  the plugin tabs after Plugins' header", Y(pb), Y(plugins) - 22)
     eq("  open: no count", plugins.countText:GetAlpha(), 0)
     eq("  the chevron down", plugins._open, 1)
-    eq("  turned to point down (the arrow file points up)", plugins._rotation, -math.pi)
+    eq("  the client's disclosure arrows", plugins.chevD._atlas .. "/" .. plugins.chevR._atlas,
+       "friendslist-categorybutton-arrow-down/friendslist-categorybutton-arrow-right")
+    eq("  open: the down one", plugins.chevD:GetAlpha() .. "/" .. plugins.chevR:GetAlpha(), "1/0")
+    check("  silver: desaturated, in the dim nav colour", plugins.chevD._desaturated == true
+          and plugins.chevD:GetVertexColor() == (AltStable.SkinNavDim()))
+    plugins:GetScript("OnEnter")(plugins)
+    check("  brighter under the mouse", plugins.chevD:GetVertexColor() == AltStable.C.TEXT_BRIGHT[1])
+    check("  an open header: no tooltip", not GameTooltip:IsOwned(plugins))
+    plugins:GetScript("OnLeave")(plugins)
     eq("  the floor counts both headers", AltStable.GetSidebarRequiredHeight(), flatFloor + 44)
     check("  the window holds it", f:GetHeight() >= 30 + AltStable.GetSidebarRequiredHeight(), tostring(f:GetHeight()))
     do  -- at the floor: 32 apart, the headers' room counted, Options clear
@@ -7717,9 +7730,33 @@ do
     check("  it was moving", midY ~= pbY, tostring(midY))
     check("  its tabs gone", not pb:IsShown() and not pb2:IsShown())
     eq("  the chevron turned", plugins._open, 0)
-    eq("  pointing right", plugins._rotation, -math.pi / 2)
-    eq("  the count of its tabs", plugins.countText:GetText(), tostring(#plugs))
+    eq("  the right arrow", plugins.chevD:GetAlpha() .. "/" .. plugins.chevR:GetAlpha(), "0/1")
+    eq("  the count of the tabs it hides", plugins.countText:GetText(), tostring(#plugs))
     eq("  the count shown", plugins.countText:GetAlpha(), 1)
+    plugins:GetScript("OnEnter")(plugins)
+    check("  hovered: its tooltip", GameTooltip:IsOwned(plugins))
+    plugins:GetScript("OnLeave")(plugins)
+    Click(core)   -- closed too, on Account Summary
+    eq("Core closed on Account Summary: 3 hidden", core.countText:GetText(), tostring(coreN - 1))
+    tick(0.3)   -- closed (mid-way it still reads as open)
+    do
+        local saved, title = GameTooltip.SetText, nil
+        GameTooltip.SetText = function(self, text, ...) title = text; return saved(self, text, ...) end
+        WoW.tooltipLines = {}
+        core:GetScript("OnEnter")(core)
+        local tip = tostring(title) .. "|" .. table.concat(WoW.tooltipLines, "|")
+        check("  its tooltip lists what's hidden", tip:find(Btn("gear").lbl:GetText(), 1, true) ~= nil, tip)
+        check("  not the open tab, which stays in view", tip:find(summary.lbl:GetText(), 1, true) == nil, tip)
+        core:GetScript("OnLeave")(core)
+        GameTooltip.SetText = saved
+    end
+    -- A closed group hiding nothing (its only tab the open one): no number.
+    AltStable.SidebarDrawGroups(f.sidebar, { ["g:core"] = { y = -8, h = 22, kind = "header", group = "core",
+        open = 0, count = 0, alpha = 1 } }, 40, false, "summary")
+    check("  hiding nothing: no count", not core.countText:IsShown())
+    f.sidebar.Place()
+    Click(core)
+    tick(0.3)   -- open again, settled
     eq("  never switches tab", T.sectionText:GetText(), title)
     local closedFloor = 32 + 44 + (coreN + 1) * 32
     eq("  the floor without its tabs", AltStable.GetSidebarRequiredHeight(), closedFloor)
@@ -7848,8 +7885,28 @@ do
           f:GetHeight() >= 30 + AltStable.GetSidebarRequiredHeight(), tostring(f:GetHeight()))
     eq("icons only: Core open is a cap", core._kind, "cap")
     eq("  Plugins closed is a folder", plugins._kind, "folder")
-    check("  the band behind Core's tabs", core.band:IsShown())
-    check("  none behind a folder", not plugins.band:IsShown())
+    check("  Core's tabs in one container", core.boxBack:IsShown())
+    eq("  from its first tab", select(5, core.boxBack:GetPoint(1)), Y(summary))
+    eq("  inset from the rail", select(4, core.boxBack:GetPoint(1)), 6)
+    check("  none for a closed group", not plugins.boxBack:IsShown())
+    check("  the folder shown", plugins.tile:IsShown())
+    check("  inside the rail", plugins.tile:GetWidth() <= f.sidebar:GetWidth() - 12, tostring(plugins.tile:GetWidth()))
+    check("  and its row", plugins.tile:GetHeight() <= plugins:GetHeight(), tostring(plugins.tile:GetHeight()))
+    check("  the glass asked for, thin and small, no highlight of its own",
+          #pillAsks >= 2 and pillAsks[1].size == "thin_small" and pillAsks[1].highlight == false)
+    eq("  Core's cap: the down arrow", core.chevD:GetAlpha(), 1)
+    check("  no right arrow icons only", not core.chevR:IsShown())
+    local tileA = plugins.tile:GetAlpha()
+    plugins:GetScript("OnEnter")(plugins)
+    check("  the folder brighter under the mouse", plugins.tile:GetAlpha() > tileA, plugins.tile:GetAlpha() .. " vs " .. tileA)
+    plugins:GetScript("OnLeave")(plugins)
+    eq("  and back", plugins.tile:GetAlpha(), tileA)
+    -- At the widest step the folder still fits the rail.
+    AltStable.SidebarDrawGroups(f.sidebar, { ["g:plugins"] = { y = -8, h = 53, kind = "folder", group = "plugins",
+        open = 0, count = 3, alpha = 1 } }, 53, true, "summary")
+    check("  at the widest step, inside the rail", plugins.tile:GetWidth() <= f.sidebar:GetWidth() - 12,
+          plugins.tile:GetWidth() .. " in " .. f.sidebar:GetWidth())
+    f.sidebar.Place()
     for i = 1, 4 do
         local t = plugs[i]
         eq("  the folder's icon " .. i, plugins.mini[i]:IsShown() and plugins.mini[i]:GetTexture() or nil,
@@ -7857,8 +7914,24 @@ do
     end
     eq("  the floor: a cap, the folder a step, the open tab", AltStable.GetSidebarRequiredHeight(),
        32 + 16 + (coreN + 1 + 1 + 1) * 32)
+    -- (The repo's stub records AddLine only: the title, SetText, here.)
+    local tipTitle, savedSetText = nil, GameTooltip.SetText
+    GameTooltip.SetText = function(self, text, ...) tipTitle = text; return savedSetText(self, text, ...) end
+    local function Tip() return tostring(tipTitle) .. "|" .. table.concat(WoW.tooltipLines or {}, "|") end
+    WoW.tooltipLines = {}
     plugins:GetScript("OnEnter")(plugins)
     check("  the folder's tooltip", GameTooltip:IsOwned(plugins))
+    local tip = Tip()
+    check("  names the group", tip:find("Plugins", 1, true) ~= nil, tip)
+    check("  lists its tabs", tip:find(pb.lbl:GetText(), 1, true) ~= nil and tip:find(pb2.lbl:GetText(), 1, true) ~= nil, tip)
+    check("  says a click expands it", tip:find("Click to expand", 1, true) ~= nil, tip)
+    WoW.tooltipLines = {}
+    plugins:GetScript("OnLeave")(plugins)
+    core:GetScript("OnEnter")(core)
+    check("an open cap's tooltip: a click collapses it", Tip():find("Click to collapse", 1, true) ~= nil, Tip())
+    core:GetScript("OnLeave")(core)
+    WoW.tooltipLines = {}
+    plugins:GetScript("OnEnter")(plugins)
     plugins:GetScript("OnLeave")(plugins)
     AltStable.SetSidebarCompact(false)
     pb.iconPath = savedIcon
@@ -7905,6 +7978,8 @@ do
     AltStableConfig.sidebarGroupClosed = {}
     AltStableConfig.enableOpenAnimation, AltStableConfig.sidebarCompact = savedAnim, savedCompact
     f:SetScale(savedScale)
+    AltStable.SkinPill = savedPill
+    GameTooltip.SetText = savedSetText
 end
 
 WoW.finish("test_sheetui", passed, failed)

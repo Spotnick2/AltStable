@@ -4288,7 +4288,7 @@ local function CreateFrameIfNeeded()
                 b:Hide()
             end
         end
-        AltStable.SidebarDrawGroups(sidebar, shown, step, dock.compact())
+        AltStable.SidebarDrawGroups(sidebar, shown, step, dock.compact(), activeSection and viewStrip.Nav(activeSection))
         if not o then return end
         Fit(o, step)
         o:ClearAllPoints()
@@ -5543,10 +5543,10 @@ local function CreateFrameIfNeeded()
     -- The sidebar's tabs in two groups (#633), off unless asked for. On the
     -- Appearance page: it's how the window looks (the owner, 2026-12-07).
     do -- (scoped: the builder is at Lua 5.1's 200 locals)
-        local cb = MakeOptCheckRow("sidebarGrouped", "Group the sidebar's tabs", Y,
+        local cb = MakeOptCheckRow("sidebarGrouped", "Group sidebar tabs", Y,
             function(checked) AltStable.SetSidebarGrouped(checked) end,
             function() return AltStableConfig and AltStableConfig.sidebarGrouped == true end)
-        OptDesc(cb, "Core and Plugins, each opened or closed with a click on its name.")
+        OptDesc(cb, "Organize tabs into collapsible Core and Plugins sections.")
         AltStable._test.OptSidebarGrouped = cb
     end
     Y = Y - 36
