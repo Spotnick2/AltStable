@@ -1424,6 +1424,11 @@ do
         eq("  and the small surfaces' tint", Glass.STYLE.tint[4], body[4])
     end
 
+    check("  no reflection unless asked", pg and pg.reflect == nil)
+    local _, lit = AltStable.SkinPill(CreateFrame("Button", nil, UIParent), { size = "small", reflect = true })
+    check("asked to reflect: lit from above (#633)", lit and lit.reflect and lit.reflect.rim and lit.reflect.top)
+    eq("  its size passed on", lit and lit.size, "small")
+
     -- A library from before Pill (r4 and older) means no pill, not an error.
     local realPill = Glass.Pill
     Glass.Pill = nil

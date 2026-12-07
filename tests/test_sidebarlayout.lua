@@ -142,16 +142,49 @@ eq("  fading back in from where it was", again.roster.alpha, 0.1)
 eq("  so does one caught arriving", AltStable.SidebarLerpRows(again, open, 0.5).roster.arriving, true)
 eq("  a row that wasn't moving isn't marked", again.summary.arriving, nil)
 
--- The chevron: the arrow file points up.
-eq("open: half a turn, pointing down", AltStable.SidebarChevronRotation(1), -math.pi)
-eq("closed: a quarter turn clockwise, pointing right", AltStable.SidebarChevronRotation(0), -math.pi / 2)
-eq("half open: between", AltStable.SidebarChevronRotation(0.5), -math.pi * 3 / 4)
-eq("past the ends: held", AltStable.SidebarChevronRotation(2), -math.pi)
+-- A folder: a square that fits its row and the rail, padded evenly.
+local side, m = AltStable.SidebarFolderSize(32, 45)
+eq("the folder at 32: 31 square", side, 31)
+eq("  13px icons", m, 13)
+eq("  padding even: 2 icons, the gap, 2 a side", 2 * m + 1 + 2 * 2 <= side, true)
+side, m = AltStable.SidebarFolderSize(53, 45)
+eq("with room: as wide as the rail allows", side, 45)
+eq("  20px icons (17 before round 2: +18%)", m, 20)
+eq("squeezed (26): 25 square", (AltStable.SidebarFolderSize(26, 45)), 25)
+eq("never under 20", (AltStable.SidebarFolderSize(10, 45)), 20)
+-- Codex on #638: growing from a 16px cap, the row bounds it.
+side, m = AltStable.SidebarFolderSize(53, 15)
+eq("bound by a short row: 15", side, 15)
+eq("  its icons shrink with it", m, 5)
+eq("  never nothing", select(2, AltStable.SidebarFolderSize(53, 0)), 1)
 
-eq("the folder's icons: 13 at 32", AltStable.SidebarMiniIconSize(32), 13)
-eq("  18 at 53", AltStable.SidebarMiniIconSize(53), 18)
-eq("  in proportion (42: 15.4 -> 15)", AltStable.SidebarMiniIconSize(42), 15)
-eq("  13 when squeezed", AltStable.SidebarMiniIconSize(26), 13)
+-- The folder's layout by how many icons it holds (45 square, 20px icons: a
+-- row of two is 41 wide, 2 in from each side).
+local function Slots(n) local s = {}
+    for _, p in ipairs(AltStable.SidebarFolderSlots(n, 45, 20)) do s[#s + 1] = p.x .. "," .. p.y end
+    return table.concat(s, " ")
+end
+eq("one: centred both ways", Slots(1), "12,12")
+eq("two: side by side, centred", Slots(2), "2,12 23,12")
+eq("three: two over one, the one centred", Slots(3), "2,2 23,2 12,23")
+eq("four: two by two", Slots(4), "2,2 23,2 2,23 23,23")
+eq("more: still four", Slots(6), Slots(4))
+eq("none: nothing", Slots(0), "")
+
+-- The count: what closing a group hides (#633 polish), the open tab staying.
+local function CountOf(closed, active, g)
+    for _, r in ipairs((AltStable.SidebarModel(TEN, { grouped = true, closed = closed, active = active }))) do
+        if r.key == "g:" .. g then return r.count end
+    end
+end
+eq("Core closed on Account Summary: 3", CountOf({ core = true }, "summary", "core"), 3)
+eq("Core closed on a plugin's tab: 4", CountOf({ core = true }, "warband", "core"), 4)
+eq("Plugins closed on Account Summary: 6", CountOf({ plugins = true }, "summary", "plugins"), 6)
+eq("Plugins closed on the Armory: 5", CountOf({ plugins = true }, "roster", "plugins"), 5)
+eq("a group of one, its tab open: 0", (function()
+    local rows = AltStable.SidebarModel(E({ "summary:core", "roster:plugins" }), { grouped = true, closed = { plugins = true }, active = "roster" })
+    return rows[3].count
+end)(), 0)
 
 print(string.format("test_sidebarlayout: %d passed, %d failed", passed, failed))
 if failed > 0 then os.exit(1) end

@@ -61,8 +61,8 @@ end
 ------------------------------------------------------------
 -- Grouped mode (#633, opt-in): the tabs under two headers, Core and Plugins,
 -- each opened or closed with a click, as Discord's channel categories. In the
--- icons-only sidebar an open group is a small cap over its tabs on a tinted
--- band, a closed one a folder showing its first four icons. A closed group
+-- icons-only sidebar an open group is a small cap over its tabs in one glass
+-- container, a closed one a folder showing its first four icons. A closed group
 -- still shows the tab that's open, and toggling a group never switches tab.
 ------------------------------------------------------------
 
@@ -100,7 +100,11 @@ function AltStable.SidebarModel(entries, opts)
         end
         if #mine > 0 then   -- a group with no tab isn't drawn
             local open = not closed[g]
-            local r = { key = "g:" .. g, group = g, open = open and 1 or 0, count = #mine }
+            -- `count`: the tabs closing it hides - the open one stays (#633
+            -- polish: Core closed on Account Summary is 3, not 4).
+            local lit = 0
+            for _, e in ipairs(mine) do if e.id == opts.active then lit = 1 end end
+            local r = { key = "g:" .. g, group = g, open = open and 1 or 0, count = #mine - lit }
             if not opts.compact then
                 r.kind, r.h = "header", S.HEADER_H
                 fixed = fixed + r.h
@@ -166,44 +170,110 @@ function AltStable.SidebarLerpRows(from, to, e)
     return out
 end
 
--- The chevron's angle for a group `open` (0..1). The arrow file points up
--- (the sheet's sort arrows use it as is for ascending): turned half a turn it
--- points down, for an open group, and a quarter turn clockwise it points
--- right, for a closed one (Codex on #637). SetRotation turns counter-clockwise;
--- opening turns it the short way, clockwise from right to down.
-function AltStable.SidebarChevronRotation(open)
-    return -math.pi / 2 * (1 + math.max(0, math.min(1, open or 0)))
+-- A closed group's folder (icons only): a square that fits its row and the
+-- rail (`maxSide`), four icons two by two inside, padded evenly. At the
+-- tightest step (32) a 31px square of 13px icons; with room, as wide as an
+-- open group's container (45: 20px icons). Tight padding, so the icons read at
+-- play size (#633 polish, round 2). `maxSide` is a hard bound: the rail, or
+-- the row while it grows from a cap (Codex on #638). Returns the square's side
+-- and an icon's.
+S.FOLDER_PAD, S.FOLDER_GAP = 2, 1
+function AltStable.SidebarFolderSize(step, maxSide)
+    local side = math.max(1, math.min(maxSide or 45, math.max(20, (step or S.MIN_STEP) - 1)))
+    return side, math.max(1, math.floor((side - 2 * S.FOLDER_PAD - S.FOLDER_GAP) / 2))
 end
 
--- A folder's four icons: 13px at the tightest step, up to 18 with room.
-function AltStable.SidebarMiniIconSize(step)
-    local size = math.floor(13 + ((step or S.MIN_STEP) - S.MIN_STEP) * 5 / (S.MAX_STEP - S.MIN_STEP) + 0.5)
-    return math.max(13, math.min(18, size))
+-- Where a folder's `n` icons go (top-left offsets in a `side` square, icons
+-- `m` wide): laid out by how many it hides, so a part-full folder looks meant
+-- (#633 polish) - one centred, two side by side, three as two over one, four
+-- two by two. Centred both ways. Returns up to four { x, y }.
+function AltStable.SidebarFolderSlots(n, side, m)
+    n = math.max(0, math.min(4, n or 0))
+    local g = S.FOLDER_GAP
+    local rows = { math.min(n, 2), n - 2 }
+    if rows[2] <= 0 then rows[2] = nil end
+    local y = math.floor((side - (#rows * m + (#rows - 1) * g)) / 2)
+    local out = {}
+    for _, k in ipairs(rows) do
+        local x = math.floor((side - (k * m + (k - 1) * g)) / 2)
+        for i = 1, k do out[#out + 1] = { x = x + (i - 1) * (m + g), y = y } end
+        y = y + m + g
+    end
+    return out
 end
 
 ------------------------------------------------------------
 -- The group rows' widgets: one button a group, which is its header, its cap or
--- its folder as the mode wants, and one band texture behind an open group's
--- tabs in the icons-only sidebar. Made on first use, here rather than in
--- SheetUI's window builder (at Lua 5.1's 200 locals).
+-- its folder as the mode wants. Icons only, an open group's tabs sit in one
+-- container, a closed group's icons in a folder: both the skin's glass (a
+-- LibGlass pill, AltStable.SkinPill), so they wear the preset the player
+-- chose, or the theme's own hover tone without glass - no colour of ours.
+-- Made on first use, here rather than in SheetUI's window builder (at Lua
+-- 5.1's 200 locals). A skin change asks for a reload, so a backing built once
+-- stays right.
 ------------------------------------------------------------
 
-local CHEVRON = "Interface\\Buttons\\UI-SortArrow"
+-- The client's own disclosure arrows, the friends list's category headers
+-- (#633 polish: the sort arrow read as a sort). Two atlases, cross-faded while
+-- a group opens or closes: turning one would stretch it (11x16, not square).
+local ARROW_RIGHT = "friendslist-categorybutton-arrow-right"
+local ARROW_DOWN  = "friendslist-categorybutton-arrow-down"
+local BOX_INSET = 5   -- the container and the folders, in from the rail's sides
+local ARROW_IDLE = 0.8   -- the arrows' alpha at rest; full under the mouse
 
 local function GroupColor(b)
     if b._hover then return unpack(AltStable.C.TEXT_BRIGHT) end
     return AltStable.SkinNavDim()
 end
 
+-- The glass behind a container or a folder: a pill on `frame` under glass,
+-- the full rim and lit from above so it holds its own over a busy scene (its
+-- opacity stays the preset's); else the theme's hover tone, on `flatOn` (a
+-- region of a frame drawn under the tabs).
+local function Backing(frame, flatOn)
+    local pill = AltStable.SkinPill
+        and AltStable.SkinPill(frame, { size = "small", highlight = false, reflect = true })
+    if pill then return pill end
+    local t = (flatOn or frame):CreateTexture(nil, "BACKGROUND")
+    t:SetColorTexture(unpack(AltStable.C.BG_BTN_HOVER))
+    if not flatOn then t:SetAllPoints(frame) end
+    return t
+end
+
+local DrawGroup   -- below; the button's hover draws it again
+
+local function Tooltip(b)
+    local g = b.group
+    local tabs, active = b._tabs or {}, b._active
+    local open = (b._open or 0) >= 0.5
+    if b._kind == "header" and open then return end   -- an open header says it all
+    GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
+    GameTooltip:SetText(AltStable.SIDEBAR_GROUP_LABEL[g] or g)
+    if not open then
+        -- What opening it shows: the tabs it hides (the open one is in view).
+        for _, t in ipairs(tabs) do
+            if t.sectionId ~= active then
+                GameTooltip:AddLine(t.lbl and t.lbl:GetText() or t.sectionId, 1, 1, 1)
+            end
+        end
+    end
+    local hr, hg, hb = unpack(AltStable.C.TEXT_HELP or { 0.6, 0.6, 0.6 })
+    GameTooltip:AddLine(open and "Click to collapse" or "Click to expand", hr, hg, hb)
+    GameTooltip:Show()
+end
+
 local function MakeGroupButton(sb, g)
     local b = CreateFrame("Button", nil, sb)
     b.group = g
-    -- The header: chevron, name, and the count of its tabs while closed.
-    b.chev = b:CreateTexture(nil, "OVERLAY")
-    b.chev:SetSize(9, 9)
-    b.chev:SetTexture(CHEVRON)
+    b.chevR = b:CreateTexture(nil, "OVERLAY")
+    b.chevR:SetAtlas(ARROW_RIGHT)
+    b.chevR:SetSize(10, 15)   -- the atlas's 11x16, a touch under
+    b.chevD = b:CreateTexture(nil, "OVERLAY")
+    b.chevD:SetAtlas(ARROW_DOWN)
+    b.chevD:SetSize(15, 10)
+    for _, c in ipairs({ b.chevR, b.chevD }) do c:SetDesaturated(true) end   -- silver, coloured below
     b.label = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    b.label:SetPoint("LEFT", 26, 0)
+    b.label:SetPoint("LEFT", 28, 0)
     b.label:SetJustifyH("LEFT")
     b.label:SetText(string.upper(AltStable.SIDEBAR_GROUP_LABEL[g] or g))
     b.countText = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
@@ -213,94 +283,127 @@ local function MakeGroupButton(sb, g)
     b.rule:SetPoint("BOTTOMLEFT", 12, 0)
     b.rule:SetPoint("BOTTOMRIGHT", -12, 0)
     b.rule:SetColorTexture(unpack(AltStable.C.SEP))
-    -- The folder: a tinted tile and its first four tabs' icons, two by two.
-    b.tile = b:CreateTexture(nil, "BACKGROUND")
-    b.tile:SetColorTexture(1, 1, 1, 0.07)
+    -- The folder: a square of its own, its backing and the four icons on it
+    -- (a preview: the folder is one control).
+    b.tile = CreateFrame("Frame", nil, b)
+    b.tileBack = Backing(b.tile)
     b.mini = {}
     for i = 1, 4 do
-        b.mini[i] = b:CreateTexture(nil, "ARTWORK")
+        b.mini[i] = b.tile:CreateTexture(nil, "ARTWORK")
         b.mini[i]:SetTexCoord(0, 1, 1, 0)   -- as the tabs' icons (SetSidebarIconTexture)
     end
-    -- Behind an open group's tabs, icons only: not part of the button, so it
-    -- takes no clicks.
-    b.band = sb:CreateTexture(nil, "BACKGROUND")
-    b.band:SetColorTexture(1, 1, 1, 0.05)
-    b.band:Hide()
+    b.tile:Hide()
+    -- An open group's container, icons only: from its first tab to its last,
+    -- under them. A frame for the pill (taking no clicks), or a texture of the
+    -- sidebar's own without glass, which draws under every tab.
+    b.box = CreateFrame("Frame", nil, sb)
+    b.box:SetFrameLevel(sb:GetFrameLevel() + 1)   -- its pill goes one under: the sidebar's level
+    b.boxBack = Backing(b.box, sb)
+    b.box:Hide()
+    if b.boxBack.Hide and b.boxBack:GetParent() == sb then b.boxBack:Hide() end
     b:SetScript("OnClick", function() if sb.ToggleGroup then sb.ToggleGroup(g) end end)
+    -- The tooltip is DrawGroup's, so it follows a click under a still pointer.
     b:SetScript("OnEnter", function()
-        b._hover = true
-        b.label:SetTextColor(GroupColor(b))
-        if b._kind == "header" then return end
-        GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
-        GameTooltip:SetText(AltStable.SIDEBAR_GROUP_LABEL[g] or g)
-        if b._kind == "folder" then
-            for _, t in ipairs(b._tabs or {}) do
-                GameTooltip:AddLine(t.lbl and t.lbl:GetText() or t.sectionId, 1, 1, 1)
-            end
-        end
-        GameTooltip:Show()
+        b._hover, b._tipKey = true, nil
+        if b._args then DrawGroup(unpack(b._args)) else Tooltip(b) end
     end)
     b:SetScript("OnLeave", function()
-        b._hover = nil
-        b.label:SetTextColor(GroupColor(b))
+        b._hover, b._tipKey = nil, nil
         if GameTooltip:IsOwned(b) then GameTooltip:Hide() end
+        if b._args then DrawGroup(unpack(b._args)) end
     end)
     return b
 end
 
--- Draw one group's button for its row `r` at `step`, its `tabs` in order.
-local function DrawGroup(b, r, step, compact, tabs)
-    b._kind, b._tabs = r.kind, tabs
+-- Draw one group's button for its row `r` at `step`: its `tabs` in order, the
+-- lit one's id `active`, the rail `maxSide` wide for a folder.
+DrawGroup = function(b, r, step, compact, tabs, active, maxSide)
+    b._args = { b, r, step, compact, tabs, active, maxSide }
+    b._kind, b._tabs, b._active = r.kind, tabs, active
     local open = r.open or 0
     b._open = open
-    -- Down when open, right when closed, turning between.
-    b._rotation = AltStable.SidebarChevronRotation(open)
-    b.chev:SetRotation(b._rotation)
-    b.chev:ClearAllPoints()
+    local cr, cg, cb = GroupColor(b)
+    local lit = b._hover and 1 or ARROW_IDLE
+    b.chevR:SetVertexColor(cr, cg, cb)
+    b.chevD:SetVertexColor(cr, cg, cb)
+    b.chevR:ClearAllPoints()
+    b.chevD:ClearAllPoints()
     if compact then
-        -- A cap over the open group's tabs; a folder for a closed one. The two
-        -- cross-fade while the group opens or closes.
-        b.chev:SetPoint("TOP", b, "TOP", 0, -3)
-        b.chev:SetAlpha(open)
+        -- Open, a cap: the down arrow, centred over the container. Closed, the
+        -- folder. The two cross-fade while the group opens or closes.
+        b.chevD:SetPoint("CENTER", b, "TOP", 0, -S.CAP_H / 2)
+        b.chevD:SetAlpha(open * lit)
+        b.chevD:Show()
+        b.chevR:Hide()
         b.label:Hide(); b.countText:Hide(); b.rule:Hide()
-        local m = AltStable.SidebarMiniIconSize(step)
-        local side = 2 * m + 3
+        -- Bound by the row as it is now: growing from a cap, it's short.
+        local side, m = AltStable.SidebarFolderSize(step, math.min(maxSide or 45, math.floor(r.h or step) - 1))
         b.tile:ClearAllPoints()
         b.tile:SetPoint("CENTER", b, "CENTER", 0, 0)
-        b.tile:SetSize(side + 8, side + 8)
-        b.tile:SetAlpha(1 - open)
-        b.tile:Show()
+        b.tile:SetSize(side, side)
+        -- Brighter under the mouse; the icons are the tile's, so they fade with it.
+        b.tile:SetAlpha((1 - open) * (b._hover and 1 or 0.85))
+        b.tile:SetShown(open < 1)
+        -- Its preview: the tabs it hides. The open one is in view below it,
+        -- so not shown twice (#633 polish) - unless it's the only one.
+        local preview = {}
+        for _, tab in ipairs(tabs) do
+            if tab.sectionId ~= active then preview[#preview + 1] = tab end
+        end
+        if #preview == 0 then preview = tabs end
+        local withArt = {}
+        for _, tab in ipairs(preview) do
+            if tab.iconPath then withArt[#withArt + 1] = tab end
+        end
+        local slots = AltStable.SidebarFolderSlots(#withArt, side, m)
         for i, t in ipairs(b.mini) do
-            local tab = tabs[i]
-            if tab and tab.iconPath then
+            local tab, at = withArt[i], slots[i]
+            if tab and at then
                 t:SetTexture(tab.iconPath)
                 t:SetSize(m, m)
                 t:ClearAllPoints()
-                t:SetPoint("TOPLEFT", b.tile, "TOPLEFT", 4 + ((i - 1) % 2) * (m + 3), -4 - math.floor((i - 1) / 2) * (m + 3))
-                t:SetAlpha(1 - open)
+                t:SetPoint("TOPLEFT", b.tile, "TOPLEFT", at.x, -at.y)
                 t:Show()
             else
                 t:Hide()
             end
         end
     else
-        b.chev:SetPoint("LEFT", b, "LEFT", 12, 0)
-        b.chev:SetAlpha(1)
-        b.label:SetTextColor(GroupColor(b))
+        -- A header: the arrow (right closed, down open), the name, and while
+        -- closed how many tabs it hides - none, no number.
+        b.chevR:SetPoint("CENTER", b, "LEFT", 17, 0)
+        b.chevD:SetPoint("CENTER", b, "LEFT", 17, 0)
+        b.chevR:SetAlpha((1 - open) * lit); b.chevR:Show()
+        b.chevD:SetAlpha(open * lit); b.chevD:Show()
+        b.label:SetTextColor(cr, cg, cb)
         b.label:Show(); b.rule:Show()
-        b.countText:SetText(tostring(r.count or #tabs))
-        b.countText:SetTextColor(AltStable.SkinNavDim())
+        local hidden = r.count or 0
+        b.countText:SetText(tostring(hidden))
+        b.countText:SetTextColor(cr, cg, cb)
         b.countText:SetAlpha(1 - open)
-        b.countText:Show()
+        b.countText:SetShown(hidden > 0)
         b.tile:Hide()
-        for _, t in ipairs(b.mini) do t:Hide() end
+    end
+    -- Hovered, the tooltip redrawn when what it says changes: a click opens
+    -- or closes the group under a pointer that doesn't move, so no OnEnter
+    -- comes, and a late plugin adds a tab to the list (Codex on #638).
+    if b._hover then
+        local ids = {}
+        for i, tab in ipairs(tabs) do ids[i] = tostring(tab.sectionId) end
+        local key = r.kind .. ((open >= 0.5) and "1" or "0") .. tostring(active) .. "|" .. table.concat(ids, ",")
+        if key ~= b._tipKey then
+            b._tipKey = key
+            if GameTooltip:IsOwned(b) then GameTooltip:Hide() end
+            Tooltip(b)
+        end
     end
 end
 
--- Every group's button and band for the rows shown (`shown`, by key), the
--- sidebar `sb` with its tabs in `sb.order`.
-function AltStable.SidebarDrawGroups(sb, shown, step, compact)
+-- Every group's button and container for the rows shown (`shown`, by key),
+-- the sidebar `sb` with its tabs in `sb.order`, the lit tab's id `active`.
+function AltStable.SidebarDrawGroups(sb, shown, step, compact, active)
     sb.groupBtns = sb.groupBtns or {}
+    local maxSide = math.max(20, (tonumber(sb:GetWidth()) or 55) - 2 * BOX_INSET)
     for _, g in ipairs(AltStable.SIDEBAR_GROUPS) do
         local r = shown and shown["g:" .. g]
         local b = sb.groupBtns[g]
@@ -317,29 +420,35 @@ function AltStable.SidebarDrawGroups(sb, shown, step, compact)
             b:SetAlpha(r.alpha)
             b:EnableMouse(not r.leaving)
             b:Show()
-            DrawGroup(b, r, step, compact, tabs)
-            -- The band: from the cap's top to the group's last tab shown.
-            local bottom
+            DrawGroup(b, r, step, compact, tabs, active, maxSide)
+            -- The container: the group's tabs on screen, leaving ones too, so it
+            -- closes up with them as they fold into the cap.
+            local top, bottom
             for _, t in ipairs(tabs) do
                 local tr = shown[t.sectionId]
-                if tr and tr.alpha > 0 then
+                if tr then
+                    if not top or tr.y > top then top = tr.y end
                     local tb = tr.y - tr.h
                     if not bottom or tb < bottom then bottom = tb end
                 end
             end
-            local bandA = compact and (r.open or 0) * r.alpha or 0
-            if bandA > 0 and bottom then
-                b.band:ClearAllPoints()
-                b.band:SetPoint("TOPLEFT", sb, "TOPLEFT", 5, r.y)
-                b.band:SetPoint("BOTTOMRIGHT", sb, "TOPRIGHT", -5, bottom)
-                b.band:SetAlpha(bandA)
-                b.band:Show()
+            local boxA = compact and (r.open or 0) * r.alpha or 0
+            local flat = b.boxBack:GetParent() == sb and b.boxBack or nil
+            if boxA > 0 and top then
+                local region = flat or b.box
+                region:ClearAllPoints()
+                region:SetPoint("TOPLEFT", sb, "TOPLEFT", BOX_INSET, top)
+                region:SetPoint("BOTTOMRIGHT", sb, "TOPRIGHT", -BOX_INSET, bottom + 1)
+                region:SetAlpha(boxA)
+                region:Show()
             else
-                b.band:Hide()
+                b.box:Hide()
+                if flat then flat:Hide() end
             end
         elseif b then
             b:Hide()
-            b.band:Hide()
+            b.box:Hide()
+            if b.boxBack:GetParent() == sb then b.boxBack:Hide() end
         end
     end
 end

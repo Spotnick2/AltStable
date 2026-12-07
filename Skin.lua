@@ -458,10 +458,16 @@ end
 -- among (#124). The preset goes into STYLE first, as SkinWindow's does, so the
 -- pill is the chosen glass and not the library default. Returns pill, g - or
 -- nil when the skin is not glass or the library predates Pill (r4 and older).
+-- opts.reflect (ours, not Pill's) lights it from above, LibGlass r9's
+-- Glass.Reflect: the lit rim and the top highlight, for a pill that has to
+-- hold its own over the scene (the sidebar's groups, #633).
 function AltStable.SkinPill(button, opts)
     if not AltStable.SkinIsGlass() or type(Glass.Pill) ~= "function" then return nil end
+    local reflect = opts and opts.reflect   -- Pill reads only its own keys
     PushPreset(AltStable.Skin(), AltStable.SkinPopupTint())
-    return Glass.Pill(button, opts)
+    local pill, g = Glass.Pill(button, opts)
+    if pill and reflect and type(Glass.Reflect) == "function" then Glass.Reflect(g, pill) end
+    return pill, g
 end
 
 -- Re-pin the material's rim above its host.
