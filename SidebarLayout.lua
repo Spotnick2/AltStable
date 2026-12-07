@@ -171,12 +171,13 @@ function AltStable.SidebarLerpRows(from, to, e)
 end
 
 -- A closed group's folder (icons only): a square that fits its row and the
--- rail (`maxSide`), its first four icons two by two inside, padded evenly. At
--- the tightest step (32) a 30px square of 11px icons; with room, as wide as an
--- open group's container. Returns the square's side and an icon's.
-S.FOLDER_PAD, S.FOLDER_GAP = 3, 2
+-- rail (`maxSide`), four icons two by two inside, padded evenly. At the
+-- tightest step (32) a 31px square of 13px icons; with room, as wide as an
+-- open group's container (45: 20px icons). Tight padding, so the icons read at
+-- play size (#633 polish, round 2). Returns the square's side and an icon's.
+S.FOLDER_PAD, S.FOLDER_GAP = 2, 1
 function AltStable.SidebarFolderSize(step, maxSide)
-    local side = math.max(20, math.min(maxSide or 43, (step or S.MIN_STEP) - 2))
+    local side = math.max(20, math.min(maxSide or 45, (step or S.MIN_STEP) - 1))
     return side, math.floor((side - 2 * S.FOLDER_PAD - S.FOLDER_GAP) / 2)
 end
 
@@ -196,18 +197,21 @@ end
 -- a group opens or closes: turning one would stretch it (11x16, not square).
 local ARROW_RIGHT = "friendslist-categorybutton-arrow-right"
 local ARROW_DOWN  = "friendslist-categorybutton-arrow-down"
-local BOX_INSET = 6   -- the container and the folders, in from the rail's sides
+local BOX_INSET = 5   -- the container and the folders, in from the rail's sides
+local ARROW_IDLE = 0.8   -- the arrows' alpha at rest; full under the mouse
 
 local function GroupColor(b)
     if b._hover then return unpack(AltStable.C.TEXT_BRIGHT) end
     return AltStable.SkinNavDim()
 end
 
--- The glass behind a container or a folder: a pill on `frame` under glass;
--- else the theme's hover tone, on `flatOn` (a region of a frame drawn under
--- the tabs).
+-- The glass behind a container or a folder: a pill on `frame` under glass,
+-- the full rim and lit from above so it holds its own over a busy scene (its
+-- opacity stays the preset's); else the theme's hover tone, on `flatOn` (a
+-- region of a frame drawn under the tabs).
 local function Backing(frame, flatOn)
-    local pill = AltStable.SkinPill and AltStable.SkinPill(frame, { size = "thin_small", highlight = false })
+    local pill = AltStable.SkinPill
+        and AltStable.SkinPill(frame, { size = "small", highlight = false, reflect = true })
     if pill then return pill end
     local t = (flatOn or frame):CreateTexture(nil, "BACKGROUND")
     t:SetColorTexture(unpack(AltStable.C.BG_BTN_HOVER))
@@ -225,14 +229,10 @@ local function Tooltip(b)
     GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
     GameTooltip:SetText(AltStable.SIDEBAR_GROUP_LABEL[g] or g)
     if not open then
-        -- What opening it shows: a header lists what's hidden, a folder its
-        -- every tab, the open one in gold.
+        -- What opening it shows: the tabs it hides (the open one is in view).
         for _, t in ipairs(tabs) do
-            local name = t.lbl and t.lbl:GetText() or t.sectionId
-            if t.sectionId == active then
-                if b._kind == "folder" then GameTooltip:AddLine(name, 1, 0.82, 0) end
-            else
-                GameTooltip:AddLine(name, 1, 1, 1)
+            if t.sectionId ~= active then
+                GameTooltip:AddLine(t.lbl and t.lbl:GetText() or t.sectionId, 1, 1, 1)
             end
         end
     end
@@ -246,10 +246,10 @@ local function MakeGroupButton(sb, g)
     b.group = g
     b.chevR = b:CreateTexture(nil, "OVERLAY")
     b.chevR:SetAtlas(ARROW_RIGHT)
-    b.chevR:SetSize(8, 12)
+    b.chevR:SetSize(10, 15)   -- the atlas's 11x16, a touch under
     b.chevD = b:CreateTexture(nil, "OVERLAY")
     b.chevD:SetAtlas(ARROW_DOWN)
-    b.chevD:SetSize(12, 8)
+    b.chevD:SetSize(15, 10)
     for _, c in ipairs({ b.chevR, b.chevD }) do c:SetDesaturated(true) end   -- silver, coloured below
     b.label = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     b.label:SetPoint("LEFT", 28, 0)
@@ -302,6 +302,7 @@ DrawGroup = function(b, r, step, compact, tabs, active, maxSide)
     local open = r.open or 0
     b._open = open
     local cr, cg, cb = GroupColor(b)
+    local lit = b._hover and 1 or ARROW_IDLE
     b.chevR:SetVertexColor(cr, cg, cb)
     b.chevD:SetVertexColor(cr, cg, cb)
     b.chevR:ClearAllPoints()
@@ -310,7 +311,7 @@ DrawGroup = function(b, r, step, compact, tabs, active, maxSide)
         -- Open, a cap: the down arrow, centred over the container. Closed, the
         -- folder. The two cross-fade while the group opens or closes.
         b.chevD:SetPoint("CENTER", b, "TOP", 0, -S.CAP_H / 2)
-        b.chevD:SetAlpha(open)
+        b.chevD:SetAlpha(open * lit)
         b.chevD:Show()
         b.chevR:Hide()
         b.label:Hide(); b.countText:Hide(); b.rule:Hide()
@@ -321,9 +322,16 @@ DrawGroup = function(b, r, step, compact, tabs, active, maxSide)
         -- Brighter under the mouse; the icons are the tile's, so they fade with it.
         b.tile:SetAlpha((1 - open) * (b._hover and 1 or 0.85))
         b.tile:SetShown(open < 1)
+        -- Its preview: the tabs it hides. The open one is in view below it,
+        -- so not shown twice (#633 polish) - unless it's the only one.
+        local preview = {}
+        for _, tab in ipairs(tabs) do
+            if tab.sectionId ~= active then preview[#preview + 1] = tab end
+        end
+        if #preview == 0 then preview = tabs end
         local off = math.floor((side - 2 * m - S.FOLDER_GAP) / 2)
         for i, t in ipairs(b.mini) do
-            local tab = tabs[i]
+            local tab = preview[i]
             if tab and tab.iconPath then
                 t:SetTexture(tab.iconPath)
                 t:SetSize(m, m)
@@ -340,8 +348,8 @@ DrawGroup = function(b, r, step, compact, tabs, active, maxSide)
         -- closed how many tabs it hides - none, no number.
         b.chevR:SetPoint("CENTER", b, "LEFT", 17, 0)
         b.chevD:SetPoint("CENTER", b, "LEFT", 17, 0)
-        b.chevR:SetAlpha(1 - open); b.chevR:Show()
-        b.chevD:SetAlpha(open); b.chevD:Show()
+        b.chevR:SetAlpha((1 - open) * lit); b.chevR:Show()
+        b.chevD:SetAlpha(open * lit); b.chevD:Show()
         b.label:SetTextColor(cr, cg, cb)
         b.label:Show(); b.rule:Show()
         local hidden = r.count or 0

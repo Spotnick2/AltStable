@@ -143,15 +143,15 @@ eq("  so does one caught arriving", AltStable.SidebarLerpRows(again, open, 0.5).
 eq("  a row that wasn't moving isn't marked", again.summary.arriving, nil)
 
 -- A folder: a square that fits its row and the rail, padded evenly.
-local side, m = AltStable.SidebarFolderSize(32, 43)
-eq("the folder at 32: 30 square", side, 30)
-eq("  11px icons", m, 11)
-eq("  padding even: 2 icons, the gap, 3 a side", 2 * m + 2 + 2 * 3 <= side, true)
-side, m = AltStable.SidebarFolderSize(53, 43)
-eq("with room: as wide as the rail allows", side, 43)
-eq("  17px icons", m, 17)
-eq("squeezed (26): 24 square", (AltStable.SidebarFolderSize(26, 43)), 24)
-eq("never under 20", (AltStable.SidebarFolderSize(10, 43)), 20)
+local side, m = AltStable.SidebarFolderSize(32, 45)
+eq("the folder at 32: 31 square", side, 31)
+eq("  13px icons", m, 13)
+eq("  padding even: 2 icons, the gap, 2 a side", 2 * m + 1 + 2 * 2 <= side, true)
+side, m = AltStable.SidebarFolderSize(53, 45)
+eq("with room: as wide as the rail allows", side, 45)
+eq("  20px icons (17 before round 2: +18%)", m, 20)
+eq("squeezed (26): 25 square", (AltStable.SidebarFolderSize(26, 45)), 25)
+eq("never under 20", (AltStable.SidebarFolderSize(10, 45)), 20)
 
 -- The count: what closing a group hides (#633 polish), the open tab staying.
 local function CountOf(closed, active, g)

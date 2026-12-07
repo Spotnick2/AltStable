@@ -7691,11 +7691,12 @@ do
     eq("  the chevron down", plugins._open, 1)
     eq("  the client's disclosure arrows", plugins.chevD._atlas .. "/" .. plugins.chevR._atlas,
        "friendslist-categorybutton-arrow-down/friendslist-categorybutton-arrow-right")
-    eq("  open: the down one", plugins.chevD:GetAlpha() .. "/" .. plugins.chevR:GetAlpha(), "1/0")
+    eq("  open: the down one", plugins.chevD:GetAlpha() .. "/" .. plugins.chevR:GetAlpha(), "0.8/0")
     check("  silver: desaturated, in the dim nav colour", plugins.chevD._desaturated == true
           and plugins.chevD:GetVertexColor() == (AltStable.SkinNavDim()))
     plugins:GetScript("OnEnter")(plugins)
     check("  brighter under the mouse", plugins.chevD:GetVertexColor() == AltStable.C.TEXT_BRIGHT[1])
+    eq("  and fully lit", plugins.chevD:GetAlpha(), 1)
     check("  an open header: no tooltip", not GameTooltip:IsOwned(plugins))
     plugins:GetScript("OnLeave")(plugins)
     eq("  the floor counts both headers", AltStable.GetSidebarRequiredHeight(), flatFloor + 44)
@@ -7730,7 +7731,7 @@ do
     check("  it was moving", midY ~= pbY, tostring(midY))
     check("  its tabs gone", not pb:IsShown() and not pb2:IsShown())
     eq("  the chevron turned", plugins._open, 0)
-    eq("  the right arrow", plugins.chevD:GetAlpha() .. "/" .. plugins.chevR:GetAlpha(), "0/1")
+    eq("  the right arrow", plugins.chevD:GetAlpha() .. "/" .. plugins.chevR:GetAlpha(), "0/0.8")
     eq("  the count of the tabs it hides", plugins.countText:GetText(), tostring(#plugs))
     eq("  the count shown", plugins.countText:GetAlpha(), 1)
     plugins:GetScript("OnEnter")(plugins)
@@ -7887,14 +7888,14 @@ do
     eq("  Plugins closed is a folder", plugins._kind, "folder")
     check("  Core's tabs in one container", core.boxBack:IsShown())
     eq("  from its first tab", select(5, core.boxBack:GetPoint(1)), Y(summary))
-    eq("  inset from the rail", select(4, core.boxBack:GetPoint(1)), 6)
+    eq("  inset from the rail", select(4, core.boxBack:GetPoint(1)), 5)
     check("  none for a closed group", not plugins.boxBack:IsShown())
     check("  the folder shown", plugins.tile:IsShown())
-    check("  inside the rail", plugins.tile:GetWidth() <= f.sidebar:GetWidth() - 12, tostring(plugins.tile:GetWidth()))
+    check("  inside the rail", plugins.tile:GetWidth() <= f.sidebar:GetWidth() - 10, tostring(plugins.tile:GetWidth()))
     check("  and its row", plugins.tile:GetHeight() <= plugins:GetHeight(), tostring(plugins.tile:GetHeight()))
-    check("  the glass asked for, thin and small, no highlight of its own",
-          #pillAsks >= 2 and pillAsks[1].size == "thin_small" and pillAsks[1].highlight == false)
-    eq("  Core's cap: the down arrow", core.chevD:GetAlpha(), 1)
+    check("  the glass asked for: the full small rim, lit from above, no highlight of its own",
+          #pillAsks >= 2 and pillAsks[1].size == "small" and pillAsks[1].reflect == true and pillAsks[1].highlight == false)
+    eq("  Core's cap: the down arrow, at rest", core.chevD:GetAlpha(), 0.8)
     check("  no right arrow icons only", not core.chevR:IsShown())
     local tileA = plugins.tile:GetAlpha()
     plugins:GetScript("OnEnter")(plugins)
@@ -7904,11 +7905,20 @@ do
     -- At the widest step the folder still fits the rail.
     AltStable.SidebarDrawGroups(f.sidebar, { ["g:plugins"] = { y = -8, h = 53, kind = "folder", group = "plugins",
         open = 0, count = 3, alpha = 1 } }, 53, true, "summary")
-    check("  at the widest step, inside the rail", plugins.tile:GetWidth() <= f.sidebar:GetWidth() - 12,
+    check("  at the widest step, inside the rail", plugins.tile:GetWidth() <= f.sidebar:GetWidth() - 10,
           plugins.tile:GetWidth() .. " in " .. f.sidebar:GetWidth())
+    -- Core closed on Account Summary: the folder previews what it hides, not
+    -- the open tab, which is in view below it.
+    AltStable.SidebarDrawGroups(f.sidebar, { ["g:core"] = { y = -8, h = 53, kind = "folder", group = "core",
+        open = 0, count = coreN - 1, alpha = 1 } }, 53, true, "summary")
+    eq("  a folder on the open tab: its first icon the next tab's", core.mini[1]:GetTexture(), Btn("gear").iconPath)
+    local minis = 0
+    for i = 1, 4 do if core.mini[i]:IsShown() then minis = minis + 1 end end
+    eq("  one icon a hidden tab", minis, math.min(4, coreN - 1))
     f.sidebar.Place()
+    -- The open tab (the first plugin) is in view: the folder previews the rest.
     for i = 1, 4 do
-        local t = plugs[i]
+        local t = plugs[i + 1]
         eq("  the folder's icon " .. i, plugins.mini[i]:IsShown() and plugins.mini[i]:GetTexture() or nil,
            t and t.iconPath or nil)
     end
@@ -7923,7 +7933,8 @@ do
     check("  the folder's tooltip", GameTooltip:IsOwned(plugins))
     local tip = Tip()
     check("  names the group", tip:find("Plugins", 1, true) ~= nil, tip)
-    check("  lists its tabs", tip:find(pb.lbl:GetText(), 1, true) ~= nil and tip:find(pb2.lbl:GetText(), 1, true) ~= nil, tip)
+    check("  lists the tabs it hides", tip:find(pb2.lbl:GetText(), 1, true) ~= nil, tip)
+    check("  not the open one, in view", tip:find(pb.lbl:GetText(), 1, true) == nil, tip)
     check("  says a click expands it", tip:find("Click to expand", 1, true) ~= nil, tip)
     WoW.tooltipLines = {}
     plugins:GetScript("OnLeave")(plugins)
