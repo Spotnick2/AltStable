@@ -1,5 +1,36 @@
 # Changelog
 
+## v1.22.1 - 2026-12-07
+
+Recipe skill levels that match the game. Built for client 1.60.1.71309, the live build. v1.22.1
+syncs with everything v1.22.0 does.
+
+### AltStable Companion
+
+The Armory's character portraits come from **AltStable Companion**, a free Windows app that turns
+your `/alts portrait` captures into the transparent cutouts the scene draws (and can enhance them).
+It can also keep your characters in a Google Sheet in your own Google Drive. Get it from
+[AltStable Companion releases](https://github.com/Spotnick2/AltStableCompanion/releases).
+**Companion v1.4.0** is the current version.
+
+### Fixed
+
+- **Recipe skill levels** ([#632](https://github.com/Spotnick2/AltStable/issues/632)): many
+  recipes asked for more skill than their recipe item does. Pattern: Runecloth Bag showed
+  Tailoring 260 while the pattern itself asks 215. The levels came from Classic's numbers, and
+  Forever lowered many recipes. Thanks to the player who reported it on CurseForge.
+  - A recipe taught by a recipe item now needs what that item asks. When two items teach it, the
+    lower one counts, and hovering each item shows what that one asks.
+  - A recipe only a trainer teaches is never shown above the level where the game already
+    makes it yellow.
+  - In all, about 1,250 recipes now need less, 16 need a little more, and 27 that showed no
+    requirement now have one.
+  - The difficulty colours (orange, yellow, green, grey) are the game's own.
+  - "Meets skill" and "Skill too low" follow, in the Recipe Book and in the recipe item tooltips.
+- **Recipe items linked to the right recipe**: the two Spiritcaller patterns were swapped, and
+  some patterns whose name a Season of Discovery recipe shares (Pattern: Guardian Belt) were
+  linked to none.
+
 ## v1.22.0 - 2026-12-06
 
 A **What's new** window: after an update, the first login shows what changed. Also a fix for an **error in the gold tooltip's chart**, and the export window

@@ -5,6 +5,27 @@
 AltStable = AltStable or {}
 AltStable.RELEASES = {
     {
+        version = "1.22.1",
+        date = "2026-12-07",
+        summary = {
+            "Recipe skill levels that match the game.",
+        },
+        sections = {
+            {
+                title = "Fixed",
+                items = {
+                    "• |cffffd100Recipe skill levels|r (#632): many recipes asked for more skill than their recipe item does. Pattern: Runecloth Bag showed Tailoring 260 while the pattern itself asks 215. The levels came from Classic's numbers, and Forever lowered many recipes. Thanks to the player who reported it on CurseForge.",
+                    "    – A recipe taught by a recipe item now needs what that item asks. When two items teach it, the lower one counts, and hovering each item shows what that one asks.",
+                    "    – A recipe only a trainer teaches is never shown above the level where the game already makes it yellow.",
+                    "    – In all, about 1,250 recipes now need less, 16 need a little more, and 27 that showed no requirement now have one.",
+                    "    – The difficulty colours (orange, yellow, green, grey) are the game's own.",
+                    "    – \"Meets skill\" and \"Skill too low\" follow, in the Recipe Book and in the recipe item tooltips.",
+                    "• |cffffd100Recipe items linked to the right recipe|r: the two Spiritcaller patterns were swapped, and some patterns whose name a Season of Discovery recipe shares (Pattern: Guardian Belt) were linked to none.",
+                },
+            },
+        },
+    },
+    {
         version = "1.22.0",
         date = "2026-12-06",
         summary = {
@@ -268,28 +289,6 @@ AltStable.RELEASES = {
                 title = "Fixed",
                 items = {
                     "• |cffffd100The Roster's gear hover for your other account's characters|r (#486): hovering a slot of a synced character showed nothing, or only its enchant. It now shows the item, with its enchant and gems, as long as the synced gear still matches it.",
-                },
-            },
-        },
-    },
-    {
-        version = "1.13.0",
-        date = "2026-11-24",
-        summary = {
-            "A small release: AltStable on Titan Panel and other LibDataBroker displays.",
-        },
-        sections = {
-            {
-                title = "New",
-                items = {
-                    "• |cffffd100Titan Panel and other LibDataBroker displays|r (#466): AltStable is a data source named AltStable. It shows your characters' total gold, the sheet footer's figure, and updates when it changes. Hover it for each character's gold, richest first. Left-click opens or closes AltStable, right-click opens its Options. Add it the way your display adds any plugin. The minimap button doesn't change.",
-                },
-            },
-            {
-                title = "Changed",
-                items = {
-                    "• |cffffd100The gold tooltip|r on the bag window's money shows \"?\" for the total when no character's gold can be read, instead of 0. A real zero still shows as 0.",
-                    "• AltStable now embeds LibDataBroker-1.1 and CallbackHandler-1.0, the libraries every broker display uses.",
                 },
             },
         },

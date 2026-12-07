@@ -103,6 +103,9 @@ missed. Type `/alts whatsnew` to see it again.
 
 **Fixed:** a rare error in the gold tooltip's chart.
 
+**1.22.1:** recipe skill levels now match the game: a recipe needs what its recipe item asks,
+with the game's own difficulty colours.
+
 ## Getting started
 
 Install, then log into each alt once. Open its bank, its mailbox and its profession windows once,
