@@ -2382,6 +2382,10 @@ local function FitToScreen(w, h)
 
     if maxW > 200    and w > maxW then w = maxW end
     if maxH > floorH and h > maxH then h = maxH end
+    -- And never shorter than the sidebar: a plugin asking for less (300) would
+    -- put the last tabs over Options (Codex on #633). The request itself is
+    -- kept, as ever: this is only the size it gets.
+    if h < floorH then h = floorH end
     return w, h
 end
 
@@ -4113,7 +4117,9 @@ local function CreateFrameIfNeeded()
 
     -- Returns the vertical space the sidebar needs to display all of its
     -- buttons without the bottom items overlapping the topmost data rows or
-    -- the totals bar.
+    -- the totals bar. At their tightest (#633): every tab and Options at
+    -- SidebarLayout's 32px step, so the window can be as short as its rows;
+    -- with room, Place spreads them back to 53.
     --
     -- Used by ComputeContentSize so the frame is at least sidebar-tall when
     -- the data grid would otherwise be shorter (few characters, all on one
@@ -4121,28 +4127,21 @@ local function CreateFrameIfNeeded()
     -- it's called, so plugin-added buttons that grow the sidebar make the
     -- minimum frame height grow automatically.
     --
-    -- Math: btnY starts at -8 (top inset) and decrements by one step per
-    -- button. _pluginBtnY is the next-empty-Y after all buttons. Below the
-    -- last one: 8px of breathing space, then Options when it has its place
-    -- at the foot (#528): the separator's gap, the button and its inset.
+    -- The arithmetic is SidebarLayout.lua's (#633): an 8px inset, the tabs,
+    -- Options at the foot under its separator (#528), 8px of breathing space.
     -- (The collapse chevron that stood there, #150, is the title bar's
     -- button since #523.)
     local SIDEBAR_TOP_INSET     = 8
-    local SIDEBAR_BOTTOM_BREATH = 8
     AltStable.GetSidebarRequiredHeight = function()
         if not sidebar or not sidebar._pluginBtnY then return 0 end
-        local buttonsHeight = SIDEBAR_TOP_INSET + (-sidebar._pluginBtnY) - SIDEBAR_TOP_INSET
-        local footer = sidebar.optBtn and (12 + SIDEBAR_BUTTON_H + 4) or 0
-        return buttonsHeight + footer + SIDEBAR_BOTTOM_BREATH
+        local n = sidebar.order and #sidebar.order or #sidebarBtns
+        return AltStable.SidebarFloorHeight(n + (sidebar.optBtn and 1 or 0))
     end
-    -- The floor the window holds: docked as the bank's drawer (#446), the
-    -- tabs at their tightest step (40, sidebar.Place) rather than their full
-    -- one, so the drawer stays near the bank's height.
+    -- The floor the window holds, docked as the bank's drawer (#446) or not:
+    -- the drawer's used to count a tighter step than the window's, and since
+    -- #633 both count the tightest.
     AltStable.GetSidebarFloor = function()
-        if not dock.on then return AltStable.GetSidebarRequiredHeight() end
-        local n = sidebar and sidebar.order and #sidebar.order or 0
-        local footer = sidebar and sidebar.optBtn and (12 + SIDEBAR_BUTTON_H + 4) or 0
-        return SIDEBAR_TOP_INSET + n * 40 + footer + SIDEBAR_BOTTOM_BREATH
+        return AltStable.GetSidebarRequiredHeight()
     end
 
     -- The order (#528, the owner's mock-up), by section id; a tab not listed
@@ -4180,8 +4179,7 @@ local function CreateFrameIfNeeded()
         end)
         sidebar.order = {}
         for k, e in ipairs(list) do sidebar.order[k] = e.b end
-        -- The floor counts every tab at its full step, so the window grows to
-        -- it whenever the screen allows.
+        -- Where a late tab is first put, before Place puts it in its place.
         sidebar._pluginBtnY = -SIDEBAR_TOP_INSET - #list * SIDEBAR_BUTTON_STEP
         sidebar.Place()
         -- A tab arriving with the window open makes the list taller, and
@@ -4199,27 +4197,38 @@ local function CreateFrameIfNeeded()
         end
     end
     -- The tabs in their order, and Options at the foot under its separator.
-    -- 53 apart; tighter, down to 40, while the window is shorter than the
-    -- sidebar's floor - a screen too short for it, maximized or not, where no
-    -- resize can make the room (Codex review of #529) - so the last tab never
-    -- sits over Options. Placed again whenever the window's height changes.
+    -- 53 apart with room, closer as the window gets shorter, down to 32 (#633;
+    -- 40 before), which is what the floor counts - and the last tab never sits
+    -- over Options, even on a screen too short for the floor (Codex review of
+    -- #529). Options takes the same step, and every icon shrinks with it, from
+    -- 36 to 24, centred on one column. Placed again whenever the window's
+    -- height changes.
     function sidebar.Place()
         local list, o = sidebar.order or {}, sidebar.optBtn
         local step = SIDEBAR_BUTTON_STEP
         local h = frame and tonumber(frame:GetHeight()) or 0
-        if o and h > 0 and #list > 0 then
-            local room = h - TITLE_H - SIDEBAR_TOP_INSET - (12 + SIDEBAR_BUTTON_H + 4) - SIDEBAR_BOTTOM_BREATH
-            step = math.max(40, math.min(SIDEBAR_BUTTON_STEP, math.floor(room / #list)))
+        if h > 0 and #list > 0 then
+            step = AltStable.SidebarStep(h - TITLE_H, #list + (o and 1 or 0))
+        end
+        local size = AltStable.SidebarIconSize(step)
+        local function Fit(b)
+            b:SetHeight(step - 1)
+            if b.icon then
+                b.icon:SetSize(size, size)
+                b.icon:ClearAllPoints()
+                b.icon:SetPoint("LEFT", AltStable.SidebarIconX(size), 0)
+            end
         end
         local y = -SIDEBAR_TOP_INSET
         for _, b in ipairs(list) do
             b:ClearAllPoints()
             b:SetPoint("TOPLEFT", sidebar, "TOPLEFT", 0, y)
             b:SetPoint("TOPRIGHT", sidebar, "TOPRIGHT", 0, y)
-            b:SetHeight(step - 1)
+            Fit(b)
             y = y - step
         end
         if not o then return end
+        Fit(o)
         o:ClearAllPoints()
         o:SetPoint("BOTTOMLEFT", sidebar, "BOTTOMLEFT", 0, 4)
         o:SetPoint("BOTTOMRIGHT", sidebar, "BOTTOMRIGHT", 0, 4)

@@ -37,7 +37,7 @@ dofile("RowRenderer.lua")
 dofile("CharacterMenu.lua")
 dofile("ItemActions.lua")
 dofile("Appearance.lua")
-dofile("SheetUI.lua")
+dofile("SidebarLayout.lua"); dofile("SheetUI.lua")
 dofile("PublicAPI.lua")
 
 AltStable.EnsureConfigDefaults()

@@ -46,7 +46,7 @@ dofile("RowRenderer.lua")
 dofile("CharacterMenu.lua")
 dofile("ItemActions.lua")
 dofile("Appearance.lua")   -- after CharacterMenu (TOC order): the Appearance entry
-dofile("SheetUI.lua")
+dofile("SidebarLayout.lua"); dofile("SheetUI.lua")
 -- PublicAPI.lua (after SheetUI in the .toc): the footer computes its totals through it.
 dofile("PublicAPI.lua")
 
