@@ -2543,6 +2543,30 @@ local ResizeFrameToContent
 -- table field on every roster refresh in game.
 AltStable._test.ResizeFrameToContent = function() return ResizeFrameToContent() end
 
+-- The sidebar's floor changed under the window (#633: a group opened or
+-- closed, the mode turned on or off, the lit tab in a closed group): the
+-- window takes the new floor as each kind of window takes a floor (Codex on
+-- #633). A sheet tab sizes to its content, which counts it; maximized, the
+-- screen's size again, the request untouched for Restore; docked, the
+-- drawer's height raised (or the sheet undocked, #591); a plugin tab only
+-- grows, keeping the width it asked for, so a screen that clamped it gives it
+-- back later. Out here, not in the window builder: that is at Lua 5.1's 60
+-- upvalues, and this needs half the sizing code's.
+function AltStable.SidebarFloorChanged()
+    if not (frame and frame.bodyScroll and AltStable.GetSidebarFloor) then return end
+    local floorH = TITLE_H + AltStable.GetSidebarFloor()
+    if dock.on then AltStable.EnsureWindowMinSize(0, floorH); return end
+    if maxState.on then frame:SetSize(MaximizedSize()); return end
+    if activeSection and not activeSection._isPlugin then ResizeFrameToContent(); return end
+    local cw, ch = frame:GetWidth() or 0, frame:GetHeight() or 0
+    if ch >= floorH then return end
+    local rw, rh = wantW or cw, wantH or ch
+    local ew, eh = SizeFor(rw, rh)
+    if math.abs((ew or 0) - cw) > 0.5 then rw = cw end   -- sized directly: the request is stale
+    if math.abs((eh or 0) - ch) > 0.5 then rh = ch end
+    ResizeFrame(rw, math.max(rh, floorH))
+end
+
 -- Re-apply the screen limit to the size the window already has. Called after a
 -- scale change, which alters how much display the same numbers occupy without
 -- going through either resize path.
@@ -2645,7 +2669,11 @@ end
 -- new tab sizes the window, then lays itself out at that size. It is not laid
 -- out again, before the trip or after it, and a running trip is settled
 -- without the layout it deferred - that was for the tab that is leaving.
-local function AnimateWindowChange(applyGeometry, labels, laidOut)
+-- `rows`: `labels` animates something of its own (the sidebar's groups, #633),
+-- so its clock runs even when the window doesn't move - and then only it runs:
+-- the window's anchors and size are left alone, so a drag started mid-way or
+-- the drawer's anchor to the bank is never rewritten (Codex on #633).
+local function AnimateWindowChange(applyGeometry, labels, laidOut, rows)
     if not WindowAnimEnabled() then
         FinishWindowAnimation(laidOut)
         applyGeometry()
@@ -2690,13 +2718,15 @@ local function AnimateWindowChange(applyGeometry, labels, laidOut)
 
     -- Nothing moved - a tab switch between two tabs of one size, or any switch
     -- while maximized: no trip. The window already stands where it ends.
-    if l1 == l0 and b1 == b0 and w1 == w0 and h1 == h0 and s1 == s0 then
+    local still = l1 == l0 and b1 == b0 and w1 == w0 and h1 == h0 and s1 == s0
+    if still and not (rows and labels) then
         if labels then labels(1, true) end
         if relayoutAtEnd then RelayoutWindow() end
         return
     end
 
     local function Place(e)
+        if still then labels(e); return end   -- only the rows travel
         frame:ClearAllPoints()
         -- GetLeft and SetPoint offsets are both in the window's own scale.
         frame:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", l0 + (l1 - l0) * e, b0 + (b1 - b0) * e)
@@ -2705,10 +2735,12 @@ local function AnimateWindowChange(applyGeometry, labels, laidOut)
         if labels then labels(e) end
     end
     windowAnim.settle = function(skipRelayout)
-        frame:ClearAllPoints()
-        for _, p in ipairs(points) do frame:SetPoint(unpack(p, 1, p.n)) end
-        frame:SetSize(w1, h1)
-        sb:SetWidth(s1)
+        if not still then
+            frame:ClearAllPoints()
+            for _, p in ipairs(points) do frame:SetPoint(unpack(p, 1, p.n)) end
+            frame:SetSize(w1, h1)
+            sb:SetWidth(s1)
+        end
         if labels then labels(1, true) end
         if relayoutAtEnd and not skipRelayout then RelayoutWindow() end
     end
@@ -3042,6 +3074,10 @@ function AltStable._DockWindow(host, opts)
     dock.opening = true   -- the tab's floor is checked below, not as it's set
     if opts.open then opts.open() end
     FinishWindowAnimation()
+    -- The sidebar's floor for the tab the drawer opened on: grouped (#633), a
+    -- tab in a closed group adds its row. Raised, never lowered, so a larger
+    -- minimum the tab just asked for stays.
+    if AltStable.GetSidebarFloor then AltStable.EnsureWindowMinSize(0, TITLE_H + AltStable.GetSidebarFloor()) end
     dock.busy, dock.opening = nil, nil
     -- The tab asked for more than it declared (opts.minPanelW): not docked,
     -- the window put back as it was and closed. The caller opens it floating.
@@ -3290,6 +3326,9 @@ local function SwitchSectionNow(section)
 
     activeSection = section
     if AltStable.UpdateColumnsButton then AltStable.UpdateColumnsButton() end
+    -- A closed group (#633) shows the tab that's open: placed again even when
+    -- the window keeps its size.
+    if frame and frame.sidebar and frame.sidebar.Place then frame.sidebar.Place() end
     -- The Skills view strip (#543): shown for Skills and its views, the view
     -- remembered for the sidebar button. Before the header is placed.
     -- Skills' views only: Reputations' layout is a setting, not the last view
@@ -3475,6 +3514,9 @@ local function CreateFrameIfNeeded()
     -- The sheet CLOSING, however it happens.
     local function Closed()
         hiddenByParent = false
+        -- A trip running - a group opening (#633), a tab's resize - ends with
+        -- the window rather than ticking on behind it (Codex on #633).
+        FinishWindowAnimation()
         -- The character menu goes with the window that raised it (#69). It is
         -- FULLSCREEN_DIALOG with a full-screen click-catcher under it, so a
         -- menu outliving the sheet is not a stray widget - it is an invisible
@@ -4061,6 +4103,7 @@ local function CreateFrameIfNeeded()
             AltStable.C.BG_BTN_IDLE[1], AltStable.C.BG_BTN_IDLE[2],
             AltStable.C.BG_BTN_IDLE[3], AltStable.C.BG_BTN_IDLE[4])
         btn.sectionId = section.id
+        btn.group, btn.iconPath = "core", section.icon   -- grouped mode (#633)
 
         -- Left accent stripe (shown only when active)
         local stripe=btn:CreateTexture(nil,"OVERLAY")
@@ -4134,8 +4177,8 @@ local function CreateFrameIfNeeded()
     local SIDEBAR_TOP_INSET     = 8
     AltStable.GetSidebarRequiredHeight = function()
         if not sidebar or not sidebar._pluginBtnY then return 0 end
-        local n = sidebar.order and #sidebar.order or #sidebarBtns
-        return AltStable.SidebarFloorHeight(n + (sidebar.optBtn and 1 or 0))
+        local _, units, fixed = sidebar.Model()
+        return AltStable.SidebarFloorHeight(units + (sidebar.optBtn and 1 or 0), fixed)
     end
     -- The floor the window holds, docked as the bank's drawer (#446) or not:
     -- the drawer's used to count a tighter step than the window's, and since
@@ -4203,32 +4246,51 @@ local function CreateFrameIfNeeded()
     -- #529). Options takes the same step, and every icon shrinks with it, from
     -- 36 to 24, centred on one column. Placed again whenever the window's
     -- height changes.
+    --
+    -- Grouped (#633), the rows are SidebarModel's: the groups' headers (or
+    -- caps and folders, icons only) and the tabs each shows. While a group
+    -- opens or closes (sidebar.Transition), the rows are drawn part way from
+    -- where they were to where they go: this is the one function that places
+    -- them, so the window's resize mid-way draws the same frame (Codex on #633).
     function sidebar.Place()
         local list, o = sidebar.order or {}, sidebar.optBtn
+        local rows, units, fixed = sidebar.Model()
         local step = SIDEBAR_BUTTON_STEP
         local h = frame and tonumber(frame:GetHeight()) or 0
         if h > 0 and #list > 0 then
-            step = AltStable.SidebarStep(h - TITLE_H, #list + (o and 1 or 0))
+            step = AltStable.SidebarStep(h - TITLE_H, units + (o and 1 or 0), fixed)
         end
         local size = AltStable.SidebarIconSize(step)
-        local function Fit(b)
-            b:SetHeight(step - 1)
+        local function Fit(b, bh)
+            b:SetHeight(math.max(1, bh - 1))
             if b.icon then
                 b.icon:SetSize(size, size)
                 b.icon:ClearAllPoints()
                 b.icon:SetPoint("LEFT", AltStable.SidebarIconX(size), 0)
             end
         end
-        local y = -SIDEBAR_TOP_INSET
+        local shown = AltStable.SidebarRowsAt(rows, step, SIDEBAR_TOP_INSET)
+        local t = sidebar.trans
+        if t then shown = AltStable.SidebarLerpRows(t.from, shown, t.e or 0) end
+        sidebar.shown = shown
         for _, b in ipairs(list) do
-            b:ClearAllPoints()
-            b:SetPoint("TOPLEFT", sidebar, "TOPLEFT", 0, y)
-            b:SetPoint("TOPRIGHT", sidebar, "TOPRIGHT", 0, y)
-            Fit(b)
-            y = y - step
+            local r = shown[b.sectionId]
+            if r and r.alpha > 0 then
+                b:ClearAllPoints()
+                b:SetPoint("TOPLEFT", sidebar, "TOPLEFT", 0, r.y)
+                b:SetPoint("TOPRIGHT", sidebar, "TOPRIGHT", 0, r.y)
+                Fit(b, r.h)
+                b:SetAlpha(r.alpha)
+                -- Leaving, no clicks at once; arriving, once it's there.
+                b:EnableMouse(not (r.leaving or r.arriving))
+                b:Show()
+            else
+                b:Hide()
+            end
         end
+        AltStable.SidebarDrawGroups(sidebar, shown, step, dock.compact())
         if not o then return end
-        Fit(o)
+        Fit(o, step)
         o:ClearAllPoints()
         o:SetPoint("BOTTOMLEFT", sidebar, "BOTTOMLEFT", 0, 4)
         o:SetPoint("BOTTOMRIGHT", sidebar, "BOTTOMRIGHT", 0, 4)
@@ -4241,6 +4303,55 @@ local function CreateFrameIfNeeded()
         sidebar.optSep:SetPoint("BOTTOMLEFT", o, "TOPLEFT", 12, 6)
         sidebar.optSep:SetPoint("BOTTOMRIGHT", o, "TOPRIGHT", -12, 6)
     end
+    -- The rows the sidebar shows now (SidebarLayout.lua): its tabs, flat or in
+    -- their groups (#633), as the lit tab and the mode want them.
+    function sidebar.Model()
+        local entries = {}
+        local list = sidebar.order or sidebarBtns
+        for _, b in ipairs(list) do
+            if b.sectionId ~= "options" then entries[#entries + 1] = { id = b.sectionId, group = b.group } end
+        end
+        local cfg = AltStableConfig or {}
+        return AltStable.SidebarModel(entries, {
+            grouped = cfg.sidebarGrouped == true, compact = dock.compact(),
+            closed = cfg.sidebarGroupClosed, active = activeSection and viewStrip.Nav(activeSection) })
+    end
+    -- (Out here it would cost the builder upvalues it hasn't got: see
+    -- AltStable.SidebarFloorChanged.)
+    sidebar.FloorChanged = AltStable.SidebarFloorChanged
+    -- A change to the rows, animated (the owner wanted the groups to open and
+    -- close with a motion, #633): `change` makes it, then the window takes the
+    -- new floor and the rows travel from where they are on screen - mid-way
+    -- through another, a click reverses it - to where they go, with the
+    -- window's own trip when it has one, alone when it hasn't. Settled with
+    -- the window's trip: a tab switch, a close, the drawer.
+    function sidebar.Transition(change)
+        local from = sidebar.shown
+        AnimateWindowChange(function()
+            sidebar.trans = from and { from = from, e = 0 } or nil
+            change()
+            sidebar.FloorChanged()
+            sidebar.Place()
+        end, function(e, done)
+            if done then sidebar.trans = nil elseif sidebar.trans then sidebar.trans.e = e end
+            sidebar.Place()
+        end, nil, true)
+    end
+    -- A click on a group's header, cap or folder: open or close it, saved.
+    -- Never switches tab.
+    function sidebar.ToggleGroup(g)
+        local closed = {}
+        for k, v in pairs(AltStableConfig.sidebarGroupClosed or {}) do closed[k] = v end
+        closed[g] = (not closed[g]) or nil
+        sidebar.Transition(function() AltStable.SetConfigValue("sidebarGroupClosed", closed) end)
+    end
+    -- Options > General: the tabs in groups, or as they've always been.
+    function AltStable.SetSidebarGrouped(on)
+        on = on and true or false
+        if on == (AltStableConfig.sidebarGrouped == true) then return end
+        sidebar.Transition(function() AltStable.SetConfigValue("sidebarGrouped", on) end)
+    end
+    AltStable._test.sidebar = sidebar
     frame:HookScript("OnSizeChanged", function() sidebar.Place() end)
     -- And when the window opens on a plugin tab: a tab may have arrived while
     -- it was closed, and a plugin tab's reopening doesn't size the window
@@ -4260,6 +4371,7 @@ local function CreateFrameIfNeeded()
             AltStable.C.BG_BTN_IDLE[1], AltStable.C.BG_BTN_IDLE[2],
             AltStable.C.BG_BTN_IDLE[3], AltStable.C.BG_BTN_IDLE[4])
         pbtn.sectionId = plugin.id
+        pbtn.group, pbtn.iconPath = "plugins", plugin.icon   -- grouped mode (#633)
 
         local stripe=pbtn:CreateTexture(nil,"OVERLAY")
         stripe:SetWidth(2)
@@ -4307,6 +4419,10 @@ local function CreateFrameIfNeeded()
                 if viewStrip.Set then viewStrip.Set(plugin) end   -- the Skills strip goes (#543)
                 ShowDataUnderlay(false)
                 plugin.OnActivate(frame)
+                -- A closed group (#633) shows the tab that's open, and may
+                -- need its row's room.
+                sidebar.Place()
+                if AltStableConfig.sidebarGrouped then sidebar.FloorChanged() end
             end, nil, true)
         end)
         pbtn:SetScript("OnEnter",function()
@@ -4366,6 +4482,7 @@ local function CreateFrameIfNeeded()
         SettleLabels(compact)
         ShowNavGlyph(compact)
         PlaceTitle()
+        sidebar.Place()   -- grouped (#633): headers, or caps and folders
     end
     ApplySidebarMode()
     dock.applySidebar = ApplySidebarMode
@@ -4385,7 +4502,11 @@ local function CreateFrameIfNeeded()
                 end
             end
         end
-        AnimateWindowChange(ApplySidebarMode, FadeLabels)
+        AnimateWindowChange(function()
+            ApplySidebarMode()
+            -- Caps and folders don't take the headers' room (#633).
+            if AltStableConfig.sidebarGrouped then sidebar.FloorChanged() end
+        end, FadeLabels)
     end
 
     --------------------------------------------------------
@@ -5592,6 +5713,16 @@ local function CreateFrameIfNeeded()
         optResetPosition:SetBackdropColor(0.12, 0.12, 0.12, 1)
     end)
     Y = Y - 22
+
+    -- The sidebar's tabs in two groups (#633), off unless asked for.
+    do -- (scoped: the builder is at Lua 5.1's 200 locals)
+        local cb = MakeOptCheckRow("sidebarGrouped", "Group the sidebar's tabs", Y,
+            function(checked) AltStable.SetSidebarGrouped(checked) end,
+            function() return AltStableConfig and AltStableConfig.sidebarGrouped == true end)
+        OptDesc(cb, "Core and Plugins, each opened or closed with a click on its name.")
+        AltStable._test.OptSidebarGrouped = cb
+    end
+    Y = Y - 36
 
     Y = Y - 8
     OptSection("CHARACTER LIST")

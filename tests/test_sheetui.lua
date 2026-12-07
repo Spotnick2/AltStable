@@ -7636,4 +7636,274 @@ do
     AltStableConfig.enableOpenAnimation, AltStableConfig.sidebarCompact = savedAnim, savedCompact
 end
 
+-- The grouped sidebar (#633): opt-in; Core and Plugins under headers, each
+-- opened or closed with a click, the rows travelling; a closed group shows the
+-- open tab; the window takes each new floor as its kind of window does.
+do
+    local T = AltStable._test
+    local f = T.frame
+    local sidebar = f.sidebar
+    local savedAnim, savedCompact = AltStableConfig.enableOpenAnimation, AltStableConfig.sidebarCompact
+    local savedScale = f:GetScale()
+    AltStableConfig.enableOpenAnimation = false
+    AltStableConfig.sidebarCompact = false
+    AltStableConfig.sidebarGroupClosed = {}
+    if not f:IsShown() then AltStable.ShowSheet() end
+    if AltStable.FinishOpenAnimation then AltStable.FinishOpenAnimation() end
+    f:SetScale(1.0)
+    local function Btn(id) for _, b in ipairs(sidebar.order) do if b.sectionId == id then return b end end end
+    local function Y(b) return select(5, b:GetPoint(1)) end
+    local function Runner() return T.WindowAnimRunner() end
+    local function Running() local r = Runner(); return r ~= nil and r:GetScript("OnUpdate") ~= nil end
+    local function tick(dt) local r = Runner(); local fn = r and r:GetScript("OnUpdate"); if fn then fn(r, dt) end end
+    local function Click(b) b:GetScript("OnClick")(b) end
+    local coreN, plugs = 0, {}
+    for _, b in ipairs(sidebar.order) do
+        if b.group == "core" then coreN = coreN + 1 else plugs[#plugs + 1] = b end
+    end
+    local pb, pb2 = plugs[1], plugs[2]
+    local summary = Btn("summary")
+    Click(summary)
+
+    local cb = T.OptSidebarGrouped
+    check("grouped (#633): an option in Options > General", cb ~= nil)
+    check("  off unless asked for", not cb._getter())
+    check("  flat: no group rows", not (sidebar.groupBtns and sidebar.groupBtns.core and sidebar.groupBtns.core:IsShown()))
+    local flatFloor = AltStable.GetSidebarRequiredHeight()
+    eq("  (Core's four tabs)", coreN, 4)
+
+    cb:SetChecked(true); Click(cb)
+    eq("turned on: saved", AltStableConfig.sidebarGrouped, true)
+    local core, plugins = sidebar.groupBtns.core, sidebar.groupBtns.plugins
+    check("  Core's header", core ~= nil and core:IsShown())
+    eq("  at the top", Y(core), -8)
+    eq("  in capitals", core.label:GetText(), "CORE")
+    eq("  Plugins' too", plugins and plugins.label:GetText(), "PLUGINS")
+    eq("  Account Summary under Core's header", Y(summary), -8 - 22)
+    eq("  the plugin tabs after Plugins' header", Y(pb), Y(plugins) - 22)
+    eq("  open: no count", plugins.countText:GetAlpha(), 0)
+    eq("  the chevron down", plugins._open, 1)
+    eq("  turned to point down (the arrow file points up)", plugins._rotation, -math.pi)
+    eq("  the floor counts both headers", AltStable.GetSidebarRequiredHeight(), flatFloor + 44)
+    check("  the window holds it", f:GetHeight() >= 30 + AltStable.GetSidebarRequiredHeight(), tostring(f:GetHeight()))
+    do  -- at the floor: 32 apart, the headers' room counted, Options clear
+        local savedH = f:GetHeight()
+        f:SetHeight(30 + AltStable.GetSidebarRequiredHeight()); f:GetScript("OnSizeChanged")(f)
+        local last, o = sidebar.order[#sidebar.order], sidebar.optBtn
+        local lastBottom = -Y(last) + last:GetHeight()
+        local sepTop = (f:GetHeight() - 30 - 1) - 4 - o:GetHeight() - 6 - 1
+        eq("  at the floor: 32 apart", Y(summary) - Y(Btn("gear")), 32)
+        check("  the last tab clear of Options", lastBottom <= sepTop, lastBottom .. " vs " .. sepTop)
+        f:SetHeight(savedH); f:GetScript("OnSizeChanged")(f)
+    end
+
+    -- Closing Plugins, animated.
+    AltStableConfig.enableOpenAnimation = true
+    local title, pbY = T.sectionText:GetText(), Y(pb)
+    Click(plugins)
+    eq("closing Plugins: saved", AltStableConfig.sidebarGroupClosed.plugins, true)
+    check("  animated", Running())
+    check("  its tabs take no clicks at once", not pb:IsMouseEnabled())
+    tick(0.05)
+    check("  a quarter of the way: fading", pb:IsShown() and pb:GetAlpha() > 0 and pb:GetAlpha() < 1, tostring(pb:GetAlpha()))
+    local midY = Y(pb)
+    f:GetScript("OnSizeChanged")(f)
+    eq("  the window's resize mid-way draws the same frame (Codex on #633)", Y(pb), midY)
+    tick(0.3)
+    check("  done: no trip", not Running())
+    -- Mid-way it was moving, into its header where that is at the window's
+    -- height of the moment (the fold itself: test_sidebarlayout.lua).
+    check("  it was moving", midY ~= pbY, tostring(midY))
+    check("  its tabs gone", not pb:IsShown() and not pb2:IsShown())
+    eq("  the chevron turned", plugins._open, 0)
+    eq("  pointing right", plugins._rotation, -math.pi / 2)
+    eq("  the count of its tabs", plugins.countText:GetText(), tostring(#plugs))
+    eq("  the count shown", plugins.countText:GetAlpha(), 1)
+    eq("  never switches tab", T.sectionText:GetText(), title)
+    local closedFloor = 32 + 44 + (coreN + 1) * 32
+    eq("  the floor without its tabs", AltStable.GetSidebarRequiredHeight(), closedFloor)
+    eq("  a sheet tab sizes to its content, floor included",
+       f:GetHeight() >= 30 + closedFloor, true)
+
+    -- Reopened, and reversed mid-way.
+    Click(plugins)
+    tick(0.15)
+    check("opening: arriving", pb:IsShown() and pb:GetAlpha() > 0 and pb:GetAlpha() < 1, tostring(pb:GetAlpha()))
+    check("  not clickable until there", not pb:IsMouseEnabled())
+    local y1, a1 = Y(pb), pb:GetAlpha()
+    Click(plugins)
+    eq("reversed mid-way: from where it was", Y(pb), y1)
+    eq("  at the alpha it had", pb:GetAlpha(), a1)
+    check("  the header still clickable", plugins:IsMouseEnabled())
+    tick(0.3)
+    check("  closed again", not pb:IsShown() and AltStableConfig.sidebarGroupClosed.plugins == true)
+
+    -- Reopened in the second half of the close (Codex on #637): the tabs
+    -- coming back still overlap, so they take no clicks until they're there.
+    Click(plugins)   -- open
+    tick(0.3)
+    Click(plugins)   -- closing
+    tick(0.15)
+    check("  (past half way: out of sight)", not pb:IsShown())
+    Click(plugins)   -- reopened
+    tick(0.05)
+    check("reopened late in a close: coming back", pb:IsShown() and pb:GetAlpha() > 0, tostring(pb:GetAlpha()))
+    check("  taking no clicks yet", not pb:IsMouseEnabled())
+    tick(0.3)
+    check("  there: clickable", pb:IsMouseEnabled() and pb:GetAlpha() == 1)
+    Click(plugins)   -- closed, as the steps below expect
+    tick(0.3)
+
+    -- A tab switch mid-way settles the rows at their end.
+    Click(plugins)
+    tick(0.05)
+    Click(Btn("gear"))
+    eq("a tab switch mid-way: the rows settled", sidebar.trans, nil)
+    check("  every plugin tab back, at full alpha, clickable",
+          pb:IsShown() and pb:GetAlpha() == 1 and pb:IsMouseEnabled() and pb2:IsShown() and pb2:GetAlpha() == 1)
+    AltStable.FinishWindowAnimation()
+
+    -- Closed mid-way: the trip ends with the window (Codex on #633).
+    Click(plugins)
+    tick(0.05)
+    f:Hide()
+    check("closed mid-way: the trip ends", not Running())
+    eq("  the rows settled", sidebar.trans, nil)
+    AltStableConfig.enableOpenAnimation = false
+    AltStable.ShowSheet()
+    if AltStable.FinishOpenAnimation then AltStable.FinishOpenAnimation() end
+    f:SetScale(1.0)
+    eq("  (Plugins closed)", AltStableConfig.sidebarGroupClosed.plugins, true)
+
+    -- A tab in the closed group, opened another way (item search's
+    -- _OpenPluginTab clicks it): shown under the header, the group closed.
+    Click(pb)
+    check("a closed group's open tab: shown", pb:IsShown() and pb:GetAlpha() == 1)
+    eq("  under its header", Y(pb), Y(plugins) - 22)
+    check("  the others not", not pb2:IsShown())
+    eq("  the group still closed", AltStableConfig.sidebarGroupClosed.plugins, true)
+    eq("  the floor counts its row", AltStable.GetSidebarRequiredHeight(), closedFloor + 32)
+    check("  the window holds it", f:GetHeight() >= 30 + closedFloor + 32, tostring(f:GetHeight()))
+    Click(summary)
+    check("  another tab opened: it goes", not pb:IsShown())
+    Click(pb)
+
+    -- On a plugin tab with room, the window doesn't move: the rows travel
+    -- alone, and the window's anchors are left to whoever moves it.
+    AltStable.RequestWindowSize(f:GetWidth(), 30 + flatFloor + 100)
+    local h0 = f:GetHeight()
+    AltStableConfig.enableOpenAnimation = true
+    Click(core)
+    check("a plugin tab, the window still: the rows travel", Running())
+    f:ClearAllPoints(); f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 333, -44)   -- dragged mid-way
+    tick(0.05)
+    eq("  a drag mid-way isn't undone", select(4, f:GetPoint(1)), 333)
+    tick(0.3)
+    eq("  nor at the end", select(4, f:GetPoint(1)), 333)
+    eq("  a plugin tab keeps its height (it never shrinks)", f:GetHeight(), h0)
+    check("  Core's tabs gone", not summary:IsShown())
+    AltStableConfig.enableOpenAnimation = false
+
+    -- A floating plugin tab the screen narrowed: the floor rising keeps the
+    -- width it asked for, so a wider screen gives it back (Codex on #633).
+    AltStable.SetScale(1.25)
+    -- Above Core-closed's floor, under Core-open's.
+    AltStable.RequestWindowSize(1200, 30 + AltStable.GetSidebarRequiredHeight() + 10)
+    local clampedW = f:GetWidth()
+    check("(1200 clamped by the screen at 1.25)", clampedW < 1200, tostring(clampedW))
+    Click(core)   -- opened: the floor rises
+    check("(the request under the new floor)", 30 + AltStable.GetSidebarRequiredHeight() > 30 + 32 + 44 + 2 * 32 + 10)
+    check("the floor rising on a plugin tab: the window grows to it",
+          f:GetHeight() >= 30 + AltStable.GetSidebarRequiredHeight(), tostring(f:GetHeight()))
+    AltStable.SetScale(1.0)
+    eq("  the screen wider again: back to the width it asked for", f:GetWidth(), 1200)
+    f:SetScale(1.0)
+
+    -- Icons only: an open group is a cap over its tabs on a band, a closed
+    -- one a folder showing its first icons.
+    -- Maximized: the screen's size, whatever the floor did, and the request
+    -- left for Restore.
+    do
+        local maxH0
+        Click(plugins)   -- open: the floor past the screen with this run's tabs
+        AltStable.SetWindowMaximized(true)
+        local openH = f:GetHeight()
+        Click(plugins)   -- closed
+        maxH0 = f:GetHeight()
+        check("maximized, a group closed: the screen's height", maxH0 < openH, maxH0 .. " vs " .. openH)
+        Click(plugins)
+        eq("  opened: the floor's again", f:GetHeight(), openH)
+        Click(plugins)
+        eq("  closed: back to the screen's", f:GetHeight(), maxH0)
+        AltStable.SetWindowMaximized(false)
+    end
+    -- At the expanded floor, icons only needs 4 more (a folder's step over a
+    -- header): the plugin tab's window grows to it.
+    AltStable.RequestWindowSize(f:GetWidth(), 30 + AltStable.GetSidebarRequiredHeight())
+    local savedIcon = pb.iconPath
+    pb.iconPath = "test-icon-633"   -- the test's plugins have none
+    AltStable.SetSidebarCompact(true)
+    check("icons only on a plugin tab: the window takes the new floor",
+          f:GetHeight() >= 30 + AltStable.GetSidebarRequiredHeight(), tostring(f:GetHeight()))
+    eq("icons only: Core open is a cap", core._kind, "cap")
+    eq("  Plugins closed is a folder", plugins._kind, "folder")
+    check("  the band behind Core's tabs", core.band:IsShown())
+    check("  none behind a folder", not plugins.band:IsShown())
+    for i = 1, 4 do
+        local t = plugs[i]
+        eq("  the folder's icon " .. i, plugins.mini[i]:IsShown() and plugins.mini[i]:GetTexture() or nil,
+           t and t.iconPath or nil)
+    end
+    eq("  the floor: a cap, the folder a step, the open tab", AltStable.GetSidebarRequiredHeight(),
+       32 + 16 + (coreN + 1 + 1 + 1) * 32)
+    plugins:GetScript("OnEnter")(plugins)
+    check("  the folder's tooltip", GameTooltip:IsOwned(plugins))
+    plugins:GetScript("OnLeave")(plugins)
+    AltStable.SetSidebarCompact(false)
+    pb.iconPath = savedIcon
+    eq("expanded again: headers", core._kind .. "/" .. plugins._kind, "header/header")
+
+    -- The drawer (#446) on a tab in a closed group: the drawer's height takes
+    -- that tab's row, measured once the tab is picked (Codex on #633). A
+    -- sheet tab, which has no floor of its own to raise it.
+    Click(core)      -- Core closed
+    Click(plugins)   -- Plugins open, its tab lit
+    f:Hide()
+    AltStable.RegisterPlugin({ id = "dock633", label = "Dock 633", _isPlugin = true,
+        OnActivate = function() AltStable.RequestPluginSize(500) end })
+    local bank = CreateFrame("Frame", "TestBank633", UIParent)
+    bank:SetSize(560, 100)
+    bank.GetRight = function() return UIParent:GetWidth() - 1200 end
+    local floorBefore
+    eq("docked, opening a closed group's tab", AltStable._DockWindow(bank, { open = function()
+        floorBefore = AltStable.GetSidebarFloor()
+        Click(Btn("gear"))
+    end }), true)
+    local dockFloor = AltStable.GetSidebarFloor()
+    eq("  icons only: Core a folder", core._kind, "folder")
+    eq("  the tab adds its row", dockFloor, floorBefore + 32)
+    eq("  the drawer as tall as that floor", f:GetHeight(), 30 + dockFloor)
+    AltStable._UndockWindow(false)
+    f:Hide()
+    Click(core)
+
+    -- Off again: every tab, no headers, the flat floor.
+    AltStable.ShowSheet()
+    if AltStable.FinishOpenAnimation then AltStable.FinishOpenAnimation() end
+    f:SetScale(1.0)
+    cb:SetChecked(false); Click(cb)
+    eq("turned off: saved", AltStableConfig.sidebarGrouped, false)
+    check("  no headers", not core:IsShown() and not plugins:IsShown())
+    local all = true
+    for _, b in ipairs(sidebar.order) do
+        if not (b:IsShown() and b:GetAlpha() == 1 and b:IsMouseEnabled()) then all = false end
+    end
+    check("  every tab shown, clickable", all)
+    eq("  the flat floor, Dock 633's tab added", AltStable.GetSidebarRequiredHeight(), flatFloor + 32)
+    f:Hide()
+    AltStableConfig.sidebarGroupClosed = {}
+    AltStableConfig.enableOpenAnimation, AltStableConfig.sidebarCompact = savedAnim, savedCompact
+    f:SetScale(savedScale)
+end
+
 WoW.finish("test_sheetui", passed, failed)

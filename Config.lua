@@ -376,6 +376,14 @@ local function EnsureDefaults()
     if AltStableConfig.sidebarCompact == nil then
         AltStableConfig.sidebarCompact = false
     end
+    -- The sidebar's tabs in groups (#633): off unless turned on; each group
+    -- open unless closed.
+    if AltStableConfig.sidebarGrouped == nil then
+        AltStableConfig.sidebarGrouped = false
+    end
+    if type(AltStableConfig.sidebarGroupClosed) ~= "table" then
+        AltStableConfig.sidebarGroupClosed = {}
+    end
 
     -- Minimap button (LibDBIcon-free; angle-around-minimap persistence)
     AltStableConfig.minimapButton = AltStableConfig.minimapButton or {}
