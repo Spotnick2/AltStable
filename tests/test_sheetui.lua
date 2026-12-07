@@ -7736,6 +7736,15 @@ do
     eq("  the count shown", plugins.countText:GetAlpha(), 1)
     plugins:GetScript("OnEnter")(plugins)
     check("  hovered: its tooltip", GameTooltip:IsOwned(plugins))
+    -- Clicked under a pointer that stays put (Codex on #638): no OnEnter
+    -- comes, and the tooltip follows anyway.
+    Click(plugins)
+    tick(0.3)
+    check("  opened under the pointer: the expand tooltip gone",
+          not (GameTooltip:IsOwned(plugins) and GameTooltip:IsShown()))
+    Click(plugins)
+    tick(0.3)
+    check("  closed again under it: back", GameTooltip:IsOwned(plugins) and GameTooltip:IsShown())
     plugins:GetScript("OnLeave")(plugins)
     Click(core)   -- closed too, on Account Summary
     eq("Core closed on Account Summary: 3 hidden", core.countText:GetText(), tostring(coreN - 1))
@@ -7940,6 +7949,20 @@ do
     check("  lists the tabs it hides", tip:find(pb2.lbl:GetText(), 1, true) ~= nil, tip)
     check("  not the open one, in view", tip:find(pb.lbl:GetText(), 1, true) == nil, tip)
     check("  says a click expands it", tip:find("Click to expand", 1, true) ~= nil, tip)
+    -- Half-way from a 16px cap to a 53px folder row (Codex on #638): the
+    -- folder fits the row as it is, not the one it's growing into.
+    AltStable.SidebarDrawGroups(f.sidebar, { ["g:plugins"] = { y = -8, h = 34.5, kind = "cap", group = "plugins",
+        open = 0.5, count = 5, alpha = 1 } }, 53, true, pb.sectionId)
+    check("  mid-way, the folder inside its row", plugins.tile:IsShown()
+          and plugins.tile:GetHeight() <= plugins:GetHeight(), plugins.tile:GetHeight() .. " in " .. plugins:GetHeight())
+    f.sidebar.Place()
+    -- Opened under a still pointer: the tooltip follows the new state.
+    WoW.tooltipLines = {}
+    Click(plugins)
+    tick(0.3)
+    check("opened under the pointer: the tooltip now collapses", Tip():find("Click to collapse", 1, true) ~= nil, Tip())
+    Click(plugins)
+    tick(0.3)   -- closed again, settled
     WoW.tooltipLines = {}
     plugins:GetScript("OnLeave")(plugins)
     core:GetScript("OnEnter")(core)

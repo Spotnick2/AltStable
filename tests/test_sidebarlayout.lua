@@ -152,6 +152,11 @@ eq("with room: as wide as the rail allows", side, 45)
 eq("  20px icons (17 before round 2: +18%)", m, 20)
 eq("squeezed (26): 25 square", (AltStable.SidebarFolderSize(26, 45)), 25)
 eq("never under 20", (AltStable.SidebarFolderSize(10, 45)), 20)
+-- Codex on #638: growing from a 16px cap, the row bounds it.
+side, m = AltStable.SidebarFolderSize(53, 15)
+eq("bound by a short row: 15", side, 15)
+eq("  its icons shrink with it", m, 5)
+eq("  never nothing", select(2, AltStable.SidebarFolderSize(53, 0)), 1)
 
 -- The folder's layout by how many icons it holds (45 square, 20px icons: a
 -- row of two is 41 wide, 2 in from each side).

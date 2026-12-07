@@ -174,11 +174,13 @@ end
 -- rail (`maxSide`), four icons two by two inside, padded evenly. At the
 -- tightest step (32) a 31px square of 13px icons; with room, as wide as an
 -- open group's container (45: 20px icons). Tight padding, so the icons read at
--- play size (#633 polish, round 2). Returns the square's side and an icon's.
+-- play size (#633 polish, round 2). `maxSide` is a hard bound: the rail, or
+-- the row while it grows from a cap (Codex on #638). Returns the square's side
+-- and an icon's.
 S.FOLDER_PAD, S.FOLDER_GAP = 2, 1
 function AltStable.SidebarFolderSize(step, maxSide)
-    local side = math.max(20, math.min(maxSide or 45, (step or S.MIN_STEP) - 1))
-    return side, math.floor((side - 2 * S.FOLDER_PAD - S.FOLDER_GAP) / 2)
+    local side = math.max(1, math.min(maxSide or 45, math.max(20, (step or S.MIN_STEP) - 1)))
+    return side, math.max(1, math.floor((side - 2 * S.FOLDER_PAD - S.FOLDER_GAP) / 2))
 end
 
 -- Where a folder's `n` icons go (top-left offsets in a `side` square, icons
@@ -300,15 +302,15 @@ local function MakeGroupButton(sb, g)
     b.box:Hide()
     if b.boxBack.Hide and b.boxBack:GetParent() == sb then b.boxBack:Hide() end
     b:SetScript("OnClick", function() if sb.ToggleGroup then sb.ToggleGroup(g) end end)
+    -- The tooltip is DrawGroup's, so it follows a click under a still pointer.
     b:SetScript("OnEnter", function()
-        b._hover = true
-        if b._args then DrawGroup(unpack(b._args)) end
-        Tooltip(b)
+        b._hover, b._tipKey = true, nil
+        if b._args then DrawGroup(unpack(b._args)) else Tooltip(b) end
     end)
     b:SetScript("OnLeave", function()
-        b._hover = nil
-        if b._args then DrawGroup(unpack(b._args)) end
+        b._hover, b._tipKey = nil, nil
         if GameTooltip:IsOwned(b) then GameTooltip:Hide() end
+        if b._args then DrawGroup(unpack(b._args)) end
     end)
     return b
 end
@@ -334,7 +336,8 @@ DrawGroup = function(b, r, step, compact, tabs, active, maxSide)
         b.chevD:Show()
         b.chevR:Hide()
         b.label:Hide(); b.countText:Hide(); b.rule:Hide()
-        local side, m = AltStable.SidebarFolderSize(step, maxSide)
+        -- Bound by the row as it is now: growing from a cap, it's short.
+        local side, m = AltStable.SidebarFolderSize(step, math.min(maxSide or 45, math.floor(r.h or step) - 1))
         b.tile:ClearAllPoints()
         b.tile:SetPoint("CENTER", b, "CENTER", 0, 0)
         b.tile:SetSize(side, side)
@@ -380,6 +383,17 @@ DrawGroup = function(b, r, step, compact, tabs, active, maxSide)
         b.countText:SetAlpha(1 - open)
         b.countText:SetShown(hidden > 0)
         b.tile:Hide()
+    end
+    -- Hovered, the tooltip redrawn when what it says changes: a click opens
+    -- or closes the group under a pointer that doesn't move, so no OnEnter
+    -- comes (Codex on #638).
+    if b._hover then
+        local key = r.kind .. ((open >= 0.5) and "1" or "0") .. tostring(active)
+        if key ~= b._tipKey then
+            b._tipKey = key
+            if GameTooltip:IsOwned(b) then GameTooltip:Hide() end
+            Tooltip(b)
+        end
     end
 end
 
