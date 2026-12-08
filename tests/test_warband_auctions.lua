@@ -373,6 +373,15 @@ check("  and its stale note", k2 ~= k3)
 local split = AltStable.SplitItemHolders({ { guid = B, name = "Elegia Moon", ah = 2 } }, ME, AltStableDB)
 eq("the tooltip's groups count it", split.sideTotal, 2)
 
+-- A listing received for a character already held arms the timer too, with
+-- nothing else calling it (Codex review of #651).
+WoW.timers = {}
+T.DeserializePlayer(B, peer("|at=160|a=6:2589,2," .. (NOW + 999) .. "/9:2589,1," .. (WoW.now + 60)))
+local armedAt
+for _, t in ipairs(WoW.timers) do armedAt = t.delay end
+eq("a synced listing arms the timer at its end", armedAt, 61)
+T.DeserializePlayer(B, peer("|at=170|a=6:2589,2," .. (NOW + 999)))
+
 -- Professions' reagents: an auctioned item can't be crafted with.
 local _, hs = T.CountItem(2589)
 eq("the holder's bags and bank stay what they are", (hs[1].bags or 0) + (hs[1].bank or 0), 0)

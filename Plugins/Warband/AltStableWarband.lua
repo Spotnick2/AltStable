@@ -1294,10 +1294,11 @@ local function DeserializePlayer(guid, blob)
 
     -- The auctions (#505), by their own whole-field stamp, as the outbox.
     local ah, ahStamp = existing and existing.ah, existing and existing.ahStamp
+    local ahTaken = false
     local at, aStr = tonumber(wrapped:match("|at=(%d+)|")), wrapped:match("|a=([^|]*)|")
     if at and at > 0 and aStr and at >= (ahStamp or 0) then
         local a = Auctions.Parse(aStr)
-        if a then ah, ahStamp = (#a > 0) and a or nil, at end
+        if a then ah, ahStamp, ahTaken = (#a > 0) and a or nil, at, true end
     end
 
     -- Nothing new: a full response re-sends every character, and the sheet is
@@ -1333,7 +1334,9 @@ local function DeserializePlayer(guid, blob)
 
     local db = GetDB(guid)
     db.ah, db.ahStamp = ah, ahStamp
-    if ah ~= (existing and existing.ah) then Auctions.ArmExpiry() end
+    -- Taken from the blob: the open views wait for its ends. Not by comparing
+    -- with `existing`: GetDB hands back that very table (Codex review of #651).
+    if ahTaken then Auctions.ArmExpiry() end
     db.bags = bags
     db.bank = bank
     db.bagsStamp = bagsStamp
