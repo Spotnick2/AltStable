@@ -2057,6 +2057,11 @@ C_Spell = {
     end,
     GetSpellTexture = function() return 136235, 136235 end,
     RequestLoadSpellData = function(id) table.insert(WoW.spellRequests, id) end,
+    -- WoW.spellDescriptions[spellID] = text (#642). The client answers "" for a
+    -- spell with none, never nil.
+    GetSpellDescription = function(id) return (WoW.spellDescriptions or {})[id] or "" end,
+    -- WoW.uncachedSpells[spellID] = true: its data is not loaded yet (#643).
+    IsSpellDataCached = function(id) return not (WoW.uncachedSpells or {})[id] end,
 }
 
 -- An item's cooldown by its ID (#460): the three readers the 71037 dump

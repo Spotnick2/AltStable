@@ -2259,6 +2259,97 @@ do
     for _, p in ipairs(pane.lines) do if p.l:IsShown() then lineTexts[#lineTexts + 1] = plain(p.l:GetText()) end end
     check("  its lines are drawn", table.concat(lineTexts, ","):find("Requires", 1, true) ~= nil, table.concat(lineTexts, ","))
 
+    -- The station, tools and description (#642).
+    do
+        local rec = AltStableRecipeData.recipes[2331]
+        local heldStations, heldTools = AltStableRecipeData.stations, AltStableRecipeData.tools
+        eq("a recipe with no station or tools: no lines", field(detail(B), "Station") or field(detail(B), "Tools"), nil)
+        AltStableRecipeData.stations = { [1] = "Anvil", [3] = "Forge" }
+        AltStableRecipeData.tools = { [14] = "Arclight Spanner", [162] = "Blacksmith Hammer" }
+        rec.station, rec.tools, rec.toolitems = 1, { 162, 14 }, { 4471 }
+        WoW.items[4471] = { name = "Flint and Tinder", quality = 1 }
+        d = detail(B)
+        eq("the pane names the station", field(d, "Station"), "Anvil")
+        eq("  and the tools, in the client's order, the tool item last", field(d, "Tools"),
+           "Blacksmith Hammer, Arclight Spanner, Flint and Tinder")
+        rec.station = 2
+        eq("a station with no name says its id, not nothing", field(detail(B), "Station"), "station 2")
+        rec.station = 1
+        eq("no description: no line before the level", field(detail(B), "Use"), "level 15  (Birch is 10)")
+        check("  the level still first", plain(detail(B).lines[1][1]) == "Use")
+        WoW.spellDescriptions = { [2331] = "Makes an elixir that raises Agility." }
+        d = detail(B)
+        eq("the spell's description comes first", plain(d.lines[1][1]), "Makes an elixir that raises Agility.")
+        eq("  one line across", d.lines[1][2], nil)
+        eq("  then a gap", d.lines[2][1], " ")
+
+        -- Its name known, its data not loaded: "" at first, the text later,
+        -- with the pane open on it all along (Codex review of #643).
+        WoW.spellDescriptions, WoW.uncachedSpells, WoW.spellRequests = nil, { [2331] = true }, {}
+        AT.Refresh()
+        check("  (the pane is open on it)", pane:IsShown() and AT.selected and AT.selected.id == 2331)
+        eq("not loaded: no description yet", plain(pane.lines[1].l:GetText()), "Use")
+        AT.Refresh()
+        local loads = 0
+        for _, id in ipairs(WoW.spellRequests) do if id == 2331 then loads = loads + 1 end end
+        eq("  its data asked for once, not per redraw", loads, 1)
+        WoW.flushTimers()   -- nothing queued from before: only the event may redraw now
+        WoW.spellDescriptions, WoW.uncachedSpells = { [2331] = "Makes an elixir that raises Agility." }, nil
+        WoW.flushTimers()
+        eq("  (no redraw yet: still without it)", plain(pane.lines[1].l:GetText()), "Use")
+        eq("its text for another recipe: no redraw", AT.OnSpellText(2330), false)
+        eq("its text in: the open pane redraws", AT.OnSpellText(2331), true)
+        WoW.flushTimers()
+        eq("  with the description", plain(pane.lines[1].l:GetText()), "Makes an elixir that raises Agility.")
+        eq("its data loaded answers as a requested spell's", T.OnSpellData(2331, true), true)
+        WoW.spellDescriptions, WoW.spellRequests = nil, {}
+        AT.Refresh()
+        eq("loaded with no description: nothing asked", #WoW.spellRequests, 0)
+        WoW.spellDescriptions = { [2331] = "Makes an elixir that raises Agility." }
+
+        local function hoverRow()
+            WoW.tooltipLines = {}
+            local r = shownRow(2331)
+            r:GetScript("OnEnter")(r)
+            return (table.concat(WoW.tooltipLines, " / "):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+        end
+        local text = hoverRow()
+        check("the row's tooltip names the station", text:find("Station|Anvil", 1, true), text)
+        check("  and the tools", text:find("Tools|Blacksmith Hammer, Arclight Spanner, Flint and Tinder", 1, true), text)
+        -- The game's own spell tooltip may say it already: not twice.
+        GameTooltipTextLeft1 = { GetText = function() return "Requires Anvil" end }
+        text = hoverRow()
+        check("a station the game's lines name is not added again", not text:find("Station|", 1, true), text)
+        check("  the tools still are", text:find("Tools|", 1, true), text)
+        GameTooltipTextLeft1 = { GetText = function() return "Tools: Blacksmith Hammer, Arclight Spanner" end }
+        text = hoverRow()
+        check("tools the game names only in part are added", text:find("Tools|", 1, true), text)
+        GameTooltipTextLeft1 = { GetText = function() return "Tools: Blacksmith Hammer, Arclight Spanner, Flint and Tinder" end }
+        text = hoverRow()
+        check("  all of them: not again", not text:find("Tools|", 1, true), text)
+        check("  the station then is", text:find("Station|Anvil", 1, true), text)
+        GameTooltipTextLeft1 = { GetText = function() error("secret") end }
+        text = hoverRow()
+        check("a line that cannot be read counts as not naming it", text:find("Station|Anvil", 1, true), text)
+        GameTooltipTextLeft1 = nil
+
+        -- The option (on unless turned off).
+        AltStable.SetConfigValue("professionsRecipeNeeds", false)
+        d = detail(B)
+        eq("turned off: no station in the pane", field(d, "Station"), nil)
+        eq("  no tools", field(d, "Tools"), nil)
+        eq("  no description: the level is first again", plain(d.lines[1][1]), "Use")
+        text = hoverRow()
+        check("  none on the row's tooltip", not text:find("Station|", 1, true) and not text:find("Tools|", 1, true), text)
+        AltStable.SetConfigValue("professionsRecipeNeeds", nil)
+        eq("back on by default", field(detail(B), "Station"), "Anvil")
+
+        rec.station, rec.tools, rec.toolitems = nil, nil, nil
+        AltStableRecipeData.stations, AltStableRecipeData.tools = heldStations, heldTools
+        WoW.spellDescriptions = nil
+        AT.Refresh()
+    end
+
     -- Longer than the pane: at the tab's 400 px floor its body is 206 px
     -- (400 - 134 above the rows - 10 below - 46 header - 4), and every line
     -- must still be reachable, by the wheel over the pane (Codex review of #367).
