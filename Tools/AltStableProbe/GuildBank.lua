@@ -193,11 +193,12 @@ local queried   -- the tab QueryGuildBankTab was called for, and the counts befo
 
 Probe:Steps("gbank", {
     title = "Guild bank (#512)",
-    rev = 1,
+    rev = 2,
     { text = "Go to a guild vault, but don't open it yet. Best on the first visit to a guild bank "
           .. "since you logged in or reloaded. Your guild bank should have at least two tabs you can "
           .. "see, with something in them.\nPress Next." },
-    { text = "Open the guild bank. Don't click any tab.", event = "GUILDBANKFRAME_OPENED",
+    -- GUILDBANKFRAME_OPENED never fired on 71309; the interaction manager's SHOW did.
+    { text = "Open the guild bank. Don't click any tab.", event = "PLAYER_INTERACTION_MANAGER_FRAME_SHOW",
       leave = Mark("open") },
     { text = "Reading the bank at the open...", auto = true,
       run = function() local r = Read("at the open"); return true, r.numTabs, r.current end },
@@ -236,7 +237,7 @@ Probe:Steps("gbank", {
           .. "request didn't switch it)?", ask = true, screenshot = "after the probe's tab request" },
     { text = "Now click each other tab you can see in the window, one at a time, then press Next.",
       leave = function() Read("after clicking every tab") end },
-    { text = "Close the guild bank.", event = "GUILDBANKFRAME_CLOSED" },
+    { text = "Close the guild bank.", event = "PLAYER_INTERACTION_MANAGER_FRAME_HIDE" },
     { text = "Reading the bank with the window closed: is the data still there?", auto = true,
       run = function() local r = Read("after the close"); return true, r.numTabs, r.current end },
     { text = "Done. /reload so the results are saved.", reload = true },

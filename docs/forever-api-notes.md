@@ -2806,3 +2806,17 @@ house is Retail's (`C_AuctionHouse`), one per ruleset and faction (GlassHouse's
   `AUCTION_CANCELED(id)`. **For gear, `id` is the auction's ID; for a commodity it was `114` both
   times,** not the ID. The next owned list (the window's own re-query) is the reliable answer.
 - **Not seen yet:** a sale or an expiry (`AuctionSold` 4, `AuctionExpired` 5).
+
+## The guild bank: the window opens, no tab to read yet — PARTLY MEASURED (1.60.1.71309, #512)
+
+The AltStableProbe's passive recorder, one visit on 2026-12-08, in a guild whose bank shows "You do
+not have permission to view any Guild Bank tabs" (no tab bought, or none this rank may view; the
+window doesn't say which). The guild's money showed in the window.
+
+- **The window is Blizzard's `GuildBankFrame`,** opened through the interaction manager
+  (`PLAYER_INTERACTION_MANAGER_FRAME_SHOW` / `_HIDE` with `Enum.PlayerInteractionType.GuildBanker`).
+  **`GUILDBANKFRAME_OPENED` did not fire** (registered without error). Watch the interaction manager.
+- `GUILDBANKBAGSLOTS_CHANGED` fired 0.26 s after the open. `GetNumGuildBankTabs()` read 0 throughout,
+  and `GetCurrentGuildBankTab()` 1.
+- **Unmeasured until a tab can be viewed:** the tab info, the 98 slots, secrets, and whether
+  `QueryGuildBankTab` fills a tab the window isn't showing (`/fp steps as gbank`).
