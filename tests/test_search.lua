@@ -206,6 +206,14 @@ do
     eq("  and matches once it arrives", RowIDs(), "102")
     eq("the holders line", (S.HoldersLine(S.rows[1]):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")), "Brom 1")
     eq("the hover's places", S.PlacesText(S.BuildSnapshot()[101].holders[1]), "5 in bags, 3 in the bank")
+    -- An auction (#505) reaches the search through ItemMapsFor; one past its
+    -- time doesn't.
+    AltStableWarbandDB[ALT].ah = { { id = 7, item = 101, n = 2, x = time() + 3600 },
+                                   { id = 8, item = 101, n = 9, x = time() - 1 } }
+    AltStableWarbandDB[ALT].ahStamp = time()
+    local alt = S.BuildSnapshot()[101].by[ALT]
+    eq("an auction is a place the search finds", alt and alt.ah, 2)
+    AltStableWarbandDB[ALT].ah, AltStableWarbandDB[ALT].ahStamp = nil, nil
 
     -- A load that answers without a name retires the item: never asked again.
     AltStableWarbandDB[ALT].bags[107] = 1
@@ -1288,9 +1296,18 @@ do
     S.sort = "total"
 
     -- Where an item is first found, craft-only last.
-    eq("location: craft-only is last", S.LocationRank({ holders = {} }), 5)
-    eq("  bags before bank", S.LocationRank({ holders = { { bags = 0, bank = 1, mail = 0, worn = 0 },
-                                                         { bags = 1, bank = 0, mail = 0, worn = 0 } } }), 1)
+    eq("location: craft-only is last", S.LocationRank({ holders = {} }), 6)
+    eq("  bags before bank", S.LocationRank({ holders = { { bags = 0, bank = 1, mail = 0, ah = 0, worn = 0 },
+                                                         { bags = 1, bank = 0, mail = 0, ah = 0, worn = 0 } } }), 1)
+    -- The auction house (#505): after the mail, before what is worn.
+    eq("  mail before the auction house", S.LocationRank({ holders = {
+        { bags = 0, bank = 0, mail = 0, ah = 2, worn = 0 }, { bags = 0, bank = 0, mail = 1, ah = 0, worn = 0 } } }), 3)
+    eq("  the auction house before worn", S.LocationRank({ holders = {
+        { bags = 0, bank = 0, mail = 0, ah = 0, worn = 1 }, { bags = 0, bank = 0, mail = 0, ah = 2, worn = 0 } } }), 4)
+    local onSale = { bags = 0, bank = 0, mail = 0, ah = 2, worn = 0 }
+    eq("  the auction house in words", S.PlacesText(onSale), "2 on the auction house")
+    eq("  and Enter opens it in the Warband", S.RevealTarget({ holders = {
+        { bags = 0, bank = 0, mail = 0, ah = 0, worn = 1 }, onSale } }), onSale)
     local e = { id = 1, total = 3, by = { [ME] = { guid = ME, total = 3 } },
                 holders = { { guid = ME, total = 3 } },
                 crafters = { { guid = ALT, name = "Brom", line = "Alchemy" } } }

@@ -2785,8 +2785,9 @@ house is Retail's (`C_AuctionHouse`), one per ruleset and faction (GlassHouse's
   something sends `QueryOwnedAuctions`: Blizzard's Auctions tab does. Auctionator, TradeSkillMaster
   and an alt manager send it on Forever too, so it is a safe request.
 - **Each query answers with `OWNED_AUCTIONS_UPDATED` twice,** 0.1-0.2 s apart, both complete
-  (`HasFullOwnedAuctionResults()` true). After a post or a cancel, Blizzard's window queries again
-  by itself (two more events). `GetOwnedAuctions()` and `GetNumOwnedAuctions()` /
+  (`HasFullOwnedAuctionResults()` true). After a cancel, Blizzard's window queries again by itself
+  (two more events). **After a post it does not:** in both runs no `OWNED_AUCTIONS_UPDATED` came
+  between the posts and the owner clicking the Auctions tab (7-11 s and 81 s later). `GetOwnedAuctions()` and `GetNumOwnedAuctions()` /
   `GetOwnedAuctionInfo(i)` agree row for row. No field was secret.
 - **An `OwnedAuctionInfo`:** `auctionID`, `status` 0 (Active), `quantity`, `itemKey.itemID`,
   `timeLeftSeconds` (exact; `timeLeft` band nil), `bidAmount` nil, `buyoutAmount`, `bidder` nil.

@@ -436,7 +436,8 @@ local function MaxBankTabs()
     return (n and n > 0) and n or nil
 end
 
-local SPARE_WHERE = { bags = "carried", bank = "in the bank", mail = "in the mail" }
+local SPARE_WHERE = { bags = "carried", bank = "in the bank", mail = "in the mail",
+                      ah = "on the auction house" }
 
 -- The cell's tooltip: a title and ready-coloured lines. The carried bags in
 -- slot order, the bank at its last visit, and the spare bags the Warband
@@ -484,7 +485,7 @@ function AltStable.BagSpaceTooltip(char)
     if AltStable.ItemMapsFor then ok, maps = pcall(AltStable.ItemMapsFor, char.guid) end
     if ok and type(maps) == "table" then
         local spare = {}
-        for _, where in ipairs({ "bags", "bank", "mail" }) do
+        for _, where in ipairs({ "bags", "bank", "mail", "ah" }) do
             for id, count in pairs(type(maps[where]) == "table" and maps[where] or {}) do
                 local class = ItemClass(id)
                 if class == CONTAINER_CLASS or class == QUIVER_CLASS then

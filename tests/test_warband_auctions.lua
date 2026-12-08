@@ -1,0 +1,378 @@
+------------------------------------------------------------
+-- test_warband_auctions.lua - each character's auctions in the Warband (#505)
+--
+-- Pinned (docs/forever-api-notes.md, "Own auctions", measured on 71309):
+--   * the owned list is asked for once a visit and again after a post, read
+--     only while the auction house is open and only when complete, by auction
+--     ID; the second answer to one query, or a second's wobble in the time
+--     left, writes nothing; the visit's first read confirms (restamps);
+--   * an auction counts on the auction house until its time is up, then not at
+--     all: never as mail, since it may have sold;
+--   * a cancel AUCTION_CANCELED names (gear) is mail until the owner's next
+--     inbox read, 30 days at most, and only with the mail setting on; a
+--     commodity's (114) names nothing and its auction is simply dropped, as is
+--     one sold or gone unseen;
+--   * sync: |at= and |a= come last and hide from an older client's first
+--     matches; taken by their own stamp; absent, older, never read or
+--     malformed keeps what is held; a dated empty list clears; the returns
+--     ride only with the sender's mail on; a newer stamp is "advanced";
+--   * shown: the item counts, the tooltip (its icon and its stale note), the
+--     grid, the hover's key and ItemMapsFor (Search, the Bags tooltip).
+------------------------------------------------------------
+
+dofile("tests/wow_stubs.lua")
+
+local passed, failed = 0, 0
+local function check(name, ok, detail)
+    if ok then passed = passed + 1
+    else failed = failed + 1; print("  FAIL: " .. name .. (detail and ("  -- " .. detail) or "")) end
+end
+local function eq(name, got, want)
+    check(name, got == want, "got " .. tostring(got) .. ", want " .. tostring(want))
+end
+
+AltStable, AltStableDB, AltStableConfig = {}, {}, {}
+dofile("Compat.lua")
+dofile("tests/libglass.lua"); LoadGlass("AltStable")
+dofile("Theme.lua")
+dofile("Skin.lua")
+assert(loadfile("Core.lua"))()
+dofile("Config.lua")
+dofile("tests/libmailbox.lua")
+LoadMailbox()
+dofile("Plugins/Warband/WarbandTabs.lua")
+dofile("ItemActions.lua")
+dofile("Plugins/Warband/AltStableWarband.lua")
+WoW.flushTimers()
+
+local plugin
+for _, p in ipairs(AltStable.plugins or {}) do if p.id == "warband" then plugin = p end end
+assert(plugin, "the Warband plugin registers")
+local T = plugin._test
+
+local ME = UnitGUID("player")
+local B = "Player-1-0000000B"
+local function resetDB()
+    AltStableDB = {
+        [ME] = { guid = ME, name = "Kaleid Sumner", class = "MAGE",   realm = "PvE" },
+        [B]  = { guid = B,  name = "Elegia Moon",   class = "PRIEST", realm = "PvE" },
+    }
+    AltStableWarbandDB = {}
+    AltStableConfig.warbandMail = nil
+end
+resetDB()
+
+-- The auction house, as measured: the list is the query's answer, complete
+-- or not; a row as OwnedAuctionInfo.
+local owned, full, queries = {}, false, {}
+C_AuctionHouse = rawget(_G, "C_AuctionHouse") or {}
+C_AuctionHouse.HasFullOwnedAuctionResults = function() return full end
+C_AuctionHouse.GetOwnedAuctions = function() return owned end
+C_AuctionHouse.QueryOwnedAuctions = function(sorts) queries[#queries + 1] = sorts end
+Enum.AuctionStatus = Enum.AuctionStatus or { Active = 0, Sold = 1 }
+Enum.AuctionHouseSortOrder = Enum.AuctionHouseSortOrder or { Price = 0, Name = 1 }
+local function row(id, item, n, left, status, link)
+    return { auctionID = id, itemKey = { itemID = item }, quantity = n, timeLeftSeconds = left,
+             status = status or Enum.AuctionStatus.Active, itemLink = link }
+end
+
+local CLOTH, SWORD, OTHER = 3356, 5571, 4238
+local function mine() return AltStableWarbandDB[ME] or {} end
+local function entry(id)
+    for _, e in ipairs(mine().ah or {}) do if e.id == id then return e end end
+end
+local function update() WoW.fire("OWNED_AUCTIONS_UPDATED") end
+local function maps(guid) return AltStable.ItemMapsFor(guid or ME) or {} end
+local function at(map, id) return map and map[id] end
+
+------------------------------------------------------------
+-- Reading the list
+------------------------------------------------------------
+
+full, owned = true, { row(1001, CLOTH, 4, 7190) }
+update()
+eq("a list with the auction house closed is not read", mine().ah, nil)
+
+WoW.fire("AUCTION_HOUSE_SHOW")
+eq("opening asks for the list once", #queries, 1)
+eq("  sorted as Blizzard's Auctions tab asks", queries[1] and queries[1][1].sortOrder, Enum.AuctionHouseSortOrder.Name)
+WoW.fire("AUCTION_HOUSE_SHOW")
+eq("  and not again within the visit", #queries, 1)
+
+full = false
+update()
+eq("a list not complete yet is not read", mine().ah, nil)
+
+full = true
+owned = { row(1001, CLOTH, 4, 7190), row(1002, SWORD, 1, 7190, nil, "|Hitem:5571|h[x]|h") }
+local t0 = WoW.now
+update()
+eq("a complete list is read", #(mine().ah or {}), 2)
+eq("  by auction", entry(1001) and entry(1001).item, CLOTH)
+eq("  with its quantity", entry(1001) and entry(1001).n, 4)
+eq("  and when it ends", entry(1001) and entry(1001).x, t0 + 7190)
+eq("  stamped with the read", mine().ahStamp, t0)
+eq("  which moves the record's watermark", mine().stamp, t0)
+eq("on the auction house in the item maps", at(maps().ah, CLOTH), 4)
+
+WoW.now = WoW.now + 1
+owned = { row(1001, CLOTH, 4, 7188), row(1002, SWORD, 1, 7188, nil, "|Hitem:5571|h[x]|h") }
+update()
+eq("the query's second answer, a second's wobble apart, writes nothing", mine().ahStamp, t0)
+eq("  and keeps the end it had", entry(1001).x, t0 + 7190)
+
+-- A commodity partly sold: fewer left.
+WoW.now = WoW.now + 60
+owned[1] = row(1001, CLOTH, 2, 7100)
+update()
+eq("a commodity partly sold: its new quantity", entry(1001).n, 2)
+eq("  the unchanged auction keeps the end it had", entry(1002).x, t0 + 7190)
+eq("  recorded", mine().ahStamp, WoW.now)
+
+-- A secret or unreadable row: the last good read stays.
+local before = mine().ahStamp
+WoW.now = WoW.now + 60
+owned[1] = row(1001, CLOTH, WoW.secret(1), 7000)
+update()
+eq("a secret quantity leaves the last read alone", entry(1001).n, 2)
+owned[1] = { auctionID = 1001, quantity = 1, status = 0 }
+update()
+eq("  so does a row without its item", entry(1001).n, 2)
+eq("  neither recorded", mine().ahStamp, before)
+owned[1] = row(1001, CLOTH, 2, 7100)
+
+-- Posting: Blizzard's window doesn't ask again, so this does, once.
+WoW.fire("AUCTION_HOUSE_AUCTION_CREATED", 1003)
+WoW.fire("AUCTION_HOUSE_AUCTION_CREATED", 1004)
+eq("a post asks after a moment", #queries, 1)
+WoW.flushTimers()
+eq("  once for a multisell's posts", #queries, 2)
+WoW.fire("AUCTION_HOUSE_AUCTION_CREATED", 1009)
+WoW.fire("AUCTION_HOUSE_CLOSED")
+WoW.flushTimers()
+eq("  not once the window has closed", #queries, 2)
+WoW.fire("AUCTION_HOUSE_SHOW")
+queries = { queries[1], queries[2] }
+eq("  (opened again: asked again)", #queries, 2)
+
+------------------------------------------------------------
+-- Cancelled, sold, expired
+------------------------------------------------------------
+
+-- Gear: AUCTION_CANCELED names it. On its way to the mailbox.
+WoW.now = WoW.now + 60
+local cancelledAt = WoW.now
+WoW.fire("AUCTION_CANCELED", 1002)
+eq("a cancel the game names is returned", entry(1002) and entry(1002).r, cancelledAt)
+eq("  recorded at once", mine().ahStamp, cancelledAt)
+eq("  no longer on the auction house", at(maps().ah, SWORD), nil)
+eq("  but in the mail", at(maps().mail, SWORD), 1)
+local _, hs = T.CountItem(SWORD)
+eq("  in the item's count too", hs[1] and hs[1].mail, 1)
+eq("  not on sale there", hs[1] and hs[1].ah, 0)
+owned = { row(1001, CLOTH, 2, 7000) }
+WoW.now = WoW.now + 1
+update()
+eq("  and stays returned once the list no longer has it", entry(1002) and entry(1002).r, cancelledAt)
+
+-- A commodity's cancel names 114 (measured): nothing to tie it to.
+WoW.fire("AUCTION_CANCELED", 114)
+eq("a commodity's cancel (114) changes nothing", entry(1001) and entry(1001).r, nil)
+owned = {}
+WoW.now = WoW.now + 1
+update()
+eq("  its auction gone from the list: dropped", entry(1001), nil)
+eq("  never counted as mail", at(maps().mail, CLOTH), nil)
+eq("  nor on sale", at(maps().ah, CLOTH), nil)
+
+-- Sold: a Sold row, or simply gone.
+owned = { row(1005, OTHER, 1, 7000), row(1006, OTHER, 1, 7000) }
+WoW.now = WoW.now + 1
+update()
+owned = { row(1005, OTHER, 1, 6990, Enum.AuctionStatus.Sold) }
+WoW.now = WoW.now + 1
+update()
+eq("a Sold row is no longer on sale", entry(1005), nil)
+eq("  nor one gone without a cancel", entry(1006), nil)
+eq("  neither in the mail", at(maps().mail, OTHER), nil)
+
+-- Past its time: off the count, and not mail either (it may have sold).
+owned = { row(1007, OTHER, 3, 100) }
+WoW.now = WoW.now + 1
+update()
+eq("an auction counts while it runs", at(maps().ah, OTHER), 3)
+WoW.now = WoW.now + 101
+eq("  not past its time", at(maps().ah, OTHER), nil)
+eq("  and isn't credited to the mail", at(maps().mail, OTHER), nil)
+AltStableWarbandDB[ME].ah[#AltStableWarbandDB[ME].ah + 1] = { id = 1010, item = 9999, n = 1, x = WoW.now + 50 }
+WoW.fire("AUCTION_CANCELED", 1010)
+eq("  and goes from the record at its next write", entry(1007), nil)
+
+-- The return, until the owner's inbox has been read after it.
+eq("the return still counts as mail", at(maps().mail, SWORD), 1)
+AltStableConfig.warbandMail = false
+eq("  not with the mail setting off", at(maps().mail, SWORD), nil)
+AltStableConfig.warbandMail = nil
+AltStableWarbandDB[ME].mailStamp = cancelledAt + 5
+AltStableWarbandDB[ME].mail = { [SWORD] = 1 }
+eq("  the inbox read after it counts it instead, once", at(maps().mail, SWORD), 1)
+AltStableWarbandDB[ME].mail = {}
+eq("  and the return no longer does", at(maps().mail, SWORD), nil)
+AltStableWarbandDB[ME].mailStamp, AltStableWarbandDB[ME].mail = nil, nil
+WoW.now = cancelledAt + 30 * 86400 + 1
+eq("  nor 30 days on", at(maps().mail, SWORD), nil)
+
+-- Closed: nothing read, nothing asked.
+WoW.fire("AUCTION_HOUSE_CLOSED")
+local n = #queries
+owned = {}
+local stampBefore = mine().ahStamp
+update()
+eq("closed: the emptied list isn't read", mine().ahStamp, stampBefore)
+WoW.fire("AUCTION_HOUSE_AUCTION_CREATED", 1)
+WoW.flushTimers()
+eq("  and nothing is asked", #queries, n)
+
+-- The next visit's first read is recorded even unchanged: it confirms.
+WoW.fire("AUCTION_HOUSE_SHOW")
+eq("a new visit asks again", #queries, n + 1)
+owned = { row(1008, OTHER, 1, 7000) }
+update()
+local first = mine().ahStamp
+WoW.now = WoW.now + 5
+update()
+eq("  an unchanged second read writes nothing", mine().ahStamp, first)
+WoW.fire("AUCTION_HOUSE_CLOSED")
+WoW.fire("AUCTION_HOUSE_SHOW")
+WoW.now = WoW.now + 5
+update()
+eq("  the next visit's first read confirms the same list", mine().ahStamp, WoW.now)
+eq("  an expired return was pruned on the way", entry(1002), nil)
+WoW.fire("AUCTION_HOUSE_CLOSED")
+
+------------------------------------------------------------
+-- Sync
+------------------------------------------------------------
+
+resetDB()
+local A = T.Auctions
+eq("encode: by ID, a return with its time", A.Encode({ { id = 9, item = 2, n = 1, x = 50, r = 40 },
+                                                         { id = 3, item = 7, n = 5, x = 60 } }, true),
+   "3:7,5,60/9:2,1,50,40")
+eq("  without the returns when asked", A.Encode({ { id = 9, item = 2, n = 1, x = 50, r = 40 },
+                                                  { id = 3, item = 7, n = 5, x = 60 } }, false), "3:7,5,60")
+eq("parse: back again", A.Encode(A.Parse("9:2,1,50,40/3:7,5,60"), true), "3:7,5,60/9:2,1,50,40")
+eq("  empty is none", #A.Parse(""), 0)
+eq("  a zero count is malformed", A.Parse("3:7,0,60"), nil)
+eq("  so is an ID twice", A.Parse("3:7,1,60/3:7,1,60"), nil)
+eq("  or a stray separator", A.Parse("3:7,1,60/"), nil)
+eq("  or a leading zero", A.Parse("03:7,1,60"), nil)
+eq("  or six fields", A.Parse("3:7,1,60,40,9"), nil)
+eq("  or a zero count beside a return", A.Parse("3:7,0,60,40"), nil)
+
+local NOW = WoW.now
+AltStableWarbandDB[ME] = { bags = { [2589] = 4 }, bank = {}, bagsStamp = NOW - 50, bankStamp = NOW - 80,
+                           ah = { { id = 11, item = 2589, n = 3, x = NOW + 999 },
+                                  { id = 12, item = SWORD, n = 1, x = NOW + 999, r = NOW - 10 } },
+                           ahStamp = NOW - 10 }
+AltStableWarbandDB[ME].stamp = NOW - 10
+local blob = T.SerializePlayer(ME)
+check("the auctions ride last", blob:match("|at=" .. (NOW - 10) .. "|a=11:2589,3," .. (NOW + 999)
+                                          .. "/12:" .. SWORD .. ",1," .. (NOW + 999) .. "," .. (NOW - 10) .. "$") ~= nil, blob)
+-- An older client's first matches still find its own fields.
+eq("an older reader's s= is the stamp", tonumber(blob:match("s=(%d+)")), NOW - 10)
+eq("  its b= the bags", blob:match("b=([^|]*)"), "2589,4")
+eq("  its k= the bank", blob:match("k=([^|]*)"), "")
+AltStableConfig.warbandMail = false
+check("the returns stay home with the sender's mail off", not T.SerializePlayer(ME):find("/12:", 1, true),
+      T.SerializePlayer(ME))
+AltStableConfig.warbandMail = nil
+AltStableWarbandDB[ME].ah, AltStableWarbandDB[ME].ahStamp = nil, nil
+check("never read: no auction fields", not T.SerializePlayer(ME):find("|at=", 1, true))
+
+local function peer(rest) return "v1|s=100|kt=0|bt=100|b=|k=" .. rest end
+local function held() return AltStableWarbandDB[B] and AltStableWarbandDB[B].ah end
+eq("a blob's auctions are taken", T.DeserializePlayer(B, peer("|at=100|a=5:2589,3," .. (NOW + 999))), true)
+eq("  read", held() and held()[1].n, 3)
+eq("  with their stamp", AltStableWarbandDB[B].ahStamp, 100)
+eq("  which moves the record's", AltStableWarbandDB[B].stamp, 100)
+check("the same again is nothing new", not T.DeserializePlayer(B, peer("|at=100|a=5:2589,3," .. (NOW + 999))))
+T.DeserializePlayer(B, peer(""))
+eq("a blob without them (an older client) keeps them", held() and held()[1].n, 3)
+T.DeserializePlayer(B, peer("|at=90|a=5:2589,1," .. (NOW + 999)))
+eq("  an older stamp keeps them", held()[1].n, 3)
+T.DeserializePlayer(B, peer("|at=0|a="))
+eq("  never read (0) keeps them", held()[1].n, 3)
+local C = "Player-1-0000000C"
+AltStableDB[C] = { guid = C, name = "Kalizo Sun", class = "WARRIOR", realm = "PvP" }
+T.DeserializePlayer(C, peer("|at=0|a=5:2589,3," .. (NOW + 999)))
+eq("  and a list said never read is not taken", AltStableWarbandDB[C] and AltStableWarbandDB[C].ah, nil)
+AltStableDB[C], AltStableWarbandDB[C] = nil, nil
+T.DeserializePlayer(B, peer("|at=120"))
+eq("  a stamp without its list keeps them", held()[1].n, 3)
+T.DeserializePlayer(B, peer("|at=120|a=5:2589,0,9"))
+eq("  a malformed list keeps them", held()[1].n, 3)
+eq("  and their stamp", AltStableWarbandDB[B].ahStamp, 100)
+T.DeserializePlayer(B, peer("|at=100|a=5:2589,2," .. (NOW + 999)))
+eq("an equal stamp with other contents is taken (two changes in a second)", held()[1].n, 2)
+eq("a newer stamp alone is news for the relay",
+   T.DeserializePlayer(B, peer("|at=130|a=5:2589,2," .. (NOW + 999))), true)
+T.DeserializePlayer(B, peer("|at=140|a="))
+eq("a dated empty list: none on sale", held(), nil)
+eq("  dated", AltStableWarbandDB[B].ahStamp, 140)
+T.DeserializePlayer(B, peer("|at=150|a=6:2589,2," .. (NOW + 999)))
+AltStableWarbandDB[ME] = nil   -- the bags the blob test held
+
+------------------------------------------------------------
+-- Shown
+------------------------------------------------------------
+
+local total, holders = T.CountItem(2589)
+eq("an item's count includes the auction house", total, 2)
+eq("  the holder's place", holders[1] and holders[1].ah, 2)
+eq("  dated", holders[1] and holders[1].ahStamp, 150)
+local agg = T.gather()
+eq("the grid's cell counts it", agg[2589] and agg[2589].total, 2)
+eq("  by holder", agg[2589] and agg[2589].holders[1].ah, 2)
+eq("the item maps say where", at(maps(B).ah, 2589), 2)
+
+local function lines(tt) return table.concat(tt.out, "\n") end
+local function Tip()
+    local tt = { out = {} }
+    function tt:AddLine(t) self.out[#self.out + 1] = tostring(t) end
+    function tt:AddDoubleLine(l, r) self.out[#self.out + 1] = tostring(l) .. " => " .. tostring(r) end
+    function tt:Show() end
+    return tt
+end
+local tt = Tip()
+T.AppendBreakdown(tt, total, holders, nil, 160)
+check("the tooltip shows it with the auction icon", lines(tt):find("2|TInterface\\Minimap\\Tracking\\Auctioneer", 1, true),
+      lines(tt))
+check("  no stale note while fresh", not lines(tt):find("Auction data may be out of date", 1, true))
+holders[1].bags = 5
+tt = Tip()
+T.AppendBreakdown(tt, 7, holders, nil, 160)
+check("  summed with the bags", lines(tt):find("=> 7=5", 1, true), lines(tt))
+holders[1].bags = 0
+tt = Tip()
+T.AppendBreakdown(tt, total, holders, nil, 150 + 8 * 86400)
+check("  an old read says so", lines(tt):find("Auction data may be out of date", 1, true), lines(tt))
+
+-- The hover's key: a count that moved between places is a new tooltip.
+local k1 = T.HoverText({ total = 3, holders = { { name = "A", bags = 1, ah = 2 } } }, 1000)
+local k2 = T.HoverText({ total = 3, holders = { { name = "A", bags = 2, ah = 1 } } }, 1000)
+local k4 = T.HoverText({ total = 3, holders = { { name = "A", ah = 2 }, { name = "B", ah = 1 } } }, 1000)
+local k5 = T.HoverText({ total = 3, holders = { { name = "A", ah = 1 }, { name = "B", ah = 2 } } }, 1000)
+check("  and who has what there", k4 ~= k5)
+local k3 = T.HoverText({ total = 3, holders = { { name = "A", bags = 2, ah = 1, ahStamp = 1 } } }, 1000 + 8 * 86400)
+check("the hover's key tells the auction house apart", k1 ~= k2)
+check("  and its stale note", k2 ~= k3)
+
+local split = AltStable.SplitItemHolders({ { guid = B, name = "Elegia Moon", ah = 2 } }, ME, AltStableDB)
+eq("the tooltip's groups count it", split.sideTotal, 2)
+
+-- Professions' reagents: an auctioned item can't be crafted with.
+local _, hs = T.CountItem(2589)
+eq("the holder's bags and bank stay what they are", (hs[1].bags or 0) + (hs[1].bank or 0), 0)
+
+WoW.finish("test_warband_auctions", passed, failed)
