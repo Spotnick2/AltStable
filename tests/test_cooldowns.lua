@@ -413,9 +413,27 @@ do
     eq("a secret duration: no change", CD.ReadStudy(), false)
     eq("  nothing written", char[STUDY], nil)
 
+    -- Held running, read as not running (#653): right after a login the client
+    -- can answer before it has loaded the cooldown, for how long is unmeasured.
     char[STUDY] = NOW + 5000
-    WoW.spellCooldowns[1225469] = nil                -- reset: ready again
-    eq("held running, read ready: a change", CD.ReadStudy(), true)
+    WoW.spellCooldowns[1225469] = nil
+    eq("#653: held running, read as not running: no change", CD.ReadStudy(), false)
+    eq("  the expiry kept", char[STUDY], NOW + 5000)
+    WoW.now = NOW + 4000
+    eq("  however often it reads so", CD.ReadStudy(), false)
+    eq("  still", char[STUDY], NOW + 5000)
+    WoW.now = NOW
+    WoW.spellCooldowns[1225469] = { 500, 5500 }      -- then loaded: 5000 s left at clock 1000
+    eq("  the real reading then agrees: no change", CD.ReadStudy(), false)
+    WoW.spellCooldowns[1225469] = nil
+    WoW.now = NOW + 5001
+    eq("  past it, a zero keeps it as it was", CD.ReadStudy(), false)
+    eq("  (the toast keys on it)", char[STUDY], NOW + 5000)
+    WoW.now = NOW
+    char[STUDY] = NOW + 82800 + 60
+    eq("  as far ahead as the 23 h cooldown can run: kept", CD.ReadStudy(), false)
+    char[STUDY] = NOW + 82800 + 61
+    eq("  further (the clock's wrap, #644): a change", CD.ReadStudy(), true)
     eq("  now", char[STUDY], NOW)
     char[STUDY] = NOW - 300
     eq("a past expiry is kept (the toast keys on it)", CD.ReadStudy(), false)

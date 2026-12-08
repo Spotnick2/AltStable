@@ -151,8 +151,9 @@ end
 -- client's tables on 1.60.1.71139: spell 1225469, a 23 h category cooldown
 -- (SpellCooldowns 82,800,000 ms); the talent is node 110284 of the Professions
 -- tree (1187), one rank (AltStableConfig.legacyLayout).
+-- length: the cooldown, 23 h (Wowhead Forever spell 1225469, 2026-12-08), for #653.
 local STUDY = { key = "cd_Legacy@Dedicated Study", prof = "Legacy", label = "Dedicated Study",
-                spell = 1225469, node = 110284, legacy = true }
+                spell = 1225469, node = 110284, legacy = true, length = 82800 }
 CD.CORE = { STUDY }
 
 function CD.Entry(key)
@@ -420,6 +421,16 @@ local function SpellCooldown(spell)
     return s, d
 end
 
+-- Whether a reading of "nothing left" ends a held expiry that is still ahead
+-- (#653). Right after a login the client can answer before it has loaded the
+-- cooldown, for how long is unmeasured, so such a reading never ends an expiry
+-- the cooldown could have: that one runs out on its own. Only one further ahead
+-- than the cooldown can run (`length`, plus the 60 s a reading may shift) is
+-- wrong, like the clock's wrap before #644 ("50 days"), and is set to now.
+function CD.ZeroEnds(held, now, length)
+    return held > now and held - now > length + 60
+end
+
 function CD.ReadStudy()
     local guid = UnitGUID and UnitGUID("player")
     local char = guid and type(AltStableDB) == "table" and AltStableDB[guid]
@@ -438,7 +449,7 @@ function CD.ReadStudy()
                 if not held or held <= now or math.abs(held - expiry) > 60 then
                     char[key] = expiry; changed = true
                 end
-            elseif not held or held > now then
+            elseif not held or CD.ZeroEnds(held, now, STUDY.length) then
                 char[key] = now; changed = true
             end
         end

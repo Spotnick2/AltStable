@@ -361,7 +361,9 @@ end
 local ITEM_COOLDOWNS = {
     -- learn: the skill the item asks ("Requires Leatherworking (250)", Wowhead
     -- Forever item 15846, 2026-11-27), for the Cooldowns view (#545).
-    { item = 15846, spell = 19566, prof = "Leatherworking", line = 165, label = "Salt Shaker", learn = 250 },
+    -- length: the cooldown, 2.958 days, 71 h (Wowhead Forever spell 19566, 2026-12-08), for #653.
+    { item = 15846, spell = 19566, prof = "Leatherworking", line = 165, label = "Salt Shaker", learn = 250,
+      length = 255600 },
 }
 local ITEM_LABELS, ITEM_SPELLS = {}, {}   -- [prof][label] = true; [spellID] = true
 for _, ic in ipairs(ITEM_COOLDOWNS) do
@@ -495,7 +497,9 @@ end
 --   * an expiry already past is kept as it is (the toast's de-duplication keys
 --     on it);
 --   * the item not in the bags (sold, banked): a running cooldown stays, one
---     that is over goes, so nothing lists a Shaker that is gone.
+--     that is over goes, so nothing lists a Shaker that is gone;
+--   * a running one read as not running is kept, unless it is further ahead
+--     than the Shaker can run (CD.ZeroEnds, #653).
 -- A read that fails, a secret, or a count that can't be read changes nothing.
 local function ReadItemCooldowns()
     local guid = UnitGUID and UnitGUID("player")
@@ -523,7 +527,7 @@ local function ReadItemCooldowns()
                         if not held or held <= now or math.abs(held - expiry) > 60 then
                             char[key] = expiry; changed = true
                         end
-                    elseif not held or held > now then
+                    elseif not held or AltStable.Cooldowns.ZeroEnds(held, now, ic.length) then
                         char[key] = now; changed = true
                     end
                 end

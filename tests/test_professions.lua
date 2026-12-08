@@ -37,6 +37,9 @@ dofile("Config.lua")
 -- The grid's columns: the plugin takes its labels and skill fields from them.
 dofile("Reputations.lua")
 dofile("Columns.lua")
+-- The core's cooldown rules, which the item read leans on (#653), as the TOC
+-- loads them before any plugin.
+dofile("Cooldowns.lua")
 local Core = AltStable._test
 
 -- A small, fixed catalogue instead of the generated file, so the numbers here
@@ -435,8 +438,15 @@ do
     WoW.now = WoW.now + 100
     check("an expiry already past is kept as it is", not T.ReadItemCooldowns())
     eq("  (the toast keys on it)", AltStableDB[ME][KEY], WoW.now - 100)
+    -- Read as not running while a held expiry is ahead (#653): kept, since at
+    -- login the client can answer before it has loaded the cooldown.
     AltStableDB[ME][KEY] = WoW.now + 5000
-    check("a future expiry read as not running is cut short", T.ReadItemCooldowns())
+    check("#653: a future expiry read as not running: kept", not T.ReadItemCooldowns())
+    check("  read so again: still kept", not T.ReadItemCooldowns() and AltStableDB[ME][KEY] == WoW.now + 5000)
+    AltStableDB[ME][KEY] = WoW.now + 255600 + 60
+    check("  as far ahead as the Shaker's 71 h can run: kept", not T.ReadItemCooldowns())
+    AltStableDB[ME][KEY] = WoW.now + 255600 + 61
+    check("  further (the clock's wrap, #644): cut short", T.ReadItemCooldowns())
     eq("  to now", AltStableDB[ME][KEY], WoW.now)
     WoW.itemCooldowns[15846] = { 900, 400 }
     check("running again after a past expiry", T.ReadItemCooldowns())
