@@ -136,6 +136,13 @@ check("  the quests Questie now leaves out on Forever are gone (Kum'isha, Betray
 check("  936 is counted now, in Orgrimmar", Q[936] ~= nil and Q[936][1] == 1637 and Q[936][6] == 0)
 eq("  The Missing Scholar is any Alliance race's (trace data), not race 95's alone",
    Q[92849] and Q[92849][4], D.FACTION_MASK.Alliance)
+-- Cenarion Aid (8254) leads to Of Coursers We Know (8255): QuestieDB 1.1.11 points
+-- it at itself, overrides.lua's links set 8255 back (Codex review of #655).
+do
+    local priest = P("Alliance", 1, 5, 50)
+    eq("  Cenarion Aid open for a priest who did neither", M.ClosedWhy(8254, priest, {}), nil)
+    check("  missed once Of Coursers We Know is done without it", M.ClosedWhy(8254, priest, Set(8255)) ~= nil)
+end
 check("  the old Khan quests Questie blacklists on Forever are gone", Q[1374] == nil and Q[1380] == nil
       and Q[1381] == nil)
 check("  1375, blacklisted since, stays only as a row the rules look at", Q[1375] ~= nil and Q[1375][6] == 2)
@@ -991,7 +998,7 @@ do
     local before = M.Count(P("Alliance", 1, 8, 60), masq).c
     eq("Onyxia's Lair counts nothing for a mage, the chain done", before[ony], nil)
     check("  Stormwind still counts The Great Masquerade's step", before[1519] and before[1519][1] >= 1)
-    eq("  D.VERSION is the one the table shipped with", D.VERSION, "89ae87ad")
+    eq("  D.VERSION is the one the table shipped with", D.VERSION, "e8a887af")
 
     -- The tab: a character with a local done set and a synced one.
     local AG, SG = "Player-487-AAAA0001", "Player-487-AAAA0002"

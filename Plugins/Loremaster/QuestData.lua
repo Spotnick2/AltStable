@@ -25,7 +25,7 @@ local D = {}
 AltStable.LoremasterData = D
 D.SOURCE = { questiedb = "1.1.11", commit = "3544060832c89501431f34cad50f08a036cb137c", build = "1.60.1.70959" }
 D.CLASS_KEY = -9999
-D.VERSION = "89ae87ad"
+D.VERSION = "e8a887af"
 D.RACE_MASK={[1]=1,[2]=2,[3]=4,[4]=8,[5]=16,[6]=32,[7]=64,[8]=128,[9]=256,[10]=512,[11]=1024,[22]=2097152,[24]=8388608,[25]=16777216,[26]=33554432,[95]=4294967296,[96]=8589934592}
 D.FACTION_MASK={Alliance=4294967373,Horde=8589934770}
 D.ZONES={
@@ -3102,7 +3102,7 @@ D.QUESTS={
 [8251]={-9999,nil,50,0,128,0,"Magic Dust",0,nil,nil,nil,0,8252,0,0},
 [8252]={-9999,nil,50,0,128,0,"The Siren's Coral",0,nil,{8251},nil,0,8253,0,0},
 [8253]={-9999,nil,50,0,128,0,"Destroy Morphaz",0,nil,{8252},nil,0,0,0,0},
-[8254]={-9999,nil,50,0,16,0,"Cenarion Aid",0,nil,nil,nil,8254,8254,0,0},
+[8254]={-9999,nil,50,0,16,0,"Cenarion Aid",0,nil,nil,nil,8255,8255,0,0},
 [8255]={-9999,nil,50,0,16,0,"Of Coursers We Know",0,nil,nil,nil,0,8256,0,0},
 [8256]={-9999,nil,50,0,16,0,"The Ichor of Undeath",0,nil,{8255},nil,0,8257,0,0},
 [8257]={-9999,nil,50,0,16,0,"Blood of Morphaz",0,nil,{8256},nil,0,0,0,0},

@@ -11,6 +11,15 @@ return {
         [98897] = 49, -- Darkspear Islands Clash, the 40-49 bracket
     },
 
+    -- Link fields QuestieDB gets wrong, by quest: any of breadcrumbForQuestId,
+    -- nextQuestInChain, parentQuest. They apply to both factions' reads.
+    links = {
+        -- Cenarion Aid (priest): QuestieDB 1.1.11 points its breadcrumb and next quest at
+        -- itself. It is the breadcrumb to Of Coursers We Know (8255), which no longer needs
+        -- it, and can't be taken once 8255 is done (questing.wiki, Codex review of #655).
+        [8254] = { breadcrumbForQuestId = 8255, nextQuestInChain = 8255 },
+    },
+
     -- Quests left out entirely (not in the game on Forever, though QuestieDB lists them).
     exclude = {
     },
