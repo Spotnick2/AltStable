@@ -495,7 +495,9 @@ end
 --   * an expiry already past is kept as it is (the toast's de-duplication keys
 --     on it);
 --   * the item not in the bags (sold, banked): a running cooldown stays, one
---     that is over goes, so nothing lists a Shaker that is gone.
+--     that is over goes, so nothing lists a Shaker that is gone;
+--   * a running one read as not running ends only when a second reading, 30 s
+--     on, agrees (CD.ZeroReading, #653).
 -- A read that fails, a secret, or a count that can't be read changes nothing.
 local function ReadItemCooldowns()
     local guid = UnitGUID and UnitGUID("player")
@@ -518,12 +520,18 @@ local function ReadItemCooldowns()
                 local s, d = ItemCooldown(ic.item)
                 if s then
                     local left = AltStable.API.CooldownLeft(s, d)   -- the clock's wrap (#644)
+                    local CD = AltStable.Cooldowns
                     if left > 0 then
+                        CD.TimeLeftRead(guid, key)
                         local expiry = math.floor(now + left + 0.5)
                         if not held or held <= now or math.abs(held - expiry) > 60 then
                             char[key] = expiry; changed = true
                         end
-                    elseif not held or held > now then
+                    elseif not held then
+                        char[key] = now; changed = true
+                    elseif held > now and CD.ZeroReading(guid, key, now, ReadItemCooldowns) then
+                        -- Read twice, 30 s apart: one zero right after a
+                        -- login isn't believed (#653).
                         char[key] = now; changed = true
                     end
                 end
