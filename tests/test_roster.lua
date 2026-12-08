@@ -1323,6 +1323,7 @@ do
     -- The toggle: where the views want different widths, the window glides
     -- (AnimateWindowChange) to the new one; where they agree, only a redraw.
     AltStableCutoutManifest = {}
+    T.Activate(main)   -- the grid, no portrait: 820 asked for
     local animated = 0
     local heldAnim = AltStable.AnimateWindowChange
     AltStable.AnimateWindowChange = function(apply) animated = animated + 1; apply() end
@@ -1335,14 +1336,22 @@ do
     RP.ToggleView()
     eq("scene -> grid: back to the narrow one", table.concat(calls, ","), "pref " .. RP.COMPACT_PANEL_W .. ",floor")
     eq("  the grid again", AltStableConfig.rosterView, "grid")
+    -- A portrait shown since then (Show Hidden on, a capture): both views now
+    -- want 1,040, but the tab last asked for 820 (Codex review of #648).
     AltStableCutoutManifest = { [someone or "x"] = { file = "x.tga", w = 100, h = 512, texw = 128, texh = 512 } }
     calls, animated = {}, 0
     RP.ToggleView()
-    eq("with a portrait both views want the same width: no glide", animated, 0)
+    eq("a portrait since the grid opened: the scene still gets its width", table.concat(calls, ","),
+       "pref " .. RP.PREFERRED_PANEL_W .. ",floor")
+    eq("  through the glide", animated, 1)
+    calls, animated = {}, 0
+    RP.ToggleView()
+    eq("with a portrait both views want the width asked for: no glide", animated, 0)
     eq("  no new size", #calls, 0)
-    eq("  the view still changes", AltStableConfig.rosterView, "scene")
+    eq("  the view still changes", AltStableConfig.rosterView, "grid")
     AltStable.AnimateWindowChange = nil
     AltStableCutoutManifest = {}
+    RP.ToggleView()   -- to the scene: 1,040 already asked for
     calls = {}
     RP.ToggleView()
     eq("without the animator the size still moves", table.concat(calls, ","), "pref " .. RP.COMPACT_PANEL_W .. ",floor")
@@ -1352,6 +1361,35 @@ do
     btn:GetScript("OnClick")(btn)
     eq("the Scene button is that toggle", AltStableConfig.rosterView, "scene")
     check("  sizes and all", #calls > 0)
+
+    -- A portrait past the 24-card cap is never drawn (Codex review of #648):
+    -- the grid is still compact, and opens narrow.
+    local heldDB = AltStableDB
+    AltStableDB = {}
+    for i = 1, 25 do
+        local guid = ("cap-%02d"):format(i)
+        AltStableDB[guid] = { guid = guid, name = ("Cap %02d"):format(i), class = "WARRIOR",
+                              realm = "R", level = 61 - i, race = "Human" }
+    end
+    AltStableCutoutManifest = { ["cap-25"] = { file = "x.tga", w = 100, h = 512, texw = 128, texh = 512 } }
+    AltStableConfig.rosterView = "grid"
+    calls = {}
+    T.Activate(main)
+    eq("a portrait only past the cap: the grid opens narrow", tostring(calls[1]), "pref " .. RP.COMPACT_PANEL_W)
+    local pnl = T.Panel()
+    local heldW, heldH = pnl.GetWidth, pnl.GetHeight
+    pnl.GetWidth, pnl.GetHeight = function() return 1040 end, function() return 560 end
+    T.Refresh()
+    local c1
+    for _, c in ipairs(T.Cards()) do if c:IsShown() then c1 = c; break end end
+    check("  and its cards are compact", c1 and c1:GetHeight() <= c1:GetWidth() + 28 + 0.01,
+          c1 and ("%.1f x %.1f"):format(c1:GetWidth(), c1:GetHeight()))
+    AltStableCutoutManifest = { ["cap-01"] = { file = "x.tga", w = 100, h = 512, texw = 128, texh = 512 } }
+    calls = {}
+    T.Activate(main)
+    eq("  one on a drawn card: the wide window", tostring(calls[1]), "pref " .. RP.PREFERRED_PANEL_W)
+    pnl.GetWidth, pnl.GetHeight = heldW, heldH
+    AltStableDB = heldDB
 
     AltStableConfig.rosterView, AltStableCutoutManifest = heldView, heldManifest
     AltStable.RequestPluginSize, AltStable.EnsureWindowMinSize = heldReq, heldMin

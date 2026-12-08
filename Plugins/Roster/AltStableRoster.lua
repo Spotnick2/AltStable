@@ -607,6 +607,17 @@ local function CharactersFor(view)
                           AltStable.IsShowingHidden and AltStable.IsShowingHidden() or false)
 end
 
+-- Whether a card the grid draws has a portrait (#647): the cards it sizes and
+-- the window it asks for go by these, not by everyone. A portrait past the
+-- 24-card cap is never drawn, so it must not stop compact cards (Codex review
+-- of #648). The hint's "N of M have a portrait" still counts everyone.
+local function GridHasPortrait()
+    for _, c in ipairs(CharactersFor("grid")) do
+        if CutoutFor(c) then return true end
+    end
+    return false
+end
+
 
 ------------------------------------------------------------
 -- The character detail view (#91)
@@ -3035,7 +3046,7 @@ function Roster.Refresh()
     local panelW, panelH = panel:GetWidth(), panel:GetHeight()
     local function Fit(hintH)
         -- Nobody with a portrait: compact cards (#647).
-        local cols, rows, cardW, cardH = GridFor(panelW, panelH, #chars, hintH, withArt == 0)
+        local cols, rows, cardW, cardH = GridFor(panelW, panelH, #chars, hintH, not GridHasPortrait())
         local fits = cols * rows
         return cols, rows, cardW, cardH, fits, math.min(fits, #chars)
     end
@@ -3172,32 +3183,34 @@ local PREFERRED_PANEL_W = 1040
 local COMPACT_PANEL_W = 820
 Roster.PREFERRED_PANEL_W, Roster.COMPACT_PANEL_W = PREFERRED_PANEL_W, COMPACT_PANEL_W
 
-local function AnyPortrait()
-    for _, c in ipairs(AllCharacters(AltStable.IsShowingHidden and AltStable.IsShowingHidden() or false)) do
-        if CutoutFor(c) then return true end
-    end
-    return false
-end
-
 local function PanelWFor(view)
-    if view == "grid" and not AnyPortrait() then return COMPACT_PANEL_W end
+    if view == "grid" and not GridHasPortrait() then return COMPACT_PANEL_W end
     return PREFERRED_PANEL_W
 end
 function Roster.PreferredPanelW() return PanelWFor(View()) end
 
--- Grid <-> Scene. Where the two want the same width, a plain redraw; where
--- they don't, the window glides to the new one and its relayout redraws.
+-- The width the tab last asked for. The toggle compares its target with THIS,
+-- not with what the current view would want now: a portrait shown since the
+-- tab opened (Show Hidden turned on) changes that answer, and the scene stayed
+-- at the grid's 820 (Codex review of #648).
+local function RequestWidth(w)
+    Roster.requestedW = w
+    if AltStable.RequestPluginSize then AltStable.RequestPluginSize(w) end
+end
+
+-- Grid <-> Scene. Where the target is the width already asked for, a plain
+-- redraw; where not, the window glides to it and its relayout redraws.
 function Roster.ToggleView()
     local to = View() == "scene" and "grid" or "scene"
     local w = PanelWFor(to)
-    if w == PanelWFor(View()) then
+    if w == (Roster.requestedW or PanelWFor(View())) then
         AltStable.SetConfigValue("rosterView", to)
         Roster.Refresh()
         return
     end
     local function apply()
         AltStable.SetConfigValue("rosterView", to)
-        if AltStable.RequestPluginSize then AltStable.RequestPluginSize(w) end
+        RequestWidth(w)
         Roster.HoldMinSize()
     end
     if AltStable.AnimateWindowChange then AltStable.AnimateWindowChange(apply)
@@ -3205,7 +3218,7 @@ function Roster.ToggleView()
 end
 
 function Roster.Activate(mainFrame)
-    if AltStable.RequestPluginSize then AltStable.RequestPluginSize(Roster.PreferredPanelW()) end
+    RequestWidth(Roster.PreferredPanelW())
     Roster.HoldMinSize()
     BuildPanel(mainFrame)
     HookRefresh()
