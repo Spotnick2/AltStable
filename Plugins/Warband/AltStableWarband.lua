@@ -792,13 +792,14 @@ do
         return keep
     end
 
-    -- "<id>:<item>,<n>,<x>[,<r>]" joined by "/", by ID. Without `returns`, the
-    -- returned entries stay out (the sender's mail setting is off, as the outbox).
-    local function EncodeAuctions(list, returns)
+    -- "<id>:<item>,<n>,<x>[,<r>]" joined by "/", by ID. The returns ride
+    -- whatever the sender's mail setting: a relay with it off would otherwise
+    -- send the list without them under the same stamp, and a peer holding a
+    -- return would take that for "none" (Codex review of #651). Each reader's
+    -- own setting decides whether a return shows.
+    local function EncodeAuctions(list)
         local sorted = {}
-        for _, e in ipairs(type(list) == "table" and list or {}) do
-            if returns or not e.r then sorted[#sorted + 1] = e end
-        end
+        for _, e in ipairs(type(list) == "table" and list or {}) do sorted[#sorted + 1] = e end
         table.sort(sorted, function(a, b) return a.id < b.id end)
         local parts = {}
         for _, e in ipairs(sorted) do
@@ -859,11 +860,33 @@ do
         return true
     end
 
+    -- An open Search or Warband tab drops an auction when its time is up, not
+    -- at the next unrelated change (Codex review of #651): one timer at the
+    -- soonest end any record holds, armed again after every change.
+    local expiryTimer
+    local function ArmExpiry()
+        if expiryTimer then expiryTimer:Cancel(); expiryTimer = nil end
+        local now, soonest = time(), nil
+        for _, wb in pairs(AltStableWarbandDB) do
+            for _, e in ipairs(type(wb) == "table" and type(wb.ah) == "table" and wb.ah or {}) do
+                if not e.r and e.x and e.x > now and (not soonest or e.x < soonest) then soonest = e.x end
+            end
+        end
+        if not soonest then return end
+        expiryTimer = C_Timer.NewTimer(soonest - now + 1, function()
+            expiryTimer = nil
+            if AltStable.NotifyItemDataChanged then AltStable.NotifyItemDataChanged() end
+            if AT_WB.isActive and AT_WB.RequestRefresh then AT_WB.RequestRefresh() end
+            ArmExpiry()
+        end)
+    end
+
     local function CommitAuctions(guid, db, list, now)
         db.ah = (#list > 0) and list or nil
         db.ahStamp = now
         Restamp(db)
         Touch(guid)
+        ArmExpiry()
     end
 
     -- A complete owned list: its rows, plus the returns still to come in the
@@ -959,6 +982,7 @@ do
     Auctions.Encode, Auctions.Parse, Auctions.Maps = EncodeAuctions, ParseAuctions, AuctionMaps
     Auctions.Scan, Auctions.OnShow, Auctions.OnClosed = ScanAuctions, OnAHShow, OnAHClosed
     Auctions.OnCreated, Auctions.OnCanceled = OnAuctionCreated, OnAuctionCanceled
+    Auctions.ArmExpiry = ArmExpiry
 end
 
 
@@ -1048,7 +1072,7 @@ end
 -- Digits , : / only, and neither holds an older client's first match, which
 -- all sit before them. Taken by their own stamp, as the outbox: absent, 0,
 -- older than held or malformed, what is held stays; a dated empty |a= is
--- "none on sale". The returns ride only while the sender's mail is on.
+-- "none on sale". The returns ride whatever the sender's mail setting.
 ------------------------------------------------------------
 
 -- Parse "id,count;id,count" into { [id]=count }. Returns nil on any malformed
@@ -1152,7 +1176,7 @@ local function SerializePlayer(guid, sinceTS)
     if bv then blob = blob .. "|bv=" .. EncodeMap(bv) end
     if kv then blob = blob .. "|kv=" .. EncodeMap(kv) end
     if db.ahStamp then
-        blob = blob .. "|at=" .. db.ahStamp .. "|a=" .. Auctions.Encode(db.ah, MailOn())
+        blob = blob .. "|at=" .. db.ahStamp .. "|a=" .. Auctions.Encode(db.ah)
     end
     return blob
 end
@@ -1292,7 +1316,7 @@ local function DeserializePlayer(guid, blob)
        and mapsEqual(existing.mail, mail)
        and existing.outboxStamp == outboxStamp and EncodeOutbox(existing.outbox) == EncodeOutbox(outbox)
        and sameDetail("bags", bagsV) and sameDetail("bank", bankV) and sameDetail("mail", mailV)
-       and existing.ahStamp == ahStamp and Auctions.Encode(existing.ah, true) == Auctions.Encode(ah, true) then
+       and existing.ahStamp == ahStamp and Auctions.Encode(existing.ah) == Auctions.Encode(ah) then
         return
     end
 
@@ -1309,6 +1333,7 @@ local function DeserializePlayer(guid, blob)
 
     local db = GetDB(guid)
     db.ah, db.ahStamp = ah, ahStamp
+    if ah ~= (existing and existing.ah) then Auctions.ArmExpiry() end
     db.bags = bags
     db.bank = bank
     db.bagsStamp = bagsStamp
@@ -3375,6 +3400,7 @@ local function BootstrapPlugin()
         if not hasData then AltStable.ResetPeerWatermarks() end
     end
 
+    Auctions.ArmExpiry()         -- the auctions held, for the open views (#505)
     C_Timer.After(3, ScanBags)   -- prime our own bags after the login event storm
 end
 

@@ -242,4 +242,3 @@ Probe:Steps("gbank", {
       run = function() local r = Read("after the close"); return true, r.numTabs, r.current end },
     { text = "Done. /reload so the results are saved.", reload = true },
 })
-

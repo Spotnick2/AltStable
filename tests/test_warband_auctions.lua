@@ -15,9 +15,10 @@
 --   * sync: |at= and |a= come last and hide from an older client's first
 --     matches; taken by their own stamp; absent, older, never read or
 --     malformed keeps what is held; a dated empty list clears; the returns
---     ride only with the sender's mail on; a newer stamp is "advanced";
+--     ride whatever the sender's mail setting; a newer stamp is "advanced";
 --   * shown: the item counts, the tooltip (its icon and its stale note), the
---     grid, the hover's key and ItemMapsFor (Search, the Bags tooltip).
+--     grid, the hover's key and ItemMapsFor (Search, the Bags tooltip); an
+--     open view is told when an auction's time is up.
 ------------------------------------------------------------
 
 dofile("tests/wow_stubs.lua")
@@ -114,6 +115,9 @@ eq("  and when it ends", entry(1001) and entry(1001).x, t0 + 7190)
 eq("  stamped with the read", mine().ahStamp, t0)
 eq("  which moves the record's watermark", mine().stamp, t0)
 eq("on the auction house in the item maps", at(maps().ah, CLOTH), 4)
+local armed = false
+for _, t in ipairs(WoW.timers) do if t.delay == 7191 then armed = true end end
+check("  and a timer waits for its end", armed)
 
 WoW.now = WoW.now + 1
 owned = { row(1001, CLOTH, 4, 7188), row(1002, SWORD, 1, 7188, nil, "|Hitem:5571|h[x]|h") }
@@ -257,11 +261,9 @@ WoW.fire("AUCTION_HOUSE_CLOSED")
 resetDB()
 local A = T.Auctions
 eq("encode: by ID, a return with its time", A.Encode({ { id = 9, item = 2, n = 1, x = 50, r = 40 },
-                                                         { id = 3, item = 7, n = 5, x = 60 } }, true),
+                                                         { id = 3, item = 7, n = 5, x = 60 } }),
    "3:7,5,60/9:2,1,50,40")
-eq("  without the returns when asked", A.Encode({ { id = 9, item = 2, n = 1, x = 50, r = 40 },
-                                                  { id = 3, item = 7, n = 5, x = 60 } }, false), "3:7,5,60")
-eq("parse: back again", A.Encode(A.Parse("9:2,1,50,40/3:7,5,60"), true), "3:7,5,60/9:2,1,50,40")
+eq("parse: back again", A.Encode(A.Parse("9:2,1,50,40/3:7,5,60")), "3:7,5,60/9:2,1,50,40")
 eq("  empty is none", #A.Parse(""), 0)
 eq("  a zero count is malformed", A.Parse("3:7,0,60"), nil)
 eq("  so is an ID twice", A.Parse("3:7,1,60/3:7,1,60"), nil)
@@ -284,8 +286,8 @@ eq("an older reader's s= is the stamp", tonumber(blob:match("s=(%d+)")), NOW - 1
 eq("  its b= the bags", blob:match("b=([^|]*)"), "2589,4")
 eq("  its k= the bank", blob:match("k=([^|]*)"), "")
 AltStableConfig.warbandMail = false
-check("the returns stay home with the sender's mail off", not T.SerializePlayer(ME):find("/12:", 1, true),
-      T.SerializePlayer(ME))
+check("the returns ride with the sender's mail off too (a relay must not blank them)",
+      T.SerializePlayer(ME):find("/12:", 1, true), T.SerializePlayer(ME))
 AltStableConfig.warbandMail = nil
 AltStableWarbandDB[ME].ah, AltStableWarbandDB[ME].ahStamp = nil, nil
 check("never read: no auction fields", not T.SerializePlayer(ME):find("|at=", 1, true))
@@ -374,5 +376,22 @@ eq("the tooltip's groups count it", split.sideTotal, 2)
 -- Professions' reagents: an auctioned item can't be crafted with.
 local _, hs = T.CountItem(2589)
 eq("the holder's bags and bank stay what they are", (hs[1].bags or 0) + (hs[1].bank or 0), 0)
+
+-- An open view hears when an auction's time is up (Codex review of #651).
+local notified = 0
+local heldNotify = AltStable.NotifyItemDataChanged
+AltStable.NotifyItemDataChanged = function() notified = notified + 1 end
+WoW.timers = {}
+local bah = AltStableWarbandDB[B].ah
+bah[#bah + 1] = { id = 7, item = 1, n = 1, x = NOW + 10, r = NOW }   -- a return: nothing to wait for
+A.ArmExpiry()
+eq("one timer, at the auction's end", #WoW.timers == 1 and WoW.timers[1].delay, NOW + 999 - WoW.now + 1)
+A.ArmExpiry()
+eq("  armed again, still one", #WoW.timers, 1)
+WoW.now = NOW + 1000
+WoW.flushTimers()
+eq("  the open views told once it has run out", notified, 1)
+eq("  and nothing left to wait for", #WoW.timers, 0)
+AltStable.NotifyItemDataChanged = heldNotify
 
 WoW.finish("test_warband_auctions", passed, failed)
