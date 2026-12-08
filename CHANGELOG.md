@@ -1,5 +1,51 @@
 # Changelog
 
+## v1.24.0 - 2026-12-08
+
+The **Recipe Book** now says where a recipe is made and with what: the **station** (Anvil, Loom,
+Alchemy Lab...), the **tools**, and what the recipe does. The **Armory**'s cards are compact when
+you have no portraits, and the Gear tab's icons are the right way up. Built for client
+1.60.1.71309, the live build. v1.24.0 syncs with everything v1.23.0 does.
+
+### AltStable Companion
+
+The Armory's character portraits come from **AltStable Companion**, a free Windows app that turns
+your `/alts portrait` captures into the transparent cutouts the scene draws (and can enhance them).
+It can also keep your characters in a Google Sheet in your own Google Drive. Get it from
+[AltStable Companion releases](https://github.com/Spotnick2/AltStableCompanion/releases).
+**Companion v1.4.0** is the current version.
+
+### New
+
+- **Station, tools and description in the Recipe Book**
+  ([#642](https://github.com/Spotnick2/AltStable/issues/642)). Click a recipe and its pane starts
+  with what the recipe does (an enchant's or a smelt's text, in your language), then where it's
+  made and the tools it needs. Hovering a recipe shows the station and tools too. Forever has its
+  own stations besides the Anvil and the Forge: the Sewing Machine, Spinning Wheel, Iron Oven,
+  Anarchist's Workbench and Fermenter. Thanks to the guildmate who asked.
+  - **Show a recipe's station, tools and description in the Recipe Book**, in Options > General,
+    turns them off.
+
+### Changed
+
+- **Compact Armory cards** ([#647](https://github.com/Spotnick2/AltStable/issues/647)). When none
+  of the cards shown has a portrait, they're short class plates instead of tall bars stretched to
+  the window's height, and the card view opens at a normal width. A portrait on any card shown
+  keeps the full-height cards and the wider window, and the scene always uses the wider window.
+  Thanks to the player who asked on CurseForge.
+
+### Fixed
+
+- **The Gear tab's column icons were upside down**
+  ([#641](https://github.com/Spotnick2/AltStable/issues/641)): the helmet, boots, neck chain and
+  bow, in every version so far. Thanks to the player who spotted it on CurseForge.
+- **A Salt Shaker or Dedicated Study cooldown could read 50 days**
+  ([#644](https://github.com/Spotnick2/AltStable/issues/644)) after the computer was restarted
+  while it was running. It reads the real time left again, and a wrong one already saved is set
+  right at the next read: Dedicated Study when the character logs in, the Salt Shaker when the
+  character is played with the Shaker in its bags. Thanks to the player who reported it on
+  CurseForge.
+
 ## v1.23.0 - 2026-12-07
 
 A **new sidebar**: the tabs in two groups, **Core** and **Plugins**, each opened or closed with a
