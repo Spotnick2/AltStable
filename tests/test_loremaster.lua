@@ -128,8 +128,21 @@ eq("past the cap: 98895 missed at 40", (M.ClosedWhy(98895, P("Alliance", 1, 8, 4
 eq("  at 39 still open", (M.ClosedWhy(98895, P("Alliance", 1, 8, 39), {})), nil)
 eq("a done quest is never closed", (M.ClosedWhy(4022, A30, Set(4022, 4023))), nil)
 
--- The data from QuestieDB 1.1.6 and Questie's lists of 2026-11-27 (#472, #552).
-eq("#552: the data is QuestieDB 1.1.6's", D.SOURCE.questiedb, "1.1.6")
+-- The data from QuestieDB 1.1.11 and Questie 12.18.0 (#472, #552, #652).
+eq("#652: the data is QuestieDB 1.1.11's", D.SOURCE.questiedb, "1.1.11")
+check("  the quests Questie now leaves out on Forever are gone (Kum'isha, Betrayed, the NYI ones)",
+      Q[2521] == nil and Q[2522] == nil and Q[3504] == nil and Q[5707] == nil and Q[5708] == nil
+      and Q[5709] == nil)
+check("  936 is counted now, in Orgrimmar", Q[936] ~= nil and Q[936][1] == 1637 and Q[936][6] == 0)
+eq("  The Missing Scholar is any Alliance race's (trace data), not race 95's alone",
+   Q[92849] and Q[92849][4], D.FACTION_MASK.Alliance)
+-- Cenarion Aid (8254) leads to Of Coursers We Know (8255): QuestieDB 1.1.11 points
+-- it at itself, overrides.lua's links set 8255 back (Codex review of #655).
+do
+    local priest = P("Alliance", 1, 5, 50)
+    eq("  Cenarion Aid open for a priest who did neither", M.ClosedWhy(8254, priest, {}), nil)
+    check("  missed once Of Coursers We Know is done without it", M.ClosedWhy(8254, priest, Set(8255)) ~= nil)
+end
 check("  the old Khan quests Questie blacklists on Forever are gone", Q[1374] == nil and Q[1380] == nil
       and Q[1381] == nil)
 check("  1375, blacklisted since, stays only as a row the rules look at", Q[1375] ~= nil and Q[1375][6] == 2)
@@ -197,20 +210,26 @@ eq("  in the total too, with the follow-up the done pre-quest opens", r.c[12] an
 r = Only(P("Horde", 2, 8, 30))
 eq("Horde mage: Open, Horde only and its follow-up", r.c[12] and r.c[12][2], 3)
 
--- Prerequisites through the whole chain (#429), on the shipped data: 92849 is
--- race 95 only, 92850 needs it (race 95 only too since QuestieDB 1.1.6, #552),
--- 99260 (Alliance) needs 92850.
+-- Prerequisites through the whole chain (#429). The shipped chain this was
+-- found on (92849 -> 92850 -> 99260, The Missing Scholar) opened to every
+-- Alliance race in QuestieDB 1.1.11 (#652), so its shape is kept here: a race
+-- 95 start, a race 95 step needing it, an Alliance end needing the step.
 do
     local human, skyborne = P("Alliance", 1, 8, 30), P("Alliance", 95, 8, 30)
-    check("#429: a Human can't take 92849", not M.Eligible(Q[92849], human, {}))
-    check("  nor 92850 after it", not M.Eligible(Q[92850], human, {}))
-    check("  nor 99260 two steps on", not M.Eligible(Q[99260], human, {}))
-    check("  a race-95 character can take all three", M.Eligible(Q[92849], skyborne, Set(92727))
-          and M.Eligible(Q[92850], skyborne, {}) and M.Eligible(Q[99260], skyborne, {}))
-    check("  a done 92850 counts as met: 99260 opens for a Human who did it",
-          M.Eligible(Q[99260], human, Set(92850)))
-    check("  but a done 92849 alone doesn't: 92850 stays race 95's",
-          not M.Eligible(Q[92850], human, Set(92849)) and not M.Eligible(Q[99260], human, Set(92849)))
+    local R95, ALLY = D.RACE_MASK[95], D.FACTION_MASK.Alliance
+    Q[9100201] = { 16593, nil, 4, R95,  0, 0, "Race 95 start", 0, nil, { 92727 } }
+    Q[9100202] = { 16593, nil, 4, R95,  0, 0, "Race 95 step",  0, nil, { 9100201 } }
+    Q[9100203] = { 16593, nil, 5, ALLY, 0, 0, "Alliance end",  0, nil, { 9100202 } }
+    check("#429: a Human can't take the race 95 start", not M.Eligible(Q[9100201], human, {}))
+    check("  nor the step after it", not M.Eligible(Q[9100202], human, {}))
+    check("  nor the Alliance end two steps on", not M.Eligible(Q[9100203], human, {}))
+    check("  a race-95 character can take all three", M.Eligible(Q[9100201], skyborne, Set(92727))
+          and M.Eligible(Q[9100202], skyborne, {}) and M.Eligible(Q[9100203], skyborne, {}))
+    check("  a done step counts as met: the end opens for a Human who did it",
+          M.Eligible(Q[9100203], human, Set(9100202)))
+    check("  but a done start alone doesn't: the step stays race 95's",
+          not M.Eligible(Q[9100202], human, Set(9100201)) and not M.Eligible(Q[9100203], human, Set(9100201)))
+    for id = 9100201, 9100203 do Q[id] = nil end
     -- A cycle (A needs B and a Horde-only one, B needs A, C needs B, Z needs
     -- A): for a Human A is impossible, so B, C and Z are too, whichever is
     -- asked first. Asking Z first walks Z, A, B, back to A: B leans on A while
@@ -557,15 +576,16 @@ check("  with no profession row at all, the header stays, n = 0", pg and pg.n ==
 L.SetFilter("all")
 
 -- A row whose quests count only once done (Codex review of #539): a level-60
--- human can take Mechanical Romance (84137), yet Other, the row of quests
+-- human can take Bloom of the Heavens (98208), yet Other, the row of quests
 -- QuestieDB files nowhere (all "unsure"), is not counted, so not listed, until
 -- one is done - hence "counted", not "can take". (Craftsman's Writs was the
--- example until QuestieDB 1.1.6 made the writs repeatable, #552.)
+-- example until QuestieDB 1.1.6 made the writs repeatable, #552; Mechanical
+-- Romance until 1.1.11 filed it in Tanaris, #652.)
 local OTHER = 0
 local human60 = { faction = "Alliance", race = 1, class = 1, level = 60 }
-check("a level-60 human may take a zoneless quest", M.Eligible(D.QUESTS[84137], human60, {}))
+check("a level-60 human may take a zoneless quest", M.Eligible(D.QUESTS[98208], human60, {}))
 check("  yet Other is not counted before one is done", M.Count(human60, {}).c[OTHER] == nil)
-check("  and is once one is", M.Count(human60, { [84137] = true }).c[OTHER] ~= nil)
+check("  and is once one is", M.Count(human60, { [98208] = true }).c[OTHER] ~= nil)
 local otherCol = { guid = "Player-1-W", snap = { faction = "Alliance", race = 1, class = 1, level = 60,
     c = { [ALCHEMY] = { 0, 1 } } } }
 L.SetFilter("other")
@@ -978,7 +998,7 @@ do
     local before = M.Count(P("Alliance", 1, 8, 60), masq).c
     eq("Onyxia's Lair counts nothing for a mage, the chain done", before[ony], nil)
     check("  Stormwind still counts The Great Masquerade's step", before[1519] and before[1519][1] >= 1)
-    eq("  D.VERSION is the one the table shipped with", D.VERSION, "9f8a2191")
+    eq("  D.VERSION is the one the table shipped with", D.VERSION, "e8a887af")
 
     -- The tab: a character with a local done set and a synced one.
     local AG, SG = "Player-487-AAAA0001", "Player-487-AAAA0002"

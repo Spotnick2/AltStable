@@ -363,7 +363,10 @@ for _, id in ipairs(allIds) do
             for _, f in ipairs({ "requiredLevel", "requiredRaces", "requiredClasses", "exclusiveTo",
                                  "preQuestSingle", "preQuestGroup", "breadcrumbForQuestId", "parentQuest",
                                  "nextQuestInChain", "availableUntilCompleted" }) do
-                local handled = (horde and LINK_SET[f] and not sameFaction) or OVR.knownDifferences[id] == f
+                -- One field by name, or several as a set ({ field = true, ... }).
+                local known = OVR.knownDifferences[id]
+                local handled = (horde and LINK_SET[f] and not sameFaction) or known == f
+                                or (type(known) == "table" and known[f] == true)
                 if not handled and Serialize(other[f]) ~= Serialize((not sameFaction and horde or q)[f]) then
                     Report("profile difference: quest %d field %s in %s (%s vs %s)", id, f, pkey,
                         Serialize(other[f]), Serialize(q[f]))
@@ -479,15 +482,23 @@ end
 local lines = {}
 -- A quest's links, fields 9-15 (and the Horde ones, field 16): exclusiveTo, preSingle,
 -- preGroup (signed), breadcrumbFor, next, parent, until.
-local function Links(q)
+local function Links(q, id)
+    local fix = OVR.links[id] or {}
+    local function field(f) return fix[f] or q[f] or 0 end
     local preGroup = nil
     if type(q.preQuestGroup) == "table" then
         preGroup = {}
         for _, v in ipairs(q.preQuestGroup) do preGroup[#preGroup + 1] = v end
         if #preGroup == 0 then preGroup = nil end
     end
+    -- A quest that leads to itself is a data error (8254 in QuestieDB 1.1.11): fix it in
+    -- overrides.lua's links.
+    for _, f in ipairs({ "breadcrumbForQuestId", "nextQuestInChain", "parentQuest" }) do
+        if field(f) == id then Report("self link: quest %d field %s points at itself", id, f) end
+    end
     return ("%s,%s,%s,%d,%d,%d,%d"):format(List(Ids(q.exclusiveTo)), List(Ids(q.preQuestSingle)), List(preGroup),
-        q.breadcrumbForQuestId or 0, q.nextQuestInChain or 0, q.parentQuest or 0, q.availableUntilCompleted or 0)
+        field("breadcrumbForQuestId"), field("nextQuestInChain"), field("parentQuest"),
+        q.availableUntilCompleted or 0)
 end
 
 local function Row(id, e, flags)
@@ -498,7 +509,7 @@ local function Row(id, e, flags)
     lines[#lines + 1] = ("[%d]={%s,%s,%d,%.0f,%d,%d,%q,%d,%s%s},"):format(
         id, e and tostring(e.key) or "nil", e and e.hordeKey and tostring(e.hordeKey) or "nil",
         q.requiredLevel or 0, q.requiredRaces or 0, q.requiredClasses or 0, flags, q.name or "",
-        maxLevel, Links(q), e and e.horde and (",{" .. Links(e.horde) .. "}") or "")
+        maxLevel, Links(q, id), e and e.horde and (",{" .. Links(e.horde, id) .. "}") or "")
 end
 
 local ids = {}
