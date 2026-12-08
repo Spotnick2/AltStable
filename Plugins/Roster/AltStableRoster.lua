@@ -505,7 +505,9 @@ end
 -- How many columns fit, how big each card is, and how many rows that needs.
 -- Pure arithmetic, so it is testable without a frame: the layout bug that put
 -- cards over the sidebar was invisible to every assertion until this existed.
-local function GridFor(panelW, panelH, count, hintH)
+-- `compact` (#647): no card has a portrait, so none is stretched to the
+-- panel's height - each stays about square, a class plate and its name.
+local function GridFor(panelW, panelH, count, hintH, compact)
     if count <= 0 then return 0, 0, 0, 0 end
     hintH = hintH or 18
     panelW = math.max(panelW or 0, MIN_CARD_W + PAD_X * 2)
@@ -528,7 +530,10 @@ local function GridFor(panelW, panelH, count, hintH)
         rows = rows - 1
         cardH = (usableH - CARD_GAP * (rows - 1)) / rows
     end
-    return cols, rows, cardW, math.max(MIN_CARD_H, cardH)
+    cardH = math.max(MIN_CARD_H, cardH)
+    -- cardW is never below MIN_CARD_W, so this never goes under MIN_CARD_H.
+    if compact then cardH = math.min(cardH, cardW + NAME_H) end
+    return cols, rows, cardW, cardH
 end
 
 ------------------------------------------------------------
@@ -600,6 +605,17 @@ local function CharactersFor(view)
     if view == "scene" then return AllCharacters(false) end
     return PickCharacters(MAX_CARDS,
                           AltStable.IsShowingHidden and AltStable.IsShowingHidden() or false)
+end
+
+-- Whether a card the grid draws has a portrait (#647): the cards it sizes and
+-- the window it asks for go by these, not by everyone. A portrait past the
+-- 24-card cap is never drawn, so it must not stop compact cards (Codex review
+-- of #648). The hint's "N of M have a portrait" still counts everyone.
+local function GridHasPortrait()
+    for _, c in ipairs(CharactersFor("grid")) do
+        if CutoutFor(c) then return true end
+    end
+    return false
 end
 
 
@@ -987,11 +1003,7 @@ local function BuildPanel(mainFrame)
     viewBtn:SetSize(VIEW_BTN_W, BAR_H)
     viewBtn:SetPoint("TOPRIGHT", -8, -BAR_TOP)
     viewBtn:SetText("Scene")
-    viewBtn:SetScript("OnClick", function()
-        AltStableConfig = AltStableConfig or {}
-        AltStable.SetConfigValue("rosterView", View() == "scene" and "grid" or "scene")
-        Roster.Refresh()
-    end)
+    viewBtn:SetScript("OnClick", function() Roster.ToggleView() end)
 
     -- The camp switcher (#152): which camp the scene shows, by name.
     campBar = CreateFrame("Frame", nil, panel)
@@ -3033,7 +3045,8 @@ function Roster.Refresh()
     -- cards, so the second fit re-words the "not shown" count too.
     local panelW, panelH = panel:GetWidth(), panel:GetHeight()
     local function Fit(hintH)
-        local cols, rows, cardW, cardH = GridFor(panelW, panelH, #chars, hintH)
+        -- Nobody with a portrait: compact cards (#647).
+        local cols, rows, cardW, cardH = GridFor(panelW, panelH, #chars, hintH, not GridHasPortrait())
         local fits = cols * rows
         return cols, rows, cardW, cardH, fits, math.min(fits, #chars)
     end
@@ -3160,14 +3173,52 @@ function Roster.HoldMinSize()
 end
 
 -- The size the tab opens at (#150): the camp list beside a scene with room for
--- four figures, and the grid at eight cards a row. One size for both views, so
--- switching between them never moves the window. The floor above still holds
+-- four figures, and the grid at eight cards a row. The floor above still holds
 -- when the screen cannot give this much.
+--
+-- A grid with no portrait at all (#647) is compact cards, and the wide window
+-- bought it nothing but a bigger window: it opens at Recipe Book's width. Then
+-- the view toggle moves the window, gliding as Warband's Single/Combined does.
 local PREFERRED_PANEL_W = 1040
-Roster.PREFERRED_PANEL_W = PREFERRED_PANEL_W
+local COMPACT_PANEL_W = 820
+Roster.PREFERRED_PANEL_W, Roster.COMPACT_PANEL_W = PREFERRED_PANEL_W, COMPACT_PANEL_W
+
+local function PanelWFor(view)
+    if view == "grid" and not GridHasPortrait() then return COMPACT_PANEL_W end
+    return PREFERRED_PANEL_W
+end
+function Roster.PreferredPanelW() return PanelWFor(View()) end
+
+-- The width the tab last asked for. The toggle compares its target with THIS,
+-- not with what the current view would want now: a portrait shown since the
+-- tab opened (Show Hidden turned on) changes that answer, and the scene stayed
+-- at the grid's 820 (Codex review of #648).
+local function RequestWidth(w)
+    Roster.requestedW = w
+    if AltStable.RequestPluginSize then AltStable.RequestPluginSize(w) end
+end
+
+-- Grid <-> Scene. Where the target is the width already asked for, a plain
+-- redraw; where not, the window glides to it and its relayout redraws.
+function Roster.ToggleView()
+    local to = View() == "scene" and "grid" or "scene"
+    local w = PanelWFor(to)
+    if w == (Roster.requestedW or PanelWFor(View())) then
+        AltStable.SetConfigValue("rosterView", to)
+        Roster.Refresh()
+        return
+    end
+    local function apply()
+        AltStable.SetConfigValue("rosterView", to)
+        RequestWidth(w)
+        Roster.HoldMinSize()
+    end
+    if AltStable.AnimateWindowChange then AltStable.AnimateWindowChange(apply)
+    else apply(); Roster.Refresh() end
+end
 
 function Roster.Activate(mainFrame)
-    if AltStable.RequestPluginSize then AltStable.RequestPluginSize(PREFERRED_PANEL_W) end
+    RequestWidth(Roster.PreferredPanelW())
     Roster.HoldMinSize()
     BuildPanel(mainFrame)
     HookRefresh()
@@ -3465,6 +3516,7 @@ function Roster._Bootstrap()
             -- the scene" assertion has to look at.
             SceneBarShown = function() return sceneBar and sceneBar:IsShown() end,
             ViewButtonText = function() return viewBtn and viewBtn:GetText() end,
+            ViewButton = function() return viewBtn end,
             Panel = function() return panel end,
             -- The tab's own background, so a test can check this tab agrees
             -- with the others rather than trusting the helper alone.

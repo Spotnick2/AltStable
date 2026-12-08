@@ -246,6 +246,20 @@ do
 end
 
 do
+    -- Compact (#647): no portrait to show, so no card stretched to the panel.
+    local _, rows, cardW, cardH = T.GridFor(1040, 600, 9)
+    local cCols, cRows, cW, cH = T.GridFor(1040, 600, 9, nil, true)
+    check("(the stretched card is tall)", cardH > cardW + 28, ("%.1f x %.1f"):format(cardW, cardH))
+    eq("compact cards keep the columns", cW, cardW)
+    eq("  and the rows", cRows, rows)
+    eq("  and are about square: the plate's width and the name", cH, cW + 28)
+    local _, _, sW, sH = T.GridFor(1040, 180, 9, nil, true)
+    check("  never taller than the panel gives", sH <= sW + 28 and sH >= 96, ("%.1f x %.1f"):format(sW, sH))
+    local _, _, nW, nH = T.GridFor(200, 600, 1, nil, true)
+    check("  nor below the portrait floor on a narrow panel", nH >= 96, tostring(nH))
+end
+
+do
     -- A panel measured before layout reports zero; it must not divide by it.
     local ok = pcall(T.GridFor, 0, 0, 5)
     check("an unmeasured panel does not error", ok)
@@ -1280,11 +1294,104 @@ do
     local heldReq, heldMin = AltStable.RequestPluginSize, AltStable.EnsureWindowMinSize
     AltStable.RequestPluginSize = function(w) calls[#calls + 1] = "pref " .. w end
     AltStable.EnsureWindowMinSize = function() calls[#calls + 1] = "floor" end
+    local RP = AltStable.RosterPlugin
+    local heldView, heldManifest = AltStableConfig.rosterView, AltStableCutoutManifest
+    AltStableConfig.rosterView = "scene"
     T.Activate(main)
     eq("opening the Roster asks for its preferred width, then the floor",
        tostring(calls[1]) .. "," .. tostring(calls[2]),
-       "pref " .. AltStable.RosterPlugin.PREFERRED_PANEL_W .. ",floor")
-    check("  which is more than the floor", AltStable.RosterPlugin.PREFERRED_PANEL_W > AltStable.RosterPlugin.MinPanelW())
+       "pref " .. RP.PREFERRED_PANEL_W .. ",floor")
+    check("  which is more than the floor", RP.PREFERRED_PANEL_W > RP.MinPanelW())
+
+    -- The grid with no portrait at all (#647): compact cards, Recipe Book's width.
+    AltStableConfig.rosterView = "grid"
+    AltStableCutoutManifest = {}
+    calls = {}
+    T.Activate(main)
+    eq("the grid with no portrait opens narrower", tostring(calls[1]), "pref " .. RP.COMPACT_PANEL_W)
+    check("  still above the floor", RP.COMPACT_PANEL_W >= RP.MinPanelW(), RP.MinPanelW())
+    local someone
+    for guid, c in pairs(AltStableDB or {}) do
+        if type(c) == "table" and c.name and not someone then someone = guid end
+    end
+    check("  (a character to give a portrait)", someone ~= nil)
+    AltStableCutoutManifest = { [someone or "x"] = { file = "x.tga", w = 100, h = 512, texw = 128, texh = 512 } }
+    calls = {}
+    T.Activate(main)
+    eq("one portrait: the grid keeps the wide window", tostring(calls[1]), "pref " .. RP.PREFERRED_PANEL_W)
+
+    -- The toggle: where the views want different widths, the window glides
+    -- (AnimateWindowChange) to the new one; where they agree, only a redraw.
+    AltStableCutoutManifest = {}
+    T.Activate(main)   -- the grid, no portrait: 820 asked for
+    local animated = 0
+    local heldAnim = AltStable.AnimateWindowChange
+    AltStable.AnimateWindowChange = function(apply) animated = animated + 1; apply() end
+    calls = {}
+    RP.ToggleView()
+    eq("grid -> scene with no portrait: the view changes", AltStableConfig.rosterView, "scene")
+    eq("  through the glide", animated, 1)
+    eq("  to the wide window, then the floor", table.concat(calls, ","), "pref " .. RP.PREFERRED_PANEL_W .. ",floor")
+    calls = {}
+    RP.ToggleView()
+    eq("scene -> grid: back to the narrow one", table.concat(calls, ","), "pref " .. RP.COMPACT_PANEL_W .. ",floor")
+    eq("  the grid again", AltStableConfig.rosterView, "grid")
+    -- A portrait shown since then (Show Hidden on, a capture): both views now
+    -- want 1,040, but the tab last asked for 820 (Codex review of #648).
+    AltStableCutoutManifest = { [someone or "x"] = { file = "x.tga", w = 100, h = 512, texw = 128, texh = 512 } }
+    calls, animated = {}, 0
+    RP.ToggleView()
+    eq("a portrait since the grid opened: the scene still gets its width", table.concat(calls, ","),
+       "pref " .. RP.PREFERRED_PANEL_W .. ",floor")
+    eq("  through the glide", animated, 1)
+    calls, animated = {}, 0
+    RP.ToggleView()
+    eq("with a portrait both views want the width asked for: no glide", animated, 0)
+    eq("  no new size", #calls, 0)
+    eq("  the view still changes", AltStableConfig.rosterView, "grid")
+    AltStable.AnimateWindowChange = nil
+    AltStableCutoutManifest = {}
+    RP.ToggleView()   -- to the scene: 1,040 already asked for
+    calls = {}
+    RP.ToggleView()
+    eq("without the animator the size still moves", table.concat(calls, ","), "pref " .. RP.COMPACT_PANEL_W .. ",floor")
+    AltStable.AnimateWindowChange = heldAnim
+    local btn = T.ViewButton()
+    calls = {}
+    btn:GetScript("OnClick")(btn)
+    eq("the Scene button is that toggle", AltStableConfig.rosterView, "scene")
+    check("  sizes and all", #calls > 0)
+
+    -- A portrait past the 24-card cap is never drawn (Codex review of #648):
+    -- the grid is still compact, and opens narrow.
+    local heldDB = AltStableDB
+    AltStableDB = {}
+    for i = 1, 25 do
+        local guid = ("cap-%02d"):format(i)
+        AltStableDB[guid] = { guid = guid, name = ("Cap %02d"):format(i), class = "WARRIOR",
+                              realm = "R", level = 61 - i, race = "Human" }
+    end
+    AltStableCutoutManifest = { ["cap-25"] = { file = "x.tga", w = 100, h = 512, texw = 128, texh = 512 } }
+    AltStableConfig.rosterView = "grid"
+    calls = {}
+    T.Activate(main)
+    eq("a portrait only past the cap: the grid opens narrow", tostring(calls[1]), "pref " .. RP.COMPACT_PANEL_W)
+    local pnl = T.Panel()
+    local heldW, heldH = pnl.GetWidth, pnl.GetHeight
+    pnl.GetWidth, pnl.GetHeight = function() return 1040 end, function() return 560 end
+    T.Refresh()
+    local c1
+    for _, c in ipairs(T.Cards()) do if c:IsShown() then c1 = c; break end end
+    check("  and its cards are compact", c1 and c1:GetHeight() <= c1:GetWidth() + 28 + 0.01,
+          c1 and ("%.1f x %.1f"):format(c1:GetWidth(), c1:GetHeight()))
+    AltStableCutoutManifest = { ["cap-01"] = { file = "x.tga", w = 100, h = 512, texw = 128, texh = 512 } }
+    calls = {}
+    T.Activate(main)
+    eq("  one on a drawn card: the wide window", tostring(calls[1]), "pref " .. RP.PREFERRED_PANEL_W)
+    pnl.GetWidth, pnl.GetHeight = heldW, heldH
+    AltStableDB = heldDB
+
+    AltStableConfig.rosterView, AltStableCutoutManifest = heldView, heldManifest
     AltStable.RequestPluginSize, AltStable.EnsureWindowMinSize = heldReq, heldMin
 end
 
@@ -1593,6 +1700,32 @@ do
 
     AltStable.SetCharacterHidden("pool-1", false)
     AltStable.SetShowingHidden(false)
+
+    -- Drawn (#647): with portraits, a plain card stands in for one, as tall;
+    -- with none at all, every card is compact and its plate about square.
+    AltStableConfig.rosterView = "grid"
+    local pnl = T.Panel()
+    local heldW, heldH = pnl.GetWidth, pnl.GetHeight
+    pnl.GetWidth, pnl.GetHeight = function() return 1040 end, function() return 560 end
+    T.Refresh()
+    local function firstShown()
+        for _, c in ipairs(T.Cards()) do if c:IsShown() then return c end end
+    end
+    local c = firstShown()
+    check("with portraits the plain cards are portrait-tall",
+          c and c:GetHeight() > c:GetWidth() + 28, c and ("%.1f x %.1f"):format(c:GetWidth(), c:GetHeight()))
+    local heldManifest = AltStableCutoutManifest
+    AltStableCutoutManifest = {}
+    T.Refresh()
+    c = firstShown()
+    check("with none, the cards are compact", c and c:GetHeight() <= c:GetWidth() + 28 + 0.01,
+          c and ("%.1f x %.1f"):format(c:GetWidth(), c:GetHeight()))
+    check("  the class plate shown, about square",
+          c and c.plate:IsShown() and c.plate:GetHeight() <= c.plate:GetWidth() + 0.01,
+          c and ("%.1f x %.1f"):format(c.plate:GetWidth(), c.plate:GetHeight()))
+    AltStableCutoutManifest = heldManifest
+    pnl.GetWidth, pnl.GetHeight = heldW, heldH
+    T.Refresh()
 end
 
 ------------------------------------------------------------
