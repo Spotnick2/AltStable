@@ -2537,8 +2537,19 @@ end
 -- margin) at addon scale 1. Smaller screens and larger scales clamp through
 -- SizeFor as everything else does, and the tab's own floor still applies after.
 AltStable.PLUGIN_WINDOW_H = 660
-function AltStable.RequestPluginSize(panelW)
-    ResizeFrame(SIDEBAR_WIDTH + 1 + panelW, AltStable.PLUGIN_WINDOW_H)
+
+-- The window's strata (#658): Blizzard's own windows' (wow-ui-source, forever,
+-- Mainline: the merchant, profession, bag and auction house windows are MEDIUM
+-- and toplevel). Among them, whichever is clicked comes to the front. It was
+-- DIALOG, above all of them whatever was clicked, and a player with a
+-- profession window, a vendor and bags open kept moving it out of the way.
+-- The character window (HIGH) stays above it, as above the merchant. Its own
+-- popups, menus and windows keep their higher strata, so they open over it.
+AltStable.WINDOW_STRATA = "MEDIUM"
+-- `windowH`, when given, is the tab's own height instead of the shared one: the
+-- Armory's compact cards ask for as tall as their rows (#657).
+function AltStable.RequestPluginSize(panelW, windowH)
+    ResizeFrame(SIDEBAR_WIDTH + 1 + panelW, windowH or AltStable.PLUGIN_WINDOW_H)
 end
 -- Forward-declared, because the hook below is registered before the function is
 -- defined and a closure written above the `local` would capture a nil GLOBAL of
@@ -2994,7 +3005,7 @@ function dock.Finish(keep)
     FinishWindowAnimation()
     if not keep then frame:Hide() end   -- its OnHide finds the dock already gone
     frame:SetParent(UIParent)
-    frame:SetFrameStrata(s.strata or "DIALOG")
+    frame:SetFrameStrata(s.strata or AltStable.WINDOW_STRATA)
     if s.level then frame:SetFrameLevel(s.level) end   -- its own again (#597)
     frame:SetScale(AltStableConfig and AltStableConfig.scale or 1.0)
     frame:SetClampedToScreen(true)
@@ -3419,7 +3430,7 @@ local function CreateFrameIfNeeded()
     frame=CreateFrame("Frame","AltStableSheet",UIParent,"BackdropTemplate")
     frame:SetSize(FRAME_W, FRAME_H)
     ApplyWindowPosition()
-    frame:SetFrameStrata("DIALOG"); frame:SetToplevel(true)
+    frame:SetFrameStrata(AltStable.WINDOW_STRATA); frame:SetToplevel(true)
     -- The window is either a flat backdrop or the glass material, never both:
     -- a backdrop is an opaque square, and inside a rounded body it would draw
     -- the corners straight back on - the same mistake the fills below make.

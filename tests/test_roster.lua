@@ -1292,7 +1292,8 @@ do
     -- it opens the same whichever tab came before.
     local calls = {}
     local heldReq, heldMin = AltStable.RequestPluginSize, AltStable.EnsureWindowMinSize
-    AltStable.RequestPluginSize = function(w) calls[#calls + 1] = "pref " .. w end
+    -- A height only when the tab asks for its own (#657).
+    AltStable.RequestPluginSize = function(w, h) calls[#calls + 1] = "pref " .. w .. (h and (" h" .. h) or "") end
     AltStable.EnsureWindowMinSize = function() calls[#calls + 1] = "floor" end
     local RP = AltStable.RosterPlugin
     local heldView, heldManifest = AltStableConfig.rosterView, AltStableCutoutManifest
@@ -1354,7 +1355,10 @@ do
     RP.ToggleView()   -- to the scene: 1,040 already asked for
     calls = {}
     RP.ToggleView()
-    eq("without the animator the size still moves", table.concat(calls, ","), "pref " .. RP.COMPACT_PANEL_W .. ",floor")
+    -- Then drawn, and the compact grid fits the window's height to its rows (#657).
+    local moved = table.concat(calls, ",")
+    check("without the animator the size still moves, the height fitted after the draw",
+          moved:find("^pref " .. RP.COMPACT_PANEL_W .. ",floor,pref " .. RP.COMPACT_PANEL_W .. " h%d+$") ~= nil, moved)
     AltStable.AnimateWindowChange = heldAnim
     local btn = T.ViewButton()
     calls = {}
@@ -1388,6 +1392,100 @@ do
     calls = {}
     T.Activate(main)
     eq("  one on a drawn card: the wide window", tostring(calls[1]), "pref " .. RP.PREFERRED_PANEL_W)
+    pnl.GetWidth, pnl.GetHeight = heldW, heldH
+    AltStableDB = heldDB
+
+    -- The window's height for compact cards (#657): #648 kept the 660 every
+    -- plugin tab shares, and the cards sat over an empty band (CurseForge).
+    -- 820 - 32 of padding: six cards a row, each 123 wide, 151 tall.
+    eq("compact rows: two rows fit in the tab's floor", RP.CompactPanelH(820, 8, 18), RP.MIN_PANEL_H)
+    eq("  three: 14 + 18 + 3 x 151 + 2 x 10 + 14", RP.CompactPanelH(820, 13, 18), 14 + 18 + 3 * 151 + 2 * 10 + 14)
+    eq("  a taller hint counts", RP.CompactPanelH(820, 13, 40), 14 + 40 + 3 * 151 + 2 * 10 + 14)
+    eq("  past the 24-card cap, the cap's rows", RP.CompactPanelH(820, 40, 18), RP.CompactPanelH(820, 24, 18))
+    eq("  wider: more a row, fewer rows", RP.CompactPanelH(1040, 13, 18), RP.MIN_PANEL_H)
+    eq("  nobody: the floor", RP.CompactPanelH(820, 0, 18), RP.MIN_PANEL_H)
+
+    local titleH  = (AltStable.LAYOUT and AltStable.LAYOUT.TITLE_H) or 30
+    local footerH = (AltStable.LAYOUT and AltStable.LAYOUT.FOOTER_HEIGHT) or 22
+    AltStableDB = {}
+    for i = 1, 13 do
+        local guid = ("fit-%02d"):format(i)
+        AltStableDB[guid] = { guid = guid, name = ("Fit %02d"):format(i), class = "MAGE",
+                              realm = "R", level = 60, race = "Human" }
+    end
+    AltStableCutoutManifest = {}
+    AltStableConfig.rosterView = "grid"
+    local winH = AltStable.PLUGIN_WINDOW_H or 660
+    -- The panel follows the window, as it does in game: its height is the
+    -- window's less the title, the totals bar and the edge.
+    pnl.GetWidth = function() return 820 end
+    pnl.GetHeight = function() return winH - titleH - footerH - 2 end
+    AltStable.RequestPluginSize = function(w, h)
+        calls[#calls + 1] = "pref " .. w .. (h and (" h" .. h) or "")
+        winH = h or AltStable.PLUGIN_WINDOW_H or 660
+    end
+    calls = {}
+    T.Activate(main)
+    local fitted = titleH + RP.CompactPanelH(820, 13, 18) + footerH + 2
+    eq("compact: the window asks for its rows' height", calls[#calls], "pref " .. RP.COMPACT_PANEL_W .. " h" .. fitted)
+    check("  shorter than the shared height", fitted < (AltStable.PLUGIN_WINDOW_H or 660), fitted)
+    eq("  the tab says it sizes the window, so the glide ends there", registered.sizesWindow, true)
+    local shownCards, tallest = 0, 0
+    for _, c in ipairs(T.Cards()) do
+        if c:IsShown() then shownCards = shownCards + 1; tallest = math.max(tallest, c:GetHeight()) end
+    end
+    eq("  every card drawn", shownCards, 13)
+    check("  at the compact height", math.abs(tallest - (123 + 28)) < 0.5, tallest)
+    calls = {}
+    T.Refresh()
+    eq("drawn again at that size: nothing more asked", #calls, 0)
+    -- A screen too short for it: the window clamps, and the same answer isn't
+    -- asked for again on every draw.
+    winH = 500
+    T.Refresh()
+    eq("  nor when the screen clamped it", #calls, 0)
+    winH = fitted
+    -- A character more: a fourth row? No, 14 is still three; 19 is four.
+    for i = 14, 19 do
+        local guid = ("fit-%02d"):format(i)
+        AltStableDB[guid] = { guid = guid, name = ("Fit %02d"):format(i), class = "MAGE",
+                              realm = "R", level = 60, race = "Human" }
+    end
+    T.Refresh()
+    eq("a fourth row: the window grows to it", calls[1], "pref " .. RP.COMPACT_PANEL_W .. " h"
+       .. (titleH + RP.CompactPanelH(820, 19, 18) + footerH + 2))
+    eq("  once", #calls, 1)
+    local drawn, shortest = 0, math.huge
+    for _, c in ipairs(T.Cards()) do
+        if c:IsShown() then drawn = drawn + 1; shortest = math.min(shortest, c:GetHeight()) end
+    end
+    eq("  drawn again at it: all 19", drawn, 19)
+    check("  full size, not squeezed into the old height", math.abs(shortest - (123 + 28)) < 0.5, shortest)
+
+    -- To the scene: the shared height again, and no fitting there.
+    local heldAnim2 = AltStable.AnimateWindowChange
+    AltStable.AnimateWindowChange = function(apply) apply() end
+    calls = {}
+    RP.ToggleView()
+    eq("to the scene: the shared height", calls[1], "pref " .. RP.PREFERRED_PANEL_W)
+    eq("  the tab sizes the window no more", registered.sizesWindow, false)
+    calls = {}
+    T.Refresh()
+    eq("  and a scene drawn asks nothing", #calls, 0)
+    RP.ToggleView()
+    eq("back to the grid: it sizes the window again", registered.sizesWindow, true)
+    calls = {}
+    T.Refresh()
+    eq("  and fits it when drawn", calls[1], "pref " .. RP.COMPACT_PANEL_W .. " h"
+       .. (titleH + RP.CompactPanelH(820, 19, 18) + footerH + 2))
+    -- A portrait appears while the compact grid is up (a capture): the cards
+    -- want portrait height, so the window takes the shared height back.
+    AltStableCutoutManifest = { ["fit-01"] = { file = "x.tga", w = 100, h = 512, texw = 128, texh = 512 } }
+    calls = {}
+    T.Refresh()
+    eq("a portrait since: the shared height back", calls[1], "pref " .. RP.COMPACT_PANEL_W)
+    eq("  once", #calls, 1)
+    AltStable.AnimateWindowChange = heldAnim2
     pnl.GetWidth, pnl.GetHeight = heldW, heldH
     AltStableDB = heldDB
 

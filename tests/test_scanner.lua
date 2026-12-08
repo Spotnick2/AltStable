@@ -976,10 +976,10 @@ end
 -- layout can't depend on which factions anyone has met.
 dofile("Export.lua")
 
--- The export window comes up ABOVE the sheet. Both are DIALOG and toplevel, so
--- whichever was raised last wins, and clicking the sheet raises it - survivable
+-- The export window comes up ABOVE the sheet. Both were DIALOG and toplevel, so
+-- whichever was raised last won, and clicking the sheet raised it - survivable
 -- while the sheet let clicks through to what was under it, dead in the overlap
--- since it takes the mouse (#74).
+-- since it takes the mouse (#74). The sheet is MEDIUM since #658.
 do
     local raised = 0
     local held = AltStable._test and AltStable._test.ExportFrame

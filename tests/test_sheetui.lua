@@ -653,8 +653,8 @@ do
         local text = P.text:GetText() or ""
         check("  naming the character", text:find("Goner", 1, true) ~= nil, text)
 
-        -- The sheet is DIALOG strata and toplevel: a confirmation at DIALOG
-        -- opened BEHIND the window.
+        -- The sheet was DIALOG strata and toplevel: a confirmation at DIALOG
+        -- opened BEHIND the window (MEDIUM since #658; the dialog stays above).
         eq("it is above the sheet", P:GetFrameStrata(), "FULLSCREEN_DIALOG")
         check("  and is actually visible", P:IsVisible() == true)
         P:Hide()
@@ -3262,6 +3262,12 @@ do
         eq("  laid out once more", resized, 2)
         watch:GetScript("OnEvent")(watch, "UI_SCALE_CHANGED")
         eq("an event that changes nothing re-lays nothing out", resized, 2)
+        -- A tab's own height (#657: the Armory's compact cards), the shared
+        -- one when it gives none.
+        AltStable.RequestPluginSize(1040, 480)
+        eq("a tab's own height", f:GetHeight(), 480)
+        AltStable.RequestPluginSize(1040)
+        eq("  none given: the shared one", f:GetHeight(), AltStable.PLUGIN_WINDOW_H)
         UIParent:SetWidth(savedW)
         watch:GetScript("OnEvent")(watch, "DISPLAY_SIZE_CHANGED")
         sheetBtn:GetScript("OnClick")(sheetBtn)
@@ -7308,6 +7314,9 @@ do
     }
 
     eq("no host: no dock", AltStable._DockWindow(nil, opts), false)
+    -- Blizzard's windows' strata (#658): the merchant, profession and bag
+    -- windows come in front of it when clicked, and it in front of them.
+    eq("the window is MEDIUM, as Blizzard's windows are", f:GetFrameStrata(), "MEDIUM")
     local levelBefore = f:GetFrameLevel()
     check("  (the sheet's own level isn't the drawer's)", levelBefore ~= 41, tostring(levelBefore))
     eq("docks beside the bank", AltStable._DockWindow(bank, opts), true)
@@ -7441,7 +7450,7 @@ do
     eq("  not docked", AltStable._DockedWindow(), nil)
     check("  closed", not f:IsShown())
     check("  under UIParent again", f:GetParent() == UIParent)
-    eq("  in its own strata", f:GetFrameStrata(), "DIALOG")
+    eq("  in its own strata (#658)", f:GetFrameStrata(), "MEDIUM")
     eq("  at its own level", f:GetFrameLevel(), levelBefore)
     AltStable._DockRaise()
     eq("  a host raised after: the floating sheet's level untouched", f:GetFrameLevel(), levelBefore)
