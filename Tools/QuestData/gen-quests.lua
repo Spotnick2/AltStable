@@ -363,7 +363,10 @@ for _, id in ipairs(allIds) do
             for _, f in ipairs({ "requiredLevel", "requiredRaces", "requiredClasses", "exclusiveTo",
                                  "preQuestSingle", "preQuestGroup", "breadcrumbForQuestId", "parentQuest",
                                  "nextQuestInChain", "availableUntilCompleted" }) do
-                local handled = (horde and LINK_SET[f] and not sameFaction) or OVR.knownDifferences[id] == f
+                -- One field by name, or several as a set ({ field = true, ... }).
+                local known = OVR.knownDifferences[id]
+                local handled = (horde and LINK_SET[f] and not sameFaction) or known == f
+                                or (type(known) == "table" and known[f] == true)
                 if not handled and Serialize(other[f]) ~= Serialize((not sameFaction and horde or q)[f]) then
                     Report("profile difference: quest %d field %s in %s (%s vs %s)", id, f, pkey,
                         Serialize(other[f]), Serialize(q[f]))

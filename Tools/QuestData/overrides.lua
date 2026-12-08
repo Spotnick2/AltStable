@@ -53,10 +53,16 @@ return {
         [16941] = true, -- Craftsman's Writs
     },
 
-    -- Profile differences checked and accepted, so the report shows only new ones. These quests
-    -- have a class-dependent follow-up (nextQuestInChain): harmless, since a follow-up can only
-    -- be done after the quest, so the closure rule never fires wrongly.
+    -- Profile differences checked and accepted, so the report shows only new ones: one field by
+    -- name, or several as a set. Most of these quests have a class-dependent follow-up
+    -- (nextQuestInChain): harmless, since a follow-up can only be done after the quest, so the
+    -- closure rule never fires wrongly.
     knownDifferences = {
+        -- Ground to Keep (Arathi Highlands): QuestieDB 1.1.11's Forever fixes make it a Horde
+        -- rogue quest under The Syndicate Sting (96786), in the Horde read only. Wowhead Forever
+        -- has it as Groundskeeper Lomar's Stromgarde Keep quest (#652, 2026-12-08), so the base
+        -- read ships, as it did before.
+        [92867] = { requiredRaces = true, requiredClasses = true, parentQuest = true },
         [8315] = "nextQuestInChain", -- The Calling (AQ)
         [8977] = "nextQuestInChain", -- dungeon set quests (Dungeon Set 1 / 2 chains)
         [8978] = "nextQuestInChain",
