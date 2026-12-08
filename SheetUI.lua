@@ -2051,22 +2051,35 @@ local HEADER_GLYPH = {
     raceIcon  = MEDIA .. "Icons\\header-race.tga",
 }
 
--- The icon a header shows, and whether it is one of our glyphs (drawn whole)
--- or a game icon (its pixel border cropped). nil: no icon.
+-- The texture coordinates (left, right, top, bottom) each source of header
+-- icon is drawn with:
+--   glyph - our Class/Race glyphs, drawn whole
+--   gear  - our gear slot icons (Media\Icons\Gear), whose pictures are stored
+--           upside down, like the sidebar's (SetSidebarIconTexture): cropped
+--           and flipped back (#641: helmets, boots and bows showed inverted)
+--   game  - a game icon, its pixel border cropped
+local HEADER_TEXCOORD = {
+    glyph = { 0, 1, 0, 1 },
+    gear  = { 0.08, 0.92, 0.92, 0.08 },
+    game  = { 0.08, 0.92, 0.08, 0.92 },
+}
+
+-- The icon a header shows, and its source (a HEADER_TEXCOORD key). nil: no icon.
 local function HeaderIcon(col)
-    if HEADER_GLYPH[col.type] then return HEADER_GLYPH[col.type], true end
+    if HEADER_GLYPH[col.type] then return HEADER_GLYPH[col.type], "glyph" end
     -- slotSlug: the faction-aware gear icon, resolved at header-build time.
-    return (col.slotSlug and AltStable.GetGearIconPath and AltStable.GetGearIconPath(col.slotSlug))
-        or col.profIcon or col.slotIcon or col.repIcon, false
+    local gear = col.slotSlug and AltStable.GetGearIconPath and AltStable.GetGearIconPath(col.slotSlug)
+    if gear then return gear, "gear" end
+    return col.profIcon or col.slotIcon or col.repIcon, "game"
 end
 
--- The kind, and for an icon header its icon (resolved once, here).
+-- The kind, and for an icon header its icon and source (resolved once, here).
 local function HeaderKind(col)
     if col.vertical and not col.repIcon then return "stacked" end
     -- A cooldown (#543): its icon and its name, side by side.
-    if col.cdIcon then return "iconText", col.cdIcon, false end
-    local icon, isGlyph = HeaderIcon(col)
-    if icon then return "icon", icon, isGlyph end
+    if col.cdIcon then return "iconText", col.cdIcon, "game" end
+    local icon, source = HeaderIcon(col)
+    if icon then return "icon", icon, source end
     return "text"
 end
 
@@ -2213,7 +2226,7 @@ end
 -- Give a (new or reused) header button its column. Sets EVERYTHING a kind
 -- uses, and hides what it does not.
 local function ConfigureHeader(btn, col)
-    local kind, icon, isGlyph = HeaderKind(col)
+    local kind, icon, source = HeaderKind(col)
     btn.col, btn.field, btn.kind = col, col.field, kind
     btn.sortable = col.sortable ~= false
     -- A character's header (#566) also hears the right button, for its menu.
@@ -2231,12 +2244,7 @@ local function ConfigureHeader(btn, col)
         local sz = math.min(currentHeaderHeight - 4, col.width - 2, col.headerIconSize or math.huge)
         tex:SetSize(sz, sz); tex:SetPoint("CENTER", btn, "CENTER", 0, 0)
         tex:SetTexture(icon)
-        if isGlyph then
-            tex:SetTexCoord(0, 1, 0, 1)
-        else
-            -- Crop the pixel border of the built-in round WoW icons.
-            tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-        end
+        tex:SetTexCoord(unpack(HEADER_TEXCOORD[source]))
         tex:Show()
         lbl:SetText(""); lbl:Hide()
         return
@@ -2258,7 +2266,7 @@ local function ConfigureHeader(btn, col)
         tex:SetSize(sz, sz)
         tex:SetPoint("RIGHT", lbl, "CENTER", -w / 2 - gap, 0)
         tex:SetTexture(icon)
-        tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        tex:SetTexCoord(unpack(HEADER_TEXCOORD[source]))
         tex:Show(); lbl:Show()
         return
     end
