@@ -4385,6 +4385,23 @@ do
     check("  and offers no sort", Tip():lower():find("sort", 1, true) == nil, Tip())
     check("an icon header is never tinted", SameColour(1, 1, 1, head.iconTex:GetVertexColor()))
 
+    -- #641: our gear slot pictures are stored upside down (as the sidebar's
+    -- are), so their headers draw them flipped back: top below bottom, and
+    -- still cropped like a game icon.
+    eq("  the Head header shows our gear icon", head.iconTex:GetTexture(),
+       "Interface\\AddOns\\AltStable\\Media\\Icons\\Gear\\Horde\\head.tga")
+    local hulx, huly, _, hlly, hurx = head.iconTex:GetTexCoord()
+    check("  drawn flipped, cropped", hulx == 0.08 and hurx == 0.92 and huly == 0.92 and hlly == 0.08,
+          table.concat({ tostring(hulx), tostring(huly), tostring(hlly), tostring(hurx) }, ","))
+    Open("skills")
+    local profCols2, profHdrs = Headers()
+    local profHdr
+    for i, c in ipairs(profCols2) do if c.profIcon then profHdr = profHdrs[i]; break end end
+    local pulx, puly, _, plly = profHdr.iconTex:GetTexCoord()
+    check("a game icon's header is cropped, not flipped", pulx == 0.08 and puly == 0.08 and plly == 0.92,
+          table.concat({ tostring(pulx), tostring(puly), tostring(plly) }, ","))
+    Open("gear")
+
     -- A header rebuilt under the mouse never gets its OnLeave: the rebuild
     -- itself must take down a tooltip it owned.
     Open("summary")
