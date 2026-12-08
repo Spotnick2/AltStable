@@ -1485,6 +1485,46 @@ do
     T.Refresh()
     eq("a portrait since: the shared height back", calls[1], "pref " .. RP.COMPACT_PANEL_W)
     eq("  once", #calls, 1)
+
+    -- The reverse at the wide width (Codex on #659): a grid opened with a
+    -- portrait at 1,040 fits compact cards once that portrait is hidden, and
+    -- the scene, also 1,040, must still get the shared height back.
+    AltStableConfig.rosterView = "grid"
+    T.Activate(main)                       -- a portrait: 1,040, shared height
+    AltStableCutoutManifest = {}
+    calls = {}
+    T.Refresh()
+    check("the portrait gone: the grid fits its height at 1,040",
+          (calls[1] or ""):find("^pref " .. RP.PREFERRED_PANEL_W .. " h%d+$") ~= nil, tostring(calls[1]))
+    calls = {}
+    RP.ToggleView()
+    eq("  to the scene, the same width: the shared height all the same", calls[1], "pref " .. RP.PREFERRED_PANEL_W)
+    eq("  the tab sizes the window no more", registered.sizesWindow, false)
+
+    -- Fitted after the sidebar collapsed (Codex on #659): the panel is wider
+    -- at the old outer width, so the first fit counts fewer rows; the request
+    -- puts the 820 back, where 19 cards need four. The grid is drawn again
+    -- until the answer holds, so the cards end at full size.
+    AltStableConfig.rosterView = "scene"
+    T.Activate(main)
+    local panelW = 1040
+    pnl.GetWidth = function() return panelW end
+    AltStable.RequestPluginSize = function(w, h)
+        calls[#calls + 1] = "pref " .. w .. (h and (" h" .. h) or "")
+        winH = h or AltStable.PLUGIN_WINDOW_H or 660
+        panelW = w
+    end
+    AltStableConfig.rosterView = "grid"
+    RP.requestedW, RP.requestedH = RP.COMPACT_PANEL_W, nil
+    panelW = 1040                          -- the sidebar collapsed: wider
+    calls = {}
+    T.Refresh()
+    eq("collapsed sidebar: the height asked for at the 820 it ends at", calls[#calls], "pref " .. RP.COMPACT_PANEL_W .. " h"
+       .. (titleH + RP.CompactPanelH(820, 19, 18) + footerH + 2))
+    local short = math.huge
+    for _, c in ipairs(T.Cards()) do if c:IsShown() then short = math.min(short, c:GetHeight()) end end
+    check("  and the cards drawn at that size, full height", math.abs(short - (123 + 28)) < 0.5, short)
+    check("  in a few passes", #calls <= 3, #calls)
     AltStable.AnimateWindowChange = heldAnim2
     pnl.GetWidth, pnl.GetHeight = heldW, heldH
     AltStableDB = heldDB

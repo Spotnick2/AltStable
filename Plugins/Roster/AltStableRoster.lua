@@ -3209,10 +3209,15 @@ function Roster.FitHeight(panelW, count, hintH)
     if want == Roster.requestedH then return end
     Roster.requestedH = want   -- nil: the height every plugin tab shares
     AltStable.RequestPluginSize(Roster.requestedW or Roster.PreferredPanelW(), want)
-    if not Roster._fitting then   -- the grid again, at the size it now has
-        Roster._fitting = true
+    -- The grid again, at the size it now has. That draw may ask once more:
+    -- the request also puts the panel's width back (the sidebar collapsed
+    -- widened it at the old outer width), and other rows then need another
+    -- height (Codex on #659). So until the answer holds, a few passes at most.
+    local depth = Roster._fitDepth or 0
+    if depth < 3 then
+        Roster._fitDepth = depth + 1
         Roster.Refresh()
-        Roster._fitting = nil
+        Roster._fitDepth = depth
     end
 end
 
@@ -3250,7 +3255,10 @@ end
 function Roster.ToggleView()
     local to = View() == "scene" and "grid" or "scene"
     local w = PanelWFor(to)
-    if w == (Roster.requestedW or PanelWFor(View())) then
+    -- The height too (#657): a grid fitted to compact cards at 1,040 (its last
+    -- portrait hidden) kept that height into the scene, which wants the shared
+    -- one (Codex on #659). (To a compact grid the width always changes: 820.)
+    if w == (Roster.requestedW or PanelWFor(View())) and Roster.requestedH == nil then
         AltStable.SetConfigValue("rosterView", to)
         Roster.Refresh()
         return
