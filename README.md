@@ -455,9 +455,10 @@ read-only. Each character needs one login with this version to be read.
 
 *Character cards. A character without a portrait gets a plain card with its class icon.*
 
-With no portraits at all, the cards are compact: a short class plate and the name, and the tab
-opens at a normal width. The scene, or a single portrait, brings back the full-height cards and
-the wider window.
+When none of the cards shown has a portrait, they're compact: a short class plate and the name,
+and the card view opens at a normal width. A portrait on any card shown brings back the
+full-height cards and the wider window. The scene is its own view and always uses the wider
+window.
 
 ![A character opened from the Armory: its portrait with the equipped gear around it, and its gold, rested XP, talents, Legacy talents, health, mana, attributes and combat stats](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/roster-character.jpg)
 

@@ -99,8 +99,8 @@ Playing both at once? They can stay in step as you play.
 station it needs (Anvil, Loom, Alchemy Lab, and Forever's own Sewing Machine, Spinning Wheel and
 more) and which tools to bring. No more running to the wrong town.
 
-**Compact Armory cards.** No portraits yet? Your characters now show as neat class plates, and the
-Armory opens at a normal size.
+**Compact Armory cards.** No portraits on your cards yet? Your characters now show as neat class
+plates, and the card view opens at a normal size.
 
 **Fixes:** the Gear tab's slot icons are the right way up, and a profession cooldown no longer
 claims 50 days after a PC restart.

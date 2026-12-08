@@ -28,11 +28,11 @@ It can also keep your characters in a Google Sheet in your own Google Drive. Get
 
 ### Changed
 
-- **Compact Armory cards** ([#647](https://github.com/Spotnick2/AltStable/issues/647)). With no
-  portraits, the character cards are short class plates instead of tall bars stretched to the
-  window's height, and the Armory opens at a normal width instead of the scene's wide window.
-  Switching to the scene widens the window again. With any portrait, nothing changes. Thanks to
-  the player who asked on CurseForge.
+- **Compact Armory cards** ([#647](https://github.com/Spotnick2/AltStable/issues/647)). When none
+  of the cards shown has a portrait, they're short class plates instead of tall bars stretched to
+  the window's height, and the card view opens at a normal width. A portrait on any card shown
+  keeps the full-height cards and the wider window, and the scene always uses the wider window.
+  Thanks to the player who asked on CurseForge.
 
 ### Fixed
 
@@ -42,7 +42,8 @@ It can also keep your characters in a Google Sheet in your own Google Drive. Get
 - **A Salt Shaker or Dedicated Study cooldown could read 50 days**
   ([#644](https://github.com/Spotnick2/AltStable/issues/644)) after the computer was restarted
   while it was running. It reads the real time left again, and a wrong one already saved is set
-  right the next time the character carries the Shaker. Thanks to the player who reported it on
+  right at the next read: Dedicated Study when the character logs in, the Salt Shaker when the
+  character is played with the Shaker in its bags. Thanks to the player who reported it on
   CurseForge.
 
 ## v1.23.0 - 2026-12-07

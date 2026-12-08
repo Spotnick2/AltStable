@@ -21,14 +21,14 @@ AltStable.RELEASES = {
             {
                 title = "Changed",
                 items = {
-                    "• |cffffd100Compact Armory cards|r (#647). With no portraits, the character cards are short class plates instead of tall bars stretched to the window's height, and the Armory opens at a normal width instead of the scene's wide window. Switching to the scene widens the window again. With any portrait, nothing changes. Thanks to the player who asked on CurseForge.",
+                    "• |cffffd100Compact Armory cards|r (#647). When none of the cards shown has a portrait, they're short class plates instead of tall bars stretched to the window's height, and the card view opens at a normal width. A portrait on any card shown keeps the full-height cards and the wider window, and the scene always uses the wider window. Thanks to the player who asked on CurseForge.",
                 },
             },
             {
                 title = "Fixed",
                 items = {
                     "• |cffffd100The Gear tab's column icons were upside down|r (#641): the helmet, boots, neck chain and bow, in every version so far. Thanks to the player who spotted it on CurseForge.",
-                    "• |cffffd100A Salt Shaker or Dedicated Study cooldown could read 50 days|r (#644) after the computer was restarted while it was running. It reads the real time left again, and a wrong one already saved is set right the next time the character carries the Shaker. Thanks to the player who reported it on CurseForge.",
+                    "• |cffffd100A Salt Shaker or Dedicated Study cooldown could read 50 days|r (#644) after the computer was restarted while it was running. It reads the real time left again, and a wrong one already saved is set right at the next read: Dedicated Study when the character logs in, the Salt Shaker when the character is played with the Shaker in its bags. Thanks to the player who reported it on CurseForge.",
                 },
             },
         },
