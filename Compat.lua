@@ -158,6 +158,24 @@ function API.PlainNumber(v)
     return n
 end
 
+-- Seconds left on a cooldown read as a start on the GetTime() clock and a
+-- duration (plain numbers), or 0 when it is not running (#644). GetTime()
+-- counts from the computer's start, so one started before it (the Salt Shaker
+-- used, then the PC restarted) comes back wrapped around a 32-bit millisecond
+-- counter: 2^32 / 1000 s (49d 17h) in the future. A running one is at most its
+-- duration old, so a start that far ahead is the wrap, taken off here; a start
+-- only a little ahead is timing, and the cap below holds it to the duration.
+local TIME_WRAP = 2 ^ 32 / 1000
+
+function API.CooldownLeft(start, duration)
+    if not start or not duration or start <= 0 or duration <= 0 then return 0 end
+    local now = GetTime() or 0
+    if start - now > TIME_WRAP / 2 then start = start - TIME_WRAP end
+    local left = start + duration - now
+    if left <= 0 then return 0 end
+    return math.min(left, duration)
+end
+
 -- The rested bonus (#425). Measured: GetXPExhaustion is a number while rested
 -- and a plain nil when not (docs/forever-api-notes.md), so a plain nil is 0,
 -- "not rested", and only a secret is unknown - unlike PlainNumber, whose nil

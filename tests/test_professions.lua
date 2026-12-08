@@ -446,6 +446,16 @@ do
     check("running again within a minute of a past expiry is still a change", T.ReadItemCooldowns())
     eq("  (a past expiry is never jitter)", AltStableDB[ME][KEY], WoW.now + 20)
 
+    -- Used before the PC restarted (#644): the start comes back wrapped, 2^32 ms
+    -- ahead. The player's sheet said 50d 13h.
+    lw()
+    WoW.itemCooldowns[15846] = { gt - 2000 + 2 ^ 32 / 1000, 255600 }
+    check("#644: a wrapped start is a change", T.ReadItemCooldowns())
+    eq("  stored as the real expiry, not 49d 17h later", AltStableDB[ME][KEY], WoW.now + 253600)
+    AltStableDB[ME][KEY] = WoW.now + 253600 + 2 ^ 32 / 1000
+    check("  an expiry saved wrong is set right at the next read", T.ReadItemCooldowns())
+    eq("  the real expiry", AltStableDB[ME][KEY], WoW.now + 253600)
+
     -- The readers: first that answers with plain numbers wins.
     local realC, realI, realS = C_Container.GetItemCooldown, C_Item.GetItemCooldown, C_Spell.GetItemCooldown
     lw()

@@ -432,7 +432,7 @@ function CD.ReadStudy()
         local s, d = SpellCooldown(STUDY.spell)
         if s and not (d > 0 and d <= GCD_MAX) then
             local held = tonumber(char[key])
-            local left = (s > 0 and d > 0) and (s + d - (GetTime() or 0)) or 0
+            local left = AltStable.API.CooldownLeft(s, d)   -- the clock's wrap (#644)
             if left > 0 then
                 local expiry = math.floor(now + left + 0.5)
                 if not held or held <= now or math.abs(held - expiry) > 60 then
