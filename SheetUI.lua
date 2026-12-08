@@ -6060,6 +6060,23 @@ local function CreateFrameIfNeeded()
         crafters:HookScript("OnClick", function() refreshAll() end)
         OptDependsOn(crafters, recipes)
         AltStable._test.OptCraftersTooltip = crafters
+        Y = Y - 24
+
+        -- What a recipe needs (#642), in the Recipe Book's own tooltip and
+        -- pane: on unless turned off. Not under the item tooltips' box.
+        local needs = MakeOptCheckRow("professionsRecipeNeeds",
+            "Show a recipe's station, tools and description in the Recipe Book", Y)
+        needs:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine("Station, tools and description", 1, 1, 1)
+            GameTooltip:AddLine("In the Recipe Book tab, on a recipe's tooltip and in its detail pane: the "
+                .. "station it is made at (Anvil, Loom, Alchemy Lab...), the tools it needs, and what "
+                .. "the spell says it does.", nil, nil, nil, true)
+            GameTooltip:Show()
+        end)
+        needs:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        needs:HookScript("OnClick", function() refreshAll() end)
+        AltStable._test.OptRecipeNeeds = needs
         Y = Y - 28
 
         -- The layout (#542): one per line (the default) or side by side.

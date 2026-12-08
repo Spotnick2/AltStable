@@ -1295,6 +1295,55 @@ local function ItemName(item)
     return "item " .. item
 end
 
+-- The station, tools and description option (#642): on unless turned off.
+local function NeedsOn()
+    return not (AltStableConfig and AltStableConfig.professionsRecipeNeeds == false)
+end
+
+-- What a recipe needs besides its reagents (#642): the station it is made at
+-- (a name, or nil) and its tools (a list of names, maybe empty), from
+-- RecipeData's ids and the client's English names. Nothing with the option off.
+local function Needs(r)
+    if not NeedsOn() then return nil, {} end
+    local d = AltStableRecipeData or {}
+    local station = r and r.station and ((d.stations or {})[r.station] or ("station " .. r.station))
+    local tools = {}
+    for _, c in ipairs(r and r.tools or {}) do tools[#tools + 1] = (d.tools or {})[c] or ("tool " .. c) end
+    for _, i in ipairs(r and r.toolitems or {}) do tools[#tools + 1] = ItemName(i) end
+    return station, tools
+end
+
+-- The spell's own description, in the player's language, or nil (most
+-- recipes that make an item have none: the item's tooltip is its description).
+local function SpellDescription(id)
+    if not (NeedsOn() and C_Spell and C_Spell.GetSpellDescription) then return nil end
+    local ok, text = pcall(function()
+        local t = C_Spell.GetSpellDescription(id)
+        if type(t) == "string" and t ~= "" then return t end
+    end)
+    if ok then return text end
+end
+
+-- True when the game's own lines on GameTooltip already name every one of
+-- `names` (#642): its spell tooltip may say "Requires Anvil" itself, and the
+-- same line twice is noise. Read before our lines go on.
+local function TooltipNames(names)
+    local n = GameTooltip:NumLines() or 0
+    for _, want in ipairs(names) do
+        local found = false
+        for i = 1, n do
+            local fs = rawget(_G, "GameTooltipTextLeft" .. i)   -- the client makes them as lines are added
+            local ok, hit = pcall(function()
+                local text = fs and fs:GetText()
+                return type(text) == "string" and text:find(want, 1, true) ~= nil
+            end)
+            if ok and hit then found = true; break end
+        end
+        if not found then return false end
+    end
+    return true
+end
+
 local CRAFTERS_SHOWN = 4
 
 -- The reagent block of a recipe row's tooltip, as { left, right, lr, lg, lb, rr, rg, rb }
@@ -1827,8 +1876,14 @@ local function RowOnEnter(self)
         GameTooltip:AddLine(row.name or ("Recipe " .. row.id), 1, 1, 1)
     end
     local r = row.recipe
+    -- The station and tools (#642), unless the game's lines above name them.
+    local station, tools = Needs(r)
+    if station and TooltipNames({ station }) then station = nil end
+    if #tools > 0 and TooltipNames(tools) then tools = {} end
     GameTooltip:AddLine(" ")
     GameTooltip:AddDoubleLine("Requires", r and r.learn and tostring(r.learn) or "unknown", 1, 0.82, 0, 1, 1, 1)
+    if station then GameTooltip:AddDoubleLine("Station", station, 1, 0.82, 0, 1, 1, 1) end
+    if #tools > 0 then GameTooltip:AddDoubleLine("Tools", table.concat(tools, ", "), 1, 0.82, 0, 1, 1, 1) end
     GameTooltip:AddDoubleLine("Source", SourceText(r), 1, 0.82, 0, 1, 1, 1)
     if #(row.wantedBy or {}) > 0 then
         GameTooltip:AddDoubleLine("Wanted by", NameList(row.wantedBy), 1, 0.82, 0, 1, 1, 1)
@@ -1986,6 +2041,13 @@ local function DetailLines(row)
     local function add(left, right) lines[#lines + 1] = { left, right, 1, 0.82, 0, 1, 1, 1 } end
     local function note(text) lines[#lines + 1] = { text, nil, 0.6, 0.6, 0.6 } end
 
+    -- What it does, when the spell says (#642): an enchant's or a smelt's.
+    local desc = SpellDescription(id)
+    if desc then
+        lines[#lines + 1] = { desc, nil, 1, 1, 1 }
+        lines[#lines + 1] = { " " }
+    end
+
     -- The level to use what it makes, against the alt in focus.
     if info and info.minLevel > 1 then
         local c = f and AltStableDB and AltStableDB[f.guid]
@@ -2010,6 +2072,11 @@ local function DetailLines(row)
         local cr, cg, cb, word = DifficultyColor(r, f.rank)
         add(ColorName(f), Hex(cr, cg, cb) .. f.rank .. (word and (", " .. word) or "") .. "|r")
     end
+
+    -- Where it is made, and with what (#642).
+    local station, tools = Needs(r)
+    if station then add("Station", station) end
+    if #tools > 0 then add("Tools", table.concat(tools, ", ")) end
 
     -- Where it comes from, and the recipe items that teach it.
     add("Source", SourceText(r))

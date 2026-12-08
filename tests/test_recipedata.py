@@ -469,9 +469,31 @@ IEF_ROWS = ["99991,0,0,-1,-1,-1,0,402265,0,0", "222871,1,6,0,-1,-1,0,18405,0,0"]
 IXE_HEADER = "ID,ItemEffectID,ItemID"
 IXE_ROWS = ["138485,99991,14468", "153835,222871,14468"]
 
+# Stations and tools (#642), trimmed from 1.60.1.71309: Smelt Copper (2657) at a
+# Forge, Gnomish Goggles (3955) at an Anvil with a Blacksmith Hammer and an
+# Arclight Spanner, 3956 with the spanner alone, the Basic Campfire (818) with
+# Flint and Tinder (an item, not a kind of tool), and a requirement row with no
+# station (a zone).
+SCR_HEADER = ("ID,SpellID,FacingCasterFlags,MinFactionID,MinReputation,RequiredAreasID,"
+              "RequiredAuraVision,RequiresSpellFocus")
+SCR_ROWS = ["1,2657,0,0,0,0,0,3", "2,3955,0,0,0,0,0,1", "3,99999,0,0,0,5,0,0"]
+SFO_HEADER = "ID,Name_lang"
+SFO_ROWS = ['1,"Anvil"', '2,"Loom"', '3,"Forge"']
+STO_HEADER = "ID,SpellID,RequiredTotemCategoryID_0,RequiredTotemCategoryID_1,Totem_0,Totem_1"
+STO_ROWS = ["12364,3955,162,14,0,0", "12365,3956,0,14,0,0", "12348,818,0,0,4471,0"]
+TCA_HEADER = "ID,Name_lang,TotemCategoryType,TotemCategoryMask"
+TCA_ROWS = ['14,"Arclight Spanner",21,1', '162,"Blacksmith Hammer",21,2']
+
 
 def write_client_db(directory, build, sla=True, tsc=True, tsc_rows=None, sr=True, sr_rows=None,
-                    scd_rows=None, scat_rows=None, isp_rows=None, skl_rows=None, ief_rows=None):
+                    scd_rows=None, scat_rows=None, isp_rows=None, skl_rows=None, ief_rows=None,
+                    scr_rows=None, sfo_rows=None, sto_rows=None, tca_rows=None):
+    for table, header, rows, given in (("spellcastingrequirements", SCR_HEADER, SCR_ROWS, scr_rows),
+                                       ("spellfocusobject", SFO_HEADER, SFO_ROWS, sfo_rows),
+                                       ("spelltotems", STO_HEADER, STO_ROWS, sto_rows),
+                                       ("totemcategory", TCA_HEADER, TCA_ROWS, tca_rows)):
+        with open(os.path.join(directory, "forever-%s-%s.csv" % (table, build)), "w", encoding="utf-8") as f:
+            f.write("\n".join([header] + (rows if given is None else given)) + "\n")
     with open(os.path.join(directory, "forever-itemeffect-%s.csv" % build), "w", encoding="utf-8") as f:
         f.write("\n".join([IEF_HEADER] + (IEF_ROWS if ief_rows is None else ief_rows)) + "\n")
     with open(os.path.join(directory, "forever-itemxitemeffect-%s.csv" % build), "w", encoding="utf-8") as f:
@@ -905,6 +927,67 @@ check("write_reference names both files by the snapshot date",
       repr(os.listdir(refdir)))
 gen.write_reference(os.path.join(refdir, "missing"), recipes, meta, "wowhead forever 2026-09-30", lambda m: None)
 check("a missing reference folder is skipped, not created", not os.path.exists(os.path.join(refdir, "missing")))
+
+# ---------------------------------------------------------------------------
+# Stations and tools (#642): the client's SpellCastingRequirements and SpellTotems
+# ---------------------------------------------------------------------------
+
+check("load_client reads each recipe's station", client["stations"] == {2657: 3, 3955: 1}, repr(client["stations"]))
+check("  and its tools, kinds and items apart, in the client's order",
+      client["tools"] == {3955: ([162, 14], []), 3956: ([14], []), 818: ([], [4471])}, repr(client["tools"]))
+check("  and their names", client["station_names"][3] == "Forge" and client["tool_names"][162] == "Blacksmith Hammer")
+for label, kw in (("a SpellCastingRequirements with no station", {"scr_rows": ["3,99999,0,0,0,5,0,0"]}),
+                  ("a SpellTotems with no tool", {"sto_rows": ["1,5,0,0,0,0"]}),
+                  ("an empty SpellFocusObject", {"sfo_rows": []}),
+                  ("an empty TotemCategory", {"tca_rows": []}),
+                  ("one spell at two stations", {"scr_rows": SCR_ROWS + ["4,2657,0,0,0,0,0,1"]}),
+                  ("two SpellTotems rows for one spell", {"sto_rows": STO_ROWS + ["9,3956,162,0,0,0"]})):
+    d = tempfile.mkdtemp()
+    write_client_db(d, "1.60.1.70532", **kw)
+    check("%s is an error" % label, raises(lambda: gen.load_client(d, lambda m: None)))
+check("  but the same station twice is not",
+      gen.spell_stations([{"SpellID": "5", "RequiresSpellFocus": "1"},
+                          {"SpellID": "5", "RequiresSpellFocus": "1"}]) == {5: 1})
+
+needs = {2657: {"skill": [186]}, 3955: {"skill": [202]}, 818: {"skill": [185]},
+         2329: {"skill": [171], "station": 9, "tools": [9], "toolitems": [9]}}   # stale fields
+stations, tools = gen.apply_requirements(needs, client)
+check("apply_requirements sets the station", needs[2657] == {"skill": [186], "station": 3}, repr(needs[2657]))
+check("  and the tools, in the client's order", needs[3955] == {"skill": [202], "station": 1, "tools": [162, 14]},
+      repr(needs[3955]))
+check("  and a tool item apart", needs[818] == {"skill": [185], "toolitems": [4471]}, repr(needs[818]))
+check("  and drops what the client no longer names", needs[2329] == {"skill": [171]}, repr(needs[2329]))
+check("  naming only what the recipes use", stations == {1: "Anvil", 3: "Forge"}
+      and tools == {14: "Arclight Spanner", 162: "Blacksmith Hammer"}, repr((stations, tools)))
+unnamed = dict(client, station_names={1: "Anvil"})
+check("a station the client cannot name is an error",
+      raises(lambda: gen.apply_requirements({2657: {"skill": [186]}}, unnamed)))
+noname = dict(client, tool_names={162: "Blacksmith Hammer", 14: ""})
+check("  and so is a tool with an empty name",
+      raises(lambda: gen.apply_requirements({3956: {"skill": [202]}}, noname)))
+
+lua = gen.render_lua(needs, "test", stations, tools)
+check("the Lua row carries station and tools after the reagents",
+      "[3955]={skill={202},station=1,tools={162,14}}," in lua, lua)
+check("  and toolitems", "[818]={skill={185},toolitems={4471}}," in lua, lua)
+check("the names are tables of their own",
+      'stations = {[1]="Anvil",[3]="Forge"},' in lua and 'tools = {[14]="Arclight Spanner",[162]="Blacksmith Hammer"},' in lua,
+      lua)
+check("  which --check never reads as recipes", sorted(gen.recipes_in_lua(lua)) == sorted(needs))
+check("no names still renders both tables", "stations = {}," in gen.render_lua({}, "t") and "tools = {}," in gen.render_lua({}, "t"))
+check("the output still loads: the closing brace after the names", lua.endswith("tools = {[14]=\"Arclight Spanner\",[162]=\"Blacksmith Hammer\"},\n}\n"))
+
+# The TSV LibForeverRecipes reads (its #7): the three headers always, digits and
+# single spaces, an empty cell for none - never 0.
+nrows = {r["id"]: r for r in gen.reference_rows(needs, {})}
+check("the TSV's station is one id", nrows[2657]["station"] == "3" and nrows[2657]["tools"] == "")
+check("  its tools space-separated, the client's order", nrows[3955]["tools"] == "162 14")
+check("  its tool items too", nrows[818]["toolitems"] == "4471" and nrows[818]["station"] == "")
+bare = gen.render_reference_tsv(gen.reference_rows({5: {"skill": [171]}}, {}))
+head, row = bare.splitlines()
+check("the headers are there with every cell empty",
+      head.split("\t")[9:12] == ["station", "tools", "toolitems"], head)
+check("  and the cells are empty, not 0", row.split("\t")[9:12] == ["", "", ""], repr(row))
 
 print("test_recipedata: %d passed, %d failed" % (passed, failed))
 sys.exit(1 if failed else 0)

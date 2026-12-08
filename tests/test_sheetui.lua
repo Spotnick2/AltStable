@@ -4935,6 +4935,17 @@ do
     end
     AltStableConfig.professionsCraftersTooltip = nil
 
+    -- A recipe's station, tools and description in the Recipe Book (#642): on unless turned off.
+    local on = T.OptRecipeNeeds
+    check("the recipe needs option shows checked by default", on and on:GetChecked())
+    if on then
+        on:SetChecked(false); on:GetScript("OnClick")(on)
+        eq("  turned off, it is saved off", AltStableConfig.professionsRecipeNeeds, false)
+        on:SetChecked(true); on:GetScript("OnClick")(on)
+        eq("  and back on", AltStableConfig.professionsRecipeNeeds, true)
+    end
+    AltStableConfig.professionsRecipeNeeds = nil
+
     AltStableDB = savedDB
     AltStableConfig.sheetSort = nil
     T.ForgetSessionSorts()

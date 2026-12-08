@@ -66,12 +66,14 @@ the client does: it files each under a TradeSkillCategory named "SEASON OF
 DISCOVERY". So the run also reads client tables from wago.tools, fetched with the
 shared tool (the `wago-tools` skill), never by hand:
 
-    python C:\Projects\WoW\References\Tools\Wago\wago.py get SkillLineAbility TradeSkillCategory SpellReagents SpellCooldowns SpellCategories ItemSparse SkillLine ItemEffect ItemXItemEffect
+    python C:\Projects\WoW\References\Tools\Wago\wago.py get SkillLineAbility TradeSkillCategory SpellReagents SpellCooldowns SpellCategories ItemSparse SkillLine ItemEffect ItemXItemEffect SpellCastingRequirements SpellFocusObject SpellTotems TotemCategory
 
 (SpellCooldowns and SpellCategories since #545: which recipes have a cooldown, and
 which share one - see CATEGORY_LABELS. ItemSparse and SkillLine since #632: the
 skill each recipe is learned at, below. ItemEffect and ItemXItemEffect since #634:
-which item teaches which recipe, above.)
+which item teaches which recipe, above. SpellCastingRequirements, SpellFocusObject,
+SpellTotems and TotemCategory since #642: the station a recipe is made at (Anvil,
+Loom, Alchemy Lab...) and the tools it needs, with their English names.)
 
 It saves them as forever-<table lowercase>-<build>.csv in
 C:\Projects\WoW\References\Forever\db (--client-db DIR); the newest build that has
@@ -515,7 +517,8 @@ def check_page(records, skill_line, path):
 # ---------------------------------------------------------------------------
 
 CLIENT_TABLES = ("skilllineability", "tradeskillcategory", "spellreagents",
-                 "spellcooldowns", "spellcategories", "itemsparse", "skillline", "itemeffect", "itemxitemeffect")
+                 "spellcooldowns", "spellcategories", "itemsparse", "skillline", "itemeffect", "itemxitemeffect",
+                 "spellcastingrequirements", "spellfocusobject", "spelltotems", "totemcategory")
 _DB_FILE = re.compile(r"^forever-(%s)-(\d+(?:\.\d+)+)\.csv$" % "|".join(CLIENT_TABLES))
 
 
@@ -685,9 +688,57 @@ def item_teaches(effects, links):
     return out
 
 
+def _names(rows, table):
+    """{id: English name} from a table's ID and Name_lang. An empty table is an error."""
+    out = {int(r["ID"]): (r["Name_lang"] or "").strip() for r in rows}
+    if not out:
+        raise DataError("%s has no rows" % table)
+    return out
+
+
+def spell_stations(rows):
+    """{spell: spell focus id} from SpellCastingRequirements' RequiresSpellFocus: the
+    station a recipe is made at (Anvil, Loom, Alchemy Lab...; #642). Two rows naming
+    two stations for one spell is an error (none on 1.60.1.71309). None at all is an
+    error: every station would go, quietly."""
+    out = {}
+    for r in rows:
+        focus = int(r["RequiresSpellFocus"] or 0)
+        if focus:
+            sid = int(r["SpellID"])
+            if out.setdefault(sid, focus) != focus:
+                raise DataError("SpellCastingRequirements: spell %d needs both station %d and %d"
+                                % (sid, out[sid], focus))
+    if not out:
+        raise DataError("SpellCastingRequirements names no station")
+    return out
+
+
+def spell_tools(rows):
+    """{spell: ([totem category ids], [item ids])} from SpellTotems: the tools a recipe
+    needs (Blacksmith Hammer, the Runed rods...; #642). A category is a kind of tool,
+    any of which does; an item (Totem_0/1) is that item, Flint and Tinder the only one
+    on 1.60.1.71309. Two rows for one spell is an error (none on 1.60.1.71309), and so
+    is no tool at all."""
+    out = {}
+    for r in rows:
+        cats = [int(r["RequiredTotemCategoryID_%d" % i] or 0) for i in range(2)]
+        items = [int(r["Totem_%d" % i] or 0) for i in range(2)]
+        cats, items = [c for c in cats if c], [i for i in items if i]
+        if cats or items:
+            sid = int(r["SpellID"])
+            if sid in out:
+                raise DataError("SpellTotems: spell %d has two rows" % sid)
+            out[sid] = (cats, items)
+    if not out:
+        raise DataError("SpellTotems names no tool")
+    return out
+
+
 def load_client(directory, log, want=None):
     """The client tables' answers: {"build", "season" (spell IDs), "reagents", "cooldowns",
-    "item_ranks", "parents", "trivial", "teaches"}."""
+    "item_ranks", "parents", "trivial", "teaches", "stations", "station_names", "tools",
+    "tool_names"}."""
     build, paths = client_tables(directory, want)
     abilities = _read_csv(paths["skilllineability"], ["Spell", "TradeSkillCategoryID", "SkillLine",
                                                       "TrivialSkillLineRankLow", "TrivialSkillLineRankHigh"])
@@ -704,11 +755,20 @@ def load_client(directory, log, want=None):
     trivial = trivial_ranks(abilities)
     teaches = item_teaches(_read_csv(paths["itemeffect"], ["ID", "TriggerType", "SpellID"]),
                            _read_csv(paths["itemxitemeffect"], ["ItemEffectID", "ItemID"]))
+    stations = spell_stations(_read_csv(paths["spellcastingrequirements"], ["SpellID", "RequiresSpellFocus"]))
+    station_names = _names(_read_csv(paths["spellfocusobject"], ["ID", "Name_lang"]), "SpellFocusObject")
+    tools = spell_tools(_read_csv(paths["spelltotems"], ["SpellID"]
+                                  + ["RequiredTotemCategoryID_%d" % i for i in range(2)]
+                                  + ["Totem_%d" % i for i in range(2)]))
+    tool_names = _names(_read_csv(paths["totemcategory"], ["ID", "Name_lang"]), "TotemCategory")
     log("client tables %s: %d Season of Discovery spells, reagents for %d spells, %d spells with cooldown rows, "
-        "%d items with a skill rank, %d spells with colours, %d items that teach a spell"
-        % (build, len(season), len(reagents), len(cooldowns), len(item_ranks), len(trivial), len(teaches)))
+        "%d items with a skill rank, %d spells with colours, %d items that teach a spell, "
+        "%d spells with a station, %d with tools"
+        % (build, len(season), len(reagents), len(cooldowns), len(item_ranks), len(trivial), len(teaches),
+           len(stations), len(tools)))
     return {"build": build, "season": season, "reagents": reagents, "cooldowns": cooldowns,
-            "item_ranks": item_ranks, "parents": parents, "trivial": trivial, "teaches": teaches}
+            "item_ranks": item_ranks, "parents": parents, "trivial": trivial, "teaches": teaches,
+            "stations": stations, "station_names": station_names, "tools": tools, "tool_names": tool_names}
 
 
 # ---------------------------------------------------------------------------
@@ -866,6 +926,34 @@ def apply_reagents(recipes, client):
     return ours, theirs, none, sorted(disagree)
 
 
+def apply_requirements(recipes, client):
+    """Each recipe's station, tools and tool items from the client (#642), in place:
+    `station` (a spell focus id), `tools` (totem category ids, the client's order) and
+    `toolitems` (item ids), each left out when the client names none. Returns
+    ({station id: name}, {category id: name}) for the ids the recipes use; one the
+    client cannot name is an error, not a blank line in game."""
+    stations, tools = {}, {}
+    for sid, r in recipes.items():
+        for key in ("station", "tools", "toolitems"):
+            r.pop(key, None)
+        focus = client["stations"].get(sid)
+        if focus:
+            r["station"] = focus
+            stations[focus] = client["station_names"].get(focus)
+        cats, items = client["tools"].get(sid, ([], []))
+        if cats:
+            r["tools"] = list(cats)
+            for c in cats:
+                tools[c] = client["tool_names"].get(c)
+        if items:
+            r["toolitems"] = list(items)
+    unnamed = sorted("station %d" % i for i, n in stations.items() if not n) + \
+        sorted("tool %d" % i for i, n in tools.items() if not n)
+    if unnamed:
+        raise DataError("the client has no name for %s" % ", ".join(unnamed))
+    return stations, tools
+
+
 def drop_season(recipes, meta, season):
     """Removes the SoD recipes in place; returns their IDs. A hand-checked item
     override pointing at one is a contradiction, not something to drop quietly."""
@@ -896,7 +984,11 @@ def _lua_list(values):
     return "{" + ",".join(str(v) for v in values) + "}"
 
 
-def render_lua(recipes, source):
+def _lua_names(names):
+    return "{" + ",".join("[%d]=%s" % (i, json.dumps(names[i])) for i in sorted(names)) + "}"
+
+
+def render_lua(recipes, source, stations=None, tools=None):
     lines = [
         "-- GENERATED by Tools/RecipeData/gen-recipes.py from Wowhead's Forever database and the",
         "-- client's own tables (wago.tools).",
@@ -912,8 +1004,12 @@ def render_lua(recipes, source):
         "--                      ilearn = {item, rank, ...}: an item that asks another rank than learn, or nil,",
         "--                      favor = its price in Merchant's Favor (currency 3402), or nil,",
         "--                      reagents = {item, count, item, count, ...} for one craft, or nil,",
+        "--                      station = the place it is made at (a key of stations), or nil,",
+        "--                      tools = {tool kinds} it needs (keys of tools), or nil,",
+        "--                      toolitems = {items} it needs as tools, or nil,",
         "--                      cd = the cooldown it is filed under (cd_<Profession>@<cd>), or nil }",
         "-- A shared cooldown (every transmute) has one label; a recipe with its own has its own.",
+        "-- stations / tools: the client's English names (SpellFocusObject, TotemCategory).",
         "-- Source codes: 1 crafted 2 drop 3 pvp 4 quest 5 vendor 6 trainer 7 discovery",
         "--               16 fished 21 pickpocketed; anything else is shown as \"other\".",
         "-- Season of Discovery recipes are left out: the client files them under their own",
@@ -943,10 +1039,20 @@ def render_lua(recipes, source):
             # Flat (item, count, item, count...): a table per pair cost the client
             # 670 KB more than the file without reagents, flat 330 KB.
             fields.append("reagents=%s" % _lua_list(v for p in r["reagents"] for v in p))
+        if r.get("station"):
+            fields.append("station=%d" % r["station"])
+        if r.get("tools"):
+            fields.append("tools=%s" % _lua_list(r["tools"]))
+        if r.get("toolitems"):
+            fields.append("toolitems=%s" % _lua_list(r["toolitems"]))
         if r.get("cd"):
             fields.append("cd=%s" % json.dumps(r["cd"]))
         lines.append("[%d]={%s}," % (spell_id, ",".join(fields)))
-    lines += ["},", "}", ""]
+    lines.append("},")
+    # One line each, so recipes_in_lua (rows start with "[") never reads them as recipes.
+    lines.append("stations = %s," % _lua_names(stations or {}))
+    lines.append("tools = %s," % _lua_names(tools or {}))
+    lines += ["}", ""]
     return "\n".join(lines)
 
 
@@ -987,13 +1093,18 @@ def reference_rows(recipes, meta):
             "makes": str(r.get("makes", "")), "source": _sources(r), "status": m.get("status", ""),
             "items": ",".join(str(i) for i in r.get("items", [])),
             "reagents": " ".join("%dx%d" % (item, n) for item, n in r.get("reagents", [])),
+            # Ids for LibForeverRecipes (#642, its #7): digits, single spaces, empty for none.
+            "station": str(r["station"]) if r.get("station") else "",
+            "tools": " ".join(str(c) for c in r.get("tools", [])),
+            "toolitems": " ".join(str(i) for i in r.get("toolitems", [])),
         })
     rows.sort(key=lambda x: (x["profession"], int(x["learn"]) if x["learn"] != "?" else 99999,
                              x["name"], x["id"]))
     return rows
 
 
-REFERENCE_COLUMNS = ["id", "profession", "learn", "colors", "makes", "source", "status", "items", "reagents", "name"]
+REFERENCE_COLUMNS = ["id", "profession", "learn", "colors", "makes", "source", "status", "items", "reagents",
+                     "station", "tools", "toolitems", "name"]
 
 
 def render_reference_tsv(rows):
@@ -1172,6 +1283,11 @@ def main(argv=None):
         log("skill: %d %s%s" % (len(ids), what,
                                 (": %s%s" % (", ".join(map(str, ids[:40])), " ..." if len(ids) > 40 else ""))
                                 if ids else ""))
+    stations, tools = apply_requirements(recipes, client)
+    log("needs: %d recipes made at a station (%d kinds), %d with tools (%d kinds), %d with a tool item"
+        % (sum(1 for r in recipes.values() if r.get("station")), len(stations),
+           sum(1 for r in recipes.values() if r.get("tools")), len(tools),
+           sum(1 for r in recipes.values() if r.get("toolitems"))))
     groups = apply_cooldowns(recipes, {sid: m.get("name") or "" for sid, m in meta.items()}, client["cooldowns"])
     for label in sorted(groups):
         log("cooldown %-22s %s" % (label, ", ".join(map(str, groups[label]))))
@@ -1188,7 +1304,7 @@ def main(argv=None):
     # not `source = null` for ever after (review of #130).
     source = (probe == old_rows and source_line(old_text)) or \
         "wowhead forever %s" % time.strftime("%Y-%m-%d")
-    text = render_lua(recipes, source)
+    text = render_lua(recipes, source, stations, tools)
     # --check compares the WHOLE file: a change to the header or the row format
     # is a change too, not only a changed recipe.
     unchanged = text == old_text
