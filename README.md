@@ -147,8 +147,13 @@ tooltips** turns these lines on or off (the same setting as the Recipe Book tab'
 them out one per line or side by side, with a preview. **Show who can craft an item on its
 tooltip**, under it, turns off the Can craft lines alone.
 
-Click a recipe for its details in a pane beside the list: the crafted item and the level it needs,
-the skill thresholds, where the recipe comes from, who knows it and its reagents.
+Click a recipe for its details in a pane beside the list: what the recipe does (when the game
+describes it, as for an enchant), the crafted item and the level it needs, the skill thresholds,
+the **station** it's made at and the **tools** it needs, where the recipe comes from, who knows it
+and its reagents. Hovering a recipe shows its station and tools too. Forever adds stations of its
+own: the Sewing Machine, Spinning Wheel, Iron Oven, Anarchist's Workbench and Fermenter. **Show a
+recipe's station, tools and description in the Recipe Book**, in Options > General, turns them
+off.
 
 ### Which recipes do my alts still want?
 
@@ -449,6 +454,10 @@ read-only. Each character needs one login with this version to be read.
 ![The Armory's character cards: one full-length portrait per character with its level, and a plain card with the class icon for characters without a portrait yet](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/roster-cards.jpg)
 
 *Character cards. A character without a portrait gets a plain card with its class icon.*
+
+With no portraits at all, the cards are compact: a short class plate and the name, and the tab
+opens at a normal width. The scene, or a single portrait, brings back the full-height cards and
+the wider window.
 
 ![A character opened from the Armory: its portrait with the equipped gear around it, and its gold, rested XP, talents, Legacy talents, health, mana, attributes and combat stats](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/roster-character.jpg)
 

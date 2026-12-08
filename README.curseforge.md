@@ -93,16 +93,17 @@ If your WoW accounts share a Battle.net account, they find each other and sync a
 whenever both are online with AltStable, even across factions and rulesets. Nothing to set up.
 Playing both at once? They can stay in step as you play.
 
-## New in 1.23
+## New in 1.24
 
-**A tidier sidebar.** Your tabs now sit in two groups, **Core** and **Plugins**, each opened or
-closed with a click. A closed group tells you how many tabs it holds back, the tab you're on always
-stays in view, and in the icons-only sidebar a closed group becomes a neat folder of its icons.
+**Where is this made?** Click a recipe in the Recipe Book and it tells you what it does, which
+station it needs (Anvil, Loom, Alchemy Lab, and Forever's own Sewing Machine, Spinning Wheel and
+more) and which tools to bring. No more running to the wrong town.
 
-**A shorter window.** The sidebar's buttons shrink to fit, so AltStable no longer needs a tall
-window, and with a group closed it can be shorter still.
+**Compact Armory cards.** No portraits yet? Your characters now show as neat class plates, and the
+Armory opens at a normal size.
 
-Prefer the old list? Untick **Group sidebar tabs** in Options > Appearance.
+**Fixes:** the Gear tab's slot icons are the right way up, and a profession cooldown no longer
+claims 50 days after a PC restart.
 
 ## Getting started
 
