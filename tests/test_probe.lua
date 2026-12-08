@@ -121,6 +121,21 @@ if gearProc then
     eq("  no question and no full exit", asks + exits, 0)
     check("  and ends with a /reload", gearProc.steps[#gearProc.steps].reload == true)
 end
+-- Own auctions (#505) and the guild bank (#512): passive reads, a procedure
+-- each, and the commands that read on demand.
+for _, name in ipairs({ "ah", "gbank" }) do
+    local p = FP.procedures and FP.procedures["AltStableProbe/" .. name]
+    check("/fp steps as " .. name .. " is defined", p ~= nil and #p.steps >= 5)
+    check("  and ends with a /reload", p ~= nil and p.steps[#p.steps].reload == true)
+    check("  /fp as " .. name .. " exists", P and P.commands[name] ~= nil)
+end
+-- Read with whatever the stubs lack: guarded, never a throw.
+local okAh = pcall(run, "ah read")
+local okGb = pcall(run, "gbank")
+check("/fp as ah read runs without the auction API", okAh)
+check("/fp as gbank runs without the guild bank API", okGb)
+check("  the auction read is saved", type(AltStableProbeDB.ah) == "table" and #AltStableProbeDB.ah.lists >= 1)
+check("  the guild bank read is saved", type(AltStableProbeDB.gbank) == "table" and #AltStableProbeDB.gbank.reads >= 1)
 
 ------------------------------------------------------------
 -- The saved tables

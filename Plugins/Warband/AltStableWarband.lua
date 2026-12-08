@@ -17,7 +17,8 @@
 --       mailMore,                      -- mails the game held back (50 shown at a time)
 --       outbox = { { to = guid, at = time, items = { [itemID] = count } } },
 --                                      -- mail sent/returned to our own characters
---       bagsStamp, bankStamp, mailStamp, outboxStamp,  -- when each section last changed
+--       ah = { { id, item, n, x, r } },  -- its auctions at the last visit (#505)
+--       bagsStamp, bankStamp, mailStamp, outboxStamp, ahStamp,  -- when each section last changed
 --       stamp = max of those           -- drives the delta watermark
 --   }
 -- bags and bank are SEPARATE maps: bags refresh live on BAG_UPDATE, but the
@@ -310,7 +311,8 @@ end
 -- in one, and a received correction under an equal stamp returns false and
 -- skips it.
 local function Restamp(db)
-    db.stamp = math.max(db.bagsStamp or 0, db.bankStamp or 0, db.mailStamp or 0, db.outboxStamp or 0)
+    db.stamp = math.max(db.bagsStamp or 0, db.bankStamp or 0, db.mailStamp or 0, db.outboxStamp or 0,
+                        db.ahStamp or 0)
     if AltStable.NotifyItemDataChanged then AltStable.NotifyItemDataChanged() end
 end
 
@@ -745,6 +747,246 @@ local function InstallMailHooks()
 end
 
 ------------------------------------------------------------
+-- Auctions (#505): what each character has on the auction house
+--
+-- db.ah = { { id = auctionID, item = itemID, n = quantity, x = expiresAt,
+-- r = returnedAt or nil }, ... } by auction ID, db.ahStamp the last read
+-- (forever-api-notes.md, "Own auctions", measured on 71309):
+--   * The list is read only while the auction house is open: it arrives only
+--     after a QueryOwnedAuctions (sent once a visit here, and again after a
+--     post, which Blizzard's window doesn't re-query), and reads empty once
+--     the window closes. A partial list is never read.
+--   * An entry without `r` counts "on the auction house" until `x`. Past `x`
+--     it just stops counting: it may have sold in the meantime, so it is
+--     never credited to the mail. The next mailbox visit says what came back.
+--   * A cancel is credited to the mail only when AUCTION_CANCELED names the
+--     auction: gear does, a commodity sends 114 (measured), which names no
+--     auction and leaves its count to the next inbox read. `r` is the event's
+--     time, and the return counts as the owner's mail while it is newer than
+--     the owner's last inbox read and under 30 days old, as an outbox entry
+--     does (EntryLive), and only while the mail setting is on.
+--   * Gone from a complete list without a confirmed cancel: sold, expired or
+--     cancelled unseen (across a /reload). Dropped.
+------------------------------------------------------------
+
+-- One table at the top: the file is near Lua 5.1's 200 locals.
+local Auctions = {}
+do
+    local AH_DEFAULT_LEFT = 48 * 3600   -- a row without its time left: the longest duration
+
+    local isAHOpen, ahVisitStamped, ahQueryPending = false, false, false
+
+    -- A returned auction still counts as its owner's mail.
+    local function ReturnLive(e, db, now)
+        return e.r ~= nil and e.r > ((db and db.mailStamp) or 0) and now - e.r <= OUTBOX_TTL
+    end
+
+    -- What still means something: an auction not yet past its time, a return not
+    -- yet read in the inbox. Sorted by ID, one spelling for the wire and compares.
+    local function PruneAuctions(list, db, now)
+        local keep = {}
+        for _, e in ipairs(type(list) == "table" and list or {}) do
+            if (e.r and ReturnLive(e, db, now)) or (not e.r and e.x and e.x > now) then keep[#keep + 1] = e end
+        end
+        table.sort(keep, function(a, b) return a.id < b.id end)
+        return keep
+    end
+
+    -- "<id>:<item>,<n>,<x>[,<r>]" joined by "/", by ID. The returns ride
+    -- whatever the sender's mail setting: a relay with it off would otherwise
+    -- send the list without them under the same stamp, and a peer holding a
+    -- return would take that for "none" (Codex review of #651). Each reader's
+    -- own setting decides whether a return shows.
+    local function EncodeAuctions(list)
+        local sorted = {}
+        for _, e in ipairs(type(list) == "table" and list or {}) do sorted[#sorted + 1] = e end
+        table.sort(sorted, function(a, b) return a.id < b.id end)
+        local parts = {}
+        for _, e in ipairs(sorted) do
+            parts[#parts + 1] = e.id .. ":" .. e.item .. "," .. e.n .. "," .. e.x .. (e.r and ("," .. e.r) or "")
+        end
+        return table.concat(parts, "/")
+    end
+
+    -- nil on any malformed entry or an ID twice, as ParseMap.
+    local function ParseAuctions(s)
+        local list, seen = {}, {}
+        if not s or s == "" then return list end
+        for entry in (s .. "/"):gmatch("([^/]*)/") do
+            local id, item, n, x, r = entry:match("^([1-9]%d*):([1-9]%d*),([1-9]%d*),([1-9]%d*),([1-9]%d*)$")
+            if not id then id, item, n, x = entry:match("^([1-9]%d*):([1-9]%d*),([1-9]%d*),([1-9]%d*)$") end
+            id = tonumber(id)
+            if not id or seen[id] then return nil end
+            seen[id] = true
+            list[#list + 1] = { id = id, item = tonumber(item), n = tonumber(n), x = tonumber(x), r = tonumber(r) }
+        end
+        table.sort(list, function(a, b) return a.id < b.id end)
+        return list
+    end
+
+    -- The complete owned list as { [auctionID] = entry }, Active rows only; nil
+    -- while it isn't complete or a row can't be read.
+    local function ReadOwned(now)
+        local AH = C_AuctionHouse
+        if not AH or not AH.HasFullOwnedAuctionResults or not AH.GetOwnedAuctions then return nil end
+        local ok, active = pcall(function()
+            if not AH.HasFullOwnedAuctionResults() then return nil end
+            local ACTIVE = (Enum and Enum.AuctionStatus and Enum.AuctionStatus.Active) or 0
+            local out = {}
+            for _, a in ipairs(AH.GetOwnedAuctions() or {}) do
+                local id, item, n = tonumber(a.auctionID), a.itemKey and tonumber(a.itemKey.itemID), tonumber(a.quantity)
+                if not id or not item or id < 1 or item < 1 then return nil end
+                -- Not Active (Sold: waiting for its gold) is no longer on sale.
+                if a.status == ACTIVE then
+                    if not n or n < 1 then return nil end
+                    local left = tonumber(a.timeLeftSeconds) or AH_DEFAULT_LEFT
+                    out[id] = { id = id, item = item, n = n, x = now + math.max(1, math.floor(left)) }
+                end
+            end
+            return out
+        end)
+        return ok and active or nil
+    end
+
+    -- Two lists hold the same auctions: the time left aside, which wobbles by a
+    -- second between two reads of one list.
+    local function SameAuctions(a, b)
+        a, b = type(a) == "table" and a or {}, type(b) == "table" and b or {}
+        if #a ~= #b then return false end
+        for i = 1, #a do
+            local x, y = a[i], b[i]
+            if x.id ~= y.id or x.item ~= y.item or x.n ~= y.n or x.r ~= y.r then return false end
+        end
+        return true
+    end
+
+    -- An open Search or Warband tab drops an auction when its time is up, not
+    -- at the next unrelated change (Codex review of #651): one timer at the
+    -- soonest end any record holds, armed again after every change.
+    local expiryTimer
+    local function ArmExpiry()
+        if expiryTimer then expiryTimer:Cancel(); expiryTimer = nil end
+        local now, soonest = time(), nil
+        for _, wb in pairs(AltStableWarbandDB) do
+            for _, e in ipairs(type(wb) == "table" and type(wb.ah) == "table" and wb.ah or {}) do
+                if not e.r and e.x and e.x > now and (not soonest or e.x < soonest) then soonest = e.x end
+            end
+        end
+        if not soonest then return end
+        expiryTimer = C_Timer.NewTimer(soonest - now + 1, function()
+            expiryTimer = nil
+            if AltStable.NotifyItemDataChanged then AltStable.NotifyItemDataChanged() end
+            if AT_WB.isActive and AT_WB.RequestRefresh then AT_WB.RequestRefresh() end
+            ArmExpiry()
+        end)
+    end
+
+    local function CommitAuctions(guid, db, list, now)
+        db.ah = (#list > 0) and list or nil
+        db.ahStamp = now
+        Restamp(db)
+        Touch(guid)
+        ArmExpiry()
+    end
+
+    -- A complete owned list: its rows, plus the returns still to come in the
+    -- mail. Each query answers twice; the second, unchanged, writes nothing. The
+    -- visit's first read is recorded even unchanged: it confirms the list.
+    local function ScanAuctions()
+        if not isAHOpen then return end
+        local guid = UnitGUID("player")
+        if not guid then return end
+        local now = time()
+        local active = ReadOwned(now)
+        if not active then return end
+        local db = GetDB(guid)
+        local list = {}
+        for _, e in ipairs(db.ah or {}) do
+            if e.r and not active[e.id] then list[#list + 1] = e end
+        end
+        for id, a in pairs(active) do
+            -- An unchanged row keeps its expiry: only the read's second differs.
+            for _, e in ipairs(db.ah or {}) do
+                if e.id == id and not e.r and e.item == a.item and e.n == a.n and (e.x or 0) > now then a.x = e.x end
+            end
+            list[#list + 1] = a
+        end
+        list = PruneAuctions(list, db, now)
+        if ahVisitStamped and SameAuctions(PruneAuctions(db.ah, db, now), list) then return end
+        ahVisitStamped = true
+        CommitAuctions(guid, db, list, now)
+    end
+
+    local function QueryOwned()
+        local AH = C_AuctionHouse
+        local order = Enum and Enum.AuctionHouseSortOrder and Enum.AuctionHouseSortOrder.Name
+        if not isAHOpen or not AH or not AH.QueryOwnedAuctions or order == nil then return end
+        pcall(AH.QueryOwnedAuctions, { { sortOrder = order, reverseSort = false } })
+    end
+
+    -- AUCTION_HOUSE_SHOW and the interaction manager's Auctioneer SHOW come in
+    -- one frame: the first opens the visit.
+    local function OnAHShow()
+        if isAHOpen then return end
+        isAHOpen, ahVisitStamped = true, false
+        QueryOwned()
+    end
+
+    local function OnAHClosed()
+        isAHOpen = false
+    end
+
+    -- A post (a multisell posts several): one query once they settle.
+    local function OnAuctionCreated()
+        if ahQueryPending or not isAHOpen then return end
+        ahQueryPending = true
+        C_Timer.After(0.5, function() ahQueryPending = false; QueryOwned() end)
+    end
+
+    -- A confirmed cancel of an auction we hold: on its way to the mailbox now.
+    local function OnAuctionCanceled(id)
+        id = tonumber(id)
+        local guid = UnitGUID("player")
+        local db = guid and AltStableWarbandDB[guid]
+        if not id or type(db) ~= "table" then return end
+        local now = time()
+        for _, e in ipairs(db.ah or {}) do
+            if e.id == id and not e.r then
+                e.r = now
+                CommitAuctions(guid, db, PruneAuctions(db.ah, db, now), now)
+                return
+            end
+        end
+    end
+
+    -- One character's auctions as maps by item: what is on sale now, and what
+    -- came back and is still to be read in the mail. The callers count the
+    -- second only with the mail setting on, as they count the mail.
+    local function AuctionMaps(wb, now)
+        if type(wb) ~= "table" or type(wb.ah) ~= "table" then return nil, nil end
+        local onSale, back = nil, nil
+        for _, e in ipairs(wb.ah) do
+            if e.r then
+                if ReturnLive(e, wb, now) then
+                    back = back or {}
+                    back[e.item] = (back[e.item] or 0) + e.n
+                end
+            elseif e.x and e.x > now then
+                onSale = onSale or {}
+                onSale[e.item] = (onSale[e.item] or 0) + e.n
+            end
+        end
+        return onSale, back
+    end
+
+    Auctions.Encode, Auctions.Parse, Auctions.Maps = EncodeAuctions, ParseAuctions, AuctionMaps
+    Auctions.Scan, Auctions.OnShow, Auctions.OnClosed = ScanAuctions, OnAHShow, OnAHClosed
+    Auctions.OnCreated, Auctions.OnCanceled = OnAuctionCreated, OnAuctionCanceled
+    Auctions.ArmExpiry = ArmExpiry
+end
+
+
+------------------------------------------------------------
 -- Event routing
 ------------------------------------------------------------
 
@@ -825,6 +1067,12 @@ end
 -- is digits and ":", so an older client reads the rest as before and drops
 -- them. A relay through one therefore arrives without them: unknown, never
 -- "none".
+--
+-- The auctions (#505) come after those: |at=<ahStamp>|a=<id>:<item>,<n>,<x>[,<r>]/...
+-- Digits , : / only, and neither holds an older client's first match, which
+-- all sit before them. Taken by their own stamp, as the outbox: absent, 0,
+-- older than held or malformed, what is held stays; a dated empty |a= is
+-- "none on sale". The returns ride whatever the sender's mail setting.
 ------------------------------------------------------------
 
 -- Parse "id,count;id,count" into { [id]=count }. Returns nil on any malformed
@@ -927,6 +1175,9 @@ local function SerializePlayer(guid, sinceTS)
     local bv, kv = VariantsOf(db, "bags"), VariantsOf(db, "bank")
     if bv then blob = blob .. "|bv=" .. EncodeMap(bv) end
     if kv then blob = blob .. "|kv=" .. EncodeMap(kv) end
+    if db.ahStamp then
+        blob = blob .. "|at=" .. db.ahStamp .. "|a=" .. Auctions.Encode(db.ah)
+    end
     return blob
 end
 
@@ -1041,6 +1292,15 @@ local function DeserializePlayer(guid, blob)
                          existing and existing.bankStamp)
     local mailV = Detail("mail", not mailTaken, mail, mailStamp, existing and existing.mailStamp)
 
+    -- The auctions (#505), by their own whole-field stamp, as the outbox.
+    local ah, ahStamp = existing and existing.ah, existing and existing.ahStamp
+    local ahTaken = false
+    local at, aStr = tonumber(wrapped:match("|at=(%d+)|")), wrapped:match("|a=([^|]*)|")
+    if at and at > 0 and aStr and at >= (ahStamp or 0) then
+        local a = Auctions.Parse(aStr)
+        if a then ah, ahStamp, ahTaken = (#a > 0) and a or nil, at, true end
+    end
+
     -- Nothing new: a full response re-sends every character, and the sheet is
     -- redrawn per character while the panel is open - each redraw rebuilds the
     -- whole aggregate, its buckets and its rows. Compare what we would store,
@@ -1056,7 +1316,8 @@ local function DeserializePlayer(guid, blob)
        and existing.mailStamp == mailStamp and existing.mailMore == mailMore
        and mapsEqual(existing.mail, mail)
        and existing.outboxStamp == outboxStamp and EncodeOutbox(existing.outbox) == EncodeOutbox(outbox)
-       and sameDetail("bags", bagsV) and sameDetail("bank", bankV) and sameDetail("mail", mailV) then
+       and sameDetail("bags", bagsV) and sameDetail("bank", bankV) and sameDetail("mail", mailV)
+       and existing.ahStamp == ahStamp and Auctions.Encode(existing.ah) == Auctions.Encode(ah) then
         return
     end
 
@@ -1069,8 +1330,13 @@ local function DeserializePlayer(guid, blob)
         or newer(bankStamp, existing.bankStamp)
         or newer(mailStamp, existing.mailStamp)
         or newer(outboxStamp, existing.outboxStamp)
+        or newer(ahStamp, existing.ahStamp)
 
     local db = GetDB(guid)
+    db.ah, db.ahStamp = ah, ahStamp
+    -- Taken from the blob: the open views wait for its ends. Not by comparing
+    -- with `existing`: GetDB hands back that very table (Codex review of #651).
+    if ahTaken then Auctions.ArmExpiry() end
     db.bags = bags
     db.bank = bank
     db.bagsStamp = bagsStamp
@@ -1142,14 +1408,15 @@ end
 -- each section's ID count less that section's variants, so a holder's counts
 -- are right in each cell. Mail is its last inbox read plus what is on its way
 -- to it (`incoming`, by ID only: the outbox carries no detail), both only
--- while the mail setting is on.
-local function PerItem(guid, wb, incoming, mailOn)
+-- while the mail setting is on. Auctions (#505) by ID only too: on sale in
+-- `ah`, a confirmed cancel on its way in `mail`.
+local function PerItem(guid, wb, incoming, mailOn, now)
     local per = {}
     local function add(k, id, section, n)
         if n <= 0 then return end
         local p = per[k]
         if not p then
-            p = { id = id, key = type(k) == "string" and k or nil, bags = 0, bank = 0, mail = 0 }
+            p = { id = id, key = type(k) == "string" and k or nil, bags = 0, bank = 0, mail = 0, ah = 0 }
             per[k] = p
         end
         p[section] = p[section] + n
@@ -1167,7 +1434,17 @@ local function PerItem(guid, wb, incoming, mailOn)
         for id, n in pairs(extra or {}) do add(id, id, section, n) end
     end
     if wb then addSection("bags", wb.bags); addSection("bank", wb.bank) end
-    if mailOn then addSection("mail", wb and wb.mail, incoming[guid]) end
+    local onSale, back = Auctions.Maps(wb, now or time())
+    if mailOn then
+        local extra = incoming[guid]
+        if back then
+            extra = {}
+            for id, n in pairs(incoming[guid] or {}) do extra[id] = n end
+            for id, n in pairs(back) do extra[id] = (extra[id] or 0) + n end
+        end
+        addSection("mail", wb and wb.mail, extra)
+    end
+    for id, n in pairs(onSale or {}) do add(id, id, "ah", n) end
     return per
 end
 
@@ -1175,19 +1452,20 @@ local function gather(filter)
     AltStableDB = AltStableDB or {}
     local mailOn = MailOn()
     local incoming = mailOn and Incoming() or {}
-    local agg = {}
+    local agg, now = {}, time()
     for guid, c in pairs(AltStableDB) do
         if type(c) == "table" and c.name and Included(guid, c, filter) then
             local wb = AltStableWarbandDB[guid]
             if type(wb) ~= "table" then wb = nil end
-            for k, v in pairs(PerItem(guid, wb, incoming, mailOn)) do
+            for k, v in pairs(PerItem(guid, wb, incoming, mailOn, now)) do
                 local a = agg[k]
                 if not a then a = { id = v.id, key = v.key, total = 0, holders = {} }; agg[k] = a end
-                a.total = a.total + v.bags + v.bank + v.mail
+                a.total = a.total + v.bags + v.bank + v.mail + v.ah
                 a.holders[#a.holders + 1] = {
                     name = c.name, class = c.class, realm = c.realm,
                     bags = v.bags, bank = v.bank, bankStamp = wb and wb.bankStamp,
                     mail = v.mail, mailStamp = wb and wb.mailStamp, mailMore = wb and wb.mailMore,
+                    ah = v.ah, ahStamp = wb and wb.ahStamp,
                 }
             end
         end
@@ -1272,22 +1550,26 @@ local function CountItem(itemID)
             local bags = (wb and wb.bags and wb.bags[itemID]) or 0
             local bank = (wb and wb.bank and wb.bank[itemID]) or 0
             local mail = 0
+            local onSale, back = Auctions.Maps(wb, now)
             if mailOn then
                 mail = ((wb and wb.mail and wb.mail[itemID]) or 0)
                      + ((incoming[guid] and incoming[guid][itemID]) or 0)
+                     + ((back and back[itemID]) or 0)
             end
+            local ah = (onSale and onSale[itemID]) or 0
             if c.scannedHere or c.provKind == "own-account" then
                 local bagsSeen = wb and type(wb.bags) == "table" and (tonumber(wb.bagsStamp or wb.stamp) or 0) > 0
                 local bankSeen = wb and (tonumber(wb.bankStamp) or 0) > 0
                 if not (bagsSeen and bankSeen) then unseen[#unseen + 1] = guid end
             end
-            if bags + bank + mail > 0 then
-                total = total + bags + bank + mail
+            if bags + bank + mail + ah > 0 then
+                total = total + bags + bank + mail + ah
                 holders[#holders + 1] = {
                     guid = guid, name = c.name, class = c.class, realm = c.realm,
                     bags = bags, bank = bank, bankStamp = wb and wb.bankStamp,
                     bankStale = bank > 0 and wb.bankStamp ~= nil and (now - wb.bankStamp) > BANK_STALE,
                     mail = mail, mailStamp = wb and wb.mailStamp, mailMore = wb and wb.mailMore,
+                    ah = ah, ahStamp = wb and wb.ahStamp,
                 }
             end
         end
@@ -1300,21 +1582,25 @@ AT_WB.CountItem = CountItem
 -- { [itemID] = count }, read-only. The mail only while the mail option is on,
 -- and with what our own characters sent it since its last mailbox visit, as
 -- CountItem counts it - also for a character with no inventory recorded yet.
+-- `ah` (#505): what it has on the auction house; a confirmed cancel is mail.
 local function ItemMapsFor(guid)
     if not guid then return nil end
     local wb = AltStableWarbandDB[guid]
     if type(wb) ~= "table" then wb = nil end
+    local mailOn = MailOn()
+    local onSale, back = Auctions.Maps(wb, time())
     local mail
-    if MailOn() then
+    if mailOn then
         local incoming = Incoming()[guid]
-        if (wb and wb.mail) or incoming then
+        if (wb and wb.mail) or incoming or back then
             mail = {}
             for id, n in pairs(wb and wb.mail or {}) do mail[id] = n end
             for id, n in pairs(incoming or {}) do mail[id] = (mail[id] or 0) + n end
+            for id, n in pairs(back or {}) do mail[id] = (mail[id] or 0) + n end
         end
     end
     if not wb and not mail then return nil end
-    return { bags = wb and wb.bags, bank = wb and wb.bank, mail = mail }
+    return { bags = wb and wb.bags, bank = wb and wb.bank, mail = mail, ah = onSale }
 end
 
 -- The counts block, the core's (AltStable.AppendItemCounts), shared with the
@@ -1348,17 +1634,18 @@ local function HoverText(e, now)
     local stale = AltStable.ITEM_STALE_AFTER or 7 * 86400
     now = now or time()
     local function old(n, stamp) return (n or 0) > 0 and stamp ~= nil and (now - stamp) > stale end
-    local parts, bankOld, mailOld, mailMore = {}, false, false, false
+    local parts, bankOld, mailOld, mailMore, ahOld = {}, false, false, false, false
     for _, h in ipairs(e.holders or {}) do
         parts[#parts + 1] = table.concat({ tostring(h.name), tostring(h.realm), h.bags or 0,
-                                           h.bank or 0, h.mail or 0 }, ",")
+                                           h.bank or 0, h.mail or 0, h.ah or 0 }, ",")
         bankOld = bankOld or old(h.bank, h.bankStamp)
         mailOld = mailOld or old(h.mail, h.mailStamp)
         mailMore = mailMore or (h.mailMore or 0) > 0
+        ahOld = ahOld or old(h.ah, h.ahStamp)
     end
     table.sort(parts)
     return table.concat({ e.total or 0, tostring(bankOld), tostring(mailOld), tostring(mailMore),
-                          table.concat(parts, ";") }, "|")
+                          tostring(ahOld), table.concat(parts, ";") }, "|")
 end
 
 -- Each render (the post-call re-fires on every one) records what it said, so
@@ -3085,6 +3372,7 @@ local function BootstrapPlugin()
             VariantKey = VariantKey, VariantItemString = VariantItemString, VariantsOf = VariantsOf,
             ParseVariants = ParseVariants, BuildEntries = BuildEntries,
             FocusStillValid = FocusStillValid, ReconcileHover = ReconcileHover,
+            Auctions = Auctions, ItemMapsFor = ItemMapsFor, HoverText = HoverText,
         },
     })
 
@@ -3115,26 +3403,34 @@ local function BootstrapPlugin()
         if not hasData then AltStable.ResetPeerWatermarks() end
     end
 
+    Auctions.ArmExpiry()         -- the auctions held, for the open views (#505)
     C_Timer.After(3, ScanBags)   -- prime our own bags after the login event storm
 end
 
-local frame = CreateFrame("Frame")
-eventFrame = frame
-frame:RegisterEvent("PLAYER_LOGIN")
-frame:RegisterEvent("BAG_UPDATE")
-frame:RegisterEvent("BAG_UPDATE_DELAYED")     -- the end of a batch: the bank read (#419)
-frame:RegisterEvent("BANKFRAME_OPENED")
-frame:RegisterEvent("BANKFRAME_CLOSED")
-frame:RegisterEvent("PLAYERBANKSLOTS_CHANGED")
-frame:RegisterEvent("BANK_TABS_CHANGED")
-frame:RegisterEvent("GET_ITEM_INFO_RECEIVED")
-frame:RegisterEvent("MAIL_SHOW")
-frame:RegisterEvent("MAIL_INBOX_UPDATE")
-frame:RegisterEvent("MAIL_CLOSED")          -- never seen on Forever; the HIDE below closes
-frame:RegisterEvent("PLAYER_INTERACTION_MANAGER_FRAME_HIDE")
-frame:RegisterEvent("MAIL_SEND_SUCCESS")
-frame:RegisterEvent("MAIL_FAILED")
-frame:SetScript("OnEvent", function(self, event, arg1, arg2)
+-- No local of its own: the file is at Lua 5.1's 200 locals.
+eventFrame = CreateFrame("Frame")
+eventFrame:RegisterEvent("PLAYER_LOGIN")
+eventFrame:RegisterEvent("BAG_UPDATE")
+eventFrame:RegisterEvent("BAG_UPDATE_DELAYED")     -- the end of a batch: the bank read (#419)
+eventFrame:RegisterEvent("BANKFRAME_OPENED")
+eventFrame:RegisterEvent("BANKFRAME_CLOSED")
+eventFrame:RegisterEvent("PLAYERBANKSLOTS_CHANGED")
+eventFrame:RegisterEvent("BANK_TABS_CHANGED")
+eventFrame:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+eventFrame:RegisterEvent("MAIL_SHOW")
+eventFrame:RegisterEvent("MAIL_INBOX_UPDATE")
+eventFrame:RegisterEvent("MAIL_CLOSED")          -- never seen on Forever; the HIDE below closes
+eventFrame:RegisterEvent("PLAYER_INTERACTION_MANAGER_FRAME_HIDE")
+eventFrame:RegisterEvent("MAIL_SEND_SUCCESS")
+eventFrame:RegisterEvent("MAIL_FAILED")
+-- Auctions (#505). The interaction manager's Auctioneer SHOW/HIDE come in the
+-- same frame as these (measured), so these alone open and close a visit.
+eventFrame:RegisterEvent("AUCTION_HOUSE_SHOW")
+eventFrame:RegisterEvent("AUCTION_HOUSE_CLOSED")
+eventFrame:RegisterEvent("OWNED_AUCTIONS_UPDATED")
+eventFrame:RegisterEvent("AUCTION_HOUSE_AUCTION_CREATED")
+eventFrame:RegisterEvent("AUCTION_CANCELED")
+eventFrame:SetScript("OnEvent", function(self, event, arg1, arg2)
     if event == "MAIL_SHOW" then
         OnMailShow()
     elseif event == "MAIL_INBOX_UPDATE" then
@@ -3147,6 +3443,16 @@ frame:SetScript("OnEvent", function(self, event, arg1, arg2)
         OnMailSendSuccess()
     elseif event == "MAIL_FAILED" then
         OnMailFailed()
+    elseif event == "AUCTION_HOUSE_SHOW" then
+        Auctions.OnShow()
+    elseif event == "AUCTION_HOUSE_CLOSED" then
+        Auctions.OnClosed()
+    elseif event == "OWNED_AUCTIONS_UPDATED" then
+        Auctions.Scan()
+    elseif event == "AUCTION_HOUSE_AUCTION_CREATED" then
+        Auctions.OnCreated()
+    elseif event == "AUCTION_CANCELED" then
+        Auctions.OnCanceled(arg1)
     elseif event == "PLAYER_LOGIN" then
         C_Timer.After(1, BootstrapPlugin)
     elseif event == "BAG_UPDATE" then

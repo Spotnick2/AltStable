@@ -67,7 +67,7 @@ end
 -- The snapshot: every item a listed character holds or wears
 ------------------------------------------------------------
 
-local PLACES = { "bags", "bank", "mail" }
+local PLACES = { "bags", "bank", "mail", "ah" }   -- ah: on the auction house (#505)
 
 -- The characters the sheet lists: a named record, not hidden. A forgotten
 -- character has no record, so what someone mailed it never shows here.
@@ -87,7 +87,7 @@ function S.BuildSnapshot()
         local h = e.by[guid]
         if not h then
             h = { guid = guid, name = c.name, class = c.class, total = 0,
-                  bags = 0, bank = 0, mail = 0, worn = 0 }
+                  bags = 0, bank = 0, mail = 0, ah = 0, worn = 0 }
             e.by[guid] = h
             e.holders[#e.holders + 1] = h
         end
@@ -336,14 +336,16 @@ function S.ForCharacter(e, guid)
              crafters = crafters, aliases = e.aliases }
 end
 
--- Where an item is first found: bags < bank < mail < worn < only craftable.
+-- Where an item is first found: bags < bank < mail < auction house < worn <
+-- only craftable.
 function S.LocationRank(e)
-    local best = 5
+    local best = 6
     for _, h in ipairs(e.holders) do
         if h.bags > 0 then return 1 end
         if h.bank > 0 then best = math.min(best, 2)
         elseif h.mail > 0 then best = math.min(best, 3)
-        elseif h.worn > 0 then best = math.min(best, 4) end
+        elseif h.ah > 0 then best = math.min(best, 4)
+        elseif h.worn > 0 then best = math.min(best, 5) end
     end
     return best
 end
@@ -484,14 +486,16 @@ function S.PlacesText(h)
     if h.bags > 0 then parts[#parts + 1] = h.bags .. " in bags" end
     if h.bank > 0 then parts[#parts + 1] = h.bank .. " in the bank" end
     if h.mail > 0 then parts[#parts + 1] = h.mail .. " in the mail" end
+    if h.ah > 0 then parts[#parts + 1] = h.ah .. " on the auction house" end
     if h.worn > 0 then parts[#parts + 1] = (h.worn > 1 and (h.worn .. " worn") or "worn") end
     return table.concat(parts, ", ")
 end
 
--- The first holder with the item somewhere Warband shows: bags, bank, mail.
+-- The first holder with the item somewhere Warband shows: bags, bank, mail,
+-- auction house.
 function S.RevealTarget(e)
     for _, h in ipairs(e.holders) do
-        if h.bags + h.bank + h.mail > 0 then return h end
+        if h.bags + h.bank + h.mail + h.ah > 0 then return h end
     end
     return nil
 end

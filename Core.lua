@@ -6345,7 +6345,7 @@ function AltStable.SplitItemHolders(holders, playerGuid, db)
     local function factionOf(c) return (c.faction == "Alliance" or c.faction == "Horde") and c.faction or nil end
     local reasons, uniform, first, unverified = {}, true, nil, false
     for _, h in ipairs(holders or {}) do
-        local n = (h.bags or 0) + (h.bank or 0) + (h.mail or 0)
+        local n = (h.bags or 0) + (h.bank or 0) + (h.mail or 0) + (h.ah or 0)
         local otherFaction, otherRuleset = false, false
         if sameFaction or sameRuleset then
             otherFaction, otherRuleset = AltStable.Barriers(h.guid, playerGuid, db)
@@ -6421,6 +6421,7 @@ AltStable.ITEM_STALE_AFTER = 7 * 86400   -- a bank or mail snapshot "may be out 
 local BAG_ICON  = "|TInterface\\Icons\\INV_Misc_Bag_08:12:12:0:0|t"
 local BANK_ICON = "|TInterface\\Minimap\\Tracking\\Banker:13:13:0:0|t"
 local MAIL_ICON = "|TInterface\\Icons\\INV_Letter_15:12:12:0:0|t"
+local AH_ICON   = "|TInterface\\Minimap\\Tracking\\Auctioneer:13:13:0:0|t"   -- on the auction house (#505)
 
 -- Inline class-icon texture escape for a tooltip line (empty if unknown).
 local function ClassIconMarkup(class)
@@ -6438,13 +6439,14 @@ local function DupName(holders, name)
     return c > 1
 end
 
--- What a holder's counts say about their freshness, into `notes`: an old bank
--- or mail snapshot, a mailbox not read to the end.
+-- What a holder's counts say about their freshness, into `notes`: an old bank,
+-- mail or auction snapshot, a mailbox not read to the end.
 local function NoteFreshness(h, notes, now)
     local stale = AltStable.ITEM_STALE_AFTER
     if (h.bank or 0) > 0 and h.bankStamp and (now - h.bankStamp) > stale then notes.stale = true end
     if (h.mail or 0) > 0 and h.mailStamp and (now - h.mailStamp) > stale then notes.mailStale = true end
     if (h.mailMore or 0) > 0 then notes.mailMore = true end
+    if (h.ah or 0) > 0 and h.ahStamp and (now - h.ahStamp) > stale then notes.ahStale = true end
 end
 
 -- One line per character, sorted by name: class icon + class-coloured name on
@@ -6457,7 +6459,7 @@ local function HolderLines(tt, holders, all, why, notes, now)
     -- By name unless the player chose by count (`tooltipSort`): then whoever
     -- holds the most first, ties by name.
     local byCount = AltStable.TooltipSort() == "count"
-    local function n(h) return (h.bags or 0) + (h.bank or 0) + (h.mail or 0) end
+    local function n(h) return (h.bags or 0) + (h.bank or 0) + (h.mail or 0) + (h.ah or 0) end
     table.sort(list, function(a, b)
         if byCount and n(a) ~= n(b) then return n(a) > n(b) end
         return (a.name or "") < (b.name or "")
@@ -6472,11 +6474,12 @@ local function HolderLines(tt, holders, all, why, notes, now)
         if (h.bags or 0) > 0 then parts[#parts + 1] = h.bags .. BAG_ICON end
         if (h.bank or 0) > 0 then parts[#parts + 1] = h.bank .. BANK_ICON end
         if (h.mail or 0) > 0 then parts[#parts + 1] = h.mail .. MAIL_ICON end
+        if (h.ah or 0) > 0 then parts[#parts + 1] = h.ah .. AH_ICON end
         -- Bagnon-style right cell: single location shows just "N[icon]"; a split
         -- shows the per-character total then the breakdown, e.g. "63=17[bag]+46[bank]".
         local right = parts[1] or ""
         if #parts > 1 then
-            right = ((h.bags or 0) + (h.bank or 0) + (h.mail or 0)) .. "=" .. table.concat(parts, "+")
+            right = n(h) .. "=" .. table.concat(parts, "+")
         end
         tt:AddDoubleLine(nm, right, cc.r, cc.g, cc.b, 1, 1, 1)
     end
@@ -6522,6 +6525,7 @@ function AltStable.AppendItemCounts(tt, total, holders, split, now)
     if notes.stale then tt:AddLine("Bank data may be out of date", .55, .55, .55) end
     if notes.mailStale then tt:AddLine("Mail data may be out of date", .55, .55, .55) end
     if notes.mailMore then tt:AddLine("Some mail not read yet: a mailbox shows 50 at a time", .55, .55, .55) end
+    if notes.ahStale then tt:AddLine("Auction data may be out of date", .55, .55, .55) end
     tt:Show()
 end
 

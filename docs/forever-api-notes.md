@@ -2771,3 +2771,53 @@ at Rut'theran (taxi map 1464).
   leftovers: 71 real ones. LibTaxiTime r3's `Nodes()` is that list (LibTaxiTime#8).
 - **No zone levels in the client tables:** every zone's `ContentTuningID` is 0 in `UiMap` and
   `AreaTable` (71309). `C_Map.GetMapLevels` is not measured.
+
+## Own auctions: read while the Auction House is open — MEASURED (1.60.1.71309, #505)
+
+Probe `/fp steps as ah` (branch `probe/auctions-guildbank-505-512`), two runs on 2026-12-08: a
+stackable (cloth) and a piece of gear posted at the shortest duration, then cancelled. The auction
+house is Retail's (`C_AuctionHouse`), one per ruleset and faction (GlassHouse's
+`docs/FOREVER-PROBE.md`).
+
+- **Nothing arrives at the open.** 5 s after `AUCTION_HOUSE_SHOW` (with the interaction manager's
+  Auctioneer SHOW in the same frame), `GetNumOwnedAuctions()` is 0 and
+  `HasFullOwnedAuctionResults()` false, with no `OWNED_AUCTIONS_UPDATED`. The list comes when
+  something sends `QueryOwnedAuctions`: Blizzard's Auctions tab does. Auctionator, TradeSkillMaster
+  and an alt manager send it on Forever too, so it is a safe request.
+- **Each query answers with `OWNED_AUCTIONS_UPDATED` twice,** 0.1-0.2 s apart, both complete
+  (`HasFullOwnedAuctionResults()` true). After a cancel, Blizzard's window queries again by itself
+  (two more events). **After a post it does not:** in both runs no `OWNED_AUCTIONS_UPDATED` came
+  between the posts and the owner clicking the Auctions tab (7-11 s and 81 s later). `GetOwnedAuctions()` and `GetNumOwnedAuctions()` /
+  `GetOwnedAuctionInfo(i)` agree row for row. No field was secret.
+- **An `OwnedAuctionInfo`:** `auctionID`, `status` 0 (Active), `quantity`, `itemKey.itemID`,
+  `timeLeftSeconds` (exact; `timeLeft` band nil), `bidAmount` nil, `buyoutAmount`, `bidder` nil.
+  **Stackable trade goods are commodities:** no `itemLink`, and `buyoutAmount` is the **unit**
+  price (3 cloth at 522 each read `buyout=522`). Gear has its link, and `buyoutAmount` is the
+  whole auction's.
+- **The rows go with the window:** at `AUCTION_HOUSE_CLOSED` the list reads empty (0, not full).
+  Read it while open.
+- **The shortest duration (index 1) is 2 hours** (`timeLeftSeconds` 7190 just after posting).
+- **Posting:** Blizzard's sell frames call `PostCommodity(itemLocation, duration, quantity,
+  unitPrice)` or `PostItem(itemLocation, duration, quantity, bid, buyout)`, which a
+  `hooksecurefunc` post-hook sees with the item readable. `AUCTION_HOUSE_AUCTION_CREATED(auctionID)`
+  follows 0.3-0.5 s later, with the ID the owned list shows. No warning was raised, so the
+  `ConfirmPost*` path is unmeasured.
+- **Cancelling:** a post-hook on `CancelAuction(auctionID)` sees the ID. Then, in one frame,
+  `AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION(1 = AuctionRemoved, "", id)` and
+  `AUCTION_CANCELED(id)`. **For gear, `id` is the auction's ID; for a commodity it was `114` both
+  times,** not the ID. The next owned list (the window's own re-query) is the reliable answer.
+- **Not seen yet:** a sale or an expiry (`AuctionSold` 4, `AuctionExpired` 5).
+
+## The guild bank: the window opens, no tab to read yet — PARTLY MEASURED (1.60.1.71309, #512)
+
+The AltStableProbe's passive recorder, one visit on 2026-12-08, in a guild whose bank shows "You do
+not have permission to view any Guild Bank tabs" (no tab bought, or none this rank may view; the
+window doesn't say which). The guild's money showed in the window.
+
+- **The window is Blizzard's `GuildBankFrame`,** opened through the interaction manager
+  (`PLAYER_INTERACTION_MANAGER_FRAME_SHOW` / `_HIDE` with `Enum.PlayerInteractionType.GuildBanker`).
+  **`GUILDBANKFRAME_OPENED` did not fire** (registered without error). Watch the interaction manager.
+- `GUILDBANKBAGSLOTS_CHANGED` fired 0.26 s after the open. `GetNumGuildBankTabs()` read 0 throughout,
+  and `GetCurrentGuildBankTab()` 1.
+- **Unmeasured until a tab can be viewed:** the tab info, the 98 slots, secrets, and whether
+  `QueryGuildBankTab` fills a tab the window isn't showing (`/fp steps as gbank`).
