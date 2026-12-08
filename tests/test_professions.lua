@@ -2283,6 +2283,30 @@ do
         eq("  one line across", d.lines[1][2], nil)
         eq("  then a gap", d.lines[2][1], " ")
 
+        -- Its name known, its data not loaded: "" at first, the text later,
+        -- with the pane open on it all along (Codex review of #643).
+        WoW.spellDescriptions, WoW.uncachedSpells, WoW.spellRequests = nil, { [2331] = true }, {}
+        AT.Refresh()
+        check("  (the pane is open on it)", pane:IsShown() and AT.selected and AT.selected.id == 2331)
+        eq("not loaded: no description yet", plain(pane.lines[1].l:GetText()), "Use")
+        AT.Refresh()
+        local loads = 0
+        for _, id in ipairs(WoW.spellRequests) do if id == 2331 then loads = loads + 1 end end
+        eq("  its data asked for once, not per redraw", loads, 1)
+        WoW.flushTimers()   -- nothing queued from before: only the event may redraw now
+        WoW.spellDescriptions, WoW.uncachedSpells = { [2331] = "Makes an elixir that raises Agility." }, nil
+        WoW.flushTimers()
+        eq("  (no redraw yet: still without it)", plain(pane.lines[1].l:GetText()), "Use")
+        eq("its text for another recipe: no redraw", AT.OnSpellText(2330), false)
+        eq("its text in: the open pane redraws", AT.OnSpellText(2331), true)
+        WoW.flushTimers()
+        eq("  with the description", plain(pane.lines[1].l:GetText()), "Makes an elixir that raises Agility.")
+        eq("its data loaded answers as a requested spell's", T.OnSpellData(2331, true), true)
+        WoW.spellDescriptions, WoW.spellRequests = nil, {}
+        AT.Refresh()
+        eq("loaded with no description: nothing asked", #WoW.spellRequests, 0)
+        WoW.spellDescriptions = { [2331] = "Makes an elixir that raises Agility." }
+
         local function hoverRow()
             WoW.tooltipLines = {}
             local r = shownRow(2331)

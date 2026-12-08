@@ -1315,14 +1315,35 @@ end
 
 -- The spell's own description, in the player's language, or nil (most
 -- recipes that make an item have none: the item's tooltip is its description).
+-- "" is also the answer while the spell's data is not loaded (the API's own
+-- documentation), even with its name known (Codex review of #643): then the
+-- load is asked for once, like a name's, and OnSpellData or OnSpellText
+-- redraws the open pane.
 local function SpellDescription(id)
     if not (NeedsOn() and C_Spell and C_Spell.GetSpellDescription) then return nil end
     local ok, text = pcall(function()
         local t = C_Spell.GetSpellDescription(id)
         if type(t) == "string" and t ~= "" then return t end
     end)
-    if ok then return text end
+    if ok and text then return text end
+    if requested[id] or not C_Spell.IsSpellDataCached then return nil end
+    local okc, cached = pcall(C_Spell.IsSpellDataCached, id)
+    if okc and cached == false then
+        requested[id] = true
+        if C_Spell.RequestLoadSpellData then pcall(C_Spell.RequestLoadSpellData, id) end
+    end
+    return nil
 end
+
+-- SPELL_TEXT_UPDATE: a spell's text came in. Redraws only for the recipe the
+-- pane has open (#642). True when it asked for a redraw.
+local function OnSpellText(id)
+    id = tonumber(id)
+    if not (id and AT.isActive and AT.selected and AT.selected.id == id) then return false end
+    AT.RequestRefresh()
+    return true
+end
+AT.OnSpellText = OnSpellText   -- on AT, not _test: that table's builder is at Lua 5.1's 60 upvalues
 
 -- True when the game's own lines on GameTooltip already name every one of
 -- `names` (#642): its spell tooltip may say "Requires Anvil" itself, and the
@@ -2903,6 +2924,8 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3)
         QueueItemRead()
     elseif event == "SPELL_DATA_LOAD_RESULT" then
         OnSpellData(arg1, arg2)
+    elseif event == "SPELL_TEXT_UPDATE" then
+        OnSpellText(arg1)
     elseif event == "GET_ITEM_INFO_RECEIVED" then
         -- An item the open pane asked for (its own, or a reagent's name).
         local id = tonumber(arg1)
@@ -2914,7 +2937,7 @@ end)
 for _, ev in ipairs({ "PLAYER_LOGIN", "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE",
                       "TRADE_SKILL_DATA_SOURCE_CHANGED", "TRADE_SKILL_DATA_SOURCE_CHANGING",
                       "TRADE_SKILL_CLOSE", "NEW_RECIPE_LEARNED", "SKILL_LINES_CHANGED",
-                      "SPELL_DATA_LOAD_RESULT", "GET_ITEM_INFO_RECEIVED",
+                      "SPELL_DATA_LOAD_RESULT", "SPELL_TEXT_UPDATE", "GET_ITEM_INFO_RECEIVED",
                       "BAG_UPDATE_COOLDOWN", "BAG_UPDATE_DELAYED" }) do
     frame:RegisterEvent(ev)
 end
