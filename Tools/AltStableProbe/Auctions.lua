@@ -264,7 +264,7 @@ end
 
 Probe:Steps("ah", {
     title = "Own auctions (#505)",
-    rev = 1,
+    rev = 2,
     { text = "Stand next to an auctioneer, but don't open the Auction House yet.\n"
           .. "In your bags you need two cheap items: one STACKABLE (cloth, herbs) and one NOT "
           .. "stackable (a grey or green piece of gear). Both are posted, then cancelled: only the "
@@ -278,22 +278,24 @@ Probe:Steps("ah", {
               tostring(lastList and lastList.why == "OWNED_AUCTIONS_UPDATED" and lastList.t >= (mark.openT or 0)),
               OwnedNow())
       end, timeout = 30 },
+    -- Each action step watches from the moment it is entered (its mark is set
+    -- as the step before it is left) and moves on by itself when the event
+    -- comes: the owner acts, never presses Next first.
     { text = "Click the Auctions tab (your own auctions).", event = "OWNED_AUCTIONS_UPDATED",
-      screenshot = "Auctions tab" },
+      screenshot = "Auctions tab", leave = Mark("post1") },
     { text = "Sell the STACKABLE item: put it in the sell frame, any price, the shortest duration, "
-          .. "and click Post (and confirm if a warning asks). Then press Next.",
-      leave = Mark("post1") },
-    { text = "Waiting for the new auction (AUCTION_HOUSE_AUCTION_CREATED)...",
-      wait = WaitCreated("post1"), timeout = 120 },
-    { text = "Now sell the NOT stackable item the same way, then press Next.", leave = Mark("post2") },
-    { text = "Waiting for the second auction...", wait = WaitCreated("post2"), timeout = 120 },
+          .. "and click Post (confirm if a warning asks). The panel moves on by itself once the "
+          .. "auction is created.",
+      wait = WaitCreated("post1"), timeout = 300, leave = Mark("post2") },
+    { text = "Now sell the NOT stackable item the same way. The panel moves on by itself.",
+      wait = WaitCreated("post2"), timeout = 300 },
     { text = "Click the Auctions tab again so the list refreshes.", event = "OWNED_AUCTIONS_UPDATED",
-      screenshot = "Auctions tab after posting" },
+      screenshot = "Auctions tab after posting", leave = Mark("cancel1") },
     { text = "Cancel the STACKABLE auction: select it in the Auctions tab, click Cancel Auction "
-          .. "and confirm. Then press Next.", leave = Mark("cancel1") },
-    { text = "Waiting for AUCTION_CANCELED...", wait = WaitCanceled("cancel1"), timeout = 120 },
-    { text = "Cancel the NOT stackable auction the same way, then press Next.", leave = Mark("cancel2") },
-    { text = "Waiting for AUCTION_CANCELED...", wait = WaitCanceled("cancel2"), timeout = 120 },
+          .. "and confirm. The panel moves on by itself.",
+      wait = WaitCanceled("cancel1"), timeout = 300, leave = Mark("cancel2") },
+    { text = "Cancel the NOT stackable auction the same way. The panel moves on by itself.",
+      wait = WaitCanceled("cancel2"), timeout = 300 },
     { text = "Close the Auction House.", event = "AUCTION_HOUSE_CLOSED" },
     { text = "Reading the owned list with the window closed (no request is sent).", auto = true,
       run = function() local r = ReadOwned("after the close"); return true, r.num, r.full, r.tableCount end },
