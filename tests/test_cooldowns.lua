@@ -398,6 +398,11 @@ do
     eq("  set back", char[STUDY], NOW + 82790)
     WoW.now, clock = NOW, 1000
 
+    -- Cast before the PC restarted (#644): the start comes back 2^32 ms ahead.
+    WoW.spellCooldowns[1225469] = { 1000 - 7200 + 2 ^ 32 / 1000, 82800 }
+    eq("#644: a wrapped start: a change", CD.ReadStudy(), true)
+    eq("  the real expiry, not 49d 17h later", char[STUDY], NOW + 75600)
+
     WoW.spellCooldowns[1225469] = { 1000, 1.5 }      -- the global cooldown alone
     char[STUDY] = nil
     eq("the global cooldown: no change", CD.ReadStudy(), false)

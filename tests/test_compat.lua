@@ -275,6 +275,30 @@ eq("  nothing to add is unknown, not zero", API.PlainSum(), nil)
 eq("one secret component makes the whole sum unknown", API.PlainSum(1, secret, 3), nil)
 eq("  in any position", API.PlainSum(secret), nil)
 
+-- A cooldown's time left (#644): the GetTime() clock wraps at 2^32 ms.
+do
+    local realGetTime = GetTime
+    local WRAP = 2 ^ 32 / 1000
+    local clock = 1000
+    GetTime = function() return clock end
+    eq("a running cooldown: start + duration - GetTime()", API.CooldownLeft(900, 400), 300)
+    eq("not running (0, 0): 0", API.CooldownLeft(0, 0), 0)
+    eq("  a start without a duration: 0", API.CooldownLeft(900, 0), 0)
+    eq("  nothing read: 0", API.CooldownLeft(nil, nil), 0)
+    eq("  over: 0, never negative", API.CooldownLeft(500, 400), 0)
+    -- The player's 50d 13h (CurseForge, 2026-12-08): the Shaker (255600 s)
+    -- used 4 h before a PC restart, read 1000 s into the new uptime.
+    local used = -(4 * 3600) - 1000
+    eq("a start from before the computer's start, wrapped: the real time left",
+        API.CooldownLeft(clock + used + WRAP, 255600), 255600 - 4 * 3600 - 1000)
+    eq("  wrapped and over: 0", API.CooldownLeft(clock - 300000 + WRAP, 255600), 0)
+    eq("a start a moment ahead (timing): held to the duration",
+        API.CooldownLeft(clock + 0.5, 400), 400)
+    clock = 4294000                                 -- 49.7 days of uptime
+    eq("a long uptime, an ordinary start: unchanged", API.CooldownLeft(clock - 100, 400), 300)
+    GetTime = realGetTime
+end
+
 -- The fallback matters: not every build need have the predicate, and the real
 -- question is "can I do arithmetic on this".
 do
