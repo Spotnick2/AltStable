@@ -151,8 +151,9 @@ end
 -- client's tables on 1.60.1.71139: spell 1225469, a 23 h category cooldown
 -- (SpellCooldowns 82,800,000 ms); the talent is node 110284 of the Professions
 -- tree (1187), one rank (AltStableConfig.legacyLayout).
+-- length: the cooldown, 23 h (Wowhead Forever spell 1225469, 2026-12-08), for #653.
 local STUDY = { key = "cd_Legacy@Dedicated Study", prof = "Legacy", label = "Dedicated Study",
-                spell = 1225469, node = 110284, legacy = true }
+                spell = 1225469, node = 110284, legacy = true, length = 82800 }
 CD.CORE = { STUDY }
 
 function CD.Entry(key)
@@ -420,31 +421,15 @@ local function SpellCooldown(spell)
     return s, d
 end
 
--- A reading of "nothing left" while a held expiry is still ahead (#653).
--- Right after a login the client can answer before it has loaded the
--- cooldown, and one such reading made a running cooldown "ready" (and toast).
--- So one isn't believed: the second, at least ZERO_CONFIRM seconds after the
--- first, is. `reread` runs once, that long after the first, so a character
--- left idle is read again. A reading with time left forgets a pending one
--- (CD.TimeLeftRead). Never "a zero reading is ignored": a held expiry that is
--- wrong (the clock's wrap before #644) or a cooldown the server reset still
--- ends, half a minute later. Per session, by character and key.
-CD.ZERO_CONFIRM = 30
-local zeroSince = {}
-function CD.ZeroReading(guid, key, now, reread)
-    local k = tostring(guid) .. "|" .. key
-    local first = zeroSince[k]
-    if first and now - first >= CD.ZERO_CONFIRM then
-        zeroSince[k] = nil
-        return true
-    end
-    if not first then
-        zeroSince[k] = now
-        if reread then C_Timer.After(CD.ZERO_CONFIRM + 1, reread) end
-    end
-    return false
+-- Whether a reading of "nothing left" ends a held expiry that is still ahead
+-- (#653). Right after a login the client can answer before it has loaded the
+-- cooldown, for how long is unmeasured, so such a reading never ends an expiry
+-- the cooldown could have: that one runs out on its own. Only one further ahead
+-- than the cooldown can run (`length`, plus the 60 s a reading may shift) is
+-- wrong, like the clock's wrap before #644 ("50 days"), and is set to now.
+function CD.ZeroEnds(held, now, length)
+    return held > now and held - now > length + 60
 end
-function CD.TimeLeftRead(guid, key) zeroSince[tostring(guid) .. "|" .. key] = nil end
 
 function CD.ReadStudy()
     local guid = UnitGUID and UnitGUID("player")
@@ -460,15 +445,12 @@ function CD.ReadStudy()
             local held = tonumber(char[key])
             local left = AltStable.API.CooldownLeft(s, d)   -- the clock's wrap (#644)
             if left > 0 then
-                CD.TimeLeftRead(guid, key)
                 local expiry = math.floor(now + left + 0.5)
                 if not held or held <= now or math.abs(held - expiry) > 60 then
                     char[key] = expiry; changed = true
                 end
-            elseif not held then
+            elseif not held or CD.ZeroEnds(held, now, STUDY.length) then
                 char[key] = now; changed = true
-            elseif held > now and CD.ZeroReading(guid, key, now, CD.ReadStudy) then
-                char[key] = now; changed = true    -- read twice, 30 s apart (#653)
             end
         end
     end

@@ -438,16 +438,16 @@ do
     WoW.now = WoW.now + 100
     check("an expiry already past is kept as it is", not T.ReadItemCooldowns())
     eq("  (the toast keys on it)", AltStableDB[ME][KEY], WoW.now - 100)
-    -- One zero reading doesn't end a running Shaker (#653): at login the
-    -- client can answer before it has loaded the cooldown.
+    -- Read as not running while a held expiry is ahead (#653): kept, since at
+    -- login the client can answer before it has loaded the cooldown.
     AltStableDB[ME][KEY] = WoW.now + 5000
-    WoW.timers = {}
-    check("#653: a future expiry read once as not running: kept", not T.ReadItemCooldowns())
-    eq("  as it was", AltStableDB[ME][KEY], WoW.now + 5000)
-    eq("  read again in half a minute", #WoW.timers == 1 and WoW.timers[1].delay, AltStable.Cooldowns.ZERO_CONFIRM + 1)
-    WoW.now = WoW.now + AltStable.Cooldowns.ZERO_CONFIRM
-    WoW.flushTimers()
-    eq("  the reread agrees: now", AltStableDB[ME][KEY], WoW.now)
+    check("#653: a future expiry read as not running: kept", not T.ReadItemCooldowns())
+    check("  read so again: still kept", not T.ReadItemCooldowns() and AltStableDB[ME][KEY] == WoW.now + 5000)
+    AltStableDB[ME][KEY] = WoW.now + 255600 + 60
+    check("  as far ahead as the Shaker's 71 h can run: kept", not T.ReadItemCooldowns())
+    AltStableDB[ME][KEY] = WoW.now + 255600 + 61
+    check("  further (the clock's wrap, #644): cut short", T.ReadItemCooldowns())
+    eq("  to now", AltStableDB[ME][KEY], WoW.now)
     WoW.itemCooldowns[15846] = { 900, 400 }
     check("running again after a past expiry", T.ReadItemCooldowns())
     eq("  a new expiry", AltStableDB[ME][KEY], WoW.now + 300)

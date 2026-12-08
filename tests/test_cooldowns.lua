@@ -414,39 +414,27 @@ do
     eq("  nothing written", char[STUDY], nil)
 
     -- Held running, read as not running (#653): right after a login the client
-    -- can answer before it has the cooldown, so one reading isn't believed.
+    -- can answer before it has loaded the cooldown, for how long is unmeasured.
     char[STUDY] = NOW + 5000
-    WoW.spellCooldowns[1225469] = nil                -- reset, or not loaded yet
-    WoW.timers = {}
-    eq("#653: held running, one zero reading: no change", CD.ReadStudy(), false)
-    eq("  the expiry kept", char[STUDY], NOW + 5000)
-    eq("  read again in half a minute", #WoW.timers == 1 and WoW.timers[1].delay, CD.ZERO_CONFIRM + 1)
-    WoW.now = NOW + 10
-    eq("  a second zero sooner: still no change", CD.ReadStudy(), false)
-    eq("  and no second reread", #WoW.timers, 1)
-    WoW.now = NOW + CD.ZERO_CONFIRM
-    WoW.flushTimers()
-    eq("  the reread, 30 s on, agrees: now", char[STUDY], NOW + CD.ZERO_CONFIRM)
-    char[STUDY] = NOW + CD.ZERO_CONFIRM + 5000       -- a running one again (another PC's record)
-    WoW.timers = {}
-    eq("  a confirmed zero starts over: the next one alone changes nothing", CD.ReadStudy(), false)
-    WoW.now = NOW
-
-    -- The login case: zero first, then the real cooldown loads.
-    char[STUDY] = NOW + 5000
-    WoW.timers = {}
-    eq("a login's early zero: no change", CD.ReadStudy(), false)
-    WoW.spellCooldowns[1225469] = { 500, 5500 }   -- 5000 s left at clock 1000
-    WoW.now = NOW + 5
-    eq("  the real reading then: no change (under 60 s off)", CD.ReadStudy(), false)
     WoW.spellCooldowns[1225469] = nil
-    WoW.now = NOW + CD.ZERO_CONFIRM + 1
-    eq("  a zero after a reading with time left starts again", CD.ReadStudy(), false)
-    eq("  so the expiry stays", char[STUDY], NOW + 5000)
-    WoW.now = NOW + 2 * CD.ZERO_CONFIRM + 1
-    eq("  until a second, 30 s on", CD.ReadStudy(), true)
-    WoW.now, WoW.timers = NOW, {}
-    char[STUDY] = NOW
+    eq("#653: held running, read as not running: no change", CD.ReadStudy(), false)
+    eq("  the expiry kept", char[STUDY], NOW + 5000)
+    WoW.now = NOW + 4000
+    eq("  however often it reads so", CD.ReadStudy(), false)
+    eq("  still", char[STUDY], NOW + 5000)
+    WoW.now = NOW
+    WoW.spellCooldowns[1225469] = { 500, 5500 }      -- then loaded: 5000 s left at clock 1000
+    eq("  the real reading then agrees: no change", CD.ReadStudy(), false)
+    WoW.spellCooldowns[1225469] = nil
+    WoW.now = NOW + 5001
+    eq("  past it, a zero keeps it as it was", CD.ReadStudy(), false)
+    eq("  (the toast keys on it)", char[STUDY], NOW + 5000)
+    WoW.now = NOW
+    char[STUDY] = NOW + 82800 + 60
+    eq("  as far ahead as the 23 h cooldown can run: kept", CD.ReadStudy(), false)
+    char[STUDY] = NOW + 82800 + 61
+    eq("  further (the clock's wrap, #644): a change", CD.ReadStudy(), true)
+    eq("  now", char[STUDY], NOW)
     char[STUDY] = NOW - 300
     eq("a past expiry is kept (the toast keys on it)", CD.ReadStudy(), false)
     eq("  as it was", char[STUDY], NOW - 300)
