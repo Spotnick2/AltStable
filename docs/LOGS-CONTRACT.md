@@ -149,6 +149,16 @@ copy as it was, old `fetched` included:
 
 So the age the plugin shows is always the age of the data it shows.
 
+**A kept copy belongs to the Warcraft Logs character it came from.** The previous
+tables are kept only while the alt still resolves to the same `wclID`. When that
+changes, every zone of that entry is dropped before the new answers go in. Some
+ways it can change:
+- the player sets, changes or clears the per-alt override (`borrowed` comes and goes with it);
+- a fresh lookup finds a different character, after a rename or a transfer, for example.
+
+A failed fetch right after the change leaves the alt with no rankings, never with
+the previous character's under the new identity.
+
 **Zone-level `kills` and `allStars` are to confirm on the first real answer.** As
 far as we know the v2 JSON (not yet seen on Forever), `zoneRankings` has no
 zone-level kill count, only each boss's `totalKills`, and its zone-level `allStars`
@@ -183,7 +193,11 @@ colour bands are the plugin's business, not the file's.
 - Matching a zone to one of the plugin's raids (*open*): by Warcraft Logs zone id,
   through a small table in the plugin, filled once Forever's zones have ids
   (`worldData { expansions { zones { … } } }`, the Companion's Test button: a bare
-  `worldData { zones }` lists only 3001-3003). Until then, by zone name.
+  `worldData { zones }` lists only 3001-3003). Until then, by zone name, and only
+  when exactly one zone in the file has that name. Forever has several zones with
+  the same name (an older set, the live set, "Complete Raid" zones). If a name
+  matches more than one, that raid stays empty rather than showing a guess. The
+  Companion writes only the live set, so this shouldn't happen, but the reader doesn't rely on it.
 - The age shown is the shown table's `fetched`, not `written`.
 
 ## Measured (2026-12-09, the owner's client)
@@ -194,10 +208,16 @@ The details are in AltStableCompanion#109.
   `www` has retail only. The key must be opted into the new rate limits on the
   player's Forever profile, or every query answers `401`.
 - **Finding a character:** `character(name: "<First Surname>", serverSlug: <ruleset
-  slug>, serverRegion: "us")`. Warcraft Logs lists a Forever character under its full
+  slug>, serverRegion: <region>)`. Warcraft Logs lists a Forever character under its full
   name, first name and surname with a space between them, and its server is the
   ruleset: `normal`, `pvp`, `roleplay` or `roleplay-pvp`, from the ruleset AltStable
   reads with `C_GameRules`. It finds a claimed character with no logs.
+  - **The region is the character's own**, never assumed. The same four slugs exist in
+    every region (US, EU, KR, TW, CN), so `us` for an EU character would miss it, or
+    cache a US namesake under the EU alt's GUID.
+  - The Companion reads the region the way it does for the Armory (`SET portal` in `Config.wtf`, `docs/PORTRAIT-CONTRACT.md` section 4).
+  - When it can't tell the region, it doesn't look the character up; the per-alt override still works.
+  - The measurement was done with `us`, the owner's region.
 - **`wclID` is Warcraft Logs' own number, not the GUID's player number.** The
   Companion looks it up once per GUID and caches it. The per-alt override (a pasted
   URL or id) remains the fallback.
