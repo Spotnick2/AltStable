@@ -108,8 +108,8 @@ quests.
 
 ## Getting started
 
-Install, then log into each alt once. Open its bank, its mailbox and its profession windows once,
-so AltStable can see what's there. Then click the minimap button to open your roster.
+Install, then log into each alt once. Open its bank, its mailbox and its profession windows once
+(and the auction house, if it has auctions), so AltStable can see what's there. Then click the minimap button to open your roster.
 
 [Full guide and commands](https://github.com/Spotnick2/AltStable#readme) ·
 [AltStable Companion](https://github.com/Spotnick2/AltStableCompanion/releases) ·

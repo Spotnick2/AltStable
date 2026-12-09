@@ -25,9 +25,9 @@ doesn't move it anywhere, and whether you can pass it on still depends on the ga
 
 ### Which alt has my materials?
 
-The **Warband Bank** tab lays out every item in all your characters' bags, banks and mailboxes like a
-warband bank, with tabs you can arrange yourself. Show one tab at a time, or three side by side.
-Hover an item to see who holds how many, split between bags, bank and mail. You can show everyone on your
+The **Warband Bank** tab lays out every item in all your characters' bags, banks, mailboxes and
+auctions like a warband bank, with tabs you can arrange yourself. Show one tab at a time, or three side by side.
+Hover an item to see who holds how many, split between bags, bank, mail and auctions. You can show everyone on your
 current ruleset or a chosen one, of your faction, the other or both, or only the character you are on;
 the hover then lists only those characters.
 Both filters are kept between sessions, and a reset button puts them back. Shift-click an item
@@ -68,10 +68,11 @@ characters counts for it right away, until it next opens its mailbox. Unticking 
 rather than in these counts.
 
 **Auctions** count too, with the auctioneer icon: what each character has on the auction house, read
-while the auction house is open and again after a post or a cancel. An auction counts until its time
-is up, then not at all, since it may have sold: the next mailbox visit shows what came back. A
-cancelled piece of gear counts as in the mail right away; other cancels show once the mailbox is
-read. Find an item lists them as "on the auction house".
+when it opens the auction house and again after a post or a cancel. A character's auctions show once
+it has opened the auction house with this version. An auction counts until its time is up, then not
+at all, since it may have sold: the next mailbox visit shows what came back. A cancelled piece of
+gear AltStable had already read counts as in the mail right away (with **Track mailbox items** on);
+other cancels show once the mailbox is read. Find an item lists them as "on the auction house".
 
 ### AltStable beside the game's own windows
 
@@ -387,7 +388,8 @@ and it doesn't try to match every Altoholic feature.
 - **No import.** AltStable can't read Altoholic's or DataStore's saved data. It builds its own
   record as you play, starting from scratch.
 - **What to visit once per character:** log in, open the bank and the mailbox, and open each
-  profession window. See [Quick start](#quick-start).
+  profession window; the auction house too, for a character with auctions. See
+  [Quick start](#quick-start).
 - **Not recorded:** currencies other than Merchant's Favor, and what sold or expired on the auction
   house (its mail shows it once read).
 - **Running both:** AltStable's item tooltip counts start off when Altoholic is installed, so its
@@ -404,7 +406,8 @@ and it doesn't try to match every Altoholic feature.
    records it at login and keeps it up to date while you play. A character you haven't logged
    into since installing isn't there yet.
 4. **Open your bank and a mailbox once** on each character for the Warband Bank tab. The game only
-   lets an addon read them while they're open. Bags are read without asking.
+   lets an addon read them while they're open. Bags are read without asking. A character with
+   auctions opens the auction house once too, for them to count.
 5. **Open each profession window once** for the Recipe Book tab to know its recipes. Until then,
    the profession shows as "not scanned".
 

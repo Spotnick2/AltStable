@@ -15,8 +15,9 @@ AltStable.RELEASES = {
                 title = "New",
                 items = {
                     "• |cffffd100Each character's auctions|r (#505). What a character has on the auction house counts wherever AltStable counts an item: item tooltips (with the auctioneer icon), the Warband Bank, Find an item (\"2 on the auction house\"; Enter opens it in the Warband Bank) and the Bags column's hover. Your auctions are read while the auction house is open, again after you post or cancel, and sync to your other account like bags and mail.",
+                    "    – Each character's auctions are known once it has opened the auction house with this version.",
                     "    – An auction counts until its time is up, then not at all: it may have sold. The next mailbox visit shows what came back.",
-                    "    – A cancelled piece of gear counts as in the mail right away, as mail you send to an alt does. Other cancels show once the mailbox is read.",
+                    "    – A cancelled piece of gear AltStable had already read counts as in the mail right away, as mail you send to an alt does (with Track mailbox items on). Other cancels show once the mailbox is read.",
                 },
             },
             {
