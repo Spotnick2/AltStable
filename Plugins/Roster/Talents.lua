@@ -325,7 +325,7 @@ end
 -- The game's panel manager closes AltStable as the talent frame opens: showing
 -- a centre panel runs CloseWindows, which hides every frame in UISpecialFrames,
 -- and the sheet is there so Escape closes it. The sheet can't simply stay up
--- either: it is DIALOG strata and would cover the talent frame. So it is a round
+-- either: it would sit over the talent frame or under it. So it is a round
 -- trip instead: closing the talent frame we opened brings the sheet back, on the
 -- page it was showing (hiding the sheet doesn't leave the Roster's tab).
 local returning, hooked

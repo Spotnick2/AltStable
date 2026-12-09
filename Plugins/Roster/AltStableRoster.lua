@@ -3129,6 +3129,8 @@ function Roster.Refresh()
             card:Hide()
         end
     end
+    -- Compact cards: the window as tall as their rows (#657).
+    Roster.FitHeight(panelW, #chars, hintH)
 end
 
 -- Repaint while the tab is OPEN. Without this the lineup is built once on
@@ -3172,6 +3174,53 @@ function Roster.HoldMinSize()
     AltStable.EnsureWindowMinSize(sidebarW + 1 + Roster.MinPanelW(), titleH + MIN_PANEL_H + footerH + 2)
 end
 
+-- Compact cards (#657): the grid with no portrait. The tab sizes the window to
+-- them then, so a tab switch or the view toggle draws it before the glide and
+-- glides to the fitted size (the core's `sizesWindow`, as Raids).
+function Roster.IsCompact()
+    return View() == "grid" and not GridHasPortrait()
+end
+
+-- The panel height compact cards need: their rows at the panel's width, under
+-- the hint, and never under the tab's floor - what the character view, opened
+-- from a card, is laid out for. #648 made the cards compact but kept the 660
+-- every plugin tab shares, and they sat over an empty band (CurseForge).
+function Roster.CompactPanelH(panelW, count, hintH)
+    hintH = hintH or 18
+    local cols, _, cardW = GridFor(panelW, 100000, count, hintH, true)
+    if cols <= 0 then return MIN_PANEL_H end
+    local rows = math.ceil(math.min(count, MAX_CARDS) / cols)
+    return math.max(MIN_PANEL_H,
+        math.ceil(PAD_Y * 2 + hintH + rows * (cardW + NAME_H) + (rows - 1) * CARD_GAP))
+end
+
+-- The window's height for what the grid drew: fitted while compact, the shared
+-- height otherwise. Asked for only when it changes, so the redraw it causes
+-- (the resize, then the grid at its new size) ends there; a screen too short
+-- for it clamps it, and the same answer is not asked for again.
+function Roster.FitHeight(panelW, count, hintH)
+    if not AltStable.RequestPluginSize or (panelW or 0) <= 0 then return end
+    local want
+    if Roster.IsCompact() then
+        local titleH  = (AltStable.LAYOUT and AltStable.LAYOUT.TITLE_H) or 30
+        local footerH = (AltStable.LAYOUT and AltStable.LAYOUT.FOOTER_HEIGHT) or 22
+        want = titleH + Roster.CompactPanelH(panelW, count, hintH) + footerH + 2
+    end
+    if want == Roster.requestedH then return end
+    Roster.requestedH = want   -- nil: the height every plugin tab shares
+    AltStable.RequestPluginSize(Roster.requestedW or Roster.PreferredPanelW(), want)
+    -- The grid again, at the size it now has. That draw may ask once more:
+    -- the request also puts the panel's width back (the sidebar collapsed
+    -- widened it at the old outer width), and other rows then need another
+    -- height (Codex on #659). So until the answer holds, a few passes at most.
+    local depth = Roster._fitDepth or 0
+    if depth < 3 then
+        Roster._fitDepth = depth + 1
+        Roster.Refresh()
+        Roster._fitDepth = depth
+    end
+end
+
 -- The size the tab opens at (#150): the camp list beside a scene with room for
 -- four figures, and the grid at eight cards a row. The floor above still holds
 -- when the screen cannot give this much.
@@ -3193,8 +3242,11 @@ function Roster.PreferredPanelW() return PanelWFor(View()) end
 -- not with what the current view would want now: a portrait shown since the
 -- tab opened (Show Hidden turned on) changes that answer, and the scene stayed
 -- at the grid's 820 (Codex review of #648).
+-- The height goes back to the shared one with it: a compact grid fits it again
+-- when drawn (#657), before the glide, as the tab says it sizes the window.
 local function RequestWidth(w)
-    Roster.requestedW = w
+    Roster.requestedW, Roster.requestedH = w, nil
+    if Roster.section then Roster.section.sizesWindow = Roster.IsCompact() end
     if AltStable.RequestPluginSize then AltStable.RequestPluginSize(w) end
 end
 
@@ -3203,7 +3255,10 @@ end
 function Roster.ToggleView()
     local to = View() == "scene" and "grid" or "scene"
     local w = PanelWFor(to)
-    if w == (Roster.requestedW or PanelWFor(View())) then
+    -- The height too (#657): a grid fitted to compact cards at 1,040 (its last
+    -- portrait hidden) kept that height into the scene, which wants the shared
+    -- one (Codex on #659). (To a compact grid the width always changes: 820.)
+    if w == (Roster.requestedW or PanelWFor(View())) and Roster.requestedH == nil then
         AltStable.SetConfigValue("rosterView", to)
         Roster.Refresh()
         return
@@ -3565,6 +3620,10 @@ function Roster._Bootstrap()
             return DETAIL_TEST[k]
         end }),
     })
+    -- The table the window holds as this tab: `sizesWindow` is set on it (#657).
+    for _, p in ipairs(AltStable.plugins or {}) do
+        if p.id == ADDON_ID then Roster.section = p end
+    end
     if Roster.Talents then Roster.Talents.Start() end
 end
 
