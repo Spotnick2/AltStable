@@ -5,8 +5,9 @@ Warcraft Logs, and what the Raids plugin (`Plugins/Instances`) reads to draw the
 (AltStable#661, Spotnick2/AltStableCompanion#109). **Change a field here and you
 change what both sides parse: bump `version`.**
 
-**Status: draft, version 1.** Nothing writes or reads it yet. The parts marked
-*open* wait for Forever's first logs (raids opened 2026-12-09).
+**Status: version 1.** The Raids plugin reads it (`Plugins/Instances/Performance.lua`,
+#661); the Companion's writer is Companion#109. The parts marked *open* wait for
+Forever's first logs (raids opened 2026-12-09).
 
 ```
 outside     the Companion asks Warcraft Logs' v2 API for each alt's zone rankings
@@ -191,10 +192,12 @@ colour bands are the plugin's business, not the file's.
 - Unknown fields are ignored, so the Companion can add one without a version bump.
 - A field of the wrong type is treated as missing.
 - Matching a zone to one of the plugin's raids (*open*): by Warcraft Logs zone id,
-  through a small table in the plugin, filled once Forever's zones have ids
+  through a small table in the plugin (`P.ZONE_IDS`). It holds the live set measured
+  on 2026-12-09 (3004-3006, below), to confirm once kills are ranked
   (`worldData { expansions { zones { … } } }`, the Companion's Test button: a bare
-  `worldData { zones }` lists only 3001-3003). Until then, by zone name, and only
-  when exactly one zone in the file has that name. Forever has several zones with
+  `worldData { zones }` lists only 3001-3003). A zone id not in it is matched by
+  zone name, and only when exactly one zone id in the file has that name. A name
+  match never takes a raid an id match already has. Forever has several zones with
   the same name (an older set, the live set, "Complete Raid" zones). If a name
   matches more than one, that raid stays empty rather than showing a guess. The
   Companion writes only the live set, so this shouldn't happen, but the reader doesn't rely on it.
