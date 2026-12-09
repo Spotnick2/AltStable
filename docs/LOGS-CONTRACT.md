@@ -123,7 +123,10 @@ views can switch every column:
 
 Warcraft Logs has no tank metric for WoW (`krsi`, survivability, is deprecated and
 only for older zones; checked on the Forever schema 2026-12-09), so a tank's ranking
-is their DPS compared with other tanks. The three fit in one request per character
+is their DPS compared with other tanks. The role filter is what keeps the tables
+apart: a Holy priest's damage while healing is not in `dps` (those fights count
+under the healer role), only fights played as Shadow are. So the plugin's Damage
+view shows that healer as a dash, by design. The three fit in one request per character
 with GraphQL aliases. A table that's absent means no rankings in that role. The
 plugin shows a muted dash and never shows another table in its place.
 
