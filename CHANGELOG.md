@@ -1,5 +1,57 @@
 # Changelog
 
+## v1.25.0 - 2026-12-08
+
+Your **auctions** count now: wherever AltStable shows who holds an item, it also shows what each
+character has on the auction house. The **Armory**'s window fits compact cards, and AltStable's
+window no longer stays on top of the game's own windows. Built for client 1.60.1.71309, the live
+build. v1.25.0 syncs with everything v1.24.0 does; a character's auctions reach only v1.25.0.
+
+### AltStable Companion
+
+The Armory's character portraits come from **AltStable Companion**, a free Windows app that turns
+your `/alts portrait` captures into the transparent cutouts the scene draws (and can enhance them).
+It can also keep your characters in a Google Sheet in your own Google Drive. Get it from
+[AltStable Companion releases](https://github.com/Spotnick2/AltStableCompanion/releases).
+**Companion v1.4.0** is the current version.
+
+### New
+
+- **Each character's auctions** ([#505](https://github.com/Spotnick2/AltStable/issues/505)). What a character has on the auction
+  house counts wherever AltStable counts an item: item tooltips (with the auctioneer icon), the
+  Warband Bank, Find an item ("2 on the auction house"; Enter opens it in the Warband Bank) and the
+  Bags column's hover. Your auctions are read while the auction house is open, again after you post
+  or cancel, and sync to your other account like bags and mail.
+  - An auction counts until its time is up, then not at all: it may have sold. The next mailbox
+    visit shows what came back.
+  - A cancelled piece of gear counts as in the mail right away, as mail you send to an alt does.
+    Other cancels show once the mailbox is read.
+
+### Changed
+
+- **The Armory's window fits compact cards** ([#657](https://github.com/Spotnick2/AltStable/issues/657)). With no portrait on the
+  cards shown, the window is only as tall as their rows, instead of keeping the height portraits
+  need. The scene and cards with portraits keep the taller window. Thanks to the player who asked
+  on CurseForge.
+- **Other windows can come in front of AltStable** ([#658](https://github.com/Spotnick2/AltStable/issues/658)). Click a merchant,
+  profession, bag or auction house window and it comes to the front, as between the game's own
+  windows; click AltStable and it does. The character window stays above it, as above a merchant.
+  AltStable's own menus and popups still open over it. Thanks to the same player.
+- **Loremaster's quests** come from QuestieDB 1.1.11 and Questie 12.18.0
+  ([#652](https://github.com/Spotnick2/AltStable/issues/652)). Quests that aren't in the game on Forever are left out (Kum'isha's
+  two, Betrayed, Flirting With Darkness), and quests that sat under Other now count in their zone:
+  Mount Hyjal, and Forever's dungeons Alcaz Prison, Krol'dok Stronghold, Blackmaw Hold and The
+  Drowned City. Class trainer quests in Orgrimmar and Ironforge move to the Class row, and The
+  Missing Scholar is for every Alliance race. Each alt's quest lists show again once that alt logs
+  in.
+
+### Fixed
+
+- **A running Salt Shaker or Dedicated Study could show as ready after logging in**
+  ([#653](https://github.com/Spotnick2/AltStable/issues/653)), and the login message said so. A cooldown the game doesn't report at
+  login now keeps its time until it runs out. A time too far ahead to be real (the "50 days" from
+  before v1.24.0) is still set right.
+
 ## v1.24.0 - 2026-12-08
 
 The **Recipe Book** now says where a recipe is made and with what: the **station** (Anvil, Loom,

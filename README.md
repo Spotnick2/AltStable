@@ -67,6 +67,12 @@ characters counts for it right away, until it next opens its mailbox. Unticking 
 (Options, General) leaves mail out. Equipped gear appears on the sheet
 rather than in these counts.
 
+**Auctions** count too, with the auctioneer icon: what each character has on the auction house, read
+while the auction house is open and again after a post or a cancel. An auction counts until its time
+is up, then not at all, since it may have sold: the next mailbox visit shows what came back. A
+cancelled piece of gear counts as in the mail right away; other cancels show once the mailbox is
+read. Find an item lists them as "on the auction house".
+
 ### AltStable beside the game's own windows
 
 The bank, the character window, the profession window and the Legacy window each get a tab with
@@ -94,6 +100,10 @@ drawer, the sidebar shows its icons only.
   edge.
 
 **Options, General, Game windows** has a box for each window's tab.
+
+Opened on its own, AltStable sits among the game's windows like one of them: click a merchant,
+profession, bag or auction house window and it comes to the front, click AltStable and it does. The
+character window stays above it, as it does above a merchant.
 
 ### Where is that item, and who can make it?
 
@@ -378,7 +388,8 @@ and it doesn't try to match every Altoholic feature.
   record as you play, starting from scratch.
 - **What to visit once per character:** log in, open the bank and the mailbox, and open each
   profession window. See [Quick start](#quick-start).
-- **Not recorded:** auction house listings and currencies other than Merchant's Favor.
+- **Not recorded:** currencies other than Merchant's Favor, and what sold or expired on the auction
+  house (its mail shows it once read).
 - **Running both:** AltStable's item tooltip counts start off when Altoholic is installed, so its
   counts don't appear twice.
 
@@ -456,9 +467,9 @@ read-only. Each character needs one login with this version to be read.
 *Character cards. A character without a portrait gets a plain card with its class icon.*
 
 When none of the cards shown has a portrait, they're compact: a short class plate and the name,
-and the card view opens at a normal width. A portrait on any card shown brings back the
-full-height cards and the wider window. The scene is its own view and always uses the wider
-window.
+and the card view opens at a normal width, only as tall as its rows. A portrait on any card shown
+brings back the full-height cards and the larger window. The scene is its own view and always uses
+the larger window.
 
 ![A character opened from the Armory: its portrait with the equipped gear around it, and its gold, rested XP, talents, Legacy talents, health, mana, attributes and combat stats](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/roster-character.jpg)
 
