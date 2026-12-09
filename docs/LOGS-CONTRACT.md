@@ -125,7 +125,12 @@ colour bands are the plugin's business, not the file's.
 
 - **How the Companion finds each alt's `wclID`.** Warcraft Logs looks a character up by
   `id` or by name + server slug + region, and Forever hides the realm
-  (`GetRealmName()` is `""`). The owner expects Warcraft Logs to key Forever
+  (`GetRealmName()` is `""`). Seen on the owner's Warcraft Logs Forever "Claimed
+  Characters" page (2026-12-09): each character's name is the full name, first name
+  and surname with a space between them, and its **server is the ruleset** ("Normal"). So
+  `character(name: "<First Surname>", serverSlug: <the ruleset's slug>, serverRegion: "us")`
+  should find it, with the ruleset read from `C_GameRules` as AltStable already
+  does. The slug itself (`normal`?) and the other rulesets' slugs are to measure. The owner expects Warcraft Logs to key Forever
   characters by GUID (2026-12-09). The schema's `character()` takes no GUID
   argument, so the check is whether a Forever character's `id` is the GUID's player
   number, as the Armory's render URL uses it (`docs/PORTRAIT-CONTRACT.md`, section
