@@ -67,25 +67,36 @@ AltStableLogsData = {
             zones = {
                 [3005] = {                   -- Warcraft Logs zone id
                     zone = "Hyjal Summit",   -- Warcraft Logs' zone name
-                    fetched = 1796857200,    -- unix time of the answer
-                    metric = "dps",          -- "dps" or "hps", the metric asked for
                     difficulty = 3, size = 20, partition = 1,   -- optional: as Warcraft Logs answered
-                    bestAvg = 80.6,          -- Best Perf. Avg; absent with no kill
-                    medianAvg = 65.6,        -- Median Perf. Avg; absent with no kill
-                    kills = 64,              -- optional (to confirm): the sum of the bosses' kills
-                    allStars = { points = 1020.82, rank = 8015 },   -- optional (to confirm): see below
-                    bosses = {               -- in Warcraft Logs' order
-                        {
-                            id = 80123,      -- encounter id (made up)
-                            name = "Rage Winterchill",
-                            best = 85,       -- best %; absent with no kill
-                            median = 70,     -- median %; absent with no kill
-                            amount = 2130.5, -- highest DPS or HPS
-                            kills = 5,
-                            fastest = 114000,                 -- fastest kill, in ms
-                            spec = "Holy",   -- optional: the spec the best % was set as
-                            allStars = { points = 85.14, rank = 8103 },   -- optional
+                    auto = "hps",            -- optional: the metric "Automatic" shows here (below)
+                    dps = {                  -- the zone's DPS rankings; absent = none
+                        fetched = 1796857200,    -- unix time of this metric's answer
+                        bestAvg = 80.6,          -- Best Perf. Avg; absent with no kill
+                        medianAvg = 65.6,        -- Median Perf. Avg; absent with no kill
+                        kills = 64,              -- optional (to confirm): the sum of the bosses' kills
+                        allStars = { points = 1020.82, rank = 8015 },   -- optional (to confirm): see below
+                        bosses = {               -- in Warcraft Logs' order
+                            {
+                                id = 80123,      -- encounter id (made up)
+                                name = "Rage Winterchill",
+                                best = 85,       -- best %; absent with no kill
+                                median = 70,     -- median %; absent with no kill
+                                amount = 2130.5, -- highest DPS (HPS in `hps`, DPS in `tank`)
+                                kills = 5,
+                                fastest = 114000,                 -- fastest kill, in ms
+                                spec = "Retribution",   -- optional: the spec the best % was set as
+                                allStars = { points = 85.14, rank = 8103 },   -- optional
+                            },
                         },
+                    },
+                    hps = {                  -- the same shape, for HPS
+                        fetched = 1796857200,
+                        bestAvg = 91.2,
+                        -- ...
+                    },
+                    tank = {                 -- the same shape: DPS among tanks only
+                        fetched = 1796857200,
+                        -- ...
                     },
                 },
             },
@@ -100,10 +111,37 @@ because the testing override (`borrowed`) points at another player's character.
 **Identity is the GUID**, as for portraits. A character the Companion has no
 Warcraft Logs character for has no entry.
 
-**When a zone's entry goes away, and when it stays.** Only a successful answer
-with no kills removes a zone's entry: "no logs" is no entry, rather than an entry
-full of zeros. Anything else keeps the zone's previous entry as it was, old
-`fetched` included:
+**Three role tables, every zone** (owner, 2026-12-09). The Companion asks for three
+rankings for every character and zone, so the plugin's Damage, Healing and Tank
+views can switch every column:
+
+| table | `zoneRankings(...)` | |
+|---|---|---|
+| `dps` | `metric: dps, role: DPS` | damage specs |
+| `hps` | `metric: hps, role: Healer` | healing specs |
+| `tank` | `metric: dps, role: Tank` | tank specs, ranked on DPS among tanks |
+
+Warcraft Logs has no tank metric for WoW (`krsi`, survivability, is deprecated and
+only for older zones; checked on the Forever schema 2026-12-09), so a tank's ranking
+is their DPS compared with other tanks. The three fit in one request per character
+with GraphQL aliases. A table that's absent means no rankings in that role. The
+plugin shows a muted dash and never shows another table in its place.
+
+**`auto`: the table "Automatic" shows, per zone.** The plugin's default view shows
+each character in the role they played in that raid, so a character who heals one
+raid and tanks another shows `hps` for the first and `tank` for the second. The
+Companion sets `auto` to `"dps"`, `"hps"` or `"tank"`:
+- from the role of the specs Warcraft Logs reports for that character's kills in the zone;
+- failing that, from whichever table has the most kills.
+
+When it can tell neither, `auto` is left out. The plugin then falls back to the role
+of the character's spec as AltStable recorded it, then to `dps`. Which Forever
+spec names belong to which role is confirmed on the first real answers.
+
+**When a role table goes away, and when it stays.** Only a successful answer with
+no kills removes a table: "no logs" is no table, rather than one full of zeros. A
+zone with no table left has no entry. Anything else keeps the table's previous
+copy as it was, old `fetched` included:
 - a failed fetch (network, refused key, not opted in);
 - a spent quota;
 - Warcraft Logs' "Unable to load rankings data for this zone." (seen on opening
@@ -146,7 +184,7 @@ colour bands are the plugin's business, not the file's.
   through a small table in the plugin, filled once Forever's zones have ids
   (`worldData { expansions { zones { … } } }`, the Companion's Test button: a bare
   `worldData { zones }` lists only 3001-3003). Until then, by zone name.
-- The age shown is `fetched`, not `written`.
+- The age shown is the shown table's `fetched`, not `written`.
 
 ## Measured (2026-12-09, the owner's client)
 
@@ -173,6 +211,4 @@ The details are in AltStableCompanion#109.
 
 - **Which zone ids are live** once kills are ranked, and the per-boss encounter ids.
   The plugin's zone table is filled from that.
-- **One metric or both.** Version 1 holds the one metric asked for (by role). If the plugin
-  later shows DPS and HPS side by side, `zones[id]` gains per-metric tables in a
-  version 2.
+- **Spec names and their roles** on Forever, for `auto`: from the first real answers.
