@@ -46,8 +46,10 @@ LogsData.lua
 ```
 
 `Interface`, `Dependencies` and the file list must be as above. The Companion
-writes `## Interface:` from the AltStable TOC it finds beside it, so an Interface
-bump doesn't leave the data flagged out of date.
+takes `## Interface:` from `AltStable\AltStable.toc` beside it and **rewrites this TOC
+whenever the two differ**, so an Interface bump doesn't leave the data flagged out
+of date. When AltStable's TOC can't be read, it uses its own built-in value
+(16001 today).
 
 ## 2. `LogsData.lua`
 
@@ -67,11 +69,11 @@ AltStableLogsData = {
                     zone = "Hyjal Summit",   -- Warcraft Logs' zone name
                     fetched = 1796857200,    -- unix time of the answer
                     metric = "dps",          -- "dps" or "hps", the metric asked for
-                    difficulty = 3, size = 25, partition = 1,   -- optional: as Warcraft Logs answered
+                    difficulty = 3, size = 20, partition = 1,   -- optional: as Warcraft Logs answered
                     bestAvg = 80.6,          -- Best Perf. Avg; absent with no kill
                     medianAvg = 65.6,        -- Median Perf. Avg; absent with no kill
-                    kills = 64,              -- kills logged in the zone
-                    allStars = { points = 1020.82, rank = 8015 },   -- optional
+                    kills = 64,              -- optional (to confirm): the sum of the bosses' kills
+                    allStars = { points = 1020.82, rank = 8015 },   -- optional (to confirm): see below
                     bosses = {               -- in Warcraft Logs' order
                         {
                             id = 80123,      -- encounter id (made up)
@@ -81,6 +83,7 @@ AltStableLogsData = {
                             amount = 2130.5, -- highest DPS or HPS
                             kills = 5,
                             fastest = 114000,                 -- fastest kill, in ms
+                            spec = "Holy",   -- optional: the spec the best % was set as
                             allStars = { points = 85.14, rank = 8103 },   -- optional
                         },
                     },
@@ -95,20 +98,43 @@ The ids and numbers above are made up. Real ones never go into a test or a doc,
 because the testing override (`borrowed`) points at another player's character.
 
 **Identity is the GUID**, as for portraits. A character the Companion has no
-Warcraft Logs character for, or no answer for, has no entry. A zone where the
-character has no logs has no entry either, rather than an entry full of zeros.
+Warcraft Logs character for has no entry.
+
+**When a zone's entry goes away, and when it stays.** Only a successful answer
+with no kills removes a zone's entry: "no logs" is no entry, rather than an entry
+full of zeros. Anything else keeps the zone's previous entry as it was, old
+`fetched` included:
+- a failed fetch (network, refused key, not opted in);
+- a spent quota;
+- Warcraft Logs' "Unable to load rankings data for this zone." (seen on opening
+  night, before rankings were served).
+
+So the age the plugin shows is always the age of the data it shows.
+
+**Zone-level `kills` and `allStars` are to confirm on the first real answer.** As
+far as we know the v2 JSON (not yet seen on Forever), `zoneRankings` has no
+zone-level kill count, only each boss's `totalKills`, and its zone-level `allStars`
+is a list with one entry per spec and partition. Until a real answer is read:
+- `kills` is the sum of the bosses' `kills`;
+- `allStars` is the entry for the spec asked for or, with none asked for, the one with the most points.
+
+Both stay optional, and the plugin draws without them.
 
 **Percentages are as Warcraft Logs gives them** (`best`, `median`, `bestAvg`,
 `medianAvg`: 0 to 100, decimals kept). The plugin rounds and colours them. The
 colour bands are the plugin's business, not the file's.
 
 **Writing it.** The rules `ManifestWriter` follows for `CutoutManifest.lua` apply:
+- UTF-8 with no BOM.
 - One entry per line where that helps a diff.
-- The file is rewritten only when an entry changed, not when only `written` would.
+- The file is rewritten when an entry changed. A new `fetched` counts as a change: refreshes are hours apart, so the extra writes cost nothing, and the plugin's age stays true. A change to `written` alone doesn't count.
 - A key or value that cannot be written safely is left out, not escaped into a shape nobody has seen load.
   - GUIDs: letters, digits, `-` and `_`.
   - Numbers: finite, written with `.` as the decimal mark (invariant culture).
-  - Names (boss and zone): written as Lua double-quoted strings, with `\` and `"` escaped and control characters dropped. Boss names have apostrophes (`Naj'entus`), which a double-quoted string holds as is.
+- **One deliberate exception: names** (boss, zone and spec), which come from Warcraft Logs and can hold anything.
+  - They are escaped rather than left out: written as Lua double-quoted strings, with `\` and `"` escaped and control characters (newlines included) dropped.
+  - Apostrophes (`Naj'entus`) and `]]` need nothing in a double-quoted string.
+  - The Companion's tests load a name with `"`, `\`, `]]` and a newline.
 
 ## 3. Reading it (the plugin)
 
@@ -118,7 +144,8 @@ colour bands are the plugin's business, not the file's.
 - A field of the wrong type is treated as missing.
 - Matching a zone to one of the plugin's raids (*open*): by Warcraft Logs zone id,
   through a small table in the plugin, filled once Forever's zones have ids
-  (`worldData { zones }`, the Companion's Test button). Until then, by zone name.
+  (`worldData { expansions { zones { … } } }`, the Companion's Test button: a bare
+  `worldData { zones }` lists only 3001-3003). Until then, by zone name.
 - The age shown is `fetched`, not `written`.
 
 ## Measured (2026-12-09, the owner's client)
