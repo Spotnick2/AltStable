@@ -129,14 +129,11 @@ plugin shows a muted dash and never shows another table in its place.
 
 **`auto`: the table "Automatic" shows, per zone.** The plugin's default view shows
 each character in the role they played in that raid, so a character who heals one
-raid and tanks another shows `hps` for the first and `tank` for the second. The
-Companion sets `auto` to `"dps"`, `"hps"` or `"tank"`:
-- from the role of the specs Warcraft Logs reports for that character's kills in the zone;
-- failing that, from whichever table has the most kills.
-
-When it can tell neither, `auto` is left out. The plugin then falls back to the role
-of the character's spec as AltStable recorded it, then to `dps`. Which Forever
-spec names belong to which role is confirmed on the first real answers.
+raid and tanks another shows `hps` for the first and `tank` for the second.
+- **The rule:** `auto` names the table with the **most kills** in that zone: `"dps"`, `"hps"` or `"tank"`.
+- **Why it works:** each table is already filtered by role, so its kills are the kills in that role. Most kills means the role played there. No map from Forever spec names to roles is needed.
+- **When it's left out:** on a tie, or with no kills. The plugin then falls back to the role of the character's spec as AltStable recorded it, then to `dps`.
+- **If kill counts turn out misleading** on the first real answers, a spec-based rule can replace it.
 
 **When a role table goes away, and when it stays.** Only a successful answer with
 no kills removes a table: "no logs" is no table, rather than one full of zeros. A
@@ -211,4 +208,4 @@ The details are in AltStableCompanion#109.
 
 - **Which zone ids are live** once kills are ranked, and the per-boss encounter ids.
   The plugin's zone table is filled from that.
-- **Spec names and their roles** on Forever, for `auto`: from the first real answers.
+- **Whether "most kills" picks the right role** for `auto`, on the first real answers.
