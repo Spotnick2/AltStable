@@ -63,7 +63,7 @@ AltStableLogsData = {
             canonicalID = 123456,            -- optional: differs after a rename or transfer
             borrowed = true,                 -- optional: the override points at someone else (testing)
             zones = {
-                [1047] = {                   -- Warcraft Logs zone id
+                [3005] = {                   -- Warcraft Logs zone id
                     zone = "Hyjal Summit",   -- Warcraft Logs' zone name
                     fetched = 1796857200,    -- unix time of the answer
                     metric = "dps",          -- "dps" or "hps", the metric asked for
@@ -74,7 +74,7 @@ AltStableLogsData = {
                     allStars = { points = 1020.82, rank = 8015 },   -- optional
                     bosses = {               -- in Warcraft Logs' order
                         {
-                            id = 2470,       -- encounter id
+                            id = 80123,      -- encounter id (made up)
                             name = "Rage Winterchill",
                             best = 85,       -- best %; absent with no kill
                             median = 70,     -- median %; absent with no kill
@@ -121,25 +121,31 @@ colour bands are the plugin's business, not the file's.
   (`worldData { zones }`, the Companion's Test button). Until then, by zone name.
 - The age shown is `fetched`, not `written`.
 
+## Measured (2026-12-09, the owner's client)
+
+The details are in AltStableCompanion#109.
+
+- **Host:** `https://forever.warcraftlogs.com` (`/oauth/token`, `/api/v2/client`).
+  `www` has retail only. The key must be opted into the new rate limits on the
+  player's Forever profile, or every query answers `401`.
+- **Finding a character:** `character(name: "<First Surname>", serverSlug: <ruleset
+  slug>, serverRegion: "us")`. Warcraft Logs lists a Forever character under its full
+  name, first name and surname with a space between them, and its server is the
+  ruleset: `normal`, `pvp`, `roleplay` or `roleplay-pvp`, from the ruleset AltStable
+  reads with `C_GameRules`. It finds a claimed character with no logs.
+- **`wclID` is Warcraft Logs' own number, not the GUID's player number.** The
+  Companion looks it up once per GUID and caches it. The per-alt override (a pasted
+  URL or id) remains the fallback.
+- **Zones:** expansion `3001` "Forever". `3004` Onyxia, `3005` Hyjal Summit and `3006`
+  Barrow Deeps, all difficulty 3 (Normal) and partition 1 ("Phase 1"). There is an
+  older set with the same names (`3001`-`3003`) and "Complete Raid" zones
+  (`3500`-`3503`). On opening night Hyjal and Barrow Deeps listed no encounters yet,
+  and `zoneRankings` answered "Unable to load rankings data for this zone."
+
 ## Open
 
-- **How the Companion finds each alt's `wclID`.** Warcraft Logs looks a character up by
-  `id` or by name + server slug + region, and Forever hides the realm
-  (`GetRealmName()` is `""`). Seen on the owner's Warcraft Logs Forever "Claimed
-  Characters" page (2026-12-09): each character's name is the full name, first name
-  and surname with a space between them, and its **server is the ruleset** ("Normal"). So
-  `character(name: "<First Surname>", serverSlug: <the ruleset's slug>, serverRegion: "us")`
-  should find it, with the ruleset read from `C_GameRules` as AltStable already
-  does. The slug itself (`normal`?) and the other rulesets' slugs are to measure. The owner expects Warcraft Logs to key Forever
-  characters by GUID (2026-12-09). The schema's `character()` takes no GUID
-  argument, so the check is whether a Forever character's `id` is the GUID's player
-  number, as the Armory's render URL uses it (`docs/PORTRAIT-CONTRACT.md`, section
-  4). Also to see: what `name` holds for a Forever first name + surname. To measure,
-  take a ranked character from the API, look up the same name on the Armory, and
-  compare the ids. The per-alt override (a pasted URL or id) works whatever the
-  answer is.
-- **Zone ids, difficulties, sizes and partitions** for Barrow Deeps, Hyjal Summit
-  and Onyxia's Lair.
+- **Which zone ids are live** once kills are ranked, and the per-boss encounter ids.
+  The plugin's zone table is filled from that.
 - **One metric or both.** Version 1 holds the one metric asked for (by role). If the plugin
   later shows DPS and HPS side by side, `zones[id]` gains per-metric tables in a
   version 2.
