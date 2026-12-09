@@ -125,8 +125,14 @@ colour bands are the plugin's business, not the file's.
 
 - **How the Companion finds each alt's `wclID`.** Warcraft Logs looks a character up by
   `id` or by name + server slug + region, and Forever hides the realm
-  (`GetRealmName()` is `""`). The per-alt override (a pasted URL or id) always
-  works. Whether an automatic lookup does is measured after the first logs.
+  (`GetRealmName()` is `""`). The owner expects Warcraft Logs to key Forever
+  characters by GUID (2026-12-09). The schema's `character()` takes no GUID
+  argument, so the check is whether a Forever character's `id` is the GUID's player
+  number, as the Armory's render URL uses it (`docs/PORTRAIT-CONTRACT.md`, section
+  4). Also to see: what `name` holds for a Forever first name + surname. To measure,
+  take a ranked character from the API, look up the same name on the Armory, and
+  compare the ids. The per-alt override (a pasted URL or id) works whatever the
+  answer is.
 - **Zone ids, difficulties, sizes and partitions** for Barrow Deeps, Hyjal Summit
   and Onyxia's Lair.
 - **One metric or both.** Version 1 holds the one metric asked for (by role). If the plugin
