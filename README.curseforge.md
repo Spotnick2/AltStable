@@ -52,7 +52,7 @@ it into the portrait you see here, with optional enhanced portraits too.
 ## Which alt has my Runecloth?
 
 Before you buy another stack, hover over it. AltStable tells you how many you already own, which
-alt has them, and whether they're in its bags, its bank or its mail. It works on every item
+alt has them, and whether they're in its bags, its bank, its mail or on the auction house. It works on every item
 tooltip in the game: your bags, merchants, links in chat. Or search for it: type a few letters of
 its name, and see who holds it and who can craft it.
 
@@ -93,22 +93,23 @@ If your WoW accounts share a Battle.net account, they find each other and sync a
 whenever both are online with AltStable, even across factions and rulesets. Nothing to set up.
 Playing both at once? They can stay in step as you play.
 
-## New in 1.24
+## New in 1.25
 
-**Where is this made?** Click a recipe in the Recipe Book and it tells you what it does, which
-station it needs (Anvil, Loom, Alchemy Lab, and Forever's own Sewing Machine, Spinning Wheel and
-more) and which tools to bring. No more running to the wrong town.
+**Your auctions count.** Before you craft another one, check: what each alt has on the auction
+house now shows in item tooltips, the Warband Bank and the item search, right beside its bags, bank
+and mail.
 
-**Compact Armory cards.** No portraits on your cards yet? Your characters now show as neat class
-plates, and the card view opens at a normal size.
+**Plays nicer with other windows.** Click the vendor, your bags or the profession window and it
+comes to the front, no more dragging AltStable out of the way. And with compact Armory cards, the
+window is only as tall as your roster needs.
 
-**Fixes:** the Gear tab's slot icons are the right way up, and a profession cooldown no longer
-claims 50 days after a PC restart.
+**Fresher quest data** for Loremaster: Mount Hyjal and Forever's new dungeons now count their
+quests.
 
 ## Getting started
 
-Install, then log into each alt once. Open its bank, its mailbox and its profession windows once,
-so AltStable can see what's there. Then click the minimap button to open your roster.
+Install, then log into each alt once. Open its bank, its mailbox and its profession windows once
+(and the auction house, if it has auctions), so AltStable can see what's there. Then click the minimap button to open your roster.
 
 [Full guide and commands](https://github.com/Spotnick2/AltStable#readme) ·
 [AltStable Companion](https://github.com/Spotnick2/AltStableCompanion/releases) ·

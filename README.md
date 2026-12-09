@@ -25,9 +25,9 @@ doesn't move it anywhere, and whether you can pass it on still depends on the ga
 
 ### Which alt has my materials?
 
-The **Warband Bank** tab lays out every item in all your characters' bags, banks and mailboxes like a
-warband bank, with tabs you can arrange yourself. Show one tab at a time, or three side by side.
-Hover an item to see who holds how many, split between bags, bank and mail. You can show everyone on your
+The **Warband Bank** tab lays out every item in all your characters' bags, banks, mailboxes and
+auctions like a warband bank, with tabs you can arrange yourself. Show one tab at a time, or three side by side.
+Hover an item to see who holds how many, split between bags, bank, mail and auctions. You can show everyone on your
 current ruleset or a chosen one, of your faction, the other or both, or only the character you are on;
 the hover then lists only those characters.
 Both filters are kept between sessions, and a reset button puts them back. Shift-click an item
@@ -67,6 +67,13 @@ characters counts for it right away, until it next opens its mailbox. Unticking 
 (Options, General) leaves mail out. Equipped gear appears on the sheet
 rather than in these counts.
 
+**Auctions** count too, with the auctioneer icon: what each character has on the auction house, read
+when it opens the auction house and again after a post or a cancel. A character's auctions show once
+it has opened the auction house with this version. An auction counts until its time is up, then not
+at all, since it may have sold: the next mailbox visit shows what came back. A cancelled piece of
+gear AltStable had already read counts as in the mail right away (with **Track mailbox items** on);
+other cancels show once the mailbox is read. Find an item lists them as "on the auction house".
+
 ### AltStable beside the game's own windows
 
 The bank, the character window, the profession window and the Legacy window each get a tab with
@@ -94,6 +101,10 @@ drawer, the sidebar shows its icons only.
   edge.
 
 **Options, General, Game windows** has a box for each window's tab.
+
+Opened on its own, AltStable sits among the game's windows like one of them: click a merchant,
+profession, bag or auction house window and it comes to the front, click AltStable and it does. The
+character window stays above it, as it does above a merchant.
 
 ### Where is that item, and who can make it?
 
@@ -377,8 +388,10 @@ and it doesn't try to match every Altoholic feature.
 - **No import.** AltStable can't read Altoholic's or DataStore's saved data. It builds its own
   record as you play, starting from scratch.
 - **What to visit once per character:** log in, open the bank and the mailbox, and open each
-  profession window. See [Quick start](#quick-start).
-- **Not recorded:** auction house listings and currencies other than Merchant's Favor.
+  profession window; the auction house too, for a character with auctions. See
+  [Quick start](#quick-start).
+- **Not recorded:** currencies other than Merchant's Favor, and what sold or expired on the auction
+  house (its mail shows it once read).
 - **Running both:** AltStable's item tooltip counts start off when Altoholic is installed, so its
   counts don't appear twice.
 
@@ -393,7 +406,8 @@ and it doesn't try to match every Altoholic feature.
    records it at login and keeps it up to date while you play. A character you haven't logged
    into since installing isn't there yet.
 4. **Open your bank and a mailbox once** on each character for the Warband Bank tab. The game only
-   lets an addon read them while they're open. Bags are read without asking.
+   lets an addon read them while they're open. Bags are read without asking. A character with
+   auctions opens the auction house once too, for them to count.
 5. **Open each profession window once** for the Recipe Book tab to know its recipes. Until then,
    the profession shows as "not scanned".
 
@@ -456,9 +470,9 @@ read-only. Each character needs one login with this version to be read.
 *Character cards. A character without a portrait gets a plain card with its class icon.*
 
 When none of the cards shown has a portrait, they're compact: a short class plate and the name,
-and the card view opens at a normal width. A portrait on any card shown brings back the
-full-height cards and the wider window. The scene is its own view and always uses the wider
-window.
+and the card view opens at a normal width, only as tall as its rows. A portrait on any card shown
+brings back the full-height cards and the larger window. The scene is its own view and always uses
+the larger window.
 
 ![A character opened from the Armory: its portrait with the equipped gear around it, and its gold, rested XP, talents, Legacy talents, health, mana, attributes and combat stats](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/roster-character.jpg)
 

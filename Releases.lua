@@ -5,6 +5,38 @@
 AltStable = AltStable or {}
 AltStable.RELEASES = {
     {
+        version = "1.25.0",
+        date = "2026-12-08",
+        summary = {
+            "Your auctions count now: wherever AltStable shows who holds an item, it also shows what each character has on the auction house. The Armory's window fits compact cards, and AltStable's window no longer stays on top of the game's own windows. v1.25.0 syncs with everything v1.24.0 does; a character's auctions reach only v1.25.0.",
+        },
+        sections = {
+            {
+                title = "New",
+                items = {
+                    "• |cffffd100Each character's auctions|r (#505). What a character has on the auction house counts wherever AltStable counts an item: item tooltips (with the auctioneer icon), the Warband Bank, Find an item (\"2 on the auction house\"; Enter opens it in the Warband Bank) and the Bags column's hover. Your auctions are read while the auction house is open, again after you post or cancel, and sync to your other account like bags and mail.",
+                    "    – Each character's auctions are known once it has opened the auction house with this version.",
+                    "    – An auction counts until its time is up, then not at all: it may have sold. The next mailbox visit shows what came back.",
+                    "    – A cancelled piece of gear AltStable had already read counts as in the mail right away, as mail you send to an alt does (with Track mailbox items on). Other cancels show once the mailbox is read.",
+                },
+            },
+            {
+                title = "Changed",
+                items = {
+                    "• |cffffd100The Armory's window fits compact cards|r (#657). With no portrait on the cards shown, the window is only as tall as their rows, instead of keeping the height portraits need. The scene and cards with portraits keep the taller window. Thanks to the player who asked on CurseForge.",
+                    "• |cffffd100Other windows can come in front of AltStable|r (#658). Click a merchant, profession, bag or auction house window and it comes to the front, as between the game's own windows; click AltStable and it does. The character window stays above it, as above a merchant. AltStable's own menus and popups still open over it. Thanks to the same player.",
+                    "• |cffffd100Loremaster's quests|r come from QuestieDB 1.1.11 and Questie 12.18.0 (#652). Quests that aren't in the game on Forever are left out (Kum'isha's two, Betrayed, Flirting With Darkness), and quests that sat under Other now count in their zone: Mount Hyjal, and Forever's dungeons Alcaz Prison, Krol'dok Stronghold, Blackmaw Hold and The Drowned City. Class trainer quests in Orgrimmar and Ironforge move to the Class row, and The Missing Scholar is for every Alliance race. Each alt's quest lists show again once that alt logs in.",
+                },
+            },
+            {
+                title = "Fixed",
+                items = {
+                    "• |cffffd100A running Salt Shaker or Dedicated Study could show as ready after logging in|r (#653), and the login message said so. A cooldown the game doesn't report at login now keeps its time until it runs out. A time too far ahead to be real (the \"50 days\" from before v1.24.0) is still set right.",
+                },
+            },
+        },
+    },
+    {
         version = "1.24.0",
         date = "2026-12-08",
         summary = {
@@ -257,43 +289,6 @@ AltStable.RELEASES = {
                 title = "Fixed",
                 items = {
                     "• |cffffd100The Salt Shaker's login notification|r could fire for a leatherworker under 250, whom the Cooldowns view already showed as \"Needs 250\".",
-                },
-            },
-        },
-    },
-    {
-        version = "1.16.0",
-        date = "2026-11-27",
-        summary = {
-            "Profession cooldowns at a glance: the Skills tab has a Cooldowns view with live countdowns, every cooldown your alts have or could learn. Also recipe tooltips one character per line, and Blackrock Spire as Lower and Upper in the Loremaster tab. Most of it came from players' comments on CurseForge.",
-        },
-        sections = {
-            {
-                title = "New",
-                items = {
-                    "• |cffffd100A Cooldowns view in the Skills tab|r (#543, #545). The sidebar's Skill Levels is now Skills, with two views at the top: Skill Levels and Cooldowns · N available.",
-                    "    – With the Recipe Book module on (the default), Cooldowns has a column per cooldown (the transmutes, Iron to Gold, Mithril to Truesilver, Mooncloth, the Salt Shaker) and a row per character with Alchemy, Tailoring or Leatherworking. Without it, the cooldowns your characters have recorded.",
-                    "    – A cell says Available or counts down live, to the second in the last hour. With the Recipe Book, a character without the cooldown shows where it stands: Known (its cooldown not read yet), Learnable, Needs 275 when its skill is too low, Usable for the Salt Shaker, or Not scanned. Its tooltip gives the skill needed and the character's, and where each recipe is learned.",
-                    "    – The Columns menu chooses which cooldowns show. A note at the top says whether the login notifications are on; click it to change them.",
-                    "• |cffffd100Recipe tooltips, one character per line|r (#542): on a recipe item, each group (Known by, Meets skill, Skill too low...) lists one character per line with its skill, like the item counts above it. The old layout, names side by side, is still a choice.",
-                    "    – Options, General, Item tooltips now has the recipe settings: show them or not (the same setting as the Recipe Book tab's box), who wants the recipe, and the layout. The preview shows an example recipe.",
-                    "• |cffffd100Blackrock Spire as Lower and Upper|r in the Loremaster tab (#537): two rows in Dungeons. Upper's row shows Seal of Ascension, the key to Upper, the way a raid shows its attunement; the quests stay counted in Lower, where they're done. A character counted before this version shows its old count in Lower's row, marked \"*\", until it logs in again.",
-                    "• |cffffd100Rows nobody can count are named|r in the Loremaster tab (#538): a group's header says how many of its rows aren't listed, such as \"Dungeons · 2 not listed\", and its tooltip names them. A row shows only when one of the characters shown has quests counted there, or a raid attunement it can do: the Deadmines, for one, has no quest for a Horde character.",
-                    "• |cffffd100A Leatherworking box|r in Options, Notifications (#540): the Salt Shaker's notification can be turned off like the others, and shows Leatherworking's icon.",
-                },
-            },
-            {
-                title = "Changed",
-                items = {
-                    "• |cffffd100The Recipe Book's cooldowns are saved under the same name in every language|r, so two of your accounts with different client languages see the same cooldown. (A recipe newer than its recipe data still goes by the client's own name.) Each alt's next profession scan updates its record; until then an older one may show as a separate column.",
-                },
-            },
-            {
-                title = "Fixed",
-                items = {
-                    "• |cffffd100Iron to Gold and Mithril to Truesilver|r could make the shared transmute cooldown look busy: every transmute was saved under one name. They now have their own, one hour each.",
-                    "• |cffffd100The Salt Shaker|r was recorded as ready for a leatherworker under 250, who can't use it yet.",
-                    "• |cffffd100Options, Modules|r: the status beside \"Legacy Challenges\" ran into its name.",
                 },
             },
         },
