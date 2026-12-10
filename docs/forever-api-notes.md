@@ -1283,6 +1283,47 @@ the item's rank (Guardian Belt: 165 to 145). One link showed a trainer recipe ta
 Protection (7771), which a trainer teaches at 70. So an item lowers a trainer recipe's `learn`
 and never raises it.
 
+**The Wowhead pages go stale; the client's list catches it** (#664, 71346's tables, the pages
+saved again on 2026-12-10). The generator's copies of Wowhead's 21 listing pages were from
+2026-09-29, so a recipe Forever added since never reached the data: *Enchant Boots - Speed*
+(1328948, in SkillLineAbility since 70790) and *Centaur Hoofwarmers* (1294289). Saved again
+(through the owner's browser: the shared Wowhead tool never requests an HTML page) and read from
+that tool's store, they gave `2185 recipes: 2 added, 28 removed, 695 changed` against main:
+- **Added:** the two above.
+- **Removed:** 27 unreleased recipes, the "Adaptive" armour sets and three engineering devices
+  (1252979-1253006), and *Disorienting Smog Potion* (1251750). Each lacks one side of the join
+  that makes a crafting spell (Codex review of #665): the 27 have SkillLineAbility rows but no
+  SpellReagents, and 1251750 has SpellReagents (row 36478) but no SkillLineAbility row. Wowhead
+  dropped them too. That is what the client's tables say, not proof of what the live game
+  offers: the next bullet is why.
+- **Kept although the pages dropped them:** five Season of Discovery recipes filed outside its
+  category (Phoenix Bindings 428424, Invoker's Cord 435841 and Mantle 435848, Dense Runecloth
+  Bandage 470349, Smelt Obsidian-Infused Thorium Bar 1213638). Characters on Forever know
+  Invoker's Cord and Mantle (Battle.net's known_recipes, Parse Partout's guild pack, review of
+  #665), so a recipe missing from Wowhead's pages is not proof that it never shipped. The
+  generator's `KEEP` holds their old records, and the client's tables fill in the rest: the rows
+  are main's, plus the smelting plan (234278) the client says teaches 1213638.
+- **Changed:** Wowhead's own fields: sources on about 300 recipes that had none, and 279
+  recipes' `learn` (254 lower, 25 higher; still capped at the client's yellow), so their
+  colours too; 39 recipe items newly linked, 1213638's plan among them. The reagents are the
+  client's, as before; Wowhead's now differ on 191 of them, logged and ignored.
+- **Starter recipes are learned at the client's rank** (Codex review of #665). The new pages
+  gave Charred Wolf Meat and Roasted Boar Meat `learnedat` 45, Linen Bandage 30, Simple Linen
+  Pants 40, while a new cook or tailor makes them at 1. SkillLineAbility says so: its
+  `AcquireMethod` 1 rows (63 on 71346) are recipes a character learns by itself at
+  `MinSkillLineRank`. The generator now uses that rank (or a recipe item's, if lower), and the
+  orange runs from it up to the client's yellow. 28 recipes, all at 1: 19 back to main's 1,
+  Charred Wolf Meat and Roasted Boar Meat from main's 0, and seven that main had at Wowhead's number (Smelt Copper 25, Disenchant 20, and
+  Forever's starters Minor Arcane Elixir, Elixir of Minor Force, Copper Rod, Dust to Motes and
+  Novice's Practice Wand, 10).
+
+Every crafting spell the client has with reagents (SkillLineAbility on a profession's line,
+SpellReagents) is now one of three: a recipe on the pages, a Season of Discovery recipe, or one
+of the 29 the generator names in `NEVER_SHIPPED` (Classic's Stormcloth set, Ironforge Chain, Goblin
+Radio, Onyxia Scale Breastplate..., and a TBC bandage). Any other stops
+the run, so a new Forever recipe shows up at the build that adds it, not when someone next
+saves the pages.
+
 **Test kit.** `tests\kit.pin` stays where it is: the documented lists are unchanged.
 
 ## The live install (from 2026-11-04) — persistence holds, own-account sync works
