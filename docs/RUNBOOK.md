@@ -342,7 +342,7 @@ The build number is in the launcher under the Play button. Two cases, by the sha
   and the date each page was saved. **It stops on a crafting spell the client has and the pages
   don't** (#664): the error names the spell IDs. Look each up on Wowhead. A real Forever recipe
   means the pages are out of date: save them again (below). A Classic recipe that never shipped
-  goes into `NEVER_SHIPPED` in the generator. Exit 0 means no recipe changed and there
+  goes into `NEVER_SHIPPED` in the generator. **It stops too on a recipe whose source Wowhead no longer gives** (#666): check it on Wowhead, and if the old source still holds, add it to `SOURCE_KEEP`. Exit 0 means no recipe changed and there
   is nothing to do. Exit 1 lists the recipes added, removed or changed, and then a PR regenerates
   the file (the same command without `--check`) and records it in `docs/forever-api-notes.md`.
   **Then hand the new TSV off.** Regenerating also writes the shared
