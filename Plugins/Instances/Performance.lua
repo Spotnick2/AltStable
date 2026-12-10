@@ -497,7 +497,10 @@ P.BOSS_ART_FALLBACK = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull"
 -- and the detail pane.
 local view, hdrScroll, hdrChild, body, bodyChild, vbar
 local colScroll, colChild, hbar, headerBG, headerSep, raidHdr, emptyFS
-local roleBtn, metricBtn, pane
+-- The pane keeps its own width (its table's columns are fixed) and scrolls
+-- sideways in paneScroll when the window is narrower; its close button and
+-- age sit on paneHead, over the visible right edge (Codex on #663).
+local roleBtn, metricBtn, pane, paneScroll, paneBar, paneHead
 local W = { headers = {}, rows = {}, cells = {}, cvlines = {}, hlines = {}, paneRows = {} }
 P._W = W
 
@@ -809,7 +812,16 @@ function P.PaneHeight(t)
 end
 
 local function BuildPane()
-    pane = CreateFrame("Frame", nil, bodyChild)
+    paneScroll = CreateFrame("ScrollFrame", nil, bodyChild)
+    pane = CreateFrame("Frame", nil, paneScroll)
+    pane:SetSize(PANE_W, 1)
+    paneScroll:SetScrollChild(pane)
+    paneScroll:Hide()
+    paneBar = ScrollBar(bodyChild, "HORIZONTAL", 48)
+    paneBar:SetScript("OnValueChanged", function(_, val) paneScroll:SetHorizontalScroll(val) end)
+    paneHead = CreateFrame("Frame", nil, bodyChild)
+    paneHead:SetSize(1, 1)
+    paneHead:Hide()
     pane.bg = pane:CreateTexture(nil, "BACKGROUND")
     pane.bg:SetAllPoints()
     pane.top = pane:CreateTexture(nil, "ARTWORK")
@@ -817,10 +829,10 @@ local function BuildPane()
     pane.top:SetPoint("TOPLEFT"); pane.top:SetPoint("TOPRIGHT")
     pane.title = FS(pane, "GameFontNormal")
     pane.title:SetPoint("TOPLEFT", pane, "TOPLEFT", 10, -8)
-    pane.age = FS(pane, "GameFontHighlightSmall", "RIGHT")
-    pane.close = CreateFrame("Button", nil, pane)
+    pane.age = FS(paneHead, "GameFontHighlightSmall", "RIGHT")
+    pane.close = CreateFrame("Button", nil, paneHead)
     pane.close:SetSize(18, 18)
-    pane.close:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -6, -5)
+    pane.close:SetPoint("TOPRIGHT", paneScroll, "TOPRIGHT", -6, -5)
     pane.close.x = FS(pane.close, "GameFontNormal", "CENTER")
     pane.close.x:SetAllPoints()
     pane.close.x:SetText("\195\151")   -- multiplication sign
@@ -902,17 +914,41 @@ local function PaneSubject(cols, choice)
     return col, zone, role or (IS_ROLE[choice] and choice) or "dps", t
 end
 
--- Draws the pane for the selection at y (down from bodyChild's top),
--- `width` wide. Returns its height.
-local function DrawPane(cols, choice, y, width)
+local function HidePane()
+    pane:Hide(); paneScroll:Hide(); paneBar:Hide(); paneHead:Hide()
+end
+
+-- Draws the pane for the selection at y (down from bodyChild's top): `width`
+-- wide, shown `viewW` wide with a sideways bar under it when that is less.
+-- Returns its height, the bar included.
+local function DrawPane(cols, choice, y, width, viewW)
     local sel = P.state.sel
     local col, zone, role, t = PaneSubject(cols, choice)
     local raid
     for _, r in ipairs(SI.RAIDS or {}) do if r.apiName == sel.raid then raid = r end end
 
-    pane:ClearAllPoints()
-    pane:SetPoint("TOPLEFT", bodyChild, "TOPLEFT", 0, -y)
+    local h = P.PaneHeight(t)
+    paneScroll:ClearAllPoints()
+    paneScroll:SetPoint("TOPLEFT", bodyChild, "TOPLEFT", 0, -y)
+    paneScroll:SetSize(viewW, h)
+    paneScroll:Show()
+    paneHead:Show()
     pane:SetWidth(width)
+    local over = math.max(0, width - viewW)
+    if over > 0 then
+        paneBar:SetMinMaxValues(0, over)
+        if paneBar:GetValue() > over then paneBar:SetValue(over) end
+        paneScroll:SetHorizontalScroll(paneBar:GetValue())
+        paneBar:ClearAllPoints()
+        paneBar:SetPoint("TOPLEFT", bodyChild, "TOPLEFT", 0, -(y + h + 3))
+        paneBar:SetWidth(viewW)
+        paneBar:Show()
+    else
+        paneBar:SetValue(0)
+        paneScroll:SetHorizontalScroll(0)
+        paneBar:Hide()
+    end
+    local total = h + ((over > 0) and (HBAR_H + 4) or 0)
     pane.bg:SetColorTexture(AltStable.SkinCardColor())
     local ac = C().ACCENT
     pane.top:SetColorTexture(ac[1], ac[2], ac[3], 0.6)
@@ -926,7 +962,6 @@ local function DrawPane(cols, choice, y, width)
     pane.close.x:SetTextColor(0.7, 0.7, 0.7)
 
     for k = 1, #W.paneRows do W.paneRows[k]:Hide() end
-    local h = P.PaneHeight(t)
     pane:SetHeight(h)
     if not t then
         for _, s in ipairs(pane.stats) do s.label:Hide(); s.value:Hide() end
@@ -935,7 +970,7 @@ local function DrawPane(cols, choice, y, width)
                              or "No rankings in this raid.")
         pane.message:Show()
         pane:Show()
-        return h
+        return total
     end
     pane.message:Hide()
 
@@ -976,7 +1011,7 @@ local function DrawPane(cols, choice, y, width)
         row:Show()
     end
     pane:Show()
-    return h
+    return total
 end
 
 ------------------------------------------------------------
@@ -1042,13 +1077,22 @@ local function Build()
     roleBtn:SetPoint("RIGHT", metricBtn, "LEFT", -8, 0)
 
     BuildPane()
+    -- Over the pane, Shift and the wheel move the pane's own columns.
+    paneScroll:EnableMouseWheel(true)
+    paneScroll:SetScript("OnMouseWheel", function(self, delta)
+        if IsShiftKeyDown and IsShiftKeyDown() and paneBar:IsShown() then
+            paneBar:SetValue(paneBar:GetValue() - delta * COL_W)
+        else
+            Wheel(self, delta)
+        end
+    end)
     P.ApplyTheme()
 end
 
 function P.ApplyTheme()
     if not view then return end
     local c = C()
-    for _, bar in ipairs({ hbar, vbar }) do
+    for _, bar in ipairs({ hbar, vbar, paneBar }) do
         bar.thumb:SetColorTexture(c.ACCENT[1], c.ACCENT[2], c.ACCENT[3], 0.85)
     end
     headerSep:SetColorTexture(unpack(c.ACCENT))
@@ -1153,25 +1197,29 @@ function P.Refresh()
     local wantBodyH = contentH + ((nCols > wantCols) and (HBAR_H + 4) or 0) + paneH
     SI.SizeWindow(math.max(wantGridW, st.sel and PANE_W or 0, TOOLBAR_W), wantBodyH)
 
-    -- ...then lay out in what it got: fewer columns, the rest sideways, and
-    -- the body scrolling up and down when it doesn't fit.
+    -- ...then lay out in what it got: fewer columns, the rest sideways, the
+    -- pane sideways in its own bar, and the body scrolling up and down when
+    -- it doesn't fit.
     local roomW, roomH = Room(panel)
     local function Fit(reserve)
         local fit = math.max(1, math.floor((roomW - NAME_COL_W - reserve) / COL_W))
         local n = math.min(wantCols, fit)
         local hb = (nCols > n) and (HBAR_H + 4) or 0
-        return n, hb, contentH + hb + paneH
+        local gw = NAME_COL_W + math.max(n * COL_W, emptyW)
+        local pw = math.max(gw, PANE_W)
+        local pv = math.min(pw, roomW - reserve)
+        local pb = (st.sel and pw > pv) and (HBAR_H + 4) or 0
+        return n, hb, contentH + hb + paneH + pb, pw, pv
     end
-    local viewCols, hbarH, bodyH = Fit(0)
+    local viewCols, hbarH, bodyH, paneW, paneViewW = Fit(0)
     local vbarOn = bodyH > roomH
-    if vbarOn then viewCols, hbarH, bodyH = Fit(VBAR_W) end
+    if vbarOn then viewCols, hbarH, bodyH, paneW, paneViewW = Fit(VBAR_W) end
 
     local viewportW = viewCols * COL_W
     local fullColsW = nCols * COL_W
     local maxScroll = math.max(0, fullColsW - viewportW)
     local gridW = NAME_COL_W + math.max(viewportW, emptyW)
-    local paneW = math.max(gridW, math.min(PANE_W, roomW - (vbarOn and VBAR_W or 0)))
-    local innerW = math.max(gridW, st.sel and paneW or 0)
+    local innerW = math.max(gridW, st.sel and paneViewW or 0)
     local bodyViewW = math.min(innerW, roomW - (vbarOn and VBAR_W or 0))
     local bodyViewH = math.min(bodyH, roomH)
 
@@ -1374,9 +1422,9 @@ function P.Refresh()
     end
 
     if st.sel then
-        DrawPane(cols, choice, contentH + hbarH + 10, paneW)
+        DrawPane(cols, choice, contentH + hbarH + 10, paneW, paneViewW)
     else
-        pane:Hide()
+        HidePane()
     end
 
     -- Up and down: what the window couldn't show.
@@ -1398,6 +1446,8 @@ end
 
 P._test = {
     Pane = function() return pane end,
+    PaneScroll = function() return paneScroll end,
+    PaneBar = function() return paneBar end,
     View = function() return view end,
     RoleButton = function() return roleBtn end,
     MetricButton = function() return metricBtn end,

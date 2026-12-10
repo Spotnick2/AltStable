@@ -556,7 +556,26 @@ do
     check("  the body fits under the header line", body:GetHeight() <= 120)
     local _, vmax = P._test.VBar():GetMinMaxValues()
     check("  and scrolls to the last row", vmax and vmax >= 3 * 40 + 3 * 22 - 120)
+    eq("no pane: no pane bar", P._test.PaneBar():IsShown(), false)
+    -- Codex on #663: the pane on a 500-unit panel keeps Kills and Fastest
+    -- reachable.
+    panel._GetWidth = 500
+    P.Select(ME, "Hyjal Summit", nil)
+    local room = 500 - 12 - 12
+    local ps = P._test.PaneScroll()
+    check("a narrow pane shows", ps:IsShown() and P._test.Pane():IsShown())
+    check("  in what fits", ps:GetWidth() <= room, tostring(ps:GetWidth()))
+    check("  its own sideways bar", P._test.PaneBar():IsShown())
+    local _, pmax = P._test.PaneBar():GetMinMaxValues()
+    check("  reaching the Fastest column's right edge", pmax and ps:GetWidth() + pmax >= 560 + 70,
+          tostring(pmax))
+    check("  its close button on the visible edge",
+          select(2, P._test.Pane().close:GetPoint(1)) == ps)
     panel._GetWidth, panel._GetHeight = nil, nil
+    SI.Refresh()
+    eq("room again: no pane bar", P._test.PaneBar():IsShown(), false)
+    P.CloseDetail()
+    eq("  and closing the pane hides its scroll", ps:IsShown(), false)
     P.state.expanded = {}
     SI.Refresh()
     eq("room again: no bar", P._test.VBar():IsShown(), false)
