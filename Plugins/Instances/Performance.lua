@@ -38,12 +38,14 @@ P.CONTRACT_VERSION = 1
 -- Reading the file (docs/LOGS-CONTRACT.md, section 3)
 ------------------------------------------------------------
 
--- Warcraft Logs' zone ids for the raids, measured 2026-12-09 (the contract's
--- "Measured" section): the live set. An id that isn't here is matched by name.
+-- Warcraft Logs' zone ids for the raids: the live set, measured on the first
+-- night's reports (2026-12-09, the contract's "Measured" section). 3004-3006
+-- carry the same names and answer "Unable to load rankings data". An id that
+-- isn't here is matched by name, when no other id in the file has that name.
 P.ZONE_IDS = {
-    [3006] = "Barrow Deeps",
-    [3005] = "Hyjal Summit",
-    [3004] = "Onyxia's Lair",
+    [3003] = "Barrow Deeps",
+    [3002] = "Hyjal Summit",
+    [3001] = "Onyxia's Lair",
 }
 -- Warcraft Logs' names that don't contain the raid's own (lower case).
 P.ZONE_NAMES = {
@@ -143,13 +145,14 @@ function P.Read(data)
         return nil
     end
 
-    -- Every name an unknown zone id carries, and which ids carry it.
+    -- Every zone name in the file and which ids carry it, the known ids
+    -- included: an older zone's name is not unique when another alt has the
+    -- live one (Codex on #663).
     local nameIDs = {}
     for _, c in pairs(d.chars) do
         if type(c) == "table" and type(c.zones) == "table" then
             for zid, z in pairs(c.zones) do
-                if type(zid) == "number" and not P.ZONE_IDS[zid] and type(z) == "table"
-                   and type(z.zone) == "string" then
+                if type(zid) == "number" and type(z) == "table" and type(z.zone) == "string" then
                     local key = z.zone:lower()
                     nameIDs[key] = nameIDs[key] or {}
                     nameIDs[key][zid] = true
@@ -396,15 +399,16 @@ function P.Raids(cols)
     return out
 end
 
--- The newest `fetched` among the tables the grid can show: the footer's age.
-function P.NewestFetch(cols)
+-- The newest `fetched` among the tables the grid shows, each column's role
+-- resolved per raid as its cells resolve it: the footer's age. A hidden
+-- role's newer answer says nothing about what is on screen (Codex on #663).
+function P.NewestFetch(cols, raids, choice)
     local newest
     for _, col in ipairs(cols) do
-        for _, zone in pairs(col.entry.raids) do
-            for _, role in ipairs(ROLES) do
-                local f = zone[role] and zone[role].fetched
-                if f and (not newest or f > newest) then newest = f end
-            end
+        for _, r in ipairs(raids) do
+            local _, _, t = P.Cell(col, r.apiName, choice)
+            local f = t and t.fetched
+            if f and (not newest or f > newest) then newest = f end
         end
     end
     return newest
@@ -475,7 +479,9 @@ local LAY = SI.LAYOUT
 local NAME_COL_W, COL_W, HEADER_H = LAY.NAME_COL_W, LAY.COL_W, LAY.HEADER_H
 local ROW_H, ROW_GAP, PAD_X, PAD_Y = LAY.ROW_H, LAY.ROW_GAP, LAY.PAD_X, LAY.PAD_Y
 local TITLE_H, HBAR_H, MAX_VIEW_COLS = LAY.TITLE_H, LAY.HBAR_H, LAY.MAX_VIEW_COLS
+local STATS_H = LAY.STATS_H or 30
 local BOSS_H = 22
+local VBAR_W = 12
 local TOOLBAR_W = 560            -- the switch and both menus on the title line
 local PANE_W = 640
 local PANE_HEAD_H, PANE_STATS_H, PANE_THEAD_H, PANE_ROW_H = 28, 40, 20, 20
@@ -484,7 +490,13 @@ local ARROW = "Interface\\ChatFrame\\ChatFrameExpandArrow"
 P.BOSS_ART = {}
 P.BOSS_ART_FALLBACK = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull"
 
-local view, colScroll, colChild, hbar, headerBG, headerSep, raidHdr, emptyFS
+-- The frozen header line (the Raid label, the column names scrolling
+-- sideways in hdrScroll) stays put; everything under it is in `body`, which
+-- scrolls up and down when the window can't show it all: the raid rows (their
+-- names in bodyChild, their scores in colScroll, sideways), the sideways bar
+-- and the detail pane.
+local view, hdrScroll, hdrChild, body, bodyChild, vbar
+local colScroll, colChild, hbar, headerBG, headerSep, raidHdr, emptyFS
 local roleBtn, metricBtn, pane
 local W = { headers = {}, rows = {}, cells = {}, cvlines = {}, hlines = {}, paneRows = {} }
 P._W = W
@@ -557,6 +569,23 @@ local function DropButton(parent, w, onClick)
     return b
 end
 
+-- A thin bar: the thumb in the accent colour on a dark track.
+local function ScrollBar(parent, orientation, length)
+    local bar = CreateFrame("Slider", nil, parent)
+    bar:SetOrientation(orientation)
+    if orientation == "HORIZONTAL" then bar:SetHeight(HBAR_H) else bar:SetWidth(VBAR_W - 2) end
+    bar:SetValueStep(1)
+    local track = bar:CreateTexture(nil, "BACKGROUND")
+    track:SetAllPoints(bar)
+    track:SetColorTexture(0, 0, 0, 0.40)
+    bar.thumb = bar:CreateTexture(nil, "OVERLAY")
+    if orientation == "HORIZONTAL" then bar.thumb:SetSize(length, HBAR_H)
+    else bar.thumb:SetSize(VBAR_W - 2, length) end
+    bar:SetThumbTexture(bar.thumb)
+    bar:Hide()
+    return bar
+end
+
 local CHECK_ON  = "|TInterface\\Buttons\\UI-CheckBox-Check:14:14:0:0:32:32:0:32:0:32:255:255:255|t "
 local CHECK_OFF = "|TInterface\\Buttons\\UI-CheckBox-Check:14:14:0:0:32:32:0:32:0:32:60:60:60|t "
 
@@ -611,9 +640,15 @@ local function CellTooltip(self)
         GameTooltip:AddLine(d.raidName, 0.6, 0.8, 1)
     end
     GameTooltip:AddLine(d.charName, AltStable.GetClassRGB(d.class))
-    GameTooltip:AddLine(RoleLine(d.role, choice), 0.9, 0.9, 0.9)
     local t = d.t
-    if not t then
+    if d.noZone then
+        GameTooltip:AddLine("No rankings in this raid.", 0.6, 0.6, 0.6)
+    else
+        GameTooltip:AddLine(RoleLine(d.role, choice), 0.9, 0.9, 0.9)
+    end
+    if d.noZone then
+        -- said above
+    elseif not t then
         GameTooltip:AddLine("No " .. (ROLE_TEXT[d.role] or d.role) .. " rankings here.", 0.6, 0.6, 0.6)
     elseif d.boss then
         local b = d.b
@@ -652,7 +687,7 @@ end
 local function GetHeader(i)
     local btn = W.headers[i]
     if not btn then
-        btn = CreateFrame("Button", nil, colChild)
+        btn = CreateFrame("Button", nil, hdrChild)
         btn:SetSize(COL_W, HEADER_H)
         btn.text = FS(btn, "GameFontHighlightSmall", "CENTER")
         btn.text:SetAllPoints()
@@ -678,10 +713,10 @@ local function GetRow(j)
     local r = W.rows[j]
     if not r then
         r = {}
-        r.band  = view:CreateTexture(nil, "BACKGROUND", nil, 1)
-        r.art   = view:CreateTexture(nil, "BORDER", nil, 0)
-        r.shade = view:CreateTexture(nil, "BORDER", nil, 1)
-        r.hit = CreateFrame("Button", nil, view)
+        r.band  = bodyChild:CreateTexture(nil, "BACKGROUND", nil, 1)
+        r.art   = bodyChild:CreateTexture(nil, "BORDER", nil, 0)
+        r.shade = bodyChild:CreateTexture(nil, "BORDER", nil, 1)
+        r.hit = CreateFrame("Button", nil, bodyChild)
         r.icon = r.hit:CreateTexture(nil, "ARTWORK")
         r.icon:SetSize(16, 16)
         r.label = FS(r.hit, "GameFontNormal")
@@ -765,9 +800,16 @@ local PANE_COLS = {
     { key = "fastest", x = 560, w = 70,  justify = "CENTER", head = "Fastest" },
 }
 local STAT_LABELS = { "Best Avg", "Median Avg", "Kills Logged", "All Star Points", "Rank" }
+local PANE_TABLE_TOP = PANE_HEAD_H + PANE_STATS_H + PANE_THEAD_H + 4
+
+-- The pane's height for a table (nil: the one-line "no rankings" pane).
+function P.PaneHeight(t)
+    if not t then return PANE_HEAD_H + 30 end
+    return PANE_TABLE_TOP + #t.bosses * PANE_ROW_H + 8
+end
 
 local function BuildPane()
-    pane = CreateFrame("Frame", nil, view)
+    pane = CreateFrame("Frame", nil, bodyChild)
     pane.bg = pane:CreateTexture(nil, "BACKGROUND")
     pane.bg:SetAllPoints()
     pane.top = pane:CreateTexture(nil, "ARTWORK")
@@ -850,17 +892,26 @@ local function SetPct(fs, v)
     end
 end
 
--- Draws the pane for the selection at y (from the panel's top), `width`
--- wide. Returns its height.
-local function DrawPane(cols, choice, y, width)
+-- The selected column and raid, and the table the pane shows.
+local function PaneSubject(cols, choice)
     local sel = P.state.sel
     local col
     for _, c in ipairs(cols) do if c.guid == sel.guid then col = c end end
+    local zone, role, t
+    if col then zone, role, t = P.Cell(col, sel.raid, choice) end
+    return col, zone, role or (IS_ROLE[choice] and choice) or "dps", t
+end
+
+-- Draws the pane for the selection at y (down from bodyChild's top),
+-- `width` wide. Returns its height.
+local function DrawPane(cols, choice, y, width)
+    local sel = P.state.sel
+    local col, zone, role, t = PaneSubject(cols, choice)
     local raid
     for _, r in ipairs(SI.RAIDS or {}) do if r.apiName == sel.raid then raid = r end end
 
     pane:ClearAllPoints()
-    pane:SetPoint("TOPLEFT", SI.Panel(), "TOPLEFT", PAD_X, -y)
+    pane:SetPoint("TOPLEFT", bodyChild, "TOPLEFT", 0, -y)
     pane:SetWidth(width)
     pane.bg:SetColorTexture(AltStable.SkinCardColor())
     local ac = C().ACCENT
@@ -869,23 +920,20 @@ local function DrawPane(cols, choice, y, width)
     local name = col and col.name or "?"
     local cr, cg, cb = AltStable.GetClassRGB(col and col.class)
     local hex = ("%02x%02x%02x"):format(math.floor(cr * 255), math.floor(cg * 255), math.floor(cb * 255))
-    local zone, role, t
-    if col then zone, role, t = P.Cell(col, sel.raid, choice) end
-    role = role or (IS_ROLE[choice] and choice) or "dps"
     pane.title:SetText(("|cff%s%s|r  |cff888888\194\183|r  %s   %s"):format(hex, name,
         raid and raid.display or sel.raid, RoleLine(role, choice)))
     pane.age:SetText(t and t.fetched and ("|cff7fbfffUpdated " .. P.Ago(t.fetched) .. "|r") or "")
     pane.close.x:SetTextColor(0.7, 0.7, 0.7)
 
     for k = 1, #W.paneRows do W.paneRows[k]:Hide() end
+    local h = P.PaneHeight(t)
+    pane:SetHeight(h)
     if not t then
         for _, s in ipairs(pane.stats) do s.label:Hide(); s.value:Hide() end
         for _, f in ipairs(pane.thead) do f:Hide() end
         pane.message:SetText(zone and ("No " .. ROLE_TEXT[role] .. " rankings in this raid.")
                              or "No rankings in this raid.")
         pane.message:Show()
-        local h = PANE_HEAD_H + 30
-        pane:SetHeight(h)
         pane:Show()
         return h
     end
@@ -906,12 +954,11 @@ local function DrawPane(cols, choice, y, width)
         f:Show()
     end
 
-    local top = PANE_HEAD_H + PANE_STATS_H + PANE_THEAD_H + 4
     for k, b in ipairs(t.bosses) do
         local row = GetPaneRow(k)
         row:ClearAllPoints()
-        row:SetPoint("TOPLEFT", pane, "TOPLEFT", 0, -(top + (k - 1) * PANE_ROW_H))
-        row:SetPoint("TOPRIGHT", pane, "TOPRIGHT", 0, -(top + (k - 1) * PANE_ROW_H))
+        row:SetPoint("TOPLEFT", pane, "TOPLEFT", 0, -(PANE_TABLE_TOP + (k - 1) * PANE_ROW_H))
+        row:SetPoint("TOPRIGHT", pane, "TOPRIGHT", 0, -(PANE_TABLE_TOP + (k - 1) * PANE_ROW_H))
         SetBossIcon(row.icon, b.id)
         local f = row.fs
         f[1]:SetText(b.name)
@@ -928,8 +975,6 @@ local function DrawPane(cols, choice, y, width)
         row.marked = marked
         row:Show()
     end
-    local h = top + #t.bosses * PANE_ROW_H + 8
-    pane:SetHeight(h)
     pane:Show()
     return h
 end
@@ -938,32 +983,50 @@ end
 -- Building and drawing
 ------------------------------------------------------------
 
+local function SetSideways(val)
+    colScroll:SetHorizontalScroll(val)
+    hdrScroll:SetHorizontalScroll(val)
+end
+
+-- The wheel scrolls up and down when there is more below, else sideways;
+-- Shift makes it sideways.
+local function Wheel(_, delta)
+    local sideways = IsShiftKeyDown and IsShiftKeyDown()
+    if vbar:IsShown() and not sideways then
+        vbar:SetValue(vbar:GetValue() - delta * BOSS_H * 2)
+    elseif hbar:IsShown() then
+        hbar:SetValue(hbar:GetValue() - delta * COL_W)
+    end
+end
+
 local function Build()
     local panel = SI.Panel()
     view = CreateFrame("Frame", nil, panel)
     view:SetAllPoints(panel)
 
-    colScroll = CreateFrame("ScrollFrame", nil, view)
+    hdrScroll = CreateFrame("ScrollFrame", nil, view)
+    hdrChild = CreateFrame("Frame", nil, hdrScroll)
+    hdrChild:SetSize(1, 1)
+    hdrScroll:SetScrollChild(hdrChild)
+
+    body = CreateFrame("ScrollFrame", nil, view)
+    bodyChild = CreateFrame("Frame", nil, body)
+    bodyChild:SetSize(1, 1)
+    body:SetScrollChild(bodyChild)
+    body:EnableMouseWheel(true)
+    body:SetScript("OnMouseWheel", Wheel)
+
+    colScroll = CreateFrame("ScrollFrame", nil, bodyChild)
     colChild = CreateFrame("Frame", nil, colScroll)
     colChild:SetSize(1, 1)
     colScroll:SetScrollChild(colChild)
     colScroll:EnableMouseWheel(true)
-    colScroll:SetScript("OnMouseWheel", function(_, delta)
-        if hbar and hbar:IsShown() then hbar:SetValue(hbar:GetValue() - delta * COL_W) end
-    end)
+    colScroll:SetScript("OnMouseWheel", Wheel)
 
-    hbar = CreateFrame("Slider", nil, view)
-    hbar:SetOrientation("HORIZONTAL")
-    hbar:SetHeight(HBAR_H)
-    hbar:SetValueStep(1)
-    local track = hbar:CreateTexture(nil, "BACKGROUND")
-    track:SetAllPoints(hbar)
-    track:SetColorTexture(0, 0, 0, 0.40)
-    W.thumb = hbar:CreateTexture(nil, "OVERLAY")
-    W.thumb:SetSize(48, HBAR_H)
-    hbar:SetThumbTexture(W.thumb)
-    hbar:SetScript("OnValueChanged", function(_, val) colScroll:SetHorizontalScroll(val) end)
-    hbar:Hide()
+    hbar = ScrollBar(bodyChild, "HORIZONTAL", 48)
+    hbar:SetScript("OnValueChanged", function(_, val) SetSideways(val) end)
+    vbar = ScrollBar(view, "VERTICAL", 48)
+    vbar:SetScript("OnValueChanged", function(_, val) body:SetVerticalScroll(val) end)
 
     headerBG = view:CreateTexture(nil, "BACKGROUND", nil, 2)
     headerSep = view:CreateTexture(nil, "ARTWORK")
@@ -985,7 +1048,9 @@ end
 function P.ApplyTheme()
     if not view then return end
     local c = C()
-    W.thumb:SetColorTexture(c.ACCENT[1], c.ACCENT[2], c.ACCENT[3], 0.85)
+    for _, bar in ipairs({ hbar, vbar }) do
+        bar.thumb:SetColorTexture(c.ACCENT[1], c.ACCENT[2], c.ACCENT[3], 0.85)
+    end
     headerSep:SetColorTexture(unpack(c.ACCENT))
     raidHdr:SetTextColor(unpack(c.TEXT_BRIGHT))
     emptyFS:SetTextColor(unpack(c.TEXT_DIM))
@@ -997,6 +1062,18 @@ function P.Hide()
     P._open = nil
     if view then view:Hide() end
 end
+
+-- How much room the window really gave, beside and under the frozen header
+-- line: a request the screen clamped scrolls rather than running off it
+-- (Codex on #663). Unknown (a panel not laid out yet): no limit.
+local function Room(panel)
+    local pw, ph = panel:GetWidth() or 0, panel:GetHeight() or 0
+    local rowTop = PAD_Y + TITLE_H + HEADER_H
+    local w = (pw > NAME_COL_W + COL_W + PAD_X) and (pw - PAD_X - 12) or math.huge
+    local h = (ph > rowTop + STATS_H + BOSS_H) and (ph - rowTop - STATS_H - 8) or math.huge
+    return w, h
+end
+P.Room = Room
 
 -- The view's whole draw, called by the panel's Refresh in Performance view.
 function P.Refresh()
@@ -1027,7 +1104,6 @@ function P.Refresh()
     local colX0 = PAD_X + NAME_COL_W
     local hdrTop = -(PAD_Y + TITLE_H)
     local rowTop = PAD_Y + TITLE_H + HEADER_H
-    local CHILD_DY = PAD_Y + TITLE_H
 
     -- The display rows: each raid, and its bosses when it is open.
     local raids = P.Raids(cols)
@@ -1043,10 +1119,20 @@ function P.Refresh()
     local contentH = 0
     for _, d in ipairs(display) do contentH = contentH + ((d.boss or d.none) and BOSS_H or ROW_H) end
 
-    local fullColsW = nCols * COL_W
-    local viewportW = math.min(nCols, MAX_VIEW_COLS) * COL_W
-    local visibleR = colX0 + viewportW
-    local maxScroll = math.max(0, fullColsW - viewportW)
+    -- The footer: "Warcraft Logs . N characters linked . Updated X ago",
+    -- first, because the window's width counts it.
+    local statsBar, statsFS = SI.Footer()
+    local dot = "  |cff888888\194\183|r  "
+    local text = "|cffffd100Warcraft Logs|r"
+    if not model then
+        text = text .. dot .. "no data yet"
+    else
+        text = text .. dot .. nCols .. (nCols == 1 and " character linked" or " characters linked")
+        local newest = P.NewestFetch(cols, raids, choice)
+        if newest then text = text .. dot .. "Updated " .. P.Ago(newest) end
+    end
+    statsFS:SetText(text)
+    statsBar:Show()
 
     if nCols == 0 then
         emptyFS:ClearAllPoints()
@@ -1058,30 +1144,59 @@ function P.Refresh()
         emptyFS:Hide()
     end
     local emptyW = emptyFS:IsShown() and ((emptyFS:GetStringWidth() or 0) + 20) or 0
-    local gridR = math.max(visibleR, colX0 + emptyW)
 
-    colScroll:ClearAllPoints()
-    colScroll:SetPoint("TOPLEFT", panel, "TOPLEFT", colX0, hdrTop)
-    colScroll:SetSize(math.max(viewportW, 1), HEADER_H + contentH)
-    colChild:SetSize(math.max(fullColsW, viewportW, 1), HEADER_H + contentH)
-    colScroll:Show()
+    -- Ask for the room the whole grid wants...
+    local paneH = 0
+    if st.sel then paneH = 10 + P.PaneHeight(select(4, PaneSubject(cols, choice))) end
+    local wantCols = math.min(nCols, MAX_VIEW_COLS)
+    local wantGridW = NAME_COL_W + math.max(wantCols * COL_W, emptyW)
+    local wantBodyH = contentH + ((nCols > wantCols) and (HBAR_H + 4) or 0) + paneH
+    SI.SizeWindow(math.max(wantGridW, st.sel and PANE_W or 0, TOOLBAR_W), wantBodyH)
 
+    -- ...then lay out in what it got: fewer columns, the rest sideways, and
+    -- the body scrolling up and down when it doesn't fit.
+    local roomW, roomH = Room(panel)
+    local function Fit(reserve)
+        local fit = math.max(1, math.floor((roomW - NAME_COL_W - reserve) / COL_W))
+        local n = math.min(wantCols, fit)
+        local hb = (nCols > n) and (HBAR_H + 4) or 0
+        return n, hb, contentH + hb + paneH
+    end
+    local viewCols, hbarH, bodyH = Fit(0)
+    local vbarOn = bodyH > roomH
+    if vbarOn then viewCols, hbarH, bodyH = Fit(VBAR_W) end
+
+    local viewportW = viewCols * COL_W
+    local fullColsW = nCols * COL_W
+    local maxScroll = math.max(0, fullColsW - viewportW)
+    local gridW = NAME_COL_W + math.max(viewportW, emptyW)
+    local paneW = math.max(gridW, math.min(PANE_W, roomW - (vbarOn and VBAR_W or 0)))
+    local innerW = math.max(gridW, st.sel and paneW or 0)
+    local bodyViewW = math.min(innerW, roomW - (vbarOn and VBAR_W or 0))
+    local bodyViewH = math.min(bodyH, roomH)
+
+    -- The frozen header line.
     headerBG:ClearAllPoints()
     headerBG:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X, hdrTop)
-    headerBG:SetPoint("BOTTOMRIGHT", panel, "TOPLEFT", gridR, hdrTop - HEADER_H)
+    headerBG:SetPoint("BOTTOMRIGHT", panel, "TOPLEFT", PAD_X + gridW, hdrTop - HEADER_H)
     headerBG:SetColorTexture(AltStable.SkinCardHeaderColor())
     headerBG:Show()
     headerSep:ClearAllPoints()
     headerSep:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X, hdrTop - HEADER_H)
-    headerSep:SetPoint("TOPRIGHT", panel, "TOPLEFT", gridR, hdrTop - HEADER_H)
+    headerSep:SetPoint("TOPRIGHT", panel, "TOPLEFT", PAD_X + gridW, hdrTop - HEADER_H)
     headerSep:Show()
     raidHdr:Show()
 
+    hdrScroll:ClearAllPoints()
+    hdrScroll:SetPoint("TOPLEFT", panel, "TOPLEFT", colX0, hdrTop)
+    hdrScroll:SetSize(math.max(viewportW, 1), HEADER_H)
+    hdrChild:SetSize(math.max(fullColsW, viewportW, 1), HEADER_H)
+    hdrScroll:Show()
     local names = SI.headerNames(cols, 9)
     for i, col in ipairs(cols) do
         local hdr = GetHeader(i)
         hdr:ClearAllPoints()
-        hdr:SetPoint("TOPLEFT", colChild, "TOPLEFT", (i - 1) * COL_W, -5)
+        hdr:SetPoint("TOPLEFT", hdrChild, "TOPLEFT", (i - 1) * COL_W, 0)
         hdr.text:SetText(names[i])
         hdr.text:SetTextColor(AltStable.GetClassRGB(col.class))
         hdr.fullName, hdr.class, hdr.borrowed = col.name, col.class, col.entry.borrowed
@@ -1089,26 +1204,38 @@ function P.Refresh()
     end
     HideFrom(W.headers, nCols + 1)
 
+    -- The scrolling body.
+    body:ClearAllPoints()
+    body:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X, -rowTop)
+    body:SetSize(math.max(bodyViewW, 1), math.max(bodyViewH, 1))
+    bodyChild:SetSize(math.max(innerW, 1), math.max(bodyH, 1))
+    body:Show()
+
+    colScroll:ClearAllPoints()
+    colScroll:SetPoint("TOPLEFT", bodyChild, "TOPLEFT", NAME_COL_W, 0)
+    colScroll:SetSize(math.max(viewportW, 1), math.max(contentH, 1))
+    colChild:SetSize(math.max(fullColsW, viewportW, 1), math.max(contentH, 1))
+    colScroll:Show()
+
     local sel = st.sel
-    local yOff, hl = rowTop, 0
+    local by, hl = 0, 0           -- down from bodyChild's top
     local function HLine()
         hl = hl + 1
-        local t = GetLine(W.hlines, hl, view)
+        local t = GetLine(W.hlines, hl, bodyChild)
         t:ClearAllPoints()
-        t:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X, -yOff)
-        t:SetPoint("TOPRIGHT", panel, "TOPLEFT", gridR, -yOff)
+        t:SetPoint("TOPLEFT", bodyChild, "TOPLEFT", 0, -by)
+        t:SetPoint("TOPRIGHT", bodyChild, "TOPLEFT", gridW, -by)
         t:Show()
     end
-    HLine()
 
     for j, d in ipairs(display) do
         local isBoss = (d.boss ~= nil) or d.none
         local h = (isBoss and BOSS_H or ROW_H) - ROW_GAP
-        local y = -yOff
+        local y = -by
         local r = GetRow(j)
         r.band:ClearAllPoints()
-        r.band:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X, y)
-        r.band:SetPoint("BOTTOMRIGHT", panel, "TOPLEFT", gridR, y - h)
+        r.band:SetPoint("TOPLEFT", bodyChild, "TOPLEFT", 0, y)
+        r.band:SetPoint("BOTTOMRIGHT", bodyChild, "TOPLEFT", gridW, y - h)
         if isBoss then
             r.band:SetColorTexture(AltStable.SkinCardGroupColor())
         else
@@ -1117,7 +1244,7 @@ function P.Refresh()
         r.band:Show()
 
         r.hit:ClearAllPoints()
-        r.hit:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X, y)
+        r.hit:SetPoint("TOPLEFT", bodyChild, "TOPLEFT", 0, y)
         r.hit:SetSize(NAME_COL_W, h)
         r.label:ClearAllPoints()
         r.icon:ClearAllPoints()
@@ -1145,8 +1272,8 @@ function P.Refresh()
                             .. "Raids\\scene-raid-" .. raid.art .. ".tga")
             if artPath and SI.LoadTexture(r.art, artPath) then
                 r.art:ClearAllPoints()
-                r.art:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X, y)
-                r.art:SetPoint("BOTTOMRIGHT", panel, "TOPLEFT", PAD_X + NAME_COL_W, y - h)
+                r.art:SetPoint("TOPLEFT", bodyChild, "TOPLEFT", 0, y)
+                r.art:SetPoint("BOTTOMRIGHT", bodyChild, "TOPLEFT", NAME_COL_W, y - h)
                 SI.fitBand(r.art, NAME_COL_W, h)
                 r.art:Show()
                 r.shade:ClearAllPoints()
@@ -1170,17 +1297,16 @@ function P.Refresh()
         end
         r.hit:Show()
 
-        local childY = y + CHILD_DY
         for i, col in ipairs(cols) do
             local cell = GetCell(j, i)
             cell:ClearAllPoints()
-            cell:SetPoint("TOPLEFT", colChild, "TOPLEFT", (i - 1) * COL_W, childY)
+            cell:SetPoint("TOPLEFT", colChild, "TOPLEFT", (i - 1) * COL_W, y)
             cell:SetSize(COL_W, h)
             local zone, role, t = P.Cell(col, d.raid.apiName, choice)
             local info = {
                 guid = col.guid, raid = d.raid.apiName, raidName = d.raid.display,
                 charName = col.name, class = col.class, role = role, t = t,
-                borrowed = col.entry.borrowed,
+                borrowed = col.entry.borrowed, noZone = (zone == nil) or nil,
             }
             local value
             if d.none then
@@ -1198,10 +1324,9 @@ function P.Refresh()
                 cell.text:SetTextColor(cr, cg, cb)
                 info.clickable = true
             else
+                -- A dash still explains itself on hover (Codex on #663),
+                -- and opens nothing.
                 cell.text:SetText(d.none and "" or DASH)
-                -- A dash in a raid the character has no table for in this
-                -- role still explains itself on hover.
-                if info and not zone then info = nil end
             end
             cell.info = info
             local selected = sel and info and sel.guid == col.guid and sel.raid == info.raid
@@ -1212,68 +1337,63 @@ function P.Refresh()
             cell:Show()
         end
         for i = nCols + 1, #(W.cells[j] or {}) do W.cells[j][i]:Hide() end
-        yOff = yOff + (isBoss and BOSS_H or ROW_H)
+        by = by + (isBoss and BOSS_H or ROW_H)
         HLine()
     end
     for j = #display + 1, #W.rows do HideRow(W.rows[j]) end
     for j = #display + 1, #W.cells do for _, c in ipairs(W.cells[j]) do c:Hide() end end
     HideFrom(W.hlines, hl + 1)
 
-    local cvTop, cvBot = -HEADER_H, -(HEADER_H + contentH)
     for i = 1, nCols do
         local t = GetLine(W.cvlines, i, colChild, true)
         t:ClearAllPoints()
-        t:SetPoint("TOPLEFT", colChild, "TOPLEFT", i * COL_W, cvTop)
-        t:SetPoint("BOTTOMLEFT", colChild, "TOPLEFT", i * COL_W, cvBot)
+        t:SetPoint("TOPLEFT", colChild, "TOPLEFT", i * COL_W, 0)
+        t:SetPoint("BOTTOMLEFT", colChild, "TOPLEFT", i * COL_W, -contentH)
         t:Show()
     end
     HideFrom(W.cvlines, nCols + 1)
-    W.vline = W.vline or GetLine({}, 1, view, true)
+    W.vline = W.vline or GetLine({}, 1, bodyChild, true)
     W.vline:ClearAllPoints()
-    W.vline:SetPoint("TOPLEFT", panel, "TOPLEFT", colX0, -rowTop)
-    W.vline:SetPoint("BOTTOMLEFT", panel, "TOPLEFT", colX0, -yOff)
+    W.vline:SetPoint("TOPLEFT", bodyChild, "TOPLEFT", NAME_COL_W, 0)
+    W.vline:SetPoint("BOTTOMLEFT", bodyChild, "TOPLEFT", NAME_COL_W, -contentH)
     W.vline:Show()
 
-    local bodyH = contentH
+    -- Sideways: the columns past what fits.
     if maxScroll > 0 then
         hbar:SetMinMaxValues(0, maxScroll)
         if hbar:GetValue() > maxScroll then hbar:SetValue(maxScroll) end
-        colScroll:SetHorizontalScroll(hbar:GetValue())
+        SetSideways(hbar:GetValue())
         hbar:ClearAllPoints()
-        hbar:SetPoint("TOPLEFT", panel, "TOPLEFT", colX0, -(rowTop + contentH + 3))
+        hbar:SetPoint("TOPLEFT", bodyChild, "TOPLEFT", NAME_COL_W, -(contentH + 3))
         hbar:SetWidth(viewportW)
         hbar:Show()
-        bodyH = bodyH + HBAR_H
     else
-        colScroll:SetHorizontalScroll(0)
         hbar:SetValue(0)
+        SetSideways(0)
         hbar:Hide()
     end
 
-    local gridW = gridR - PAD_X
-    local paneW = math.max(gridW, PANE_W)
     if st.sel then
-        local ph = DrawPane(cols, choice, rowTop + bodyH + 10, paneW)
-        bodyH = bodyH + 10 + ph
+        DrawPane(cols, choice, contentH + hbarH + 10, paneW)
     else
         pane:Hide()
     end
 
-    -- The footer: "Warcraft Logs . N characters linked . Updated X ago".
-    local statsBar, statsFS = SI.Footer()
-    local dot = "  |cff888888\194\183|r  "
-    local text = "|cffffd100Warcraft Logs|r"
-    if not model then
-        text = text .. dot .. "no data yet"
+    -- Up and down: what the window couldn't show.
+    local maxV = math.max(0, bodyH - bodyViewH)
+    if maxV > 0 then
+        vbar:SetMinMaxValues(0, maxV)
+        if vbar:GetValue() > maxV then vbar:SetValue(maxV) end
+        body:SetVerticalScroll(vbar:GetValue())
+        vbar:ClearAllPoints()
+        vbar:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X + bodyViewW + 2, -rowTop)
+        vbar:SetHeight(bodyViewH)
+        vbar:Show()
     else
-        text = text .. dot .. nCols .. (nCols == 1 and " character linked" or " characters linked")
-        local newest = P.NewestFetch(cols)
-        if newest then text = text .. dot .. "Updated " .. P.Ago(newest) end
+        vbar:SetValue(0)
+        body:SetVerticalScroll(0)
+        vbar:Hide()
     end
-    statsFS:SetText(text)
-    statsBar:Show()
-
-    SI.SizeWindow(math.max(gridW, st.sel and paneW or 0, TOOLBAR_W), bodyH)
 end
 
 P._test = {
@@ -1281,4 +1401,8 @@ P._test = {
     View = function() return view end,
     RoleButton = function() return roleBtn end,
     MetricButton = function() return metricBtn end,
+    HBar = function() return hbar end,
+    VBar = function() return vbar end,
+    Body = function() return body end,
+    HeaderScroll = function() return hdrScroll end,
 }

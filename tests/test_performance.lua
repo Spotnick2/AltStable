@@ -64,19 +64,19 @@ local function Fixture()
         somethingNew = { "ignored" },
         chars = {
             [ME] = { wclID = 101, zones = {
-                [3005] = { zone = "Hyjal Summit", difficulty = 3, size = 20, partition = 1, auto = "dps",
+                [3002] = { zone = "Hyjal Summit", difficulty = 3, size = 20, partition = 1, auto = "dps",
                     dps = { fetched = WoW.now - 7200, bestAvg = 80.6, medianAvg = 65.6, kills = 12,
                             allStars = { points = 1020.82, rank = 8015 },
                             bosses = { Boss(90001, "First Made Boss", 85, 70, 5),
                                        Boss(90002, "Second Made Boss", 76.2, 61, 7) } },
                 },
-                [3004] = { zone = "Onyxia", auto = "dps",
+                [3001] = { zone = "Onyxia", auto = "dps",
                     dps = { fetched = WoW.now - 3600, bestAvg = 99.4, medianAvg = 90, kills = 3,
                             bosses = { Boss(90010, "Made Dragon", 99.4, 90, 3) } },
                 },
             } },
             [HEALER] = { wclID = 102, borrowed = true, zones = {
-                [3005] = { zone = "Hyjal Summit", auto = "hps",
+                [3002] = { zone = "Hyjal Summit", auto = "hps",
                     hps = { fetched = WoW.now - 60, bestAvg = 91.2, medianAvg = 77,
                             bosses = { Boss(90002, "Second Made Boss", 95, 80, 4),
                                        Boss(90003, "Third Made Boss", 99, 88, 2) } },
@@ -85,13 +85,13 @@ local function Fixture()
                 },
             } },
             [TANK] = { wclID = 103, zones = {
-                [3005] = { zone = "Hyjal Summit",          -- no auto: a tie
+                [3002] = { zone = "Hyjal Summit",          -- no auto: a tie
                     dps  = { fetched = WoW.now, bestAvg = 40, kills = 2, bosses = {} },
                     tank = { fetched = WoW.now, bestAvg = 60, kills = 2, bosses = {} },
                 },
             } },
             [GONE] = { wclID = 104, zones = {
-                [3005] = { zone = "Hyjal Summit", dps = { fetched = WoW.now, bestAvg = 50, bosses = {} } },
+                [3002] = { zone = "Hyjal Summit", dps = { fetched = WoW.now, bestAvg = 50, bosses = {} } },
             } },
         },
     }
@@ -121,7 +121,7 @@ check("the file reads", model ~= nil)
 local me = model.chars[ME]
 check("a character's entry", me ~= nil and me.wclID == 101)
 check("its raids, by Warcraft Logs zone id", me.raids["Hyjal Summit"] ~= nil
-      and me.raids["Hyjal Summit"].zoneID == 3005)
+      and me.raids["Hyjal Summit"].zoneID == 3002)
 check("Onyxia by its id, whatever Warcraft Logs calls it", me.raids["Onyxia's Lair"] ~= nil)
 local hy = me.raids["Hyjal Summit"]
 eq("  a role table's best average", hy.dps.bestAvg, 80.6)
@@ -134,7 +134,7 @@ eq("and false when absent", me.borrowed, false)
 -- Wrong types read as missing; unknown fields are ignored.
 do
     local m = P.Read({ version = 1, chars = {
-        [ME] = { zones = { [3005] = { zone = "Hyjal Summit", auto = "healing", extra = true,
+        [ME] = { zones = { [3002] = { zone = "Hyjal Summit", auto = "healing", extra = true,
             dps = { fetched = "yesterday", bestAvg = "80", medianAvg = 0 / 0, kills = math.huge,
                     allStars = { points = "many" },
                     bosses = { "not a boss", { kills = 1 }, Boss(1, "Kept", 50, 40, 2),
@@ -156,8 +156,8 @@ end
 -- A zone with no role table, and a character with no raid, have no entry.
 do
     local m = P.Read({ version = 1, chars = {
-        [ME] = { zones = { [3005] = { zone = "Hyjal Summit" } } },
-        [TANK] = { zones = { [3005] = { zone = "Hyjal Summit", dps = { bestAvg = 10 } },
+        [ME] = { zones = { [3002] = { zone = "Hyjal Summit" } } },
+        [TANK] = { zones = { [3002] = { zone = "Hyjal Summit", dps = { bestAvg = 10 } },
                              [3009] = { zone = "Somewhere Else", dps = { bestAvg = 10 } } } } } })
     eq("a character with nothing ranked has no entry", m.chars[ME], nil)
     check("a zone of no raid is left out", m.chars[TANK] ~= nil and m.chars[TANK].raids["Hyjal Summit"] ~= nil)
@@ -166,23 +166,36 @@ end
 -- By name only when the name is unique in the file (the contract: Forever has
 -- older and "Complete Raid" zones with the same names).
 do
-    local function Zone(name) return { zone = name, dps = { bestAvg = 50 } } end
-    local m = P.Read({ version = 1, chars = { [ME] = { zones = { [3001] = Zone("Onyxia") } } } })
+    local function Zone(name, v) return { zone = name, dps = { bestAvg = v or 50 } } end
+    -- The live set, measured on the first night's reports.
+    eq("3001 is Onyxia's Lair", P.ZONE_IDS[3001], "Onyxia's Lair")
+    eq("3002 is Hyjal Summit", P.ZONE_IDS[3002], "Hyjal Summit")
+    eq("3003 is Barrow Deeps", P.ZONE_IDS[3003], "Barrow Deeps")
+    eq("3004 (not served) is not in the table", P.ZONE_IDS[3004], nil)
+    local m = P.Read({ version = 1, chars = { [ME] = { zones = { [3004] = Zone("Onyxia") } } } })
     check("an unknown id with a unique name matches by name",
           m.chars[ME] and m.chars[ME].raids["Onyxia's Lair"] ~= nil)
-    m = P.Read({ version = 1, chars = { [ME] = { zones = { [3002] = Zone("Hyjal Summit") } } } })
+    m = P.Read({ version = 1, chars = { [ME] = { zones = { [3005] = Zone("Hyjal Summit") } } } })
     check("  Hyjal's own name too", m.chars[ME] and m.chars[ME].raids["Hyjal Summit"] ~= nil)
     m = P.Read({ version = 1, chars = {
-        [ME] = { zones = { [3002] = Zone("Hyjal Summit") } },
+        [ME] = { zones = { [3005] = Zone("Hyjal Summit") } },
         [TANK] = { zones = { [3502] = Zone("Hyjal Summit") } } } })
-    eq("a name two zone ids carry matches nothing", m.chars[ME], nil)
+    eq("a name two unknown zone ids carry matches nothing", m.chars[ME], nil)
     eq("  for anyone", m.chars[TANK], nil)
+    -- Codex on #663: one alt's live Hyjal, another alt's older one.
+    m = P.Read({ version = 1, chars = {
+        [ME] = { zones = { [3002] = Zone("Hyjal Summit", 70) } },
+        [TANK] = { zones = { [3005] = Zone("Hyjal Summit", 10) } } } })
+    eq("the live id on one alt: its Hyjal", m.chars[ME] and m.chars[ME].raids["Hyjal Summit"].dps.bestAvg, 70)
+    eq("  the older id on another alt: no Hyjal, not a guess", m.chars[TANK], nil)
     m = P.Read({ version = 1, chars = { [ME] = { zones = {
-        [3005] = { zone = "Hyjal Summit", dps = { bestAvg = 70 } },
-        [3002] = { zone = "Hyjal Summit", dps = { bestAvg = 10 } } } } } })
+        [3002] = Zone("Hyjal Summit", 70), [3005] = Zone("Hyjal Summit", 10) } } } })
     eq("an id match beats a name match", m.chars[ME].raids["Hyjal Summit"].dps.bestAvg, 70)
     m = P.Read({ version = 1, chars = { [ME] = { zones = {
-        [3001] = Zone("Onyxia"), [3500] = Zone("Onyxia's Lair") } } } })
+        [3002] = Zone("Hyjal Summit", 70), [3502] = Zone("Hyjal Summit (Complete Raid)", 10) } } } })
+    eq("  even when the other name is its own and unique", m.chars[ME].raids["Hyjal Summit"].dps.bestAvg, 70)
+    m = P.Read({ version = 1, chars = { [ME] = { zones = {
+        [3004] = Zone("Onyxia"), [3500] = Zone("Onyxia's Lair") } } } })
     eq("two names for one raid: the raid stays empty", m.chars[ME], nil)
 end
 
@@ -282,7 +295,10 @@ do
     for _, r in ipairs(P.Raids(cols)) do raids[#raids + 1] = r.apiName end
     eq("the launch raids are listed", table.concat(raids, ","), "Barrow Deeps,Hyjal Summit,Onyxia's Lair")
 end
-eq("the newest update among the columns", P.NewestFetch(cols), WoW.now)
+eq("the newest update among the tables shown", P.NewestFetch(cols, P.Raids(cols), "auto"), WoW.now)
+-- Codex on #663: a hidden role's newer answer says nothing about the screen.
+eq("  Healing shown: the healing table's age, not the newer damage one",
+   P.NewestFetch(cols, P.Raids(cols), "hps"), WoW.now - 60)
 
 do
     local sel = P.DefaultSelection(cols, "auto")
@@ -406,6 +422,19 @@ do
     check("  not selected: no border", h and not h.edges[1]:IsShown())
     local t = RaidCell(TANK, "Hyjal Summit")
     eq("a tie with no spec: Damage", t and t.text:GetText(), "40")
+    -- Codex on #663: a raid the character has no entry for still explains
+    -- its dash.
+    local b = RaidCell(ME, "Barrow Deeps")
+    eq("no entry for the raid: a dash", b and b.text:GetText(), "|cff555555\226\128\148|r")
+    check("  not clickable", b and not b.info.clickable)
+    if b then
+        WoW.tooltipLines = {}
+        b:GetScript("OnEnter")(b)
+        local tip = table.concat(WoW.tooltipLines, " / ")
+        check("  'No rankings in this raid.' on hover", tip:find("No rankings in this raid.", 1, true) ~= nil, tip)
+        b:GetScript("OnClick")(b)
+        check("  a click opens nothing", P.state.sel and P.state.sel.raid == "Hyjal Summit")
+    end
 end
 do
     local pane = P._test.Pane()
@@ -505,6 +534,33 @@ do
           tostring(pane.message:GetText()))
 end
 P.SetRoleChoice("auto")
+
+-- Codex on #663: a window the screen clamped scrolls instead of running off it.
+do
+    local panel = SI.Panel()
+    P.state.sel, P.state.expanded = nil, {}
+    P.ToggleRaid("Hyjal Summit")   -- 3 boss rows under it
+    eq("room enough: no sideways bar", P._test.HBar():IsShown(), false)
+    eq("  and none up and down", P._test.VBar():IsShown(), false)
+    -- Two columns' room and 120 px under the header line.
+    panel._GetWidth = 12 + 190 + 2 * 58 + 12 + 12 + 5
+    panel._GetHeight = 10 + 22 + 24 + 120 + 30 + 8
+    SI.Refresh()
+    check("a narrow window: the sideways bar", P._test.HBar():IsShown())
+    local hdr = P._test.HeaderScroll()
+    check("  the names fit what's left", hdr:GetWidth() <= panel._GetWidth - 12 - 190 - 12)
+    local _, max = P._test.HBar():GetMinMaxValues()
+    check("  and it reaches the last column", max and max >= 58)
+    check("a short window: the bar up and down", P._test.VBar():IsShown())
+    local body = P._test.Body()
+    check("  the body fits under the header line", body:GetHeight() <= 120)
+    local _, vmax = P._test.VBar():GetMinMaxValues()
+    check("  and scrolls to the last row", vmax and vmax >= 3 * 40 + 3 * 22 - 120)
+    panel._GetWidth, panel._GetHeight = nil, nil
+    P.state.expanded = {}
+    SI.Refresh()
+    eq("room again: no bar", P._test.VBar():IsShown(), false)
+end
 
 -- No file: the raids still list, with a word where the columns go.
 AltStableLogsData = nil

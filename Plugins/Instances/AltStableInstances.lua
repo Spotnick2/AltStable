@@ -1302,6 +1302,7 @@ AT_SI.LoadTexture, AT_SI.fitBand, AT_SI.SizeWindow = LoadTexture, fitBand, SizeW
 AT_SI.LAYOUT = {
     NAME_COL_W = NAME_COL_W, COL_W = COL_W, HEADER_H = HEADER_H, ROW_H = ROW_H,
     ROW_GAP = ROW_GAP, PAD_X = PAD_X, PAD_Y = PAD_Y, TITLE_H = TITLE_H, HBAR_H = HBAR_H,
+    STATS_H = STATS_H,
     MAX_COLS = MAX_COLS, MAX_VIEW_COLS = MAX_VIEW_COLS,
 }
 AT_SI.Panel = function() return panel end
