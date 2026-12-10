@@ -44,14 +44,23 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 
 DEFAULT_LUA = r"C:\Program Files (x86)\Lua\5.1\lua.exe"
 
 
 def run_test(lua, repo, test):
-    """(red, output) for one test file run from the repo root."""
-    r = subprocess.run([lua, "tests/" + test], cwd=repo, capture_output=True,
-                       text=True, encoding="utf-8", errors="replace")
+    """(red, output) for one test file run from the repo root.
+
+    A Python test (--lua python.exe) runs with no bytecode cache: a mutant and
+    its original are often the same size and written in the same second, which
+    is all a .pyc checks, so the mutant's bytecode outlived the restore and the
+    next run tested it (#666: a shipped-data check failed on SOURCE_KEEP's
+    mutated entry after the run). Lua ignores both variables."""
+    with tempfile.TemporaryDirectory(prefix="mutate-pyc-") as pyc:
+        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONPYCACHEPREFIX=pyc)
+        r = subprocess.run([lua, "tests/" + test], cwd=repo, capture_output=True,
+                           text=True, encoding="utf-8", errors="replace", env=env)
     out = (r.stdout or "") + (r.stderr or "")
     fails = [l for l in out.splitlines() if "FAIL" in l]
     red = bool(fails) or "traceback" in out or r.returncode != 0

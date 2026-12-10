@@ -1324,6 +1324,16 @@ Radio, Onyxia Scale Breastplate..., and a TBC bandage). Any other stops
 the run, so a new Forever recipe shows up at the build that adds it, not when someone next
 saves the pages.
 
+**Wowhead dropped 20 recipes' sources, which the refresh missed** (#666, found by Codex's
+review of LibForeverRecipes r6). The 2026-09-29 pages gave them "drop" (code 2): raid and
+dungeon plans (Dark Iron Shoulders, Core Marksman Rifle, Titanic Leggings...), Winter Veil's
+gift recipes (Edge of Winter, Snowmaster 9000...) and others. The 2026-12-10 pages give no
+source at all: not on the spell listing, not on the recipe-item listing, and not in the item's
+own XML (`wowhead.py get item <id> --kind xml`, checked on three, 2026-12-10). Wowhead not
+knowing a source is not a change in the game, so the generator's `SOURCE_KEEP` gives those 20
+their last known one, and a run now stops on any recipe that had a source in the committed
+file and has none from the pages. An entry Wowhead gives a source for again stops it too.
+
 **Test kit.** `tests\kit.pin` stays where it is: the documented lists are unchanged.
 
 ## The live install (from 2026-11-04) — persistence holds, own-account sync works

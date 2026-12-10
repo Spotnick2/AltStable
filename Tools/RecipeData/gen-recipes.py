@@ -914,6 +914,61 @@ def link_kept(recipes, kept, teaches):
                 r["items"] = items
 
 
+# Recipes whose source Wowhead stopped giving (#666). The 2026-09-29 pages gave
+# these 20 "drop" (code 2); the 2026-12-10 ones give no source at all, on the
+# spell, the recipe-item listing and the item's own XML alike (checked
+# 2026-12-10). Wowhead not knowing is not a change in the game, so they keep the
+# last source it gave. One Wowhead gives a source for again is an error: take it out.
+SOURCE_KEEP = {
+    3174: [2],      # Potion of Poison Cleansing (Recipe 3394)
+    15295: [2],     # Dark Iron Shoulders (Plans 11615)
+    17572: [2],     # Purification Potion (Recipe 13492)
+    21913: [2],     # Edge of Winter (Plans 17706)
+    21923: [2],     # Elixir of Frost Power (Recipe 17709)
+    21931: [2],     # Enchant Weapon - Winter's Might (Formula 17725)
+    21940: [2],     # Snowmaster 9000 (Schematic 17720)
+    21943: [2],     # Gloves of the Greatfather (Pattern 17722)
+    21945: [2],     # Green Holiday Shirt (Pattern 17724)
+    22749: [2],     # Enchant Weapon - Spell Power (Formula 18259)
+    22759: [2],     # Flarecore Wraps (Pattern 18265)
+    22793: [2],     # Biznicks 247x128 Accurascope (Schematic 18290)
+    22795: [2],     # Core Marksman Rifle (Schematic 18292)
+    22797: [2],     # Force Reactive Disk (Schematic 18291)
+    24912: [2],     # Darkrune Gauntlets (Plans 20553)
+    25072: [2],     # Enchant Gloves - Threat (Formula 20726)
+    25084: [2],     # Enchant Cloak - Subtlety (Formula 20735)
+    26087: [2],     # Core Felcloth Bag (Pattern 21371)
+    27829: [2],     # Titanic Leggings (Plans 22388)
+    424641: [2],    # Shredder Autosalvage Unit (Schematic 210178)
+}
+
+
+def apply_source_keep(recipes, keep=SOURCE_KEEP):
+    """Gives each SOURCE_KEEP recipe its kept source, in place; returns their IDs.
+    An entry whose recipe Wowhead gives a source for again, or that no page lists
+    any more, is an error: the list must not outlive its reason."""
+    back = sorted(sid for sid in keep if sid in recipes and recipes[sid].get("src"))
+    gone = sorted(sid for sid in keep if sid not in recipes)
+    if back or gone:
+        raise DataError("SOURCE_KEEP names %s: take them out"
+                        % "; ".join(s for s in (
+                            ("%s, whose source Wowhead gives again" % back) if back else "",
+                            ("%s, which no page lists" % gone) if gone else "") if s))
+    for sid in sorted(keep):
+        recipes[sid]["src"] = list(keep[sid])
+    return sorted(keep)
+
+
+_SRC = re.compile(r"[{,]src=\{[\d,]+\}")
+
+
+def lost_sources(recipes, old_rows):
+    """The recipes the committed file gives a source and this run gives none (#666:
+    20 "drop" recipes lost theirs on the 2026-12-10 pages, unnoticed)."""
+    return sorted(sid for sid, row in old_rows.items()
+                  if sid in recipes and _SRC.search(row) and not recipes[sid].get("src"))
+
+
 def client_gaps(recipes, client, never=NEVER_SHIPPED):
     """(the client's crafting spells that are neither recipes, Season of Discovery
     nor in `never`; the spells `never` names that ARE recipes now). Both lists
@@ -1427,6 +1482,18 @@ def main(argv=None):
                  % ", ".join(map(str, stale))) if stale else ""))
     log("client check: every crafting spell is a recipe, Season of Discovery, or one of %d never shipped"
         % len(NEVER_SHIPPED))
+    kept_src = apply_source_keep(recipes, SOURCE_KEEP)
+    log("sources: %d kept from before Wowhead dropped them (SOURCE_KEEP)" % len(kept_src))
+    old_text = ""
+    if os.path.exists(args.out):
+        with open(args.out, encoding="utf-8") as f:
+            old_text = f.read()
+    old_rows = recipes_in_lua(old_text)
+    lost = lost_sources(recipes, old_rows)
+    if lost:
+        raise DataError("Wowhead gives no source any more for %s, which %s had one for. Check each on "
+                        "Wowhead; if the source is still right, add it to SOURCE_KEEP."
+                        % (", ".join(map(str, lost)), os.path.basename(args.out)))
     ours, theirs, none, disagree = apply_reagents(recipes, client["reagents"])
     log("reagents: %d from the client, %d from Wowhead only, %d with none" % (ours, theirs, none))
     if disagree:
@@ -1449,11 +1516,6 @@ def main(argv=None):
     groups = apply_cooldowns(recipes, {sid: m.get("name") or "" for sid, m in meta.items()}, client["cooldowns"])
     for label in sorted(groups):
         log("cooldown %-22s %s" % (label, ", ".join(map(str, groups[label]))))
-    old_text = ""
-    if os.path.exists(args.out):
-        with open(args.out, encoding="utf-8") as f:
-            old_text = f.read()
-    old_rows = recipes_in_lua(old_text)
 
     # `source` names the snapshot the content came from. It changes only when the
     # content does, so a rerun that finds nothing new writes the same bytes.

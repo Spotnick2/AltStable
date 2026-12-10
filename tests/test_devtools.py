@@ -50,12 +50,16 @@ def read(path):
 
 
 def run_mutate(repo, muts):
+    return run_mutate_with(repo, muts, LUA)
+
+
+def run_mutate_with(repo, muts, runner):
     spec_path = os.path.join(repo, "muts.json")
     with open(spec_path, "w", encoding="utf-8") as f:
         json.dump(muts, f)
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
-        code = mutate.main([spec_path, "--repo", repo, "--lua", LUA])
+        code = mutate.main([spec_path, "--repo", repo, "--lua", runner])
     return code, out.getvalue()
 
 
@@ -147,6 +151,25 @@ else:
         check("  the rename stands (no src.lua made again)", not os.path.exists(os.path.join(repo, "src.lua")))
         check("  and the original is saved", open(os.path.join(repo, "src.lua.mutate-orig.2"), "rb").read() == orig,
               os.listdir(repo))
+
+# A Python test leaves no bytecode behind, so no mutant's .pyc outlives its
+# restore (#666): same size, same second, and Python took it for the original.
+with tempfile.TemporaryDirectory() as repo:
+    write(os.path.join(repo, "src.py"), "ANSWER = 42\nOTHER = 11\n")
+    write(os.path.join(repo, "tests", "test_src.py"),
+          "import importlib.util, os\n"
+          "p = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src.py')\n"
+          "s = importlib.util.spec_from_file_location('src', p)\n"
+          "m = importlib.util.module_from_spec(s); s.loader.exec_module(m)\n"
+          "print('  FAIL: the answer' if m.ANSWER != 42 else 'ok')\n")
+    code, out = run_mutate_with(repo, [
+        {"name": "break it", "file": "src.py", "old": "ANSWER = 42", "new": "ANSWER = 47", "test": "test_src.py"},
+        {"name": "harmless", "file": "src.py", "old": "OTHER = 11", "new": "OTHER = 12", "test": "test_src.py"},
+    ], sys.executable)
+    check("a Python mutant is RED", "RED   break it" in out, out)
+    check("  and the next one, the same size, is tested as itself (GREEN)", "GREEN harmless" in out, out)
+    pycs = [os.path.join(d, f) for d, _, fs in os.walk(repo) for f in fs if f.endswith(".pyc")]
+    check("  no bytecode is written in the repo", not pycs, pycs)
 
 # ------------------------------------------------------------------
 # Tools/Checkouts.ps1

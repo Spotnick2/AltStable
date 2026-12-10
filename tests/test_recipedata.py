@@ -856,6 +856,8 @@ out = os.path.join(tmp, "RecipeData.lua")
 with open(out, "w", encoding="utf-8", newline="\n") as f:
     f.write(gen.render_lua(main_recipes, "wowhead forever 2026-01-01"))
 real_build = gen.build
+# The fixture pages carry none of SOURCE_KEEP's real recipes (#666).
+real_source_keep, gen.SOURCE_KEEP = gen.SOURCE_KEEP, {}
 gen.build = lambda log, meta=None, teaches=None: {k: dict(v) for k, v in main_recipes.items()}
 try:
     quiet = open(os.devnull, "w")
@@ -945,6 +947,37 @@ try:
           gap_error is not None and "1250794" in gap_error, repr(gap_error))
     check("  and writes nothing", open(out, encoding="utf-8").read() == before)
 
+    # ...and so does a recipe Wowhead stopped giving a source for (#666).
+    gen.build = lambda log, meta=None, teaches=None: {k: dict(v) for k, v in main_recipes.items()}
+    old_stdout, sys.stdout = sys.stdout, quiet
+    try:
+        gen.main(["--out", out, "--reference", tmp, "--client-db", cdb])
+    finally:
+        sys.stdout = old_stdout
+    sourceless = {k: dict(v) for k, v in main_recipes.items()}
+    del sourceless[2333]["src"]
+    gen.build = lambda log, meta=None, teaches=None: {k: dict(v) for k, v in sourceless.items()}
+    before = open(out, encoding="utf-8").read()
+    old_stdout, sys.stdout = sys.stdout, quiet
+    try:
+        lost_error = error_of(lambda: gen.main(["--out", out, "--reference", tmp, "--client-db", cdb]))
+    finally:
+        sys.stdout = old_stdout
+    check("main() stops on a recipe whose source Wowhead dropped, naming it",
+          lost_error is not None and "2333" in lost_error and "SOURCE_KEEP" in lost_error, repr(lost_error))
+    check("  and writes nothing", open(out, encoding="utf-8").read() == before)
+    saved_keep, gen.SOURCE_KEEP = gen.SOURCE_KEEP, {2333: [2, 16]}
+    old_stdout, sys.stdout = sys.stdout, quiet
+    try:
+        kept_error = error_of(lambda: gen.main(["--out", out, "--reference", tmp, "--client-db", cdb]))
+    finally:
+        sys.stdout = old_stdout
+        gen.SOURCE_KEEP = saved_keep
+    check("  SOURCE_KEEP gives it its source back, and the run goes on",
+          kept_error is None and "[2333]={skill={171},learn=140," in open(out, encoding="utf-8").read()
+          and "src={2,16}" in [l for l in open(out, encoding="utf-8").read().splitlines()
+                               if l.startswith("[2333]=")][0], repr(kept_error))
+
     # ...and without the client tables nothing is fetched or written at all.
     fetched = []
     gen.build = lambda log, meta=None, teaches=None: fetched.append(1) or {}
@@ -958,6 +991,30 @@ try:
           no_tables and not fetched and open(out, encoding="utf-8").read() == before)
 finally:
     gen.build = real_build
+    gen.SOURCE_KEEP = real_source_keep
+
+# apply_source_keep / lost_sources (#666)
+srecs = {1: {"skill": [171]}, 2: {"skill": [171], "src": [5]}}
+check("apply_source_keep gives a sourceless recipe its kept source",
+      gen.apply_source_keep(srecs, {1: [2]}) == [1] and srecs[1]["src"] == [2], repr(srecs))
+kept_list = {1: [2]}
+srecs2 = {1: {"skill": [171]}}
+gen.apply_source_keep(srecs2, kept_list)
+srecs2[1]["src"].append(9)
+check("  as a copy", kept_list[1] == [2])
+check("an entry whose recipe has a source again is an error",
+      "2" in (error_of(lambda: gen.apply_source_keep({2: {"skill": [171], "src": [5]}}, {2: [2]})) or ""))
+check("an entry no page lists is an error",
+      "77" in (error_of(lambda: gen.apply_source_keep({}, {77: [2]})) or ""))
+old_rows_src = {1: "{skill={171},learn=5,src={2}}", 2: "{skill={171},learn=5}", 3: "{skill={171},src={2}}",
+                4: "{skill={171},learn=5,src={5},items={9}}"}
+check("lost_sources: a recipe the old file gave a source and this run doesn't",
+      gen.lost_sources({1: {}, 2: {}, 4: {"src": [5]}}, old_rows_src) == [1],
+      repr(gen.lost_sources({1: {}, 2: {}, 4: {"src": [5]}}, old_rows_src)))
+check("  a recipe that went away is not one (client_gaps' business)", 3 not in gen.lost_sources({}, old_rows_src))
+check("every SOURCE_KEEP recipe is in the shipped data with its kept source",
+      all(("src=%s" % gen._lua_list(v)) in shipped.get(k, "") for k, v in gen.SOURCE_KEEP.items()),
+      repr([k for k, v in gen.SOURCE_KEEP.items() if ("src=%s" % gen._lua_list(v)) not in shipped.get(k, "")]))
 
 # build() hands the client's links to every item listing and to the Favor page.
 saved = (gen.check_page, gen.check_item_page, gen.link_items, gen.apply_favor)
