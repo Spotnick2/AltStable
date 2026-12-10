@@ -337,8 +337,12 @@ The build number is in the launcher under the Play button. Two cases, by the sha
   (a table wago.tools hasn't published yet is `missing` or `error` in its JSON, still with exit 0), so the build
   is named again in the second: `--client-build` uses that build's tables, and stops with an
   error naming any it lacks, instead of falling back to the previous build's. If it stops,
-  wait and run both again. The check is offline (cached Wowhead pages) and writes nothing, and it logs the build
-  it read (`client tables <build>: ...`). Exit 0 means no recipe changed and there
+  wait and run both again. The check is offline (the Wowhead pages come from the shared Wowhead
+  tool's store) and writes nothing, and it logs the build it read (`client tables <build>: ...`)
+  and the date each page was saved. **It stops on a crafting spell the client has and the pages
+  don't** (#664): the error names the spell IDs. Look each up on Wowhead. A real Forever recipe
+  means the pages are out of date: save them again (below). A Classic recipe that never shipped
+  goes into `NEVER_SHIPPED` in the generator. Exit 0 means no recipe changed and there
   is nothing to do. Exit 1 lists the recipes added, removed or changed, and then a PR regenerates
   the file (the same command without `--check`) and records it in `docs/forever-api-notes.md`.
   **Then hand the new TSV off.** Regenerating also writes the shared
@@ -353,7 +357,13 @@ The build number is in the launcher under the Play button. Two cases, by the sha
   Its body names the new TSV's path and the recipes the `--check` run listed as added, removed or
   changed. If an issue for that build is already open there, comment on it with the TSV's name
   instead. The same goes for any other run that writes a TSV whose rows changed (a
-  `gen-recipes.py --refresh` of the Wowhead pages, outside a client update).
+  refresh of the Wowhead pages, outside a client update).
+  **Refreshing the Wowhead pages** (#664). The generator reads the 22 listing pages from the shared
+  Wowhead tool's store and never fetches them: the tool never requests an HTML page. To refresh
+  them, save each one from a browser (the URLs are `BASE` plus each path in `PROFESSIONS`,
+  `RECIPE_ITEM_SLUGS` and `FAVOR_URL`; the owner can let Claude in Chrome save them), run
+  `python -I C:\Projects\WoW\References\Tools\Wowhead\wowhead.py ingest <folder>` on them, then
+  run the generator. They were saved on 2026-09-29, then on 2026-12-10.
   The shared new-build routine runs this step for the repos that generate data from client tables
   (wow-dev-tools#100); until it does, run it here when a build comes out.
 - **An Interface bump** (a new `## Interface:` for the TOCs) **is the full re-check**, below, even

@@ -10,8 +10,7 @@ embed the whole list as JSON. This turns those pages into a Lua table.
 Facts only: spell and item IDs and numbers. No names - the client resolves those
 at runtime, in the player's own language, and a rename cannot leave them stale.
 
-    python Tools/RecipeData/gen-recipes.py              # fetch (cached), write RecipeData.lua
-    python Tools/RecipeData/gen-recipes.py --refresh    # ignore the cache
+    python Tools/RecipeData/gen-recipes.py              # write RecipeData.lua
     python Tools/RecipeData/gen-recipes.py --check      # compare with the committed file, write nothing
 
 A run also writes a human-readable copy - names included, one table per profession -
@@ -19,8 +18,18 @@ to C:\Projects\WoW\References\Forever\recipes\forever-recipes-<snapshot date>.md
 dumps and the consumables list (--reference DIR to put it elsewhere, '' to skip).
 
 Run by the owner, never by CI (tests/test_recipedata.py covers the parsing with
-fixtures). Twenty-one page requests, 1.5 s apart; the cache under .cache/ makes
-a rerun free.
+fixtures). It reads nothing from the network. The 22 Wowhead pages (PROFESSIONS,
+RECIPE_ITEM_PAGES and the Merchant's Favor page) come from the shared Wowhead tool's
+store, where a page enters only by being saved from a browser and ingested
+(`wowhead.py ingest <file or folder>`): the tool never requests an HTML page, and a
+script gets a 403 on them anyway. The run logs the date each page was saved. To
+refresh the list, save the pages again and ingest them; the URLs are BASE + each
+page's path below. The pages were saved on 2026-09-29, then on 2026-12-10 (#664:
+the old copies missed recipes Forever added since, Enchant Boots - Speed).
+
+A new recipe can't go unnoticed until the next save (#664): every run compares
+the client's crafting spells with the pages (client_gaps, below) and stops on one
+the pages lack that NEVER_SHIPPED doesn't name.
 
 What the pages contain, measured 2026-09-29:
   * /forever/spells/professions/<slug> and /forever/spells/secondary-skills/<slug>
@@ -46,7 +55,7 @@ Which ITEM teaches a recipe (for the recipe-item tooltips, #14):
     Wowhead after roughly 110 of them on 2026-09-29. A block is an answer: this
     tool does not retry, rotate or disguise itself around it.
   * So it reads the nine per-profession recipe-item listings instead
-    (/forever/items=9.<subclass>, which redirects to /items/recipes/<slug>) and
+    (/forever/items/recipes/<slug>, where /forever/items=9.<subclass> leads) and
     matches each item to a recipe of THAT profession by name: "Recipe: Elixir
     of Lesser Agility" -> "Elixir of Lesser Agility", compared without case or
     punctuation. The item's own `skill` is not the recipe's requirement
@@ -132,18 +141,15 @@ ones it knows and shows anything else as "other"):
 
 import argparse
 import csv
-import hashlib
 import json
 import os
 import re
 import subprocess
 import sys
 import time
-import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CACHE = os.path.join(HERE, ".cache")
-OUT = os.path.join(HERE, "..", "..", "Plugins", "Professions", "RecipeData.lua")
+OUT =os.path.join(HERE, "..", "..", "Plugins", "Professions", "RecipeData.lua")
 REFERENCES = r"C:\Projects\WoW\References\Forever\recipes"
 CLIENT_DB = r"C:\Projects\WoW\References\Forever\db"
 SEASON_CATEGORY = "SEASON OF DISCOVERY"
@@ -151,8 +157,6 @@ WOWHEAD_TOOL = r"C:\Projects\WoW\References\Tools\Wowhead\wowhead.py"
 FAVOR_CURRENCY = 3402
 FAVOR_URL = "https://www.wowhead.com/forever/currency=3402/merchants-favor"
 BASE = "https://www.wowhead.com/forever"
-USER_AGENT = "AltStable recipe data generator (github.com/Spotnick2/AltStable)"
-DELAY = 1.5
 LISTVIEW_CAP = 1000
 
 # (page path, skill line). Jewelcrafting does not exist on Forever. The gathering
@@ -180,6 +184,12 @@ PROFESSION_NAMES = {line: path.split("/")[1].replace("-", " ").title() for path,
 RECIPE_ITEM_PAGES = [
     (1, 165), (2, 197), (3, 202), (4, 164), (5, 185), (6, 171), (7, 129), (8, 333), (9, 356),
 ]
+# Where /forever/items=9.<subclass> leads: the URL the saved page carries, and so
+# the one the Wowhead tool's store files it under.
+RECIPE_ITEM_SLUGS = {
+    1: "leatherworking", 2: "tailoring", 3: "engineering", 4: "blacksmithing", 5: "cooking",
+    6: "alchemy", 7: "first-aid", 8: "enchanting", 9: "fishing",
+}
 RECIPE_CLASS = 9
 
 # Recipe items whose name is not their recipe's, checked by hand against both
@@ -479,22 +489,33 @@ def apply_favor(recipes, names, rows, teaches=None):
     return priced, sorted(unlinked)
 
 
-def favor_rows(tool=WOWHEAD_TOOL, run=subprocess.run):
-    """The Merchant's Favor page's items, from the shared Wowhead tool's store.
-    Fails when the page was never ingested: without it every price would go."""
-    proc = run([sys.executable, tool, "list", FAVOR_URL, "--listview", "items", "--limit", "100000"],
+def store_page(url, listview, tool=WOWHEAD_TOOL, run=subprocess.run):
+    """(rows, the date the page was saved) of one listview of a page in the shared
+    Wowhead tool's store, whole rows (`--full`: the reference's change status is in
+    `envChange`). A page never ingested fails the run: a missing page would drop
+    its recipes, items or prices, quietly."""
+    proc = run([sys.executable, "-I", tool, "list", url, "--listview", listview, "--limit", "100000", "--full"],
                capture_output=True, text=True, encoding="utf-8")
     try:
         doc = json.loads(proc.stdout)
     except ValueError:
         raise DataError("wowhead.py list gave no JSON (exit %s): %s" % (proc.returncode, (proc.stderr or "")[-300:]))
     results = doc.get("results") or []
-    rows = results[0].get("rows") if results else None
+    res = results[0] if results else {}
+    rows = res.get("rows")
     if not rows:
-        why = results[0].get("error") if results else doc.get("error")
-        raise DataError("Merchant's Favor page not in the Wowhead store (%s): save %s and run "
-                        "wowhead.py ingest on it" % (why, FAVOR_URL))
-    return rows
+        why = res.get("error") if results else doc.get("error")
+        raise DataError("%s is not in the Wowhead store (%s): save it from a browser and run "
+                        "wowhead.py ingest on it" % (url, why))
+    if res.get("truncated"):
+        raise DataError("%s: the store's listing was cut short" % url)
+    return rows, (res.get("observed_at") or "?")[:10]
+
+
+def favor_rows(tool=WOWHEAD_TOOL, run=subprocess.run):
+    """The Merchant's Favor page's items, from the shared Wowhead tool's store.
+    Fails when the page was never ingested: without it every price would go."""
+    return store_page(FAVOR_URL, "items", tool, run)[0]
 
 
 def check_page(records, skill_line, path):
@@ -761,14 +782,80 @@ def load_client(directory, log, want=None):
                                   + ["RequiredTotemCategoryID_%d" % i for i in range(2)]
                                   + ["Totem_%d" % i for i in range(2)]))
     tool_names = _names(_read_csv(paths["totemcategory"], ["ID", "Name_lang"]), "TotemCategory")
+    crafting = crafting_spells(abilities, parents, reagents)
     log("client tables %s: %d Season of Discovery spells, reagents for %d spells, %d spells with cooldown rows, "
         "%d items with a skill rank, %d spells with colours, %d items that teach a spell, "
-        "%d spells with a station, %d with tools"
+        "%d spells with a station, %d with tools, %d crafting spells with reagents"
         % (build, len(season), len(reagents), len(cooldowns), len(item_ranks), len(trivial), len(teaches),
-           len(stations), len(tools)))
+           len(stations), len(tools), len(crafting)))
     return {"build": build, "season": season, "reagents": reagents, "cooldowns": cooldowns,
             "item_ranks": item_ranks, "parents": parents, "trivial": trivial, "teaches": teaches,
-            "stations": stations, "station_names": station_names, "tools": tools, "tool_names": tool_names}
+            "stations": stations, "station_names": station_names, "tools": tools, "tool_names": tool_names,
+            "crafting": crafting}
+
+
+def crafting_spells(abilities, parents, reagents):
+    """Spells SkillLineAbility files under one of PROFESSIONS' lines (or a line under
+    one) that SpellReagents gives reagents: what the client could teach as a
+    recipe. None at all is an error: client_gaps would find nothing, quietly."""
+    lines = {line for _, line in PROFESSIONS}
+    out = {int(a["Spell"]) for a in abilities
+           if int(a["Spell"]) in reagents and _on_line(int(a["SkillLine"] or 0), lines, parents)}
+    if not out:
+        raise DataError("SkillLineAbility files no spell with reagents under a profession")
+    return out
+
+
+# The client's crafting spells that Wowhead's pages leave out on purpose: Classic
+# recipes that never shipped (Stormcloth, Ironforge Chain, Goblin Radio...), which
+# the client still carries. Every id here was checked on 2026-12-10 against the
+# pages saved that day (#664). A spell the client adds at a later build is in
+# neither: client_gaps stops the run on it, to be read on Wowhead and then either
+# found on re-saved pages or added here.
+NEVER_SHIPPED = frozenset([
+    # Classic's unreleased recipes
+    2671,       # Rough Bronze Bracers
+    7636,       # Green Woolen Robe
+    8366,       # Ironforge Chain
+    8368,       # Ironforge Gauntlets
+    8778,       # Boots of Darkness
+    9942,       # Mithril Plate Gloves
+    10550,      # Nightscape Cloak
+    11447,      # Draught of Water Walking
+    12062, 12063, 12068, 12083, 12087, 12090,   # the Stormcloth set
+    12719,      # Explosive Arrow
+    12720,      # Goblin "Boom" Box
+    12722,      # Goblin Radio
+    12900,      # Mobile Alarm
+    12904,      # Gnomish Ham Radio
+    16960,      # Thorium Greatsword
+    16965,      # Bleakwood Hew
+    16967,      # Inlaid Thorium Hammer
+    16980,      # Rune Edge
+    16986,      # Blood Talon
+    16987,      # Darkspear
+    17579,      # Greater Holy Protection Potion
+    19106,      # Onyxia Scale Breastplate
+    22430,      # Refined Scale of Onyxia
+    30021,      # Crystal Infused Bandage (TBC)
+    # Season of Discovery's, filed outside its "SEASON OF DISCOVERY" category
+    428424,     # Phoenix Bindings
+    435841,     # Invoker's Cord
+    435848,     # Invoker's Mantle
+    470349,     # Dense Runecloth Bandage
+    1213638,    # Smelt Obsidian-Infused Thorium Bar
+])
+
+
+def client_gaps(recipes, client, never=NEVER_SHIPPED):
+    """(the client's crafting spells that are neither recipes, Season of Discovery
+    nor in `never`; the spells `never` names that ARE recipes now). Both lists
+    must be empty: the first is a recipe the pages miss (#664: Enchant Boots -
+    Speed, missing for months because the saved pages were old), the second an
+    entry the pages have since gained."""
+    gaps = sorted(client["crafting"] - client["season"] - set(recipes) - set(never))
+    stale = sorted(set(never) & set(recipes))
+    return gaps, stale
 
 
 # ---------------------------------------------------------------------------
@@ -1125,8 +1212,9 @@ def render_reference_md(rows, source):
         "",
         "**Wowhead's list, the client's numbers where it has them.** The client lists a profession's",
         "recipes only while its window is open, and that list is the authority for what a character",
-        "can see. Where the two disagree the client wins: Leatherworking here carries 12 new",
-        "\"Adaptive\" recipes that the client's 592 (1.60.1.70124) do not appear to include.",
+        "can see. Where the two disagree the client wins. Every crafting spell the client's tables",
+        "have is either here, a Season of Discovery recipe, or one of Classic's never-shipped",
+        "recipes the generator names (NEVER_SHIPPED); a run stops on any other.",
         "The required skill is the recipe item's own (ItemSparse), else Wowhead's no higher than the",
         "client's yellow; the colours are the client's (SkillLineAbility) where it has them (#632).",
         "",
@@ -1169,41 +1257,18 @@ def write_reference(directory, recipes, meta, source, log):
 
 
 # ---------------------------------------------------------------------------
-# Fetching
+# The pages, from the shared Wowhead tool's store
 # ---------------------------------------------------------------------------
 
-_last_fetch = [0.0]
-
-
-def fetch(url, refresh, parse):
-    """GET with a disk cache -> parse(html). The parse must succeed before anything is cached."""
-    key = hashlib.sha1(url.encode()).hexdigest()
-    path = os.path.join(CACHE, key + ".html")
-    if not refresh and os.path.exists(path):
-        with open(path, encoding="utf-8") as f:
-            return parse(f.read())
-    wait = DELAY - (time.time() - _last_fetch[0])
-    if wait > 0:
-        time.sleep(wait)
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        html = resp.read().decode("utf-8")
-    _last_fetch[0] = time.time()
-    parsed = parse(html)
-    os.makedirs(CACHE, exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
-        f.write(html)
-    return parsed
-
-
-def build(refresh, log, meta=None, favor=None, teaches=None):
+def build(log, meta=None, favor=None, teaches=None, page=store_page):
     """All recipes, merged across pages, with the recipe items that teach them.
     `meta`, when given, collects each kept recipe's name, profession and Wowhead
-    change status for the reference. `teaches` is the client's item -> spell."""
+    change status for the reference. `teaches` is the client's item -> spell.
+    `page(url, listview)` -> (rows, date saved)."""
     recipes, names = {}, {}
     for path, skill_line in PROFESSIONS:
         url = "%s/spells/%s" % (BASE, path)
-        records = fetch(url, refresh, lambda h: parse_listview_var(h, "listviewspells"))
+        records, saved = page(url, "spells")
         check_page(records, skill_line, path)
         kept = 0
         for rec in records:
@@ -1221,19 +1286,19 @@ def build(refresh, log, meta=None, favor=None, teaches=None):
                             str(recipe["skill"][0])),
                         "status": (rec.get("envChange") or {}).get("status") or "",
                     })
-        log("%-30s %4d rows, %4d recipes" % (path, len(records), kept))
+        log("%-30s %4d rows, %4d recipes (saved %s)" % (path, len(records), kept, saved))
 
     seen_items = set()
     for subclass, skill_line in RECIPE_ITEM_PAGES:
-        url = "%s/items=9.%d" % (BASE, subclass)
-        items = fetch(url, refresh, lambda h: parse_listview_var(h, "listviewitems"))
+        url = "%s/items/recipes/%s" % (BASE, RECIPE_ITEM_SLUGS[subclass])
+        items, saved = page(url, "items")
         check_item_page(items, subclass, "items=9.%d" % subclass)
         linked, unmatched, ambiguous = link_items(recipes, names, items, skill_line, subclass, ITEM_OVERRIDES,
                                                   teaches)
         seen_items.update(int(i["id"]) for i in items if i.get("subclass") == subclass)
-        log("%-30s %4d items, %4d linked, %3d unmatched, %2d ambiguous"
+        log("%-30s %4d items, %4d linked, %3d unmatched, %2d ambiguous (saved %s)"
             % ("items=9.%d (%s)" % (subclass, PROFESSION_NAMES[skill_line]), len(items),
-               linked, unmatched, ambiguous))
+               linked, unmatched, ambiguous, saved))
     rows = favor if favor is not None else favor_rows()
     priced, unlinked = apply_favor(recipes, names, rows, teaches)
     log("%-30s %4d items, %4d recipe items priced, %d unlinked%s"
@@ -1249,7 +1314,6 @@ def build(refresh, log, meta=None, favor=None, teaches=None):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--refresh", action="store_true", help="ignore the cache and fetch everything again")
     ap.add_argument("--check", action="store_true", help="compare with the committed file; write nothing")
     ap.add_argument("--out", default=OUT)
     ap.add_argument("--reference", default=REFERENCES,
@@ -1263,13 +1327,25 @@ def main(argv=None):
     def log(msg):
         print(msg, flush=True)
 
-    client = load_client(args.client_db, log, args.client_build)   # before the fetches: a missing table fails fast
+    client = load_client(args.client_db, log, args.client_build)   # before the pages: a missing table fails fast
     meta = {}
-    recipes = build(args.refresh, log, meta, teaches=client["teaches"])
+    recipes = build(log, meta, teaches=client["teaches"])
     dropped = drop_season(recipes, meta, client["season"])
     log("left out %d Season of Discovery recipes" % len(dropped))
     if dropped:
         log("  %s%s" % (", ".join(map(str, dropped[:40])), " ..." if len(dropped) > 40 else ""))
+    gaps, stale = client_gaps(recipes, client)
+    if gaps or stale:
+        raise DataError(
+            "%s%s" % (
+                ("the client (%s) has crafting spells no saved page lists: %s. Look each one up "
+                 "on Wowhead: a real recipe means the pages are out of date (save them again and "
+                 "ingest them), a Classic recipe that never shipped goes into NEVER_SHIPPED. "
+                 % (client["build"], ", ".join(map(str, gaps)))) if gaps else "",
+                ("NEVER_SHIPPED names recipes the pages now list: %s. Take them out."
+                 % ", ".join(map(str, stale))) if stale else ""))
+    log("client check: every crafting spell is a recipe, Season of Discovery, or one of %d never shipped"
+        % len(NEVER_SHIPPED))
     ours, theirs, none, disagree = apply_reagents(recipes, client["reagents"])
     log("reagents: %d from the client, %d from Wowhead only, %d with none" % (ours, theirs, none))
     if disagree:

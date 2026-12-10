@@ -1283,6 +1283,30 @@ the item's rank (Guardian Belt: 165 to 145). One link showed a trainer recipe ta
 Protection (7771), which a trainer teaches at 70. So an item lowers a trainer recipe's `learn`
 and never raises it.
 
+**The Wowhead pages go stale; the client's list catches it** (#664, 71346's tables, the pages
+saved again on 2026-12-10). The generator's copies of Wowhead's 21 listing pages were from
+2026-09-29, so a recipe Forever added since never reached the data: *Enchant Boots - Speed*
+(1328948, in SkillLineAbility since 70790) and *Centaur Hoofwarmers* (1294289). Saved again
+(through the owner's browser: the shared Wowhead tool never requests an HTML page) and read from
+that tool's store, they gave `2180 recipes: 2 added, 33 removed, 706 changed`:
+- **Added:** the two above.
+- **Removed:** 28 unreleased "Adaptive" armour and engineering recipes (1252979-1253006) and
+  *Disorienting Smog Potion* (1251750), none of which the client has (no SkillLineAbility row,
+  no reagents); and five Season of Discovery recipes filed outside its category (Phoenix
+  Bindings 428424, Invoker's Cord and Mantle, Dense Runecloth Bandage 470349, Smelt
+  Obsidian-Infused Thorium Bar 1213638), which Wowhead now leaves out.
+- **Changed:** Wowhead's own fields: sources on about 300 recipes that had none, and 291
+  trainer recipes' `learnedat` (247 lower, 44 higher; still capped at the client's yellow), so
+  their colours too; 38 recipe items newly linked. The reagents are the client's, as before;
+  Wowhead's now differ on 191 of them, logged and ignored.
+
+Every crafting spell the client has with reagents (SkillLineAbility on a profession's line,
+SpellReagents) is now one of three: a recipe on the pages, a Season of Discovery recipe, or one
+of 34 the generator names in `NEVER_SHIPPED` (Classic's Stormcloth set, Ironforge Chain, Goblin
+Radio, Onyxia Scale Breastplate..., a TBC bandage, and the five SoD ones above). Any other stops
+the run, so a new Forever recipe shows up at the build that adds it, not when someone next
+saves the pages.
+
 **Test kit.** `tests\kit.pin` stays where it is: the documented lists are unchanged.
 
 ## The live install (from 2026-11-04) — persistence holds, own-account sync works

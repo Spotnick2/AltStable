@@ -772,8 +772,13 @@ shipped = gen.recipes_in_lua(open(os.path.join(HERE, "..", "Plugins", "Professio
                                   encoding="utf-8").read())
 check("the shipped data has no SoD samples (#267)",
       not ({429348, 430397, 1213481, 1213490} & set(shipped)), repr({429348, 430397, 1213481, 1213490} & set(shipped)))
-check("the shipped data keeps Forever's recipes, listed by the client or not",
-      {2329, 1250794, 1251750} <= set(shipped))
+check("the shipped data keeps Forever's recipes",
+      {2329, 1250794} <= set(shipped))
+# #664: pages saved on 2026-09-29 missed what Forever added since; the 2026-12-10 ones have it.
+check("the shipped data has Enchant Boots - Speed and Centaur Hoofwarmers (#664)",
+      {1328948, 1294289} <= set(shipped))
+check("  and no never-shipped Classic recipe", not (gen.NEVER_SHIPPED & set(shipped)),
+      repr(sorted(gen.NEVER_SHIPPED & set(shipped))))
 check("the shipped Runecloth Bag is learned at its pattern's 215, not Classic's 260 (#632)",
       shipped.get(18405, "").startswith("{skill={197},learn=215,colors={215,230,245,260},"), shipped.get(18405))
 check("the shipped Guardian Belt has its pattern, and its 145 (Codex review of #634)",
@@ -784,14 +789,22 @@ check("the shipped Spiritcaller patterns teach what the client says",
       "items={274003}" in shipped.get(1292972, "") and "items={276545}" in shipped.get(1299917, ""),
       repr((shipped.get(1292972), shipped.get(1299917))))
 
+# The fixture client's two crafting spells are recipes here: client_gaps (#664)
+# stops a run whose pages miss one.
+main_recipes = dict(recipes)
+# As the run leaves them: the client's colours and reagents.
+main_recipes[2329] = {"skill": [171], "learn": 1, "colors": [1, 55, 75, 95],
+                      "reagents": [[2449, 1], [765, 1], [3371, 1]]}
+main_recipes[1250794] = {"skill": [171], "learn": 70, "colors": [70, 70, 72, 75],
+                         "reagents": [[3355, 2], [785, 1], [3371, 1]]}
 # main(): a rerun with unchanged content keeps the old `source` date, so the file
 # only changes when the data does; --check says whether it would.
 tmp = tempfile.mkdtemp()
 out = os.path.join(tmp, "RecipeData.lua")
 with open(out, "w", encoding="utf-8", newline="\n") as f:
-    f.write(gen.render_lua(recipes, "wowhead forever 2026-01-01"))
+    f.write(gen.render_lua(main_recipes, "wowhead forever 2026-01-01"))
 real_build = gen.build
-gen.build = lambda refresh, log, meta=None, teaches=None: {k: dict(v) for k, v in recipes.items()}
+gen.build = lambda log, meta=None, teaches=None: {k: dict(v) for k, v in main_recipes.items()}
 try:
     quiet = open(os.devnull, "w")
     old_stdout, sys.stdout = sys.stdout, quiet
@@ -804,9 +817,9 @@ try:
     check("an unchanged rerun keeps the old source date",
           gen.source_line(open(out, encoding="utf-8").read()) == "wowhead forever 2026-01-01")
 
-    grown = {k: dict(v) for k, v in recipes.items()}
+    grown = {k: dict(v) for k, v in main_recipes.items()}
     grown[99999] = {"skill": [185], "learn": 1}
-    gen.build = lambda refresh, log, meta=None, teaches=None: grown
+    gen.build = lambda log, meta=None, teaches=None: grown
     old_stdout, sys.stdout = sys.stdout, quiet
     try:
         rc_changed = gen.main(["--check", "--out", out, "--reference", tmp, "--client-db", cdb])
@@ -817,7 +830,7 @@ try:
 
     # --check covers the whole file, not only the rows: a header edited by hand
     # (or a changed row format) is a difference.
-    gen.build = lambda refresh, log, meta=None, teaches=None: {k: dict(v) for k, v in recipes.items()}
+    gen.build = lambda log, meta=None, teaches=None: {k: dict(v) for k, v in main_recipes.items()}
     body = open(out, encoding="utf-8").read()
     with open(out, "w", encoding="utf-8", newline="\n") as f:
         f.write(body.replace("-- GENERATED", "-- generated", 1))
@@ -843,9 +856,9 @@ try:
           rewritten.splitlines()[10] if len(rewritten.splitlines()) > 10 else rewritten)
 
     # An SoD recipe Wowhead lists never reaches the file (#267)...
-    with_sod = {k: dict(v) for k, v in recipes.items()}
+    with_sod = {k: dict(v) for k, v in main_recipes.items()}
     with_sod[429348] = {"skill": [164], "learn": 175, "colors": [0, 175, 190, 205]}
-    gen.build = lambda refresh, log, meta=None, teaches=None: with_sod
+    gen.build = lambda log, meta=None, teaches=None: with_sod
     old_stdout, sys.stdout = sys.stdout, quiet
     try:
         gen.main(["--out", out, "--reference", tmp, "--client-db", cdb])
@@ -854,10 +867,10 @@ try:
     check("main() leaves the SoD recipe out of the file", "[429348]" not in open(out, encoding="utf-8").read())
 
     # ...and writes the client's skill rank over Wowhead's learnedat (#632).
-    with_item = {k: dict(v) for k, v in recipes.items()}
+    with_item = {k: dict(v) for k, v in main_recipes.items()}
     with_item[18405] = {"skill": [197], "learn": 260, "items": [14468]}
     seen_teaches = []
-    gen.build = lambda refresh, log, meta=None, teaches=None: seen_teaches.append(teaches) or with_item
+    gen.build = lambda log, meta=None, teaches=None: seen_teaches.append(teaches) or with_item
     old_stdout, sys.stdout = sys.stdout, quiet
     try:
         gen.main(["--out", out, "--reference", tmp, "--client-db", cdb])
@@ -867,9 +880,22 @@ try:
           "[18405]={skill={197},learn=215,items={14468}}," in open(out, encoding="utf-8").read())
     check("main() hands the client's item links to the build", seen_teaches == [{14468: 18405}], repr(seen_teaches))
 
+    # ...and a crafting spell the client has but the pages don't stops the run (#664).
+    missing_one = {k: dict(v) for k, v in main_recipes.items() if k != 1250794}
+    gen.build = lambda log, meta=None, teaches=None: missing_one
+    before = open(out, encoding="utf-8").read()
+    old_stdout, sys.stdout = sys.stdout, quiet
+    try:
+        gap_error = error_of(lambda: gen.main(["--out", out, "--reference", tmp, "--client-db", cdb]))
+    finally:
+        sys.stdout = old_stdout
+    check("main() stops on a client recipe the pages miss, naming it",
+          gap_error is not None and "1250794" in gap_error, repr(gap_error))
+    check("  and writes nothing", open(out, encoding="utf-8").read() == before)
+
     # ...and without the client tables nothing is fetched or written at all.
     fetched = []
-    gen.build = lambda refresh, log, meta=None, teaches=None: fetched.append(1) or {}
+    gen.build = lambda log, meta=None, teaches=None: fetched.append(1) or {}
     before = open(out, encoding="utf-8").read()
     old_stdout, sys.stdout = sys.stdout, quiet
     try:
@@ -882,21 +908,71 @@ finally:
     gen.build = real_build
 
 # build() hands the client's links to every item listing and to the Favor page.
-saved = (gen.fetch, gen.check_page, gen.check_item_page, gen.link_items, gen.apply_favor)
-passed_on = []
-gen.fetch = lambda url, refresh, parse: []
+saved = (gen.check_page, gen.check_item_page, gen.link_items, gen.apply_favor)
+passed_on, asked = [], []
 gen.check_page = gen.check_item_page = lambda *a: None
 gen.link_items = lambda *a, **kw: passed_on.append(("items", a[-1] if len(a) > 6 else kw.get("teaches"))) or (0, 0, 0)
 gen.apply_favor = lambda *a, **kw: passed_on.append(("favor", a[3] if len(a) > 3 else kw.get("teaches"))) or (0, [])
 saved_overrides = gen.ITEM_OVERRIDES
 gen.ITEM_OVERRIDES = {}
 try:
-    gen.build(False, lambda m: None, favor=[], teaches={1: 2})
+    gen.build(lambda m: None, favor=[], teaches={1: 2},
+              page=lambda url, lv: asked.append((url, lv)) or ([], "2026-12-10"))
 finally:
-    gen.fetch, gen.check_page, gen.check_item_page, gen.link_items, gen.apply_favor = saved
+    gen.check_page, gen.check_item_page, gen.link_items, gen.apply_favor = saved
     gen.ITEM_OVERRIDES = saved_overrides
 check("build() hands the client's links to each listing and the Favor page",
       len(passed_on) == len(gen.RECIPE_ITEM_PAGES) + 1 and all(t == {1: 2} for _, t in passed_on), repr(passed_on))
+# #664: every page comes from the store, under the URL the saved page carries.
+check("build() reads each spell listing's spells from the store",
+      [(gen.BASE + "/spells/" + p, "spells") for p, _ in gen.PROFESSIONS] == asked[:len(gen.PROFESSIONS)],
+      repr(asked[:3]))
+check("  and each recipe-item listing's items, at its /items/recipes/ URL",
+      asked[len(gen.PROFESSIONS):] == [(gen.BASE + "/items/recipes/" + gen.RECIPE_ITEM_SLUGS[s], "items")
+                                       for s, _ in gen.RECIPE_ITEM_PAGES], repr(asked[len(gen.PROFESSIONS):]))
+check("  a slug for every listing", sorted(gen.RECIPE_ITEM_SLUGS) == sorted(s for s, _ in gen.RECIPE_ITEM_PAGES))
+check("  each the listing's own profession",
+      all(gen.RECIPE_ITEM_SLUGS[s].replace("-", " ").title() == gen.PROFESSION_NAMES[line]
+          for s, line in gen.RECIPE_ITEM_PAGES),
+      repr([(s, gen.RECIPE_ITEM_SLUGS[s], gen.PROFESSION_NAMES[line]) for s, line in gen.RECIPE_ITEM_PAGES]))
+check("nothing in the generator reaches the network",
+      not any(n in open(os.path.join(HERE, "..", "Tools", "RecipeData", "gen-recipes.py"), encoding="utf-8").read()
+              for n in ("urllib", "urlopen", "requests.")))
+
+# store_page: whole rows, the date the page was saved, and a cut-short listing refused.
+def store_run(res):
+    def run(argv, **kw):
+        called.append(argv)
+        return Done(json.dumps({"ok": True, "results": [res]}))
+    return run
+rows_full = [{"id": 1, "envChange": {"status": "new"}}]
+got = gen.store_page("https://x/spells/a", "spells", "tool.py",
+                     store_run({"rows": rows_full, "observed_at": "2026-12-10T18:05:46Z", "truncated": False}))
+check("store_page gives the rows and the day the page was saved", got == (rows_full, "2026-12-10"), repr(got))
+check("  asked for whole rows (the change status is in envChange), all of them",
+      "--full" in called[-1] and "--limit" in called[-1] and "spells" in called[-1], repr(called[-1]))
+check("a listing the store cut short is an error",
+      raises(lambda: gen.store_page("https://x/a", "spells", "tool.py",
+                                    store_run({"rows": rows_full, "truncated": True}))))
+check("a page never ingested names its URL",
+      "https://x/never" in (error_of(lambda: gen.store_page("https://x/never", "spells", "tool.py",
+                                                            store_run({"error": "no ingested listview"}))) or ""))
+
+# client_gaps (#664): the client's crafting spells against the pages.
+gclient = {"crafting": {1, 2, 3, 4, 5}, "season": {2}}
+check("a crafting spell the pages miss is a gap",
+      gen.client_gaps({1: {}}, gclient, never={3}) == ([4, 5], []),
+      repr(gen.client_gaps({1: {}}, gclient, never={3})))
+check("  Season of Discovery and never-shipped ones are not",
+      gen.client_gaps({1: {}, 4: {}, 5: {}}, gclient, never={3}) == ([], []))
+check("a never-shipped entry the pages now list is stale",
+      gen.client_gaps({1: {}, 3: {}, 4: {}, 5: {}}, gclient, never={3}) == ([], [3]))
+abil = [{"Spell": "10", "SkillLine": "171"}, {"Spell": "11", "SkillLine": "2942"},
+        {"Spell": "12", "SkillLine": "755"}, {"Spell": "13", "SkillLine": "171"}]
+check("crafting_spells: a profession's spells with reagents, sub-lines included",
+      gen.crafting_spells(abil, {2942: 129}, {10: [[1, 1]], 11: [[1, 1]], 12: [[1, 1]]}) == {10, 11})
+check("  none at all is an error", raises(lambda: gen.crafting_spells(abil, {}, {})))
+check("every NEVER_SHIPPED spell is an int", all(isinstance(s, int) for s in gen.NEVER_SHIPPED))
 
 # ---------------------------------------------------------------------------
 # The human-readable reference (C:\Projects\WoW\References\Forever\recipes, like the consumables list)
