@@ -1288,22 +1288,27 @@ saved again on 2026-12-10). The generator's copies of Wowhead's 21 listing pages
 2026-09-29, so a recipe Forever added since never reached the data: *Enchant Boots - Speed*
 (1328948, in SkillLineAbility since 70790) and *Centaur Hoofwarmers* (1294289). Saved again
 (through the owner's browser: the shared Wowhead tool never requests an HTML page) and read from
-that tool's store, they gave `2180 recipes: 2 added, 33 removed, 706 changed`:
+that tool's store, they gave `2185 recipes: 2 added, 28 removed, 707 changed`:
 - **Added:** the two above.
-- **Removed:** 28 unreleased "Adaptive" armour and engineering recipes (1252979-1253006) and
+- **Removed:** 27 unreleased recipes, the "Adaptive" armour sets and three engineering devices (1252979-1253006), and
   *Disorienting Smog Potion* (1251750), none of which the client has (no SkillLineAbility row,
-  no reagents); and five Season of Discovery recipes filed outside its category (Phoenix
-  Bindings 428424, Invoker's Cord and Mantle, Dense Runecloth Bandage 470349, Smelt
-  Obsidian-Infused Thorium Bar 1213638), which Wowhead now leaves out.
+  no reagents).
+- **Kept although the pages dropped them:** five Season of Discovery recipes filed outside its
+  category (Phoenix Bindings 428424, Invoker's Cord 435841 and Mantle 435848, Dense Runecloth
+  Bandage 470349, Smelt Obsidian-Infused Thorium Bar 1213638). Characters on Forever know
+  Invoker's Cord and Mantle (Battle.net's known_recipes, Parse Partout's guild pack, review of
+  #665), so a recipe missing from Wowhead's pages is not proof that it never shipped. The
+  generator's `KEEP` holds their old records, and the client's tables fill in the rest: the rows
+  are main's, plus the smelting plan (234278) the client says teaches 1213638.
 - **Changed:** Wowhead's own fields: sources on about 300 recipes that had none, and 291
   trainer recipes' `learnedat` (247 lower, 44 higher; still capped at the client's yellow), so
-  their colours too; 38 recipe items newly linked. The reagents are the client's, as before;
+  their colours too; 38 recipe items newly linked, and the plan for 1213638 (below). The reagents are the client's, as before;
   Wowhead's now differ on 191 of them, logged and ignored.
 
 Every crafting spell the client has with reagents (SkillLineAbility on a profession's line,
 SpellReagents) is now one of three: a recipe on the pages, a Season of Discovery recipe, or one
-of 34 the generator names in `NEVER_SHIPPED` (Classic's Stormcloth set, Ironforge Chain, Goblin
-Radio, Onyxia Scale Breastplate..., a TBC bandage, and the five SoD ones above). Any other stops
+of the 29 the generator names in `NEVER_SHIPPED` (Classic's Stormcloth set, Ironforge Chain, Goblin
+Radio, Onyxia Scale Breastplate..., and a TBC bandage). Any other stops
 the run, so a new Forever recipe shows up at the build that adds it, not when someone next
 saves the pages.
 

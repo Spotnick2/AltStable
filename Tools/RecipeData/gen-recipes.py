@@ -29,7 +29,9 @@ the old copies missed recipes Forever added since, Enchant Boots - Speed).
 
 A new recipe can't go unnoticed until the next save (#664): every run compares
 the client's crafting spells with the pages (client_gaps, below) and stops on one
-the pages lack that NEVER_SHIPPED doesn't name.
+the pages lack that NEVER_SHIPPED doesn't name. The reverse holds too: a recipe
+the pages drop is not proof it never shipped (characters on Forever know Invoker's
+Cord, which the 2026-12-10 pages left out), so KEEP holds such recipes' old records.
 
 What the pages contain, measured 2026-09-29:
   * /forever/spells/professions/<slug> and /forever/spells/secondary-skills/<slug>
@@ -838,13 +840,49 @@ NEVER_SHIPPED = frozenset([
     19106,      # Onyxia Scale Breastplate
     22430,      # Refined Scale of Onyxia
     30021,      # Crystal Infused Bandage (TBC)
-    # Season of Discovery's, filed outside its "SEASON OF DISCOVERY" category
-    428424,     # Phoenix Bindings
-    435841,     # Invoker's Cord
-    435848,     # Invoker's Mantle
-    470349,     # Dense Runecloth Bandage
-    1213638,    # Smelt Obsidian-Infused Thorium Bar
 ])
+
+# Recipes Forever has that Wowhead's pages dropped (#665 review): the 2026-12-10
+# pages left out five Season of Discovery recipes the 2026-09-29 ones listed, and
+# two of them are known by characters on Forever (Battle.net's known_recipes:
+# Invoker's Cord, Invoker's Mantle). So a missing page row is no evidence: these
+# keep their 2026-09-29 record (line, product, Wowhead source codes, learnedat,
+# Wowhead's change status),
+# and the client's tables fill in the rest as for any recipe. The other three
+# have no evidence either way and stay as they were. One the pages list again is
+# an error: take it out.
+KEEP = {
+    428424: {"name": "Phoenix Bindings", "status": "unchanged", "skill": [197], "learn": 125, "makes": 210781, "src": [5]},
+    435841: {"name": "Invoker's Cord", "status": "unchanged", "skill": [197], "learn": 150, "makes": 215366, "src": [5]},
+    435848: {"name": "Invoker's Mantle", "status": "unchanged", "skill": [197], "learn": 150, "makes": 215365, "src": [2, 5]},
+    470349: {"name": "Dense Runecloth Bandage", "status": "unchanged", "skill": [129], "learn": 300, "makes": 232433, "src": [5]},
+    1213638: {"name": "Smelt Obsidian-Infused Thorium Bar", "status": "unchanged", "skill": [186], "learn": 315},
+}
+
+
+def add_kept(recipes, names, meta, keep=KEEP):
+    """Adds each KEEP recipe the pages don't list, in place; returns their IDs."""
+    back = sorted(set(keep) & set(recipes))
+    if back:
+        raise DataError("KEEP names %s, which the pages list again: take them out" % back)
+    for sid in sorted(keep):
+        rec = keep[sid]
+        recipes[sid] = {k: (list(v) if isinstance(v, list) else v) for k, v in rec.items() if k not in ("name", "status")}
+        names[sid] = rec["name"]
+        if meta is not None:
+            meta[sid] = {"name": rec["name"], "profession": PROFESSION_NAMES[rec["skill"][0]], "status": rec.get("status", "")}
+    return sorted(keep)
+
+
+def link_kept(recipes, kept, teaches):
+    """A kept recipe no listing linked an item to gets the client's: every item
+    that teaches it (ItemEffect's learn trigger)."""
+    for sid in kept:
+        r = recipes.get(sid)
+        if r is not None and not r.get("items"):
+            items = sorted(item for item, spell in (teaches or {}).items() if spell == sid)
+            if items:
+                r["items"] = items
 
 
 def client_gaps(recipes, client, never=NEVER_SHIPPED):
@@ -1287,6 +1325,8 @@ def build(log, meta=None, favor=None, teaches=None, page=store_page):
                         "status": (rec.get("envChange") or {}).get("status") or "",
                     })
         log("%-30s %4d rows, %4d recipes (saved %s)" % (path, len(records), kept, saved))
+    kept_ids = add_kept(recipes, names, meta, KEEP)
+    log("%-30s %4d recipes no page lists: %s" % ("KEEP", len(kept_ids), ", ".join(map(str, kept_ids))))
 
     seen_items = set()
     for subclass, skill_line in RECIPE_ITEM_PAGES:
@@ -1309,6 +1349,7 @@ def build(log, meta=None, favor=None, teaches=None, page=store_page):
     stale = sorted(set(ITEM_OVERRIDES) - seen_items)
     if stale:
         raise DataError("ITEM_OVERRIDES names items no listing has any more: %s" % stale)
+    link_kept(recipes, kept_ids, teaches)
     return recipes
 
 

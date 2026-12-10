@@ -779,6 +779,30 @@ check("the shipped data has Enchant Boots - Speed and Centaur Hoofwarmers (#664)
       {1328948, 1294289} <= set(shipped))
 check("  and no never-shipped Classic recipe", not (gen.NEVER_SHIPPED & set(shipped)),
       repr(sorted(gen.NEVER_SHIPPED & set(shipped))))
+# Review of #665: characters on Forever know Invoker's Cord and Mantle, which the
+# 2026-12-10 pages dropped. They stay, as main had them.
+check("the shipped Invoker's Cord is main's row (KEEP)",
+      shipped.get(435841) == "{skill={197},learn=150,colors={150,170,185,200},makes=215366,src={5},"
+                             "items={215369},reagents={4305,3,1210,1,2321,1,4340,1}}", shipped.get(435841))
+check("  and so is the Mantle", "items={215370}" in shipped.get(435848, ""), shipped.get(435848))
+check("KEEP and NEVER_SHIPPED never share a spell", not (set(gen.KEEP) & gen.NEVER_SHIPPED))
+
+# add_kept / link_kept
+krec, knames, kmeta = {1: {"skill": [197]}}, {}, {}
+kkeep = {7: {"name": "Kept Cord", "status": "unchanged", "skill": [197], "learn": 150, "src": [2, 5]}}
+check("add_kept adds a kept recipe the pages lack, names and all",
+      gen.add_kept(krec, knames, kmeta, kkeep) == [7] and krec[7] == {"skill": [197], "learn": 150, "src": [2, 5]}
+      and knames[7] == "Kept Cord" and kmeta[7] == {"name": "Kept Cord", "profession": "Tailoring",
+                                                     "status": "unchanged"}, repr((krec, kmeta)))
+krec[7]["src"].append(9)
+check("  as a copy (a run can't change KEEP)", kkeep[7]["src"] == [2, 5])
+check("a kept recipe the pages list again is an error",
+      "7" in (error_of(lambda: gen.add_kept({7: {}}, {}, None, kkeep)) or ""))
+lrec = {7: {"skill": [197]}, 8: {"skill": [197], "items": [5]}}
+gen.link_kept(lrec, [7, 8], {100: 7, 101: 7, 102: 8, 103: 9})
+check("link_kept gives a kept recipe every item the client says teaches it",
+      lrec[7].get("items") == [100, 101], repr(lrec))
+check("  and leaves one a listing linked alone", lrec[8]["items"] == [5], repr(lrec))
 check("the shipped Runecloth Bag is learned at its pattern's 215, not Classic's 260 (#632)",
       shipped.get(18405, "").startswith("{skill={197},learn=215,colors={215,230,245,260},"), shipped.get(18405))
 check("the shipped Guardian Belt has its pattern, and its 145 (Codex review of #634)",
@@ -916,14 +940,16 @@ gen.apply_favor = lambda *a, **kw: passed_on.append(("favor", a[3] if len(a) > 3
 saved_overrides = gen.ITEM_OVERRIDES
 gen.ITEM_OVERRIDES = {}
 try:
-    gen.build(lambda m: None, favor=[], teaches={1: 2},
+    built = gen.build(lambda m: None, favor=[], teaches={1: 2, 999: 435841},
               page=lambda url, lv: asked.append((url, lv)) or ([], "2026-12-10"))
 finally:
     gen.check_page, gen.check_item_page, gen.link_items, gen.apply_favor = saved
     gen.ITEM_OVERRIDES = saved_overrides
 check("build() hands the client's links to each listing and the Favor page",
-      len(passed_on) == len(gen.RECIPE_ITEM_PAGES) + 1 and all(t == {1: 2} for _, t in passed_on), repr(passed_on))
+      len(passed_on) == len(gen.RECIPE_ITEM_PAGES) + 1 and all(t == {1: 2, 999: 435841} for _, t in passed_on), repr(passed_on))
 # #664: every page comes from the store, under the URL the saved page carries.
+check("build() adds the KEEP recipes no page lists, with the client's items",
+      set(gen.KEEP) <= set(built) and built[435841].get("items") == [999], repr(built.get(435841)))
 check("build() reads each spell listing's spells from the store",
       [(gen.BASE + "/spells/" + p, "spells") for p, _ in gen.PROFESSIONS] == asked[:len(gen.PROFESSIONS)],
       repr(asked[:3]))
