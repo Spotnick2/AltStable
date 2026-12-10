@@ -35,6 +35,7 @@ dofile("Config.lua")
 dofile("tests/libglass.lua"); LoadGlass("AltStable")
 dofile("Skin.lua")
 dofile("Plugins/Instances/AltStableInstances.lua")
+dofile("Plugins/Instances/Performance.lua")   -- as the .toc loads it (#661)
 WoW.flushTimers()
 
 local plugin

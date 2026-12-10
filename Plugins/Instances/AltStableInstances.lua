@@ -28,6 +28,9 @@
 -- The `listed` names in RAIDS (from the achievements) only feed the raid
 -- name's tooltip, which says who is in the raid and nothing about who is dead.
 --
+-- The title line switches to a second view, Performance (#661): each alt's
+-- Warcraft Logs rankings, drawn by Performance.lua on this same panel.
+--
 -- LoadOnDemand: registers on PLAYER_LOGIN, or immediately if enabled mid-session.
 ------------------------------------------------------------
 
@@ -36,6 +39,9 @@ local AT_SI = {
     headers = {}, rowLabels = {}, resetCells = {}, cells = {}, bands = {},
     vlines = {}, cvlines = {}, hlines = {}, groups = {},
 }
+-- Performance.lua (#661), loaded after this file, draws the Warcraft Logs view
+-- on the same panel and reaches the raid list and the art through here.
+if AltStable then AltStable.RaidsPlugin = AT_SI end
 
 local NAME_COL_W  = 190   -- left (frozen) column: landmark thumbnail + raid name
 local RESET_COL_W = 92     -- (frozen) reset day/time column
@@ -57,9 +63,12 @@ local MAX_FRAME_H = 880    -- don't grow the window past this; collapse to manag
 
 -- Frozen widgets live on `panel`; the character columns (headers, cells, their
 -- vertical grid lines) live on `colChild` inside the horizontally-scrolling
--- `colScroll`, so Raid + Reset stay put while many alts scroll.
-local panel, colScroll, colChild, hbar
-local titleFS, emptyFS, raidHdr, resetHdr, headerBG, headerSep, statsBar, statsFS
+-- `colScroll`, so Raid + Reset stay put while many alts scroll. Everything the
+-- lockout grid draws is on `lockView`, which the Performance view hides (#661);
+-- the switch and the footer are on `panel`, shared by both.
+local panel, lockView, colScroll, colChild, hbar
+local emptyFS, raidHdr, resetHdr, headerBG, headerSep, statsBar, statsFS
+local switchBtns = {}
 
 -- Thumbnail cover-crop. The shipped art is 512x256 with the (aspect-preserved)
 -- image in the top two thirds and black padding below (see Media/Raids/README.md).
@@ -519,7 +528,7 @@ end
 local function getRowLabel(j)
     local fs = AT_SI.rowLabels[j]
     if not fs then
-        fs = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        fs = lockView:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         fs:SetJustifyH("LEFT")
         fs:SetWidth(NAME_COL_W - 14)
         AT_SI.rowLabels[j] = fs
@@ -531,7 +540,7 @@ end
 local function getResetCell(j)
     local rc = AT_SI.resetCells[j]
     if not rc then
-        rc = CreateFrame("Frame", nil, panel)
+        rc = CreateFrame("Frame", nil, lockView)
         rc:SetSize(RESET_COL_W, ROW_H - ROW_GAP)
         rc.text = rc:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         rc.text:SetPoint("LEFT", 6, 0)
@@ -557,7 +566,7 @@ end
 local function getGroup(i)
     local gh = AT_SI.groups[i]
     if not gh then
-        gh = CreateFrame("Button", nil, panel)
+        gh = CreateFrame("Button", nil, lockView)
         gh.bg = gh:CreateTexture(nil, "BACKGROUND")
         gh.bg:SetAllPoints(gh)
         gh.icon = gh:CreateTexture(nil, "ARTWORK")
@@ -604,11 +613,11 @@ local function getBand(j)
     local b = AT_SI.bands[j]
     if not b then
         b = {}
-        b.row   = panel:CreateTexture(nil, "BACKGROUND", nil, 1)
-        b.art   = panel:CreateTexture(nil, "BORDER", nil, 0)
-        b.shade = panel:CreateTexture(nil, "BORDER", nil, 1)
+        b.row   = lockView:CreateTexture(nil, "BACKGROUND", nil, 1)
+        b.art   = lockView:CreateTexture(nil, "BORDER", nil, 0)
+        b.shade = lockView:CreateTexture(nil, "BORDER", nil, 1)
         -- Hovering the raid's name lists its bosses (owner's call).
-        b.hit = CreateFrame("Frame", nil, panel)
+        b.hit = CreateFrame("Frame", nil, lockView)
         b.hit:EnableMouse(true)
         b.hit:SetScript("OnEnter", function(self)
             local raid = self.raid
@@ -631,7 +640,7 @@ end
 local function getVLine(i)
     local t = AT_SI.vlines[i]
     if not t then
-        t = panel:CreateTexture(nil, "ARTWORK")
+        t = lockView:CreateTexture(nil, "ARTWORK")
         t:SetColorTexture(0, 0, 0, 0.40)
         t:SetWidth(1)
         AT_SI.vlines[i] = t
@@ -642,7 +651,7 @@ end
 local function getHLine(i)
     local t = AT_SI.hlines[i]
     if not t then
-        t = panel:CreateTexture(nil, "ARTWORK")
+        t = lockView:CreateTexture(nil, "ARTWORK")
         t:SetColorTexture(0, 0, 0, 0.40)
         t:SetHeight(1)
         AT_SI.hlines[i] = t
@@ -768,9 +777,103 @@ function AT_SI.RequestRefresh()
     end)
 end
 
+------------------------------------------------------------
+-- The view switch: Lockouts | Performance (#661)
+------------------------------------------------------------
+
+-- The view shown, saved between sessions. Performance only while its file
+-- loaded: a missing one leaves the lockouts, never an empty panel.
+function AT_SI.View()
+    local v = AltStableConfig and AltStableConfig.raidsView
+    if v == "performance" and AT_SI.Perf then return "performance" end
+    return "lockouts"
+end
+
+function AT_SI.SetView(id)
+    AltStableConfig = AltStableConfig or {}
+    AltStableConfig.raidsView = (id == "performance") and "performance" or nil
+    AT_SI.Refresh()
+end
+
+local SWITCH = {
+    { id = "lockouts",    text = "Lockouts" },
+    { id = "performance", text = "Performance" },
+}
+
+-- The two words on the title line, the shown one gold and underlined.
+local function PaintSwitch()
+    local view, C = AT_SI.View(), AltStable.C
+    for _, b in ipairs(switchBtns) do
+        local on = (b.view == view)
+        local c = on and C.ACCENT or (b.hover and C.TEXT_BRIGHT or C.TEXT_DIM)
+        b.label:SetTextColor(c[1], c[2], c[3])
+        if on then b.line:Show() else b.line:Hide() end
+        b:SetShown(AT_SI.Perf ~= nil)
+    end
+end
+
+local function BuildSwitch()
+    local x = PAD_X
+    for i, s in ipairs(SWITCH) do
+        local b = CreateFrame("Button", nil, panel)
+        b.view = s.id
+        b.label = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        b.label:SetPoint("LEFT", b, "LEFT", 0, 1)
+        b.label:SetText(s.text)
+        b:SetSize((b.label:GetStringWidth() or 60) + 4, TITLE_H - 2)
+        b:SetPoint("TOPLEFT", panel, "TOPLEFT", x, -PAD_Y + 4)
+        b.line = b:CreateTexture(nil, "ARTWORK")
+        b.line:SetHeight(1)
+        b.line:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 0, 0)
+        b.line:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -4, 0)
+        b.line:SetColorTexture(unpack(AltStable.C.ACCENT))
+        b:SetScript("OnClick", function(self)
+            if AT_SI.View() ~= self.view then AT_SI.SetView(self.view) end
+        end)
+        b:SetScript("OnEnter", function(self) self.hover = true; PaintSwitch() end)
+        b:SetScript("OnLeave", function(self) self.hover = nil; PaintSwitch() end)
+        switchBtns[i] = b
+        x = x + b:GetWidth() + 14
+    end
+    -- The bar between the two words.
+    local bar = panel:CreateTexture(nil, "ARTWORK")
+    bar:SetSize(1, 12)
+    bar:SetColorTexture(1, 1, 1, 0.25)
+    bar:SetPoint("LEFT", switchBtns[1], "RIGHT", 3, 1)
+    AT_SI._switchBar = bar
+end
+
+-- Size the shared window to a view's content (plugins own their sizing).
+-- gridW is the grid's width from its left edge; bodyH is everything between
+-- the column header and the footer. Either view's footer text is in statsFS.
+local function SizeWindow(gridW, bodyH)
+    local f = _G["AltStableSheet"]
+    if not (f and AT_SI._sidebarW) then return end
+    local leftBase = ((AltStable.LAYOUT and AltStable.LAYOUT.SIDEBAR_WIDTH) or AT_SI._sidebarW) + 1 + PAD_X
+    local wGrid    = leftBase + gridW + 12
+    local wFooter  = leftBase + (statsFS:GetStringWidth() or 0) + PAD_X + 6
+    local w = math.max(wGrid, wFooter, 560)
+    local h = (AT_SI._titleH or 30) + (PAD_Y + TITLE_H + HEADER_H) + bodyH + STATS_H + 8
+    local sidebarMin = (AT_SI._titleH or 30)
+            + (AltStable.GetSidebarRequiredHeight and AltStable.GetSidebarRequiredHeight() or 0)
+    if h < sidebarMin then h = sidebarMin end
+    if h > MAX_FRAME_H then h = MAX_FRAME_H end
+    -- Through the sheet's request (#150), which remembers it, clamps it to
+    -- the display, and leaves a maximized window maximized.
+    if AltStable.RequestWindowSize then AltStable.RequestWindowSize(w, h) else f:SetSize(w, h) end
+end
+
 function AT_SI.Refresh()
     if not panel or not panel:IsShown() then return end
     AT_SI.dirty = nil
+    PaintSwitch()
+    if AT_SI.View() == "performance" then
+        lockView:Hide()
+        AT_SI.Perf.Refresh()
+        return
+    end
+    if AT_SI.Perf then AT_SI.Perf.Hide() end
+    lockView:Show()
 
     local allChars, lookup = gather()
     ScheduleExpiryRefresh(lookup)
@@ -1026,27 +1129,13 @@ function AT_SI.Refresh()
         :format(activeSaves, defeated, #allChars, shownNote))
     statsBar:Show()
 
-    -- Size the shared window to our content (plugins own their sizing). Width fits
-    -- the frozen columns + the (capped) character viewport; extra alts scroll.
-    local f = _G["AltStableSheet"]
-    if f and AT_SI._sidebarW then
-        local leftBase = ((AltStable.LAYOUT and AltStable.LAYOUT.SIDEBAR_WIDTH) or AT_SI._sidebarW) + 1 + PAD_X
-        -- With no columns, the word where they will go needs its room too
-        -- (review of #223: it ran past the window's edge).
-        local emptyW   = emptyFS:IsShown() and ((emptyFS:GetStringWidth() or 0) + 20) or 0
-        local wGrid    = leftBase + (NAME_COL_W + RESET_COL_W + math.max(viewportW, emptyW)) + 12
-        local wFooter  = leftBase + (statsFS:GetStringWidth() or 0) + PAD_X + 6
-        local w = math.max(wGrid, wFooter, 560)
-        local h = (AT_SI._titleH or 30) + (PAD_Y + TITLE_H + HEADER_H) + contentH
-                + (maxScroll > 0 and HBAR_H or 0) + STATS_H + 8
-        local sidebarMin = (AT_SI._titleH or 30)
-                + (AltStable.GetSidebarRequiredHeight and AltStable.GetSidebarRequiredHeight() or 0)
-        if h < sidebarMin then h = sidebarMin end
-        if h > MAX_FRAME_H then h = MAX_FRAME_H end
-        -- Through the sheet's request (#150), which remembers it, clamps it to
-        -- the display, and leaves a maximized window maximized.
-        if AltStable.RequestWindowSize then AltStable.RequestWindowSize(w, h) else f:SetSize(w, h) end
-    end
+    -- Size the shared window to our content. Width fits the frozen columns +
+    -- the (capped) character viewport; extra alts scroll. With no columns, the
+    -- word where they will go needs its room too (review of #223: it ran past
+    -- the window's edge).
+    local emptyW = emptyFS:IsShown() and ((emptyFS:GetStringWidth() or 0) + 20) or 0
+    SizeWindow(NAME_COL_W + RESET_COL_W + math.max(viewportW, emptyW),
+               contentH + (maxScroll > 0 and HBAR_H or 0))
 end
 
 ------------------------------------------------------------
@@ -1079,10 +1168,13 @@ function AT_SI.ApplyTheme()
     end
     if AT_SI._headerSep then AT_SI._headerSep:SetColorTexture(unpack(C.ACCENT)) end
     if AT_SI._footSep   then AT_SI._footSep:SetColorTexture(unpack(C.ACCENT))   end
-    for _, fs in ipairs({ titleFS, raidHdr, resetHdr, statsFS }) do
+    for _, fs in ipairs({ raidHdr, resetHdr, statsFS }) do
         if fs then fs:SetTextColor(unpack(C.TEXT_BRIGHT)) end
     end
     if emptyFS then emptyFS:SetTextColor(unpack(C.TEXT_DIM)) end
+    for _, b in ipairs(switchBtns) do b.line:SetColorTexture(unpack(C.ACCENT)) end
+    if #switchBtns > 0 then PaintSwitch() end
+    if AT_SI.Perf and AT_SI.Perf.ApplyTheme then AT_SI.Perf.ApplyTheme() end
 end
 
 local function BuildPanel(mainFrame)
@@ -1105,9 +1197,13 @@ local function BuildPanel(mainFrame)
         if AT_SI.isActive and AT_SI.dirty then AT_SI.Refresh() end
     end)
 
+    -- The lockout grid's own layer (#661): the Performance view hides it whole.
+    lockView = CreateFrame("Frame", nil, panel)
+    lockView:SetAllPoints(panel)
+
     -- Horizontally-scrolling viewport for the character columns (Raid + Reset stay
     -- frozen on the panel). colChild holds the char headers/cells/grid lines.
-    colScroll = CreateFrame("ScrollFrame", nil, panel)
+    colScroll = CreateFrame("ScrollFrame", nil, lockView)
     colChild  = CreateFrame("Frame", nil, colScroll)
     colChild:SetSize(1, 1)
     colScroll:SetScrollChild(colChild)
@@ -1117,7 +1213,7 @@ local function BuildPanel(mainFrame)
     end)
     colScroll:Hide()
 
-    hbar = CreateFrame("Slider", nil, panel)
+    hbar = CreateFrame("Slider", nil, lockView)
     hbar:SetOrientation("HORIZONTAL")
     hbar:SetHeight(HBAR_H)
     hbar:SetValueStep(1)
@@ -1133,25 +1229,23 @@ local function BuildPanel(mainFrame)
     end)
     hbar:Hide()
 
-    titleFS = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    titleFS:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X, -PAD_Y + 2)
-    titleFS:SetText("Raid Lockouts")
+    -- The title line is the view switch: Lockouts | Performance (#661).
+    BuildSwitch()
 
-
-    headerBG = panel:CreateTexture(nil, "BACKGROUND", nil, 2)
+    headerBG = lockView:CreateTexture(nil, "BACKGROUND", nil, 2)
     headerBG:Hide()
-    headerSep = panel:CreateTexture(nil, "ARTWORK")
+    headerSep = lockView:CreateTexture(nil, "ARTWORK")
     headerSep:SetHeight(1)
 
     headerSep:Hide()
 
-    raidHdr = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    raidHdr = lockView:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     raidHdr:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X + 8, -(PAD_Y + TITLE_H + 5))
     raidHdr:SetText("Raid")
 
     raidHdr:Hide()
 
-    resetHdr = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    resetHdr = lockView:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     resetHdr:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X + NAME_COL_W + 6, -(PAD_Y + TITLE_H + 5))
     resetHdr:SetText("Reset")
 
@@ -1174,7 +1268,7 @@ local function BuildPanel(mainFrame)
 
     statsBar:Hide()
 
-    emptyFS = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    emptyFS = lockView:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     emptyFS:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X, -(PAD_Y + TITLE_H + 6))
     emptyFS:SetText("No raid lockouts on any tracked character.")
 
@@ -1201,6 +1295,19 @@ local function HookRefresh()
     AT_SI._refreshHooked = true
 end
 
+-- What Performance.lua (#661) shares with this file: one raid list, one art
+-- crop, one window rule.
+AT_SI.RAIDS, AT_SI.matchRaid, AT_SI.headerNames = RAIDS, matchRaid, headerNames
+AT_SI.LoadTexture, AT_SI.fitBand, AT_SI.SizeWindow = LoadTexture, fitBand, SizeWindow
+AT_SI.LAYOUT = {
+    NAME_COL_W = NAME_COL_W, COL_W = COL_W, HEADER_H = HEADER_H, ROW_H = ROW_H,
+    ROW_GAP = ROW_GAP, PAD_X = PAD_X, PAD_Y = PAD_Y, TITLE_H = TITLE_H, HBAR_H = HBAR_H,
+    STATS_H = STATS_H,
+    MAX_COLS = MAX_COLS, MAX_VIEW_COLS = MAX_VIEW_COLS,
+}
+AT_SI.Panel = function() return panel end
+AT_SI.Footer = function() return statsBar, statsFS end
+
 function AT_SI.Activate(mainFrame)
     BuildPanel(mainFrame)
     HookRefresh()
@@ -1221,6 +1328,7 @@ end
 function AT_SI.Deactivate(mainFrame)
     AT_SI.isActive = false
     AT_SI.dirty = nil   -- Activate draws afresh
+    if AT_SI.Perf then AT_SI.Perf.Hide() end   -- coming back is "opening" it again
     if panel then panel:Hide() end
     if mainFrame.bodyScroll   then mainFrame.bodyScroll:Show()   end
     if mainFrame.frozenScroll then mainFrame.frozenScroll:Show() end
@@ -1270,6 +1378,8 @@ function AT_SI._Bootstrap()
             footerTotals = footerTotals,
             raidBossList = raidBossList, bossNames = bossNames,
             EmptyText = function() return emptyFS and emptyFS:IsShown() and emptyFS:GetText() or nil end,
+            Switch   = function() return switchBtns end,
+            LockView = function() return lockView end,
         },
     })
 end

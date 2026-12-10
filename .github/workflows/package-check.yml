@@ -180,6 +180,7 @@ jobs:
                    AltStableWarband/AltStableWarband.lua \
                    AltStableInstances/AltStableInstances.toc \
                    AltStableInstances/AltStableInstances.lua \
+                   AltStableInstances/Performance.lua \
                    AltStableRoster/AltStableRoster.toc \
                    AltStableRoster/AltStableRoster.lua \
                    AltStableProfessions/AltStableProfessions.toc \

@@ -5,8 +5,9 @@ Warcraft Logs, and what the Raids plugin (`Plugins/Instances`) reads to draw the
 (AltStable#661, Spotnick2/AltStableCompanion#109). **Change a field here and you
 change what both sides parse: bump `version`.**
 
-**Status: draft, version 1.** Nothing writes or reads it yet. The parts marked
-*open* wait for Forever's first logs (raids opened 2026-12-09).
+**Status: version 1.** The Raids plugin reads it (`Plugins/Instances/Performance.lua`,
+#661); the Companion's writer is Companion#109. The parts marked *open* wait for
+Forever's first logs (raids opened 2026-12-09).
 
 ```
 outside     the Companion asks Warcraft Logs' v2 API for each alt's zone rankings
@@ -65,7 +66,7 @@ AltStableLogsData = {
             canonicalID = 123456,            -- optional: differs after a rename or transfer
             borrowed = true,                 -- optional: the override points at someone else (testing)
             zones = {
-                [3005] = {                   -- Warcraft Logs zone id
+                [3002] = {                   -- Warcraft Logs zone id
                     zone = "Hyjal Summit",   -- Warcraft Logs' zone name
                     difficulty = 3, size = 20, partition = 1,   -- optional: as Warcraft Logs answered
                     auto = "hps",            -- optional: the metric "Automatic" shows here (below)
@@ -191,10 +192,10 @@ colour bands are the plugin's business, not the file's.
 - Unknown fields are ignored, so the Companion can add one without a version bump.
 - A field of the wrong type is treated as missing.
 - Matching a zone to one of the plugin's raids (*open*): by Warcraft Logs zone id,
-  through a small table in the plugin, filled once Forever's zones have ids
-  (`worldData { expansions { zones { … } } }`, the Companion's Test button: a bare
-  `worldData { zones }` lists only 3001-3003). Until then, by zone name, and only
-  when exactly one zone in the file has that name. Forever has several zones with
+  through a small table in the plugin (`P.ZONE_IDS`). It holds the live set measured
+  on 2026-12-09: `3001`-`3003`, below. A zone id not in it is matched by zone name,
+  and only when exactly one zone id in the file has that name, known ids included.
+  A name match never takes a raid an id match already has. Forever has several zones with
   the same name (an older set, the live set, "Complete Raid" zones). If a name
   matches more than one, that raid stays empty rather than showing a guess. The
   Companion writes only the live set, so this shouldn't happen, but the reader doesn't rely on it.
@@ -221,14 +222,29 @@ The details are in AltStableCompanion#109.
 - **`wclID` is Warcraft Logs' own number, not the GUID's player number.** The
   Companion looks it up once per GUID and caches it. The per-alt override (a pasted
   URL or id) remains the fallback.
-- **Zones:** expansion `3001` "Forever". `3004` Onyxia, `3005` Hyjal Summit and `3006`
-  Barrow Deeps, all difficulty 3 (Normal) and partition 1 ("Phase 1"). There is an
-  older set with the same names (`3001`-`3003`) and "Complete Raid" zones
-  (`3500`-`3503`). On opening night Hyjal and Barrow Deeps listed no encounters yet,
-  and `zoneRankings` answered "Unable to load rankings data for this zone."
+- **Zones: the live set is `3001`-`3003`** (corrected from opening night, when we
+  guessed `3004`-`3006`). Measured on the first night's three reports:
+  - `3001` Onyxia's Lair: encounter `251084`, 40 players;
+  - `3002` Hyjal Summit: encounters `3337`-`3349`, 20 players;
+  - `3003` Barrow Deeps: encounters `3483`-`3491`, 10 players.
+
+  All three are in expansion `3001` "Forever", difficulty 3 (Normal).
+  - `3004`-`3006` carry the same names with other encounter ids (`301084`, `53337`…, `53483`…) and answer "Unable to load rankings data for this zone."
+  - There are also "Complete Raid" zones (`3500`-`3503`).
+  - The Companion asks for `3001`-`3003`.
+- **The `zoneRankings` answer** (`3001`, a ranked kill, 2026-12-09):
+  - The answer reports `partition: -1`.
+  - `bestPerformanceAverage` and `medianPerformanceAverage` are given. The zone-level `allStars` is an empty list until Warcraft Logs ranks the zone.
+  - Each `rankings[]` entry has:
+    - `encounter { id, name }`, `rankPercent`, `medianPercent`;
+    - `totalKills`, `fastestKill` (ms), `bestAmount`, `spec`;
+    - `allStars { points, possiblePoints, rank, … }`. Its `rank` can be the string `"-"`, which the writer leaves out (numbers only).
+  - Early on, `rankPercent` is `0` with `allStars.total: 0`. Ranks are not computed yet, and the plugin shows what it's given.
+  - In a role the character didn't play, every encounter is listed with `totalKills: 0` and `null` percentages. Per §2, that is "no kills", so no table.
 
 ## Open
 
-- **Which zone ids are live** once kills are ranked, and the per-boss encounter ids.
-  The plugin's zone table is filled from that.
-- **Whether "most kills" picks the right role** for `auto`, on the first real answers.
+- **Whether "most kills" picks the right role** for `auto`, on the first real answers
+  for a character who played more than one role.
+- **The zone-level `allStars`** once Warcraft Logs ranks the zones (an empty list on
+  the first night).
