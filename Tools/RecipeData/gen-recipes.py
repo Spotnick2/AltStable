@@ -104,6 +104,10 @@ Classic's number, and Forever lowered many: Pattern: Runecloth Bag says "Require
 Tailoring (215)", on Wowhead's own tooltip too, while its spell's `learnedat` is
 260. On 1.60.1.71309, 1,095 of 1,588 recipe items asked for less than
 `learnedat`. So the client's tables win where they have the number:
+  * A recipe a character learns by itself (SkillLineAbility AcquireMethod 1:
+    Charred Wolf Meat, Linen Bandage) is learned at its MinSkillLineRank, 1 for
+    all 63 on 1.60.1.71346, whatever Wowhead says (45 for Charred Wolf Meat on
+    the 2026-12-10 pages; Codex review of #665).
   * A recipe an item teaches is learned at the item's ItemSparse
     RequiredSkillRank (the lowest, when two items teach it): the number the game
     checks. The item's RequiredSkill must be the recipe's line or one under it
@@ -509,6 +513,11 @@ def store_page(url, listview, tool=WOWHEAD_TOOL, run=subprocess.run):
         why = res.get("error") if results else doc.get("error")
         raise DataError("%s is not in the Wowhead store (%s): save it from a browser and run "
                         "wowhead.py ingest on it" % (url, why))
+    # Two signals (Codex review of #665): `completeness` "truncated" is Wowhead's
+    # (the page says it has more rows than it carried, or hit its cap), `truncated`
+    # the tool's own --limit slicing.
+    if res.get("completeness") == "truncated":
+        raise DataError("%s: Wowhead's page carries only some of its rows" % url)
     if res.get("truncated"):
         raise DataError("%s: the store's listing was cut short" % url)
     return rows, (res.get("observed_at") or "?")[:10]
@@ -690,6 +699,24 @@ def trivial_ranks(abilities):
     return out
 
 
+AUTO_ACQUIRE = 1   # SkillLineAbility.AcquireMethod: learned by itself at MinSkillLineRank
+
+
+def auto_ranks(abilities):
+    """{spell: [(skill line, rank), ...]} from the SkillLineAbility rows a character
+    learns by itself at that rank (AcquireMethod 1: Charred Wolf Meat, Linen Bandage,
+    at 1; 63 rows on 1.60.1.71346). Wowhead's `learnedat` is wrong for them (45 for
+    Charred Wolf Meat on the 2026-12-10 pages; Codex review of #665). None at all is
+    an error: every starter recipe would quietly keep Wowhead's number."""
+    out = {}
+    for a in abilities:
+        if int(a["AcquireMethod"] or 0) == AUTO_ACQUIRE and int(a["MinSkillLineRank"] or 0) > 0:
+            out.setdefault(int(a["Spell"]), []).append((int(a["SkillLine"] or 0), int(a["MinSkillLineRank"])))
+    if not out:
+        raise DataError("SkillLineAbility has no recipe learned by itself (AcquireMethod %d)" % AUTO_ACQUIRE)
+    return out
+
+
 LEARN_TRIGGER = 6   # ItemEffect.TriggerType: the item teaches its spell
 
 
@@ -764,7 +791,8 @@ def load_client(directory, log, want=None):
     "tool_names"}."""
     build, paths = client_tables(directory, want)
     abilities = _read_csv(paths["skilllineability"], ["Spell", "TradeSkillCategoryID", "SkillLine",
-                                                      "TrivialSkillLineRankLow", "TrivialSkillLineRankHigh"])
+                                                      "TrivialSkillLineRankLow", "TrivialSkillLineRankHigh",
+                                                      "AcquireMethod", "MinSkillLineRank"])
     season = season_spells(abilities,
                            _read_csv(paths["tradeskillcategory"], ["ID", "Name_lang", "ParentTradeSkillCategoryID"]))
     reagents = spell_reagents(_read_csv(paths["spellreagents"],
@@ -776,7 +804,8 @@ def load_client(directory, log, want=None):
     item_ranks = item_skill_ranks(_read_csv(paths["itemsparse"], ["ID", "RequiredSkill", "RequiredSkillRank"]))
     parents = skill_parents(_read_csv(paths["skillline"], ["ID", "ParentSkillLineID"]))
     trivial = trivial_ranks(abilities)
-    teaches = item_teaches(_read_csv(paths["itemeffect"], ["ID", "TriggerType", "SpellID"]),
+    auto = auto_ranks(abilities)
+    teaches =item_teaches(_read_csv(paths["itemeffect"], ["ID", "TriggerType", "SpellID"]),
                            _read_csv(paths["itemxitemeffect"], ["ItemEffectID", "ItemID"]))
     stations = spell_stations(_read_csv(paths["spellcastingrequirements"], ["SpellID", "RequiresSpellFocus"]))
     station_names = _names(_read_csv(paths["spellfocusobject"], ["ID", "Name_lang"]), "SpellFocusObject")
@@ -791,7 +820,7 @@ def load_client(directory, log, want=None):
         % (build, len(season), len(reagents), len(cooldowns), len(item_ranks), len(trivial), len(teaches),
            len(stations), len(tools), len(crafting)))
     return {"build": build, "season": season, "reagents": reagents, "cooldowns": cooldowns,
-            "item_ranks": item_ranks, "parents": parents, "trivial": trivial, "teaches": teaches,
+            "item_ranks": item_ranks, "parents": parents, "trivial": trivial, "auto": auto, "teaches": teaches,
             "stations": stations, "station_names": station_names, "tools": tools, "tool_names": tool_names,
             "crafting": crafting}
 
@@ -916,22 +945,27 @@ TRAINER = 6   # a Wowhead source code (SOURCE_LABELS)
 
 def apply_skill(recipes, client):
     """The client's numbers replace Wowhead's in place (see the docstring, #632):
-    `learn` from the recipe items' RequiredSkillRank (never above a trainer's,
-    when one teaches it too), the colours from SkillLineAbility, an itemless
-    `learn` no higher than the client's yellow.
+    `learn` from the rank a character learns it at by itself (SkillLineAbility's
+    AcquireMethod 1, or an item's lower rank), else the recipe items'
+    RequiredSkillRank (never above a trainer's, when one teaches it too), the
+    colours from SkillLineAbility, an itemless `learn` no higher than the
+    client's yellow.
     An item asking another rank than the recipe's `learn` is kept in `ilearn`,
     [[item, rank], ...], for that item's tooltip (Codex review of #634).
-    Returns {"item": [...], "capped": [...], "colors": [...]}, the spell IDs each
+    Returns {"auto": [...], "item": [...], "capped": [...], "colors": [...]}, the spell IDs each
     rule changed. A recipe with two different client colour rows on its lines is
     an error: which one the player sees is not known."""
     item_ranks, parents, trivial = client["item_ranks"], client["parents"], client["trivial"]
-    changed = {"item": [], "capped": [], "colors": []}
+    auto = client.get("auto", {})
+    changed = {"item": [], "capped": [], "colors": [], "auto": []}
     for sid in sorted(recipes):
         r = recipes[sid]
         lines = set(r["skill"])
         own = [(i, item_ranks[i][1]) for i in r.get("items", [])
                if i in item_ranks and _on_line(item_ranks[i][0], lines, parents)]
         ranks = [rank for _, rank in own]
+        # A recipe the character learns by itself at a rank (Codex review of #665).
+        by_itself = [rank for line, rank in auto.get(sid, []) if line in lines]
         rows = {(lo, hi) for line, lo, hi in trivial.get(sid, []) if line in lines}
         if len(rows) > 1:
             raise DataError("recipe %d has %d different colour rows in SkillLineAbility: %s"
@@ -941,7 +975,13 @@ def apply_skill(recipes, client):
         capped = r.get("learn")
         if capped is not None and lo_hi and capped > lo_hi[0]:
             capped = lo_hi[0]
-        if ranks:
+        if by_itself:
+            # Learned at that rank, unless an item teaches it for less.
+            want = min(by_itself + ranks)
+            if r.get("learn") != want:
+                r["learn"] = want
+                changed["auto"].append(sid)
+        elif ranks:
             want = min(ranks)
             # A trainer teaches it too: the item may only lower that (7771's
             # unused formula asks 90, the trainer 70).
@@ -1393,7 +1433,8 @@ def main(argv=None):
         log("  Wowhead disagreed on %d (the client's kept): %s%s"
             % (len(disagree), ", ".join(map(str, disagree[:40])), " ..." if len(disagree) > 40 else ""))
     skill = apply_skill(recipes, client)
-    for key, what in (("item", "learned at their recipe item's skill rank"),
+    for key, what in (("auto", "learned by themselves at the client's rank"),
+                      ("item", "learned at their recipe item's skill rank"),
                       ("capped", "learned no higher than the client's yellow"),
                       ("colors", "with the client's colours")):
         ids = skill[key]

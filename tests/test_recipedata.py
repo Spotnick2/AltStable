@@ -409,6 +409,7 @@ SLA_ROWS = [
     ",,90001,164,90001,1,0,0,0,0,0,0,1,0,9001,2938,0,0,0,0",          # made up: under an SoD child category
     ",,90002,164,90002,1,0,0,0,0,0,0,1,0,2593,2938,0,0,0,0",          # made up: one SoD row...
     ",,90003,165,90002,1,0,0,0,0,0,0,1,0,2450,2938,0,0,0,0",          # ...and one ordinary row
+    ",,1420,129,3275,1,0,0,1,60,30,0,1,0,2530,2942,0,0,0,0",          # Linen Bandage: learned by itself at 1
 ]
 TSC_HEADER = "ID,Name_lang,HordeName_lang,ParentTradeSkillCategoryID,SkillLineID,OrderIndex,Flags"
 TSC_ROWS = [
@@ -716,7 +717,30 @@ check("  written flat, after the items",
       gen.render_lua({23664: srec[23664]}, "t")[-200:])
 check("each rule reports what it changed",
       done == {"item": [3000, 3002, 3003, 18405, 23664, 1244434, 1252982], "capped": [2665],
-              "colors": [2665, 3000, 3001, 3003, 7771, 18405, 23664, 1244434]}, repr(done))
+              "colors": [2665, 3000, 3001, 3003, 7771, 18405, 23664, 1244434], "auto": []}, repr(done))
+
+# Codex review of #665: a recipe the character learns by itself (AcquireMethod 1)
+# is learned at that rank, whatever Wowhead's learnedat says (Charred Wolf Meat:
+# 45 on the 2026-12-10 page, learned at 1).
+check("auto_ranks: AcquireMethod 1 rows, with their rank",
+      gen.auto_ranks([{"Spell": "2538", "SkillLine": "185", "AcquireMethod": "1", "MinSkillLineRank": "1"},
+                      {"Spell": "2539", "SkillLine": "185", "AcquireMethod": "2", "MinSkillLineRank": "1"},
+                      {"Spell": "2540", "SkillLine": "185", "AcquireMethod": "1", "MinSkillLineRank": "0"}])
+      == {2538: [(185, 1)]})
+check("  none at all is an error",
+      raises(lambda: gen.auto_ranks([{"Spell": "1", "SkillLine": "185", "AcquireMethod": "0",
+                                      "MinSkillLineRank": "1"}])))
+arec = {2538: {"skill": [185], "learn": 45, "colors": [45, 45, 65, 85]},
+        5: {"skill": [185], "learn": 45, "items": [14468]},
+        6: {"skill": [197], "learn": 40}}
+aclient = dict(skill_client({2538: [(185, 45, 85)]}), auto={2538: [(185, 1)], 5: [(185, 1)], 6: [(185, 1)]})
+adone = gen.apply_skill(arec, aclient)
+check("a recipe learned by itself is learned at that rank, orange up to the client's yellow",
+      arec[2538]["learn"] == 1 and arec[2538]["colors"] == [1, 45, 65, 85], repr(arec[2538]))
+check("  and reported", adone["auto"] == [5, 2538], repr(adone))
+check("  with an item too (on another line, so no rank of its own)", arec[5]["learn"] == 1, repr(arec[5]))
+check("  a row on another line counts for nothing", arec[6]["learn"] == 40, repr(arec[6]))
+check("load_client reads the starter rows", client["auto"].get(3275) == [(129, 1)], repr(client.get("auto")))
 check("two different colour rows on the recipe's lines are an error",
       raises(lambda: gen.apply_skill({5: {"skill": [171], "learn": 1}},
                                      skill_client({5: [(171, 10, 20), (171, 15, 25)]}))))
@@ -786,6 +810,10 @@ check("the shipped Invoker's Cord is main's row (KEEP)",
                              "items={215369},reagents={4305,3,1210,1,2321,1,4340,1}}", shipped.get(435841))
 check("  and so is the Mantle", "items={215370}" in shipped.get(435848, ""), shipped.get(435848))
 check("KEEP and NEVER_SHIPPED never share a spell", not (set(gen.KEEP) & gen.NEVER_SHIPPED))
+check("the shipped starter recipes are learned at 1 (Codex review of #665)",
+      all(shipped.get(s, "").startswith("{skill={%d},learn=1," % line)
+          for s, line in ((2538, 185), (2540, 185), (3275, 129), (12044, 197))),
+      repr([shipped.get(s) for s in (2538, 2540, 3275, 12044)]))
 
 # add_kept / link_kept
 krec, knames, kmeta = {1: {"skill": [197]}}, {}, {}
@@ -977,6 +1005,13 @@ got = gen.store_page("https://x/spells/a", "spells", "tool.py",
 check("store_page gives the rows and the day the page was saved", got == (rows_full, "2026-12-10"), repr(got))
 check("  asked for whole rows (the change status is in envChange), all of them",
       "--full" in called[-1] and "--limit" in called[-1] and "spells" in called[-1], repr(called[-1]))
+check("a page Wowhead says carries only some rows is an error, even unsliced (Codex review of #665)",
+      raises(lambda: gen.store_page("https://x/a", "items", "tool.py",
+                                    store_run({"rows": rows_full, "completeness": "truncated",
+                                               "truncated": False}))))
+check("  'unknown' completeness is fine (no total on the page)",
+      gen.store_page("https://x/a", "items", "tool.py",
+                     store_run({"rows": rows_full, "completeness": "unknown", "truncated": False}))[0] == rows_full)
 check("a listing the store cut short is an error",
       raises(lambda: gen.store_page("https://x/a", "spells", "tool.py",
                                     store_run({"rows": rows_full, "truncated": True}))))
