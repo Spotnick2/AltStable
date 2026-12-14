@@ -1183,5 +1183,71 @@ check("the headers are there with every cell empty",
       head.split("\t")[9:12] == ["station", "tools", "toolitems"], head)
 check("  and the cells are empty, not 0", row.split("\t")[9:12] == ["", "", ""], repr(row))
 
+# Server hotfixes (#668): the shared tool's answer picks each table's file. On
+# 1.60.1.71346 a hotfix cut 217 recipes' reagent counts with no new build; here the
+# hotfix file halves 1250794's first reagent and leaves 2329 alone.
+hot = tempfile.mkdtemp()
+write_client_db(hot, "1.60.1.70532")
+hotdir = tempfile.mkdtemp()
+hotfile = os.path.join(hotdir, "forever-spellreagents-1.60.1.70532-hotfix-114992.csv")
+with open(hotfile, "w", encoding="utf-8") as f:
+    f.write("\n".join([SR_HEADER, SR_ROWS[0],
+                       "36428,1250794,3355,785,3371,0,0,0,0,0,1,1,1,0,0,0,0,0" + ",0" * 16]) + "\n")
+
+
+def answers(build="1.60.1.70532", **outcome):
+    """A stand-in for wago_hotfix: `outcome` per table, else unchanged."""
+    asked = []
+
+    def lookup(table):
+        asked.append(table)
+        o = outcome.get(table, "unchanged")
+        return {"table": table, "build": build, "outcome": o, "push": 114992 if o == "changed" else 114294,
+                "path": hotfile if o == "changed" else os.path.join(hot, "forever-%s-%s.csv" % (table, build))}
+    lookup.asked = asked
+    return lookup
+
+
+changed = answers(spellreagents="changed")
+hclient = gen.load_client(hot, lambda m: None, hotfixes=changed)
+check("a changed table is read from its hotfix file",
+      hclient["reagents"][1250794] == [[3355, 1], [785, 1], [3371, 1]], repr(hclient["reagents"].get(1250794)))
+check("  a row the hotfix leaves alone is as before",
+      hclient["reagents"][2329] == [[2449, 1], [765, 1], [3371, 1]], repr(hclient["reagents"].get(2329)))
+check("  and the run names the push it read", hclient["hotfixes"] == {"spellreagents": 114992},
+      repr(hclient["hotfixes"]))
+check("every client table is asked about, not only SpellReagents",
+      sorted(changed.asked) == sorted(gen.CLIENT_TABLES), repr(changed.asked))
+plain = gen.load_client(hot, lambda m: None)
+quiet = gen.load_client(hot, lambda m: None, hotfixes=answers())
+check("no table changed reads the build files, as without hotfixes",
+      quiet["reagents"] == plain["reagents"] and quiet["hotfixes"] == {}, repr(quiet["hotfixes"]))
+check("without a lookup nothing is hotfixed", plain["hotfixes"] == {})
+unchecked = error_of(lambda: gen.load_client(hot, lambda m: None, hotfixes=answers(itemsparse="unchecked")))
+check("a table no hotfix check looked at is an error, not a run that may miss one",
+      unchecked is not None and "itemsparse" in unchecked and "hotfixes itemsparse --build 1.60.1.70532" in unchecked,
+      repr(unchecked))
+other = error_of(lambda: gen.load_client(hot, lambda m: None, hotfixes=answers(build="1.60.1.71427")))
+check("an answer for another build is an error, not another build's file",
+      other is not None and "1.60.1.71427" in other, repr(other))
+check("an outcome the tool doesn't document is an error",
+      raises(lambda: gen.load_client(hot, lambda m: None, hotfixes=answers(spellreagents="maybe"))))
+# A hotfix that takes a reagent away sets its count to 0 and keeps the item (#668:
+# Pristine Circlet, 1257400, lost its Greater Astral Essence on 1.60.1.71346).
+zrows = [{"SpellID": "1257400", "Reagent_0": "4305", "ReagentCount_0": "6",
+          "Reagent_1": "11082", "ReagentCount_1": "0", "Reagent_2": "2842", "ReagentCount_2": "1"},
+         {"SpellID": "403919", "Reagent_0": "6260", "ReagentCount_0": "0"}]
+zeroed = set()
+zr = gen.spell_reagents(zrows, zeroed)
+check("a reagent with no count beside counted ones is left out",
+      zr[1257400] == [[4305, 6], [2842, 1]], repr(zr.get(1257400)))
+check("  and its spell is named", zeroed == {1257400}, repr(zeroed))
+check("a row with no counted reagent at all is still kept as None", 403919 in zr and zr[403919] is None,
+      repr(zr.get(403919)))
+check("  and is not 'left out'", 403919 not in zeroed)
+check("the shared store reads hotfixes", gen.hotfix_lookup(gen.CLIENT_DB) is gen.wago_hotfix)
+check("  unless --no-hotfixes", gen.hotfix_lookup(gen.CLIENT_DB, True) is None)
+check("another --client-db reads its build files alone", gen.hotfix_lookup(hot) is None)
+
 print("test_recipedata: %d passed, %d failed" % (passed, failed))
 sys.exit(1 if failed else 0)

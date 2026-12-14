@@ -94,6 +94,22 @@ category. One that the client does not list at all stays: no row is no evidence.
 The drop comes after the recipe items are linked, so an SoD recipe still makes a
 same-named item ambiguous instead of handing it to its namesake.
 
+Server hotfixes (#668). Blizzard changes table rows without a new build: on
+1.60.1.71346 a hotfix cut 26 Alchemy recipes' reagents (Flask of the Titans 30 + 10
+-> 20 + 6) and 191 others', and the build's SpellReagents still had the old ones.
+The client keeps the hotfixes in its DBCache.bin, and the shared tool turns them
+into a table of their own (wow-dev-tools#157):
+
+    python C:\Projects\WoW\References\Tools\Wago\wago.py hotfixes <the tables above> --build <build>
+
+For each table the run asks `wago.py where <table> --hotfix` which file to read,
+and reads that: the hotfix file where a hotfix changed the table, else the build
+file. Never a path of its own making: the hotfix files move with each cache
+snapshot. A table no hotfix check has looked at, at this build, or an answer for
+another build, is an error, since the run would then quietly miss a server change.
+--no-hotfixes reads the build files alone; so does a --client-db other than the
+shared store.
+
 Reagents (#268) come from the client's SpellReagents, in its order. Wowhead's
 listing carries them too, and is the fallback for a recipe the table lacks (27 on
 1.60.1.70532). Where both have a recipe they agreed on every one (2177); a
@@ -158,6 +174,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT =os.path.join(HERE, "..", "..", "Plugins", "Professions", "RecipeData.lua")
 REFERENCES = r"C:\Projects\WoW\References\Forever\recipes"
 CLIENT_DB = r"C:\Projects\WoW\References\Forever\db"
+WAGO_TOOL = r"C:\Projects\WoW\References\Tools\Wago\wago.py"
 SEASON_CATEGORY = "SEASON OF DISCOVERY"
 WOWHEAD_TOOL = r"C:\Projects\WoW\References\Tools\Wowhead\wowhead.py"
 FAVOR_CURRENCY = 3402
@@ -583,6 +600,60 @@ def client_tables(directory, want=None):
     return build, found[build]
 
 
+def wago_hotfix(table):
+    """The shared tool's answer for one table (wow-dev-tools#157): `wago.py where
+    <table> --hotfix`'s first result, {"build", "outcome", "path", "push", ...}."""
+    run = subprocess.run([sys.executable, "-I", WAGO_TOOL, "where", table, "--hotfix"],
+                         capture_output=True, text=True, encoding="utf-8")
+    try:
+        results = json.loads(run.stdout)["results"]
+    except (ValueError, KeyError, TypeError):
+        raise DataError("wago.py where %s --hotfix gave no answer: %s"
+                        % (table, (run.stderr or run.stdout).strip()[:300]))
+    if not results:
+        raise DataError("wago.py where %s --hotfix: the shared store has no such table" % table)
+    return results[0]
+
+
+def hotfix_lookup(client_db, no_hotfixes=False):
+    """wago_hotfix, or None to read the build files alone: with --no-hotfixes, and
+    for a --client-db other than the shared store (a test's, an old copy), whose
+    build files the shared tool's hotfix files don't belong to."""
+    shared = os.path.normcase(os.path.abspath(client_db)) == os.path.normcase(os.path.abspath(CLIENT_DB))
+    return wago_hotfix if shared and not no_hotfixes else None
+
+
+def hotfix_paths(build, paths, lookup):
+    """`paths` with each table's hotfix file where a server hotfix changed it (#668).
+    `lookup(table)` is wago_hotfix, or a test's stand-in. Returns (paths, {table: push}).
+
+    The shared tool answers for a table's newest saved build, so an answer for
+    another build is an error, and so is a table no hotfix check has looked at yet:
+    either way the build file could be missing a change Blizzard already made."""
+    out = dict(paths)
+    pushes, unchecked, elsewhere = {}, [], []
+    for table in CLIENT_TABLES:
+        answer = lookup(table)
+        if answer.get("build") != build:
+            elsewhere.append("%s (%s)" % (table, answer.get("build")))
+        elif answer.get("outcome") == "changed":
+            out[table] = answer["path"]
+            pushes[table] = answer.get("push")
+        elif answer.get("outcome") == "unchecked":
+            unchecked.append(table)
+        elif answer.get("outcome") != "unchanged":
+            raise DataError("wago.py where %s --hotfix: outcome %r" % (table, answer.get("outcome")))
+    if elsewhere:
+        raise DataError("the shared tool knows hotfixes at another build than %s for %s: get every table "
+                        "at that build and rerun with --client-build, or pass --no-hotfixes"
+                        % (build, ", ".join(elsewhere)))
+    if unchecked:
+        raise DataError("no hotfix check at %s for %s: run python %s hotfixes %s --build %s "
+                        "(or pass --no-hotfixes)"
+                        % (build, ", ".join(unchecked), WAGO_TOOL, " ".join(unchecked), build))
+    return out, pushes
+
+
 def _read_csv(path, columns):
     with open(path, encoding="utf-8", newline="") as f:
         reader = csv.DictReader(f)
@@ -622,24 +693,33 @@ def season_spells(abilities, categories):
     return spells
 
 
-def spell_reagents(rows):
+def spell_reagents(rows, zeroed=None):
     """{spell: [[item, count], ...]} from SpellReagents rows, in the client's slot
-    order (Reagent_0..7; an empty slot is item 0). A row naming an item with no
+    order (Reagent_0..7; an empty slot is item 0). A row whose every item has no
     count is kept as None: 120 such rows on 1.60.1.70532, none a recipe we ship,
-    so it is an error only for a recipe that uses it (apply_reagents). An empty
-    table is an error: every recipe would quietly fall back to Wowhead's."""
+    so it is an error only for a recipe that uses it (apply_reagents). An item
+    with no count beside counted ones is left out, its spell added to `zeroed`:
+    that is how a server hotfix took a reagent away (#668: on 1.60.1.71346, push
+    114720 set Greater Astral or Nether Essence to 0 on 30 Tailoring recipes and
+    kept the item). An empty table is an error: every recipe would quietly fall
+    back to Wowhead's."""
     out = {}
     for r in rows:
-        pairs = []
+        pairs, dropped = [], False
         for i in range(8):
             item, n = int(r.get("Reagent_%d" % i) or 0), int(r.get("ReagentCount_%d" % i) or 0)
             if item:
                 if n <= 0:
-                    pairs = None
-                    break
-                pairs.append([item, n])
-        if pairs is None or pairs:
-            out[int(r["SpellID"])] = pairs
+                    dropped = True
+                else:
+                    pairs.append([item, n])
+        sid = int(r["SpellID"])
+        if dropped and not pairs:
+            out[sid] = None
+        elif pairs:
+            out[sid] = pairs
+            if dropped and zeroed is not None:
+                zeroed.add(sid)
     if not any(out.values()):
         raise DataError("SpellReagents has no reagents")
     return out
@@ -785,19 +865,31 @@ def spell_tools(rows):
     return out
 
 
-def load_client(directory, log, want=None):
+def load_client(directory, log, want=None, hotfixes=None):
     """The client tables' answers: {"build", "season" (spell IDs), "reagents", "cooldowns",
     "item_ranks", "parents", "trivial", "teaches", "stations", "station_names", "tools",
-    "tool_names"}."""
+    "tool_names", "hotfixes" ({table: push} read)}. `hotfixes` is the lookup
+    hotfix_paths uses (wago_hotfix), or None to read the build files alone."""
     build, paths = client_tables(directory, want)
+    pushes = {}
+    if hotfixes:
+        paths, pushes = hotfix_paths(build, paths, hotfixes)
+        log("hotfixes at %s: %s" % (build, ", ".join("%s push %s" % (t, pushes[t]) for t in sorted(pushes))
+                                    if pushes else "none change these tables"))
+    else:
+        log("hotfixes: not read, the build files alone")
     abilities = _read_csv(paths["skilllineability"], ["Spell", "TradeSkillCategoryID", "SkillLine",
                                                       "TrivialSkillLineRankLow", "TrivialSkillLineRankHigh",
                                                       "AcquireMethod", "MinSkillLineRank"])
     season = season_spells(abilities,
                            _read_csv(paths["tradeskillcategory"], ["ID", "Name_lang", "ParentTradeSkillCategoryID"]))
+    zeroed = set()
     reagents = spell_reagents(_read_csv(paths["spellreagents"],
                                         ["SpellID"] + ["Reagent_%d" % i for i in range(8)]
-                                        + ["ReagentCount_%d" % i for i in range(8)]))
+                                        + ["ReagentCount_%d" % i for i in range(8)]), zeroed)
+    if zeroed:
+        log("reagents: a reagent with no count left out of %d spells: %s"
+            % (len(zeroed), ", ".join(map(str, sorted(zeroed)))))
     cooldowns = spell_cooldowns(
         _read_csv(paths["spellcooldowns"], ["SpellID", "CategoryRecoveryTime", "RecoveryTime"]),
         _read_csv(paths["spellcategories"], ["SpellID", "Category"]))
@@ -822,7 +914,7 @@ def load_client(directory, log, want=None):
     return {"build": build, "season": season, "reagents": reagents, "cooldowns": cooldowns,
             "item_ranks": item_ranks, "parents": parents, "trivial": trivial, "auto": auto, "teaches": teaches,
             "stations": stations, "station_names": station_names, "tools": tools, "tool_names": tool_names,
-            "crafting": crafting}
+            "crafting": crafting, "hotfixes": pushes, "zeroed": zeroed}
 
 
 def crafting_spells(abilities, parents, reagents):
@@ -1211,7 +1303,7 @@ def _lua_names(names):
 def render_lua(recipes, source, stations=None, tools=None):
     lines = [
         "-- GENERATED by Tools/RecipeData/gen-recipes.py from Wowhead's Forever database and the",
-        "-- client's own tables (wago.tools).",
+        "-- client's own tables (wago.tools), with Blizzard's server hotfixes applied (#668).",
         "-- Do not edit by hand: rerun the generator (it says how) and commit the result.",
         "--",
         "-- recipes[spellID] = { skill = {skill lines}, learn = required skill or nil (unknown),",
@@ -1458,12 +1550,15 @@ def main(argv=None):
                     help="folder with the client's SkillLineAbility / TradeSkillCategory CSVs")
     ap.add_argument("--client-build", default=None,
                     help="use this build's client tables (e.g. 1.60.1.71139), all of them, or fail")
+    ap.add_argument("--no-hotfixes", action="store_true",
+                    help="read the build files alone, without Blizzard's server hotfixes (#668)")
     args = ap.parse_args(argv)
 
     def log(msg):
         print(msg, flush=True)
 
-    client = load_client(args.client_db, log, args.client_build)   # before the pages: a missing table fails fast
+    client = load_client(args.client_db, log, args.client_build,
+                         hotfix_lookup(args.client_db, args.no_hotfixes))   # before the pages: a missing table fails fast
     meta = {}
     recipes = build(log, meta, teaches=client["teaches"])
     dropped = drop_season(recipes, meta, client["season"])
