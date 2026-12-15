@@ -21,6 +21,15 @@ involved)") is kept as that text with a leading "~", so the sheet can say it
 without counting it. Several lists of a guide name the same item: its best general
 grade wins, a situational one only when there is no general one.
 
+Two more facts per list (#673, #674):
+  from     the level its BiS set counts from: the median required level of the
+           BiS items that have one. Many quest rewards and dungeon drops have no
+           requirement, so no single item can say when a character is ready.
+  preraid  the guide's pre-raid set, where it has one (6 guides): its item IDs
+           per slot group in the guide's order, and its own `from`. A character
+           wearing no piece of the BiS set outside the pre-raid set counts against
+           this one (Bis.lua).
+
 The Feral split (owner, 2026-12-15): a druid with points in Thick Hide is a bear.
 The sheet reads that from the talent build string the Roster stores (Blizzard's
 loadout format: a 152-bit header, then one record per node of the class tree in
@@ -29,6 +38,7 @@ the druid tree's node count and the node's position, from the client tables.
 """
 import argparse
 import csv
+import statistics
 import glob
 import os
 import re
@@ -58,6 +68,11 @@ DRUID_SPEC = 1484
 GRADES = ["BiS", "Ranked BiS", "Near BiS", "Pre-BiS", "Budget", "Great", "Good", "Option", "Listed"]
 SLOTS = ["head", "neck", "shoulder", "back", "chest", "wrist", "hands", "waist", "legs", "feet",
          "ring", "trinket", "mainhand", "offhand", "twohand", "ranged"]
+# A set whose items have no required level at all counts from the level cap.
+MAX_LEVEL = 60
+# The tiers of a guide's pre-raid set table (the extractor's set_tier).
+PRERAID_TIER = "Pre-BiS"
+
 # The guides' spec names as the sheet shows them, where the URL slug isn't it.
 LABELS = {"feral-dps": "Feral (cat)", "feral-tank": "Feral (bear)"}
 
@@ -95,9 +110,26 @@ def grade_of(row):
     return GRADES.index(grade), grade
 
 
+def from_level(levels):
+    """The median required level of a set's items that have one (median_low:
+    always one of them), or the level cap when none has one."""
+    levels = [v for v in levels.values() if v > 0]
+    return statistics.median_low(levels) if levels else MAX_LEVEL
+
+
+def required(row):
+    v = row.get("required_level")
+    if v is None:
+        raise DataError("the TSV has no required_level column (rebuild it with the extractor)")
+    if not v.isdigit():
+        raise DataError("required level %r for item %s" % (v, row["item_id"]))
+    return int(v)
+
+
 def build(rows):
-    """{ "class/spec": { "label", "guide", slot: [(item, grade), ...] } }, each slot
-    in grade order, then the guide's order."""
+    """{ "class/spec": { "label", "guide", "slots": { slot: [(item, grade), ...] },
+    "from", "preraid" } }, each slot in grade order, then the guide's order;
+    preraid None or { "from", "slots": { slot: [item, ...] } }."""
     lists = {}
     for i, r in enumerate(rows):
         key = "%s/%s" % (r["class"], r["spec"])
@@ -105,9 +137,18 @@ def build(rows):
             raise DataError("unknown slot %r in %s" % (r["slot"], key))
         if not r["item_id"].isdigit():
             raise DataError("item id %r in %s" % (r["item_id"], key))
-        entry = lists.setdefault(key, {"label": label(r["spec"]), "guide": r["guide"], "slots": {}})
+        entry = lists.setdefault(key, {"label": label(r["spec"]), "guide": r["guide"], "slots": {},
+                                       "bisReq": {}, "pre": {}, "preReq": {}})
         if entry["guide"] != r["guide"]:
             raise DataError("%s comes from two guides" % key)
+        level = required(r)
+        if r["tier"] == "BiS" and not r["situational"]:
+            entry["bisReq"][int(r["item_id"])] = level
+        if r["list"] == "overview" and r["tier"] == PRERAID_TIER:
+            ids = entry["pre"].setdefault(r["slot"], [])
+            if int(r["item_id"]) not in ids:
+                ids.append(int(r["item_id"]))
+            entry["preReq"][int(r["item_id"])] = level
         slot = entry["slots"].setdefault(r["slot"], {})
         item = int(r["item_id"])
         rank, grade = grade_of(r)
@@ -120,7 +161,11 @@ def build(rows):
         slots = {}
         for slot, items in entry["slots"].items():
             slots[slot] = [(item, g) for item, (_, _, g) in sorted(items.items(), key=lambda kv: kv[1][:2])]
-        out[key] = {"label": entry["label"], "guide": entry["guide"], "slots": slots}
+        pre = None
+        if entry["pre"]:
+            pre = {"from": from_level(entry["preReq"]), "slots": entry["pre"]}
+        out[key] = {"label": entry["label"], "guide": entry["guide"], "slots": slots,
+                    "from": from_level(entry["bisReq"]), "preraid": pre}
     return out
 
 
@@ -151,6 +196,8 @@ def render(lists, source, feral):
         "-- per slot group, each item the guide names with its best grade (BiS, Ranked BiS, Near BiS,",
         "-- Pre-BiS, Budget, Great, Good, Option, Listed; \"~text\" when only in a situation). Facts",
         "-- only: the client names the items. The guides will change; so will this file (#16).",
+        "-- `from`: the level a list's BiS set counts from (#673); `preraid`: the guide's pre-raid",
+        "-- set, where it has one, with its own `from` (#674).",
         "AltStable.BisData = {",
         "    source = %s," % lua_string(source),
         "    -- Where Thick Hide's record sits in a druid's talent build string (Bis.lua): the",
@@ -164,11 +211,21 @@ def render(lists, source, feral):
         out.append("        [%s] = {" % lua_string(key))
         out.append("            label = %s," % lua_string(entry["label"]))
         out.append("            guide = %s," % lua_string(entry["guide"]))
+        out.append("            from = %d," % entry["from"])
         for slot in SLOTS:
             items = entry["slots"].get(slot)
             if items:
                 parts = ", ".join("%d, %s" % (item, lua_string(g)) for item, g in items)
                 out.append("            %s = { %s }," % (slot, parts))
+        pre = entry.get("preraid")
+        if pre:
+            out.append("            preraid = {")
+            out.append("                from = %d," % pre["from"])
+            for slot in SLOTS:
+                ids = pre["slots"].get(slot)
+                if ids:
+                    out.append("                %s = { %s }," % (slot, ", ".join(str(i) for i in ids)))
+            out.append("            },")
         out.append("        },")
     out.append("    },")
     out.append("}")

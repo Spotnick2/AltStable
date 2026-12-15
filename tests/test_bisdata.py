@@ -30,14 +30,16 @@ def raises(fn):
 
 
 COLUMNS = ["class", "spec", "phase", "list", "slot", "guide_slot", "rank", "tier", "situational",
-           "item_id", "item", "item_level", "source", "guide"]
+           "item_id", "item", "item_level", "source", "guide", "required_level"]
 G = "https://www.wowhead.com/forever/guide/classes/mage/frost/bis-gear"
 
 
-def row(item, tier, slot="head", rank=None, situational="", spec_="frost", guide=G, cls="mage"):
-    return {"class": cls, "spec": spec_, "phase": "1", "list": "ranked", "slot": slot, "guide_slot": "",
+def row(item, tier, slot="head", rank=None, situational="", spec_="frost", guide=G, cls="mage", req=60,
+        lst="ranked"):
+    return {"class": cls, "spec": spec_, "phase": "1", "list": lst, "slot": slot, "guide_slot": "",
             "rank": rank if rank is not None else tier, "tier": tier, "situational": situational,
-            "item_id": str(item), "item": "x", "item_level": "", "source": "", "guide": guide}
+            "item_id": str(item), "item": "x", "item_level": "", "source": "", "guide": guide,
+            "required_level": str(req)}
 
 
 rows = [
@@ -62,6 +64,34 @@ order = gen.build([row(1, "Budget"), row(2, "Pre-BiS"), row(3, "Ranked BiS"), ro
 check("the set grades between BiS and Great",
       [i for i, _ in order["mage/frost"]["slots"]["head"]] == [5, 3, 6, 2, 1, 4], order["mage/frost"]["slots"]["head"])
 check("an unknown slot stops it", raises(lambda: gen.build([row(1, "BiS", slot="tabard")])))
+
+# From which level (#673): the median required level of the BiS items that have one.
+lv = gen.build([row(1, "BiS", req=60), row(2, "BiS", req=0, slot="neck"), row(3, "BiS", req=56, slot="back"),
+                row(4, "BiS", req=58, slot="feet"), row(5, "Great", req=10, slot="ring"),
+                row(6, "BiS", req=20, slot="trinket", rank="BiS vs Undead", situational="situational")])
+check("from: the median of the BiS items' levels", lv["mage/frost"]["from"] == 58, lv["mage/frost"]["from"])
+check("  no requirement, lesser grades and situational BiS left out",
+      gen.from_level({1: 0, 2: 56, 3: 58}) == 56 and gen.from_level({}) == 60)
+check("  an even count takes the lower middle", gen.from_level({1: 55, 2: 57}) == 55)
+check("a TSV without required levels stops it",
+      raises(lambda: gen.build([{k: v for k, v in row(1, "BiS").items() if k != "required_level"}])))
+check("a bad required level stops it", raises(lambda: gen.build([row(1, "BiS", req="x")])))
+
+# The pre-raid set (#674): the set table's Pre-BiS rows, not a ranking's.
+pre = gen.build([row(1, "BiS", lst="overview"), row(2, "Pre-BiS", lst="overview", req=55),
+                 row(3, "Pre-BiS", lst="overview", slot="ring", req=57),
+                 row(4, "Pre-BiS", lst="overview", slot="ring", req=58),
+                 row(5, "Pre-BiS", lst="ranked", slot="neck", req=40),
+                 row(2, "Pre-BiS", lst="overview", req=55)])
+pr = pre["mage/frost"]["preraid"]
+check("the pre-raid set by slot, in the guide's order, once each",
+      pr and pr["slots"] == {"head": [2], "ring": [3, 4]}, pr)
+check("  its own level", pr["from"] == 57, pr)
+check("  a ranking's Pre-BiS isn't the set", "neck" not in pr["slots"])
+check("no set table: no pre-raid set", gen.build([row(1, "BiS"), row(2, "Pre-BiS")])["mage/frost"]["preraid"] is None)
+ptext = gen.render(pre, "t.tsv", (52, 34, "1.60.1.71427"))
+check("rendered: from and the set", "            from = 60," in ptext and "            preraid = {" in ptext
+      and "                from = 57," in ptext and "                ring = { 3, 4 }," in ptext, ptext)
 check("a bad item id stops it", raises(lambda: gen.build([row("x1", "BiS")])))
 check("one list from two guides stops it", raises(lambda: gen.build([row(1, "BiS"), row(2, "BiS", guide=G + "-2")])))
 

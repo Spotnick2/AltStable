@@ -13,8 +13,13 @@
 --     guides' ("Shadow Magic", "Elemental Combat", "Feral Combat"). A druid's
 --     second tree is a bear with points in Thick Hide, else a cat (owner,
 --     2026-12-15), read from the stored talent build string.
--- Items are matched by ID, never by name (AltTracker's TBC lists matched
--- English names, which no other client language could).
+-- Which set it counts against (#674): a guide with a pre-raid set (6 of 28)
+-- counts a character against that set until it wears a piece of the BiS set
+-- that isn't also in the pre-raid set (Eye of the Beast is in both of Shadow's,
+-- so it isn't a raid piece), unless its menu picks one. Every other guide has
+-- one set. The count starts at the set's level (BisData `from`, #673): below
+-- it, a dash. Items are matched by ID, never by name (AltTracker's TBC lists
+-- matched English names, which no other client language could).
 ------------------------------------------------------------
 
 local B = {}
@@ -267,18 +272,46 @@ function B.Grade(key, slot, itemID)
     return nil
 end
 
--- The slot's BiS item IDs, in the guide's order (main hand: one-handers, then
--- two-handers).
-function B.Best(key, slot)
-    local list = List(key)
-    if not (list and GROUPS[slot]) then return {} end
-    local ix, out, seen = Index(list), {}, {}
-    for _, group in ipairs(GROUPS[slot]) do
-        for _, id in ipairs(ix.best[group] or {}) do
-            if not seen[id] then seen[id] = true; out[#out + 1] = id end
+------------------------------------------------------------
+-- The set it counts against (#674) and from which level (#673)
+------------------------------------------------------------
+
+-- A list's pre-raid set: pre[group][itemID] = true.
+local preIndex = setmetatable({}, { __mode = "k" })
+
+local function PreSet(list)
+    if not list.preraid then return nil end
+    local ix = preIndex[list]
+    if ix then return ix end
+    ix = {}
+    for group, ids in pairs(list.preraid) do
+        if type(ids) == "table" then
+            ix[group] = {}
+            for _, id in ipairs(ids) do ix[group][id] = true end
         end
     end
-    return out
+    preIndex[list] = ix
+    return ix
+end
+
+function B.HasPreraid(key)
+    local list = List(key)
+    return list and list.preraid ~= nil or false
+end
+
+-- Whether a worn item fills its slot for the set: the BiS set's own items;
+-- for the pre-raid set, its items, and a BiS item too (beyond pre-raid).
+function B.InTarget(key, target, slot, itemID)
+    itemID = tonumber(itemID)
+    if not (itemID and itemID > 0) then return false end
+    if B.Grade(key, slot, itemID) == "BiS" then return true end
+    if target ~= "preraid" then return false end
+    local pre = List(key) and PreSet(List(key))
+    if not (pre and GROUPS[slot]) then return false end
+    for _, group in ipairs(GROUPS[slot]) do
+        if pre[group] and pre[group][itemID] then return true end
+    end
+    return false
 end
 
 local function Worn(char, slot)
@@ -286,12 +319,67 @@ local function Worn(char, slot)
     return (id and id > 0) and id or nil
 end
 
--- The BiS items still to get for a slot: for a ring or trinket, one copy of
+-- A raid piece: an item of the BiS set that isn't in the pre-raid set too.
+local function WearsRaidPiece(char, key)
+    local pre = PreSet(List(key))
+    for _, slot in ipairs(B.SLOTS) do
+        local id = Worn(char, slot)
+        if id and B.Grade(key, slot, id) == "BiS" then
+            local shared = false
+            for _, group in ipairs(GROUPS[slot]) do
+                if pre and pre[group] and pre[group][id] then shared = true end
+            end
+            if not shared then return true end
+        end
+    end
+    return false
+end
+
+-- target, how: "raid" or "preraid"; how "only" (the guide has one set),
+-- "chosen" (its menu), "gear" (wears a raid piece, or none).
+function B.TargetFor(char, key)
+    if not B.HasPreraid(key) then return "raid", "only" end
+    local map = AltStableConfig and AltStableConfig.bisTarget
+    local chosen = type(map) == "table" and type(char) == "table" and char.guid and map[char.guid]
+    if chosen == "raid" or chosen == "preraid" then return chosen, "chosen" end
+    if type(char) == "table" and WearsRaidPiece(char, key) then return "raid", "gear" end
+    return "preraid", "gear"
+end
+
+-- The level the set counts from (#673): 60 when the data doesn't say.
+function B.From(key, target)
+    local list = List(key)
+    if not list then return 60 end
+    if target == "preraid" and list.preraid then return tonumber(list.preraid.from) or 60 end
+    return tonumber(list.from) or 60
+end
+
+function B.Ready(char, key, target)
+    return (tonumber(type(char) == "table" and char.level) or 0) >= B.From(key, target)
+end
+
+-- The slot's items to get, in the guide's order: the BiS set's (main hand:
+-- one-handers, then two-handers), or the pre-raid set's.
+function B.Best(key, slot, target)
+    local list = List(key)
+    if not (list and GROUPS[slot]) then return {} end
+    local out, seen = {}, {}
+    for _, group in ipairs(GROUPS[slot]) do
+        local ids = Index(list).best[group]
+        if target == "preraid" and list.preraid then ids = list.preraid[group] end
+        for _, id in ipairs(ids or {}) do
+            if not seen[id] then seen[id] = true; out[#out + 1] = id end
+        end
+    end
+    return out
+end
+
+-- The set's items still to get for a slot: for a ring or trinket, one copy of
 -- what the other slot wears doesn't count (it already fills the pair's place).
-function B.Missing(char, key, slot)
+function B.Missing(char, key, slot, target)
     local out = {}
     local skip = PARTNER[slot] and Worn(char, PARTNER[slot])
-    for _, id in ipairs(B.Best(key, slot)) do
+    for _, id in ipairs(B.Best(key, slot, target)) do
         if skip and id == skip then skip = nil else out[#out + 1] = id end
     end
     return out
@@ -322,15 +410,16 @@ end
 -- list has a BiS item for, and those that don't ({ slot, ... }). A ring or
 -- trinket pair counts as a set: each BiS entry fills one slot, so two copies
 -- of one BiS ring are one, and a list with one BiS ring has one ring slot.
-function B.Count(char, key)
+function B.Count(char, key, target)
     local list = List(key)
     if not (list and type(char) == "table") then return 0, 0, {} end
+    target = target or B.TargetFor(char, key)
     local have, slots, missing = 0, 0, {}
     local twoHanded = TwoHanded(char, key)
     for _, slot in ipairs(B.SLOTS) do
-        if not PARTNER[slot] and not (slot == "offhand" and twoHanded) and #B.Best(key, slot) > 0 then
+        if not PARTNER[slot] and not (slot == "offhand" and twoHanded) and #B.Best(key, slot, target) > 0 then
             slots = slots + 1
-            if B.Grade(key, slot, Worn(char, slot)) == "BiS" then
+            if B.InTarget(key, target, slot, Worn(char, slot)) then
                 have = have + 1
             else
                 missing[#missing + 1] = slot
@@ -338,7 +427,7 @@ function B.Count(char, key)
         end
     end
     for _, pair in ipairs({ { "ring1", "ring2" }, { "trinket1", "trinket2" } }) do
-        local pool = B.Best(key, pair[1])
+        local pool = B.Best(key, pair[1], target)
         local room = math.min(2, #pool)
         local credited, unmatched = 0, {}
         for _, slot in ipairs(pair) do
@@ -349,6 +438,11 @@ function B.Count(char, key)
                     credited, hit = credited + 1, true
                     break
                 end
+            end
+            -- Against the pre-raid set, a BiS ring or trinket fills a place too.
+            if not hit and id and target == "preraid" and credited < room
+                    and B.Grade(key, slot, id) == "BiS" then
+                credited, hit = credited + 1, true
             end
             if not hit then unmatched[#unmatched + 1] = slot end
         end
@@ -402,12 +496,40 @@ local WHY = {
     class  = { "No best-in-slot list", nil },
 }
 
+local TARGET_HOW = {
+    chosen = "your choice",
+    gear   = { raid = "wears a raid piece", preraid = "no raid piece worn yet" },
+}
+
+-- "Shadow", or with two sets "Shadow pre-raid set (no raid piece worn yet)".
+local function SetWords(key, target, how)
+    local label = B.Label(key)
+    if not B.HasPreraid(key) then return label end
+    local why = TARGET_HOW[how]
+    if type(why) == "table" then why = why[target] end
+    return ("%s %s set%s"):format(label, target == "preraid" and "pre-raid" or "raid",
+        why and (" (" .. why .. ")") or "")
+end
+
+-- The BiS column's sort value: the share filled, nil for a dash.
+function B.SortValue(char)
+    local key = B.ListFor(char)
+    if not key then return nil end
+    local target = B.TargetFor(char, key)
+    if not B.Ready(char, key, target) then return nil end
+    local have, slots = B.Count(char, key, target)
+    return slots > 0 and have / slots or nil
+end
+
 -- The BiS column's cell text, for every repaint: no item names, so nothing
--- asks the item cache until a hover does (Codex on #672).
+-- asks the item cache until a hover does (Codex on #672). Below the set's
+-- level, a dash (#673).
 function B.CountText(char)
     local key = B.ListFor(char)
     if not key then return "|cff888888\226\128\148|r" end
-    local have, slots = B.Count(char, key)
+    local target = B.TargetFor(char, key)
+    if not B.Ready(char, key, target) then return "|cff888888\226\128\148|r" end
+    local have, slots = B.Count(char, key, target)
     if have == 0 then return ("|cff888888%d/%d|r"):format(have, slots) end
     -- White toward green as the slots fill.
     local fade = math.floor(255 * (1 - (slots > 0 and have / slots or 0)))
@@ -421,16 +543,22 @@ function B.CountTip(char)
         local why = WHY[how] or WHY.class
         return why[1], why[2], nil, nil
     end
-    local have, slots, missing = B.Count(char, key)
+    local target, thow = B.TargetFor(char, key)
+    local list = ("%s, %s"):format(SetWords(key, target, thow), HOW[how] or "")
+    if not B.Ready(char, key, target) then
+        return ("Counts from level %d"):format(B.From(key, target)), list,
+            "Wowhead's Forever guide, Phase 1", nil
+    end
+    local have, slots, missing = B.Count(char, key, target)
     local lines
     if #missing > 0 then
         lines = { "Still to get:" }
         for _, slot in ipairs(missing) do
-            lines[#lines + 1] = { SLOT_LABEL[slot] or slot, Names(B.Missing(char, key, slot), 2) }
+            lines[#lines + 1] = { SLOT_LABEL[slot] or slot, Names(B.Missing(char, key, slot, target), 2) }
         end
     end
-    return ("%d of %d slots in best-in-slot items"):format(have, slots),
-        ("%s, %s"):format(B.Label(key), HOW[how] or ""),
+    return ("%d of %d slots in %sbest-in-slot items"):format(have, slots, target == "preraid" and "pre-raid " or ""),
+        list,
         "Wowhead's Forever guide, Phase 1",
         lines
 end
@@ -449,9 +577,13 @@ function B.SlotLines(char, key, slot, itemID)
     local lines = {}
     if not key then return lines end
     local label = B.Label(key)
+    local target = B.TargetFor(char, key)
     local grade = itemID and itemID > 0 and B.Grade(key, slot, itemID)
     if grade == "BiS" then
         lines[#lines + 1] = { ("Best in slot for %s"):format(label), 0.12, 1, 0 }
+        return lines
+    elseif target == "preraid" and B.InTarget(key, target, slot, itemID) then
+        lines[#lines + 1] = { ("In the %s pre-raid set"):format(label), 0.12, 1, 0 }
         return lines
     elseif grade and grade:sub(1, 1) == "~" then
         lines[#lines + 1] = { ("%s for %s"):format(grade:sub(2), label), 1, 0.82, 0 }
@@ -464,11 +596,18 @@ function B.SlotLines(char, key, slot, itemID)
     -- An empty off hand beside a two-hander: nothing to put there without
     -- giving up the two-hander, and the count leaves it out too (Codex on #672).
     if slot == "offhand" and not (itemID and itemID > 0) and TwoHanded(char, key) then return lines end
-    local ids = B.Missing(char, key, slot)
+    local ids = B.Missing(char, key, slot, target)
     if #ids > 0 then
-        lines[#lines + 1] = { "Best in slot: " .. Names(ids, 3), 0.8, 0.8, 0.8 }
+        lines[#lines + 1] = { (target == "preraid" and "Pre-raid set: " or "Best in slot: ") .. Names(ids, 3), 0.8, 0.8, 0.8 }
     end
     return lines
+end
+
+-- Whether a gear cell gets the check: its item fills the slot for the set
+-- the character counts against.
+function B.IsCheck(char, key, slot, itemID)
+    if not key then return false end
+    return B.InTarget(key, (B.TargetFor(char, key)), slot, itemID)
 end
 
 ------------------------------------------------------------
@@ -491,12 +630,40 @@ function B.ChooserEntries(char)
     for _, l in ipairs(lists) do
         out[#out + 1] = { id = l.key, text = ((chosen == l.key) and CHECK_ON or CHECK_OFF) .. l.label }
     end
+    -- Which set, where the character's list has two (#674).
+    local key = B.ListFor(char)
+    if key and B.HasPreraid(key) then
+        local map = AltStableConfig and AltStableConfig.bisTarget
+        local pick = type(map) == "table" and char.guid and map[char.guid]
+        out[#out + 1] = { id = "settitle", title = true, text = B.Label(key) .. " set" }
+        out[#out + 1] = { id = "target:auto", text = ((pick == "raid" or pick == "preraid") and CHECK_OFF or CHECK_ON)
+            .. "Pre-raid until it wears a raid piece" }
+        out[#out + 1] = { id = "target:raid", text = (pick == "raid" and CHECK_ON or CHECK_OFF) .. "Raid set" }
+        out[#out + 1] = { id = "target:preraid", text = (pick == "preraid" and CHECK_ON or CHECK_OFF) .. "Pre-raid set" }
+    end
     return out
+end
+
+-- Explicit setter for the set: nil goes back to the gear.
+function B.ChooseTarget(guid, target)
+    if not guid then return end
+    AltStableConfig = AltStableConfig or {}
+    local copy = {}
+    for k, v in pairs(AltStableConfig.bisTarget or {}) do copy[k] = v end
+    copy[guid] = target
+    AltStable.SetConfigValue("bisTarget", copy)
 end
 
 -- What a pick does: "auto" goes back to the talents.
 function B.Pick(char, id)
     if type(char) ~= "table" or not char.guid then return false end
+    local target = type(id) == "string" and id:match("^target:(.+)$")
+    if target then
+        if target ~= "auto" and target ~= "raid" and target ~= "preraid" then return false end
+        B.ChooseTarget(char.guid, target ~= "auto" and target or nil)
+        if AltStable.RefreshSheet then AltStable.RefreshSheet() end
+        return true
+    end
     if id == "auto" then
         B.Choose(char.guid, nil)
     else

@@ -105,8 +105,10 @@ eq("  asked again, the same answer (memo)", B.HasThickHide(Encode({ [TH] = "full
 
 local talents = {}
 AltStable.TalentSpec = function(guid) return talents[guid] end
-local function char(guid, class, gear)
-    local c = { guid = guid, class = class, name = guid }
+-- Level 60 unless a test says otherwise: below a set's level the count is a
+-- dash (#673).
+local function char(guid, class, gear, level)
+    local c = { guid = guid, class = class, name = guid, level = level or 60 }
     for slot, id in pairs(gear or {}) do c["gearid_" .. slot] = id end
     return c
 end
@@ -327,12 +329,13 @@ local priest = char("p", "PRIEST", {
     head = 276877, neck = 279833, shoulder = 11624, back = 272411, chest = 1716, wrist = 13958,
     hands = 18387, waist = 12589, legs = 13170, feet = 11822, ring1 = 12545, ring2 = 275043,
     trinket1 = 13968, trinket2 = 270225, mainhand = 18534, ranged = 20082 })
-local ph, ps = B.Count(priest, SHADOW)
+local ph, ps = B.Count(priest, SHADOW, "raid")
 eq("the owner's priest: one BiS (Eye of the Beast)", ph, 1)
 eq("  Eye of the Beast is BiS", B.Grade(SHADOW, "trinket1", 13968), "BiS")
 eq("  the cloak a slot ranking calls BiS is Ranked BiS", B.Grade(SHADOW, "back", 272411), "Ranked BiS")
+AltStableConfig.bisTarget = { p = "raid" }
 local cloak = B.SlotLines(priest, SHADOW, "back", 272411)
-eq("  and says so", cloak[1] and cloak[1][1], "Top of the Shadow slot ranking, but not in its BiS set")
+eq("  and says so (against the raid set)", cloak[1] and cloak[1][1], "Top of the Shadow slot ranking, but not in its BiS set")
 -- Codex on #672: Retribution's "Near BiS" is its own grade, not pre-raid.
 local RET = "paladin/retribution"
 eq("Near BiS stays Near BiS", B.Grade(RET, "back", 272414), "Near BiS")
@@ -343,9 +346,10 @@ eq("  the boots say budget", boots[1] and boots[1][1], "In the Shadow budget set
 eq("  the boots are budget", B.Grade(SHADOW, "feet", 11822), "Budget")
 eq("  the Raid set's cloak is BiS", B.Best(SHADOW, "back")[1] ~= 272411, true)
 for _, slot in ipairs(B.SLOTS) do
-    local g = B.Grade(SHADOW, slot, priest["gearid_" .. slot])
-    check("  no other check (" .. slot .. ")", slot == "trinket1" or g ~= "BiS", tostring(g))
+    check("  against the raid set, no other check (" .. slot .. ")",
+          slot == "trinket1" or not B.IsCheck(priest, SHADOW, slot, priest["gearid_" .. slot]))
 end
+AltStableConfig.bisTarget = nil
 
 ------------------------------------------------------------
 -- Words
@@ -432,6 +436,125 @@ local function hasEntry(c, id)
 end
 check("the character menu offers the chooser", hasEntry(druid, "bis"))
 check("  not for a class without lists", not hasEntry(char("m", "MONK"), "bis"))
+
+------------------------------------------------------------
+-- The pre-raid set (#674)
+------------------------------------------------------------
+
+AltStableConfig.bisTarget = nil
+local SH = D.lists[SHADOW]
+check("Shadow has a pre-raid set", B.HasPreraid(SHADOW) and SH.preraid.back ~= nil)
+check("Discipline doesn't", not B.HasPreraid("priest/discipline"))
+local n = 0
+for _, l in pairs(D.lists) do if l.preraid then n = n + 1 end end
+eq("six guides have one", n, 6)
+
+-- The owner's priest wears Eye of the Beast, which both of Shadow's sets have:
+-- not a raid piece. So it counts against the pre-raid set.
+local target, thow = B.TargetFor(priest, SHADOW)
+eq("no raid piece worn: the pre-raid set", target, "preraid")
+eq("  from the gear", thow, "gear")
+local preHave = B.Count(priest, SHADOW)
+eq("  its cloak, ring and Eye of the Beast count", preHave, 3)
+check("  the pre-raid cloak gets the check", B.IsCheck(priest, SHADOW, "back", 272411))
+check("  the budget boots don't", not B.IsCheck(priest, SHADOW, "feet", 11822))
+local pl = B.SlotLines(priest, SHADOW, "back", 272411)
+eq("  the cloak says so", pl[1] and pl[1][1], "In the Shadow pre-raid set")
+names[SH.preraid.feet[1]] = "Pre-raid Boots"
+names[B.Best(SHADOW, "feet", "raid")[1]] = "Raid Boots"
+local feetLines = B.SlotLines(priest, SHADOW, "feet", 11822)
+check("  it names the pre-raid set's boots, not the raid set's",
+      feetLines[2] and feetLines[2][1]:find("Pre-raid Boots", 1, true) and not feetLines[2][1]:find("Raid Boots", 1, true),
+      feetLines[2] and feetLines[2][1])
+check("  an empty-handed slot suggests the pre-raid piece",
+      feetLines[2] and feetLines[2][1]:find("^Pre%-raid set: ") ~= nil, feetLines[2] and feetLines[2][1])
+
+-- A raid piece: in the BiS set and not the pre-raid set.
+local veil = B.Best(SHADOW, "back", "raid")[1]
+local raider = char("rp", "PRIEST", { back = veil, trinket1 = 13968 })
+target, thow = B.TargetFor(raider, SHADOW)
+eq("a raid piece worn: the raid set", target, "raid")
+eq("  from the gear", thow, "gear")
+local shared = char("sp", "PRIEST", { trinket1 = 13968, wrist = SH.preraid.wrist[1] })
+eq("a piece in both sets isn't a raid piece", (B.TargetFor(shared, SHADOW)), "preraid")
+
+-- Against the pre-raid set, a BiS item fills its slot too (it's beyond it).
+AltStableConfig.bisTarget = { rp = "preraid" }
+eq("chosen: the pre-raid set", (B.TargetFor(raider, SHADOW)), "preraid")
+check("  the raid cloak still fills the slot", B.IsCheck(raider, SHADOW, "back", veil))
+local rings = B.Best(SHADOW, "ring1", "raid")
+local preRings = B.Best(SHADOW, "ring1", "preraid")
+local ringer = char("rp", "PRIEST", { ring1 = rings[1], ring2 = preRings[1] ~= rings[1] and preRings[1] or preRings[2] })
+local before = B.Count(char("rp", "PRIEST", {}), SHADOW)
+eq("  a raid ring and a pre-raid ring both count", B.Count(ringer, SHADOW) - before, 2)
+AltStableConfig.bisTarget = { rp = "raid" }
+eq("chosen: the raid set", (B.TargetFor(char("rp", "PRIEST", {}), SHADOW)), "raid")
+eq("  how", select(2, B.TargetFor(char("rp", "PRIEST", {}), SHADOW)), "chosen")
+AltStableConfig.bisTarget = { rp = "bogus" }
+eq("an unknown choice goes back to the gear", select(2, B.TargetFor(char("rp", "PRIEST", {}), SHADOW)), "gear")
+AltStableConfig.bisTarget = { rp = "preraid" }
+eq("a list with one set ignores the choice", (B.TargetFor(char("rp", "PRIEST", {}), "priest/discipline")), "raid")
+eq("  how", select(2, B.TargetFor(char("rp", "PRIEST", {}), "priest/discipline")), "only")
+AltStableConfig.bisTarget = nil
+
+-- The tooltip names the set and why.
+talents.p = { index = 3 }
+local t1, t2 = B.CountTip(priest)
+check("the tooltip counts pre-raid items", t1:find("of %d+ slots in pre%-raid best%-in%-slot items") ~= nil, t1)
+check("  names the set and why", t2:find("Shadow pre-raid set (no raid piece worn yet)", 1, true) ~= nil, t2)
+talents.rp = { index = 3 }
+t1, t2 = B.CountTip(raider)
+check("a raider's names the raid set", t2:find("Shadow raid set (wears a raid piece)", 1, true) ~= nil, t2)
+
+-- The menu: which set, only where the list has two.
+local pe = B.ChooserEntries(priest)
+local ids = {}
+for _, e in ipairs(pe) do ids[e.id] = e end
+check("the menu offers the sets", ids["target:auto"] and ids["target:raid"] and ids["target:preraid"])
+check("  automatic is checked", ids["target:auto"].text:find("255:255:255", 1, true) ~= nil)
+check("pick the raid set", B.Pick(priest, "target:raid"))
+eq("  stored", AltStableConfig.bisTarget.p, "raid")
+check("a bad pick is refused", not B.Pick(priest, "target:mythic"))
+eq("  nothing changed", AltStableConfig.bisTarget.p, "raid")
+check("back to the gear", B.Pick(priest, "target:auto"))
+eq("  cleared", AltStableConfig.bisTarget.p, nil)
+local de = B.ChooserEntries(mageChar)
+local hasTarget = false
+for _, e in ipairs(de) do if e.id:find("^target:") then hasTarget = true end end
+check("no set choice for a list with one", not hasTarget)
+
+------------------------------------------------------------
+-- From which level (#673)
+------------------------------------------------------------
+
+eq("Shadow's pre-raid set counts from 57", B.From(SHADOW, "preraid"), 57)
+eq("its raid set from 60", B.From(SHADOW, "raid"), 60)
+eq("an unknown list from 60", B.From("nope/nope", "raid"), 60)
+for k, l in pairs(D.lists) do
+    check(k .. " counts from a level", type(l.from) == "number" and l.from >= 1 and l.from <= 60, tostring(l.from))
+    if l.preraid then
+        check(k .. " pre-raid from a level", type(l.preraid.from) == "number" and l.preraid.from <= l.from,
+              tostring(l.preraid.from))
+    end
+end
+local young = char("p", "PRIEST", priest and {
+    back = 272411, ring1 = 12545, trinket1 = 13968 }, 56)
+check("below the set's level: a dash", B.CountText(young):find("\226\128\148", 1, true) ~= nil, B.CountText(young))
+eq("  and no sort value", B.SortValue(young), nil)
+t1, t2 = B.CountTip(young)
+eq("  the tooltip says from which level", t1, "Counts from level 57")
+check("  and which set", t2:find("Shadow pre-raid set", 1, true) ~= nil, t2)
+check("  a gear cell still names its grade", #B.SlotLines(young, SHADOW, "head", nil) > 0)
+local ready = char("p", "PRIEST", { back = 272411, ring1 = 12545, trinket1 = 13968 }, 57)
+check("at the set's level: the count", B.CountText(ready):find("3/", 1, true) ~= nil, B.CountText(ready))
+check("  and a sort value", (B.SortValue(ready) or 0) > 0)
+AltStableConfig.bisTarget = { p = "raid" }
+check("the raid set waits for 60", B.CountText(ready):find("\226\128\148", 1, true) ~= nil, B.CountText(ready))
+AltStableConfig.bisTarget = nil
+local unknown = char("p", "PRIEST", {})
+unknown.level = nil
+check("an unknown level counts as below", B.CountText(unknown):find("\226\128\148", 1, true) ~= nil)
+talents.p = nil; talents.rp = nil
 
 ------------------------------------------------------------
 -- The generated file is the generator's
