@@ -5447,11 +5447,15 @@ do
     eq("  the split and the trees for the tooltip",
        sp and (table.concat(sp.pts, "/") .. " " .. table.concat(sp.trees, ",")), "2/2/14 Arcane,Fire,Frost")
     eq("  and the level it was read at", sp and sp.lv, 25)
+    eq("  the leading tree's position, for the BiS lists (#16)", sp and sp.index, 3)
+    eq("  and the active group's build string", sp and sp.build, TL.Get(guid).specs[1].build)
+    check("  which is there", type(sp and sp.build) == "string" and #sp.build > 0)
     eq("never read: nothing", TL.SpecOf("nobody"), nil)
     local held = TL.Get(guid).specs[1].pts
     TL.Get(guid).specs[1].pts = { 7, 7, 0 }
     sp = TL.SpecOf(guid)
     check("a tie for the most: no spec, the split still given", sp and sp.name == nil and sp.pts[1] == 7)
+    eq("  and no position", sp and sp.index, nil)
     TL.Get(guid).specs[1].pts = { 0, 0, 5 }
     eq("one tree only: that one", TL.SpecOf(guid).name, "Frost")
     TL.Get(guid).specs[1].pts = { 5, 7, 7 }
@@ -5465,6 +5469,8 @@ do
     TL.Get(guid).specs[2] = { pts = { 0, 30, 1 } }
     TL.Get(guid).active = 2
     eq("the active spec group decides", TL.SpecOf(guid).name, "Fire")
+    eq("  its position", TL.SpecOf(guid).index, 2)
+    eq("  and its build (none stored here)", TL.SpecOf(guid).build, nil)
     TL.Get(guid).specs[2], TL.Get(guid).active = nil, 1
 
     -- The cell and its tooltip (RowRenderer).

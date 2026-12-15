@@ -94,7 +94,7 @@ local SECTIONS = {
         preferW = 1350,
         preferH = 420,
         fields = {
-            "class","race","level","talentSpec","ilvl",
+            "class","race","level","talentSpec","ilvl","bisCount",
             "gear_head","gear_neck","gear_shoulder","gear_back","gear_chest",
             "gear_wrist","gear_hands","gear_waist","gear_legs","gear_feet",
             "gear_ring1","gear_ring2","gear_trinket1","gear_trinket2",

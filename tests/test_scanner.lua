@@ -841,9 +841,6 @@ do
           not src("Scanner.lua"):find("CombatRating", 1, true))
     check("the scanner no longer runs the dead talent-tab scan",
           not src("Scanner.lua"):find("GetTalentTabInfo(", 1, true))
-    check("no BiS column", not src("Columns.lua"):find("bisCount", 1, true)
-                           and not src("SheetUI.lua"):find("bisCount", 1, true))
-    check("no BiS matching left in the renderer", not src("RowRenderer.lua"):find("[Bb]is[TNC]"))
     check("no Spec column", not src("Columns.lua"):find("specIcon", 1, true))
 end
 

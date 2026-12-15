@@ -288,12 +288,14 @@ end
 -- (GetSpecialization means nothing here), so the spec is the tree with the
 -- most points in the active spec group. nil when the character was never
 -- read; then .name is nil on a tie for the most or with no points spent.
---   { name, icon, pts = { a, b, c }, trees = { name x3 }, lv }
+--   { name, icon, index, pts = { a, b, c }, trees = { name x3 }, lv, build }
+-- index is the leading tree's position (1-3, the game's order: its name is
+-- localized), and build the active group's import string (Bis.lua, #16).
 function T.SpecOf(guid)
     local e = T.Get(guid)
     local s = e and e.specs and e.specs[e.active]
     if not (s and type(s.pts) == "table" and type(e.trees) == "table") then return nil end
-    local out = { pts = {}, trees = {}, lv = e.lv }
+    local out = { pts = {}, trees = {}, lv = e.lv, build = s.build }
     local best, top, tie = nil, 0, false
     for i = 1, 3 do
         local p = tonumber(s.pts[i]) or 0
@@ -303,7 +305,7 @@ function T.SpecOf(guid)
         elseif p == top and p > 0 then tie = true end
     end
     if best and not tie then
-        out.name = out.trees[best]
+        out.name, out.index = out.trees[best], best
         out.icon = e.trees[best] and tonumber(e.trees[best].icon) or nil
     end
     return out
