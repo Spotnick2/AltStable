@@ -210,6 +210,13 @@ The **Raid Lockouts** tab shows who is saved to which raid, how many bosses each
 each lockout resets. Hover a cell for the boss-by-boss detail. It lists your level-60
 characters, plus anyone else who holds a lockout.
 
+The tab's title switches to **Performance**: each character's **Warcraft Logs** scores per raid,
+in their percentile colours. Click a raid for its bosses, or a score for that character's boss
+table; the menus choose the role (Automatic, Damage, Healing, Tank) and the metric (Best, Median,
+All Star Points). The rankings come from [AltStable Companion](#optional-character-portraits-and-the-companion),
+which fetches them: AltStable itself makes no web request. Until a Companion version with that
+fetch is out, the view says it has no data yet.
+
 ![The Raid Lockouts tab: Barrow Deeps, Hyjal Summit and Onyxia's Lair, with the active saves and the characters tracked along the bottom](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/raids.jpg)
 
 *The Raid Lockouts tab before any character has a raid to show: no level-60 character and no lockout yet.*
@@ -305,6 +312,15 @@ bags it carries or keeps in the bank or the mail.
 
 The **Hearthstone** column shows the inn each character is bound to.
 
+The **BiS** column, in Gear Progression, counts the slots where a character wears its best-in-slot
+item, "3/16", and a green check marks each of those items in its slot. Hover the count for the
+slots still to get and their items. Hover a slot for what the guide calls the item worn there
+(Near BiS, Pre-raid BiS, in the budget set...) and the slot's BiS item. The lists come from
+[Wowhead](https://www.wowhead.com/forever)'s Forever class guides (Phase 1), and only a guide's
+raid BiS set counts as BiS. Each character's talents pick its list, the tree with the most points;
+a Feral druid with Thick Hide gets the bear tank list, any other the cat list. To use another,
+right-click its name: **Best-in-slot list...** (kept on this computer).
+
 The **Durability** column shows each character's most worn item, "83%", orange below 50 % and red
 below 25 %; hover it for every slot below 100 %. Two more columns are off until you tick them in
 **Columns**: **Location**, where the character was last ("The Drag, Orgrimmar"), and **Guild
@@ -355,7 +371,7 @@ The same entry is in the minimap's **AddOn Compartment**.
 
 ![The sheet's gear view: the item level of every equipped slot for each character, coloured by quality](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/sheet-gear.jpg)
 
-*Gear: the item level in every slot, for every character.*
+*Gear: the item level in every slot, for every character. (This picture predates the BiS column.)*
 
 ![The sheet's skill view: each character's level in every profession and secondary skill](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/sheet-skills.jpg)
 

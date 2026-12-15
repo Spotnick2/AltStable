@@ -5,6 +5,37 @@
 AltStable = AltStable or {}
 AltStable.RELEASES = {
     {
+        version = "1.26.0",
+        date = "2026-12-15",
+        summary = {
+            "Best in slot comes to Gear Progression: a BiS column counts how many of each character's slots wear the item Wowhead's Forever class guide calls best in slot, and a check marks each one. The Raids tab gets a Performance view for Warcraft Logs rankings, ready for AltStable Companion's coming Warcraft Logs fetch. Recipes follow Blizzard's reagent hotfixes.",
+        },
+        sections = {
+            {
+                title = "New",
+                items = {
+                    "• |cffffd100Best in slot in Gear Progression|r (#16). The BiS column shows how many slots wear their best-in-slot item, such as 3/16, and a green check marks each BiS item in its slot. Hover the count for the slots still to get and their items; hover a slot for what the guide calls the item you wear there (Near BiS, Pre-raid BiS, in the budget set...) and the slot's BiS item.",
+                    "    – The list follows each character's talents: the tree with the most points picks the guide. A druid with Thick Hide uses the bear tank list, any other Feral druid the cat list.",
+                    "    – To use another list, right-click the character's name: Best-in-slot list... Your choice is kept on this computer.",
+                    "    – The lists come from Wowhead's Forever class guides (Phase 1, read 2026-12-15). Only a guide's raid BiS set counts as BiS; its pre-raid and budget sets show in the hover.",
+                    "• |cffffd100Warcraft Logs in the Raids tab|r (#661). The tab's title switches between Lockouts and Performance: each alt's Warcraft Logs scores per raid, in their percentile colours. Click a raid for its bosses, or a score for that character's boss table. Choose the role (Automatic, Damage, Healing, Tank) and the metric (Best, Median, All Star Points). The rankings come from AltStable Companion, which fetches them; AltStable makes no web request. Until a Companion version with that fetch is out, the view says it has no data yet.",
+                },
+            },
+            {
+                title = "Changed",
+                items = {
+                    "• |cffffd100Recipes follow Blizzard's hotfixes|r (#668). The reagent changes Blizzard made on 2026-12-12 without a new client, 26 Alchemy recipes and 191 in Tailoring, Leatherworking, Blacksmithing, Enchanting and Engineering, are in the Recipe Book and the reagent counts. Six new ritual component recipes are in, and so are Enchant Boots - Speed and Centaur Hoofwarmers. 28 recipes that were never in the game are gone. Drop sources and learn levels come from fresh Wowhead pages (#664, #666).",
+                },
+            },
+            {
+                title = "Fixed",
+                items = {
+                    "• |cffffd100\"Script ran too long\" while syncing|r (#669). Answering your other account's sync request could stop with that error on a large roster. Sync now compresses faster, and only takes the slower, smaller way when a message would otherwise be too big to send.",
+                },
+            },
+        },
+    },
+    {
         version = "1.25.0",
         date = "2026-12-08",
         summary = {
@@ -260,35 +291,6 @@ AltStable.RELEASES = {
                     "• |cffffd100Scrolling a long list down|r drew the wrong rows and left the bottom blank, in a grid tab with more rows than the window shows.",
                     "• |cffffd100Random-suffix items in the Warband Bank tab|r showed as their base item: \"Scalping Tomahawk\" with its damage and no stats, where the bank held \"Scalping Tomahawk of Healing\" (#578). Each suffix is now its own slot, with its own name, tooltip and Shift-click link. A character's items show this way once it has opened its bags, bank or mailbox with this version, on its own account or synced from the other one. Item counts elsewhere (tooltips, Find an item) still add up every copy of the item.",
                     "• |cffffd100The Warband Bank tab's hover|r listed every character, even with the tab filtered to one faction or ruleset (#579). It now lists the characters the tab shows, with the count the cell shows.",
-                },
-            },
-        },
-    },
-    {
-        version = "1.17.0",
-        date = "2026-11-28",
-        summary = {
-            "Find any item on every character: type part of an item's name and see who holds it, where, and who can craft it. Also Shift-click links in the Warband Bank tab and the Dedicated Study Legacy talent in the Cooldowns view, both asked for by guild members.",
-        },
-        sections = {
-            {
-                title = "New",
-                items = {
-                    "• |cffffd100Find an item on every character|r (#503): the magnifier in the title bar, or |cffa8d8f0/alts search [words]|r, opens a search window.",
-                    "    – Type at least two letters of an item's name. Each result shows its total and who holds it, and its hover says where: \"5 in bags, 3 in the bank\". Worn gear counts too.",
-                    "    – Who can craft it: with the Recipe Book module on, a result also lists the characters who know a recipe for it, and a recipe's name finds its item: \"transmute\" finds Arcanite Bar. An item nobody holds says \"None recorded\", then who can craft it.",
-                    "    – Filters and sorting: quality, slot, armour or weapon type, a required-level range, and one character. A filter alone is a search: \"Slot: Chest\" with levels 20 to 24 finds the chest items that need level 20 to 24, of any armour type. Sort by total, name, quality, item level or where the item is. The filters are kept until you reload or log out.",
-                    "    – Enter opens the Warband Bank tab (with the Warband module on) on the first character with the item in its bags, bank or mail, with the item lit. Back to previous view returns to the Warband view you had. An item that's only worn or only craftable keeps the search open and says who wears it or can craft it.",
-                    "    – Shift+Enter or a Shift-click puts its link in your chat box. While the camera presentation hides the game UI, it opens a line with the link selected instead, to copy with Ctrl+C. Right-click a result for a menu: link it in chat, send it to your guild, party or raid (this works with the game UI hidden too), whisper it to your target or to a name you type, or copy it.",
-                    "    – It counts the characters the sheet shows: hidden and forgotten characters are left out, and mail follows the same rules as the item tooltips.",
-                    "• |cffffd100Shift-click an item in the Warband Bank tab|r to link it in chat, as in your bags (#556). Ctrl-click opens the dressing room. The grid keeps only each item's ID, so a random-suffix or enchanted item links as its base item.",
-                    "• |cffffd100Dedicated Study|r in the Cooldowns view (#557): the Professions Legacy talent's 23-hour cooldown, for every character who has taken it, with the login notification like the other cooldowns. It shows even with the Recipe Book module off, and the column appears once one of your characters has the talent. A cooldown recorded before a talent reset is ignored.",
-                },
-            },
-            {
-                title = "Fixed",
-                items = {
-                    "• |cffffd100The Salt Shaker's login notification|r could fire for a leatherworker under 250, whom the Cooldowns view already showed as \"Needs 250\".",
                 },
             },
         },

@@ -70,7 +70,9 @@ beside the bank window.
 **Gear Progression** shows every character's gear on one screen: the item level of each slot,
 coloured by quality, beside its level, spec and average item level. Hover a slot to see the item
 itself. Spot the alt still wearing quest greens before your next dungeon, and see which slot to
-upgrade next. In the Armory, a character's **Audit** tab lists the slots still missing an enchant.
+upgrade next. **How close is each alt to best in slot?** The BiS column counts it, from Wowhead's
+Forever class guides, and every slot names the item to chase. In the Armory, a character's
+**Audit** tab lists the slots still missing an enchant.
 
 ## AltStable Companion: your alts in a spreadsheet
 
@@ -93,18 +95,16 @@ If your WoW accounts share a Battle.net account, they find each other and sync a
 whenever both are online with AltStable, even across factions and rulesets. Nothing to set up.
 Playing both at once? They can stay in step as you play.
 
-## New in 1.25
+## New in 1.26
 
-**Your auctions count.** Before you craft another one, check: what each alt has on the auction
-house now shows in item tooltips, the Warband Bank and the item search, right beside its bags, bank
-and mail.
+**How far from best in slot?** Gear Progression counts each alt's best-in-slot pieces, checks
+them off slot by slot, and names the item still to chase, from Wowhead's Forever class guides. It
+follows each alt's talents, even a bear's Thick Hide.
 
-**Plays nicer with other windows.** Click the vendor, your bags or the profession window and it
-comes to the front, no more dragging AltStable out of the way. And with compact Armory cards, the
-window is only as tall as your roster needs.
+**Up-to-date recipes.** Blizzard's latest reagent changes are in, so the counts you see are the
+ones the game asks for.
 
-**Fresher quest data** for Loremaster: Mount Hyjal and Forever's new dungeons now count their
-quests.
+**Smoother sync** between your accounts on big rosters.
 
 ## Getting started
 
