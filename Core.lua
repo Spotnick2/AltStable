@@ -101,6 +101,12 @@ local LibDeflate = LibStub and LibStub:GetLibrary("LibDeflate", true)
 -- 0.76 s for 170 KB at 8 and 0.13 s at 5, for about 8% more bytes. A receiver
 -- inflates any level, so this changes nothing on the wire.
 local SYNC_DEFLATE = { level = 5 }
+-- Level 5's bytes can cross Battle.net's cap where level 8's did not (Codex,
+-- #670). A full database refused as too large by at most this much is deflated
+-- again at 8 on the next frame: what fitted before still goes, and only those
+-- databases pay level 8's time, as every one did before.
+local SYNC_DEFLATE_TIGHT = { level = 8 }
+local SYNC_TIGHT_MARGIN  = 1.15
 
 -- WoW addon messages are capped at 255 bytes.
 -- Wire packet format: "CHUNK5|<sid>|<seq>/<total>|<encoded-bytes>"
@@ -2484,6 +2490,9 @@ end
 -- smaller payload to try, so a too-large refusal is not reported yet.
 -- `noAttribution` (#603): a reply to a request; a failure is not the current
 -- /alts sync's (NoteUnreachable), which would cancel the push the player typed.
+-- A Battle.net payload just over the cap is taken and tried again at level 8
+-- on the next frame (#670): its onDone then gets (false, "too-large") when that
+-- is refused too.
 local function ChunkAndSendPayload(payload, channel, target, onDone, quiet, noAttribution)
 
     -- Our own account on the library: the whole payload as one message. A
@@ -2502,10 +2511,26 @@ local function ChunkAndSendPayload(payload, channel, target, onDone, quiet, noAt
         -- carries it over Battle.net: say so, here, rather than leave the
         -- other side's stall watch to guess. Mostly a full database gets this
         -- big - about 9 KB deflated per 28 characters.
-        if why == "too-large" and channel == "BNET" and not quiet then
+        local function tooLarge(bytes)
             Print(("|cffff8800Your character database is too large to send to %s over Battle.net|r "
                 .. "(%d KB compressed; the limit is 32 KB). A sync that only sends what changed since an earlier one still fits.")
-                :format(tostring(target), math.ceil(#msg / 1024)))
+                :format(tostring(target), math.ceil(bytes / 1024)))
+        end
+        if why == "too-large" and channel == "BNET" and not quiet then
+            -- Just over at level 5: level 8 may fit, as it did before #669.
+            -- Taken, then: onDone runs once, from the next frame, with
+            -- (false, "too-large") when level 8 is refused too.
+            if #msg > LibSync.MAX_PAYLOAD and #msg <= LibSync.MAX_PAYLOAD * SYNC_TIGHT_MARGIN then
+                C_Timer.After(0, function()
+                    local tight = LibSync.MSG_DB .. "|" .. LibDeflate:CompressDeflate(payload or "", SYNC_DEFLATE_TIGHT)
+                    local ok, again = LibSync.SendGuid(libPeer.guid, tight, onDone, not noAttribution and target or nil)
+                    if ok then return end
+                    if again == "too-large" then tooLarge(#tight) end
+                    if onDone then onDone(false, again) end
+                end)
+                return true
+            end
+            tooLarge(#msg)
         end
     end
     -- false: nothing went (#422), so a reply owed in full stays owed - unless
@@ -2715,8 +2740,12 @@ local function DefineSyncServing()
                     AltStable.SetConfigValue("peerScopeGeneration", held)
                 end
             end
+            -- why: a level-8 retry refused as too large too (#670), which is
+            -- spent like a refusal here.
             local went, why = SendFullDatabase(replyChannel, replyTarget, sinceTS,
-                                               owed and function(ok) if ok then spend() end end or nil, true)
+                                               owed and function(ok, late)
+                                                   if ok or late == "too-large" then spend() end
+                                               end or nil, true)
             if owed and went == false and why == "too-large" then spend() end
         end)
     end
