@@ -96,6 +96,17 @@ local MSG_CHUNK_V   = MSG_CHUNK   .. CHUNK_VERSION     -- "CHUNK5"
 
 -- Compression codec (loaded before Core.lua in the .toc).
 local LibDeflate = LibStub and LibStub:GetLibrary("LibDeflate", true)
+-- The level a sync payload is deflated at, all in one frame (#669). Level 8,
+-- AltTracker's, ran too long in game on a full database: measured offline,
+-- 0.76 s for 170 KB at 8 and 0.13 s at 5, for about 8% more bytes. A receiver
+-- inflates any level, so this changes nothing on the wire.
+local SYNC_DEFLATE = { level = 5 }
+-- Level 5's bytes can cross Battle.net's cap where level 8's did not (Codex,
+-- #670). A full database refused as too large by at most this much is deflated
+-- again at 8 on the next frame: what fitted before still goes, and only those
+-- databases pay level 8's time, as every one did before.
+local SYNC_DEFLATE_TIGHT = { level = 8 }
+local SYNC_TIGHT_MARGIN  = 1.15
 
 -- WoW addon messages are capped at 255 bytes.
 -- Wire packet format: "CHUNK5|<sid>|<seq>/<total>|<encoded-bytes>"
@@ -2479,7 +2490,13 @@ end
 -- smaller payload to try, so a too-large refusal is not reported yet.
 -- `noAttribution` (#603): a reply to a request; a failure is not the current
 -- /alts sync's (NoteUnreachable), which would cancel the push the player typed.
-local function ChunkAndSendPayload(payload, channel, target, onDone, quiet, noAttribution)
+-- A Battle.net payload just over the cap is taken and tried again at level 8
+-- on the next frame (#670): its onDone then gets (false, "too-large") when that
+-- is refused too, or (false, "cancelled") when `allowed()` (default: the peer
+-- not refused for good) no longer holds then, or it left the library. `narrower`,
+-- given for a delta, is called instead when level 8 is refused as too large: the
+-- caller's smaller payload, which then owns onDone.
+local function ChunkAndSendPayload(payload, channel, target, onDone, quiet, noAttribution, allowed, narrower)
 
     -- Our own account on the library: the whole payload as one message. A
     -- refusal (no nonce yet, too large, switched off) falls through to the
@@ -2489,7 +2506,7 @@ local function ChunkAndSendPayload(payload, channel, target, onDone, quiet, noAt
     local libPeer = LibSync.RouteFor(channel, target)
     local why
     if libPeer and LibDeflate then
-        local msg = LibSync.MSG_DB .. "|" .. LibDeflate:CompressDeflate(payload or "", { level = 8 })
+        local msg = LibSync.MSG_DB .. "|" .. LibDeflate:CompressDeflate(payload or "", SYNC_DEFLATE)
         local sent
         sent, why = LibSync.SendGuid(libPeer.guid, msg, onDone, not noAttribution and target or nil)
         if sent then return true end
@@ -2497,10 +2514,37 @@ local function ChunkAndSendPayload(payload, channel, target, onDone, quiet, noAt
         -- carries it over Battle.net: say so, here, rather than leave the
         -- other side's stall watch to guess. Mostly a full database gets this
         -- big - about 9 KB deflated per 28 characters.
-        if why == "too-large" and channel == "BNET" and not quiet then
+        local function tooLarge(bytes)
             Print(("|cffff8800Your character database is too large to send to %s over Battle.net|r "
                 .. "(%d KB compressed; the limit is 32 KB). A sync that only sends what changed since an earlier one still fits.")
-                :format(tostring(target), math.ceil(#msg / 1024)))
+                :format(tostring(target), math.ceil(bytes / 1024)))
+        end
+        if why == "too-large" and channel == "BNET" then
+            -- Just over at level 5: level 8 may fit, as it did before #669 -
+            -- a delta too, before its narrower form drops relayed records.
+            -- Taken, then: onDone runs once, from the next frame.
+            if #msg > LibSync.MAX_PAYLOAD and #msg <= LibSync.MAX_PAYLOAD * SYNC_TIGHT_MARGIN then
+                C_Timer.After(0, function()
+                    -- The player may have refused the peer since (Codex, #670).
+                    local still = LibSync.RouteFor(channel, target)
+                    local ok = still and still.guid == libPeer.guid
+                    if ok then
+                        if allowed then ok = allowed() else ok = SyncAuthFor(target) ~= AUTH_NEVER end
+                    end
+                    if not ok then
+                        if onDone then onDone(false, "cancelled") end
+                        return
+                    end
+                    local tight = LibSync.MSG_DB .. "|" .. LibDeflate:CompressDeflate(payload or "", SYNC_DEFLATE_TIGHT)
+                    local sent8, again = LibSync.SendGuid(libPeer.guid, tight, onDone, not noAttribution and target or nil)
+                    if sent8 then return end
+                    if again == "too-large" and narrower then return narrower() end
+                    if again == "too-large" and not quiet then tooLarge(#tight) end
+                    if onDone then onDone(false, again) end
+                end)
+                return true
+            end
+            if not quiet then tooLarge(#msg) end
         end
     end
     -- false: nothing went (#422), so a reply owed in full stays owed - unless
@@ -2515,7 +2559,7 @@ local function ChunkAndSendPayload(payload, channel, target, onDone, quiet, noAt
     local encoded
     if LibDeflate then
         encoded = LibDeflate:EncodeForWoWAddonChannel(
-            LibDeflate:CompressDeflate(payload or "", { level = 8 }))
+            LibDeflate:CompressDeflate(payload or "", SYNC_DEFLATE))
     else
         encoded = payload or ""   -- defensive; LibDeflate ships in the .toc
     end
@@ -2573,8 +2617,9 @@ local function ReplyDelay(name, now)
 end
 
 -- onDone(ok) and the returns: ChunkAndSendPayload's. noAttribution: a reply
--- to a request (ServeSyncRequest), see ChunkAndSendPayload.
-local function SendFullDatabase(channel, target, sinceTS, onDone, noAttribution)
+-- to a request (ServeSyncRequest), see ChunkAndSendPayload. allowed: whether a
+-- send deferred to a later frame (#670) may still go, see ChunkAndSendPayload.
+local function SendFullDatabase(channel, target, sinceTS, onDone, noAttribution, allowed)
 
     channel = channel or "GUILD"
 
@@ -2623,10 +2668,26 @@ local function SendFullDatabase(channel, target, sinceTS, onDone, noAttribution)
     -- them: what this delta would have been before #422, plus our own marks.
     -- Declared: the relayed records it leaves out reach that peer with their
     -- next change, or a full sync.
+    -- The whole delta goes first, at level 8 too when just over the cap at 5
+    -- (Codex, #670); only when it cannot fit at all does the narrower one go.
+    -- After a level-8 refusal that is on a later frame, so it takes onDone over.
     local delta = (tonumber(sinceTS) or 0) > 0
-    local went, why = ChunkAndSendPayload(build(false), channel, target, onDone, delta, noAttribution)
+    local function narrowerLater()
+        C_Timer.After(0, function()
+            local ok
+            if allowed then ok = allowed() else ok = SyncAuthFor(target) ~= AUTH_NEVER end
+            if not ok then
+                if onDone then onDone(false, "cancelled") end
+                return
+            end
+            local went, why = ChunkAndSendPayload(build(true), channel, target, onDone, nil, noAttribution, allowed)
+            if not went and onDone then onDone(false, why) end
+        end)
+    end
+    local went, why = ChunkAndSendPayload(build(false), channel, target, onDone, delta, noAttribution, allowed,
+                                          delta and narrowerLater or nil)
     if went == false and why == "too-large" and delta then
-        went, why = ChunkAndSendPayload(build(true), channel, target, onDone, nil, noAttribution)
+        went, why = ChunkAndSendPayload(build(true), channel, target, onDone, nil, noAttribution, allowed)
     end
     return went, why
 
@@ -2710,8 +2771,13 @@ local function DefineSyncServing()
                     AltStable.SetConfigValue("peerScopeGeneration", held)
                 end
             end
+            -- why: a level-8 retry refused as too large too (#670), which is
+            -- spent like a refusal here.
             local went, why = SendFullDatabase(replyChannel, replyTarget, sinceTS,
-                                               owed and function(ok) if ok then spend() end end or nil, true)
+                                               owed and function(ok, late)
+                                                   if ok or late == "too-large" then spend() end
+                                               end or nil, true,
+                                               function() return MayServe(peer) end)
             if owed and went == false and why == "too-large" then spend() end
         end)
     end

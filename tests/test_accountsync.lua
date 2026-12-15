@@ -744,6 +744,212 @@ for _, m in ipairs(wire()) do
     if m.target ~= BEE then check("  every whisper to them alone", false, m.target) break end
 end
 
+-- #669: both sends deflate at level 5. Level 8 ran too long in game on a full
+-- database. The same refused push goes through both: the library, then the
+-- whispered chunks.
+do
+    local realCompress, levels = LD.CompressDeflate, {}
+    LD.CompressDeflate = function(self, str, configs)
+        levels[#levels + 1] = tostring(configs and configs.level)
+        return realCompress(self, str, configs)
+    end
+    reset()
+    seed()
+    listBee()
+    fromBee(L.MSG_CAP)
+    fake.sent, fake.ret = {}, nil
+    T.SendFullDatabase("WHISPER", BEE)
+    LD.CompressDeflate = realCompress
+    eq("a sync payload is deflated at level 5, on the library and on the whisper",
+       table.concat(levels, ","), "5,5")
+end
+
+-- #670 (Codex): level 5's bytes can cross the cap where level 8's did not. A
+-- Battle.net payload just over it goes again at level 8, on the next frame.
+-- Deflate is stubbed to a size per level; the fake refuses as the library does.
+do
+    local realCompress, sizes, levels = LD.CompressDeflate, {}, {}
+    LD.CompressDeflate = function(_, _, configs)
+        levels[#levels + 1] = configs.level
+        return string.rep("z", sizes[configs.level])
+    end
+    local function setup(at5, at8)
+        reset()
+        seed()
+        listBee()
+        fromBee(L.MSG_CAP)
+        sizes[5], sizes[8], levels = at5, at8, {}
+        fake.sent, fake.ret = {}, 1
+        fake.tooLarge = function(msg) return #msg > L.MAX_PAYLOAD end
+        WoW.chatOut = {}
+    end
+    local function told()
+        local n = 0
+        for _, l in ipairs(WoW.chatOut) do if l:find("too large", 1, true) then n = n + 1 end end
+        return n
+    end
+    local results = {}
+    local function onDone(ok, why) results[#results + 1] = tostring(ok) .. "/" .. tostring(why) end
+
+    -- Just over at 5, fits at 8: taken, and it goes on the next frame.
+    setup(33000, 30000)
+    results = {}
+    local went = T.ChunkAndSendPayload("payload", "BNET", BEE, onDone)
+    eq("#670: just over the cap at level 5: taken", went, true)
+    eq("  nothing more in the same frame", #fake.sent, 1)
+    flush()
+    eq("  then sent again", #fake.sent, 2)
+    eq("  at level 8", table.concat(levels, ","), "5,8")
+    eq("  and the library has it", fake.sent[2] and #fake.sent[2].msg, #L.MSG_DB + 1 + 30000)
+    eq("  the player is not told it was too large", told(), 0)
+    if fake.sent[2] then fake.sent[2].onResult({ guid = BEE_GUID }, "sent") end
+    eq("  onDone once, when the library says it went", table.concat(results, ","), "true/nil")
+
+    -- Too large at 8 as well: told once, and onDone says why.
+    setup(33000, 33500)
+    results = {}
+    eq("  too large at level 8 too: still taken", T.ChunkAndSendPayload("payload", "BNET", BEE, onDone), true)
+    flush()
+    eq("  tried at both levels", table.concat(levels, ","), "5,8")
+    eq("  the player is told once", told(), 1)
+    eq("  onDone gets the refusal", table.concat(results, ","), "false/too-large")
+
+    -- Far over the cap: level 8 is not tried.
+    setup(40000, 33500)
+    local ok, why = T.ChunkAndSendPayload("payload", "BNET", BEE)
+    flush()
+    eq("  far over the cap: refused at once", tostring(ok) .. "/" .. tostring(why), "false/too-large")
+    eq("  at level 5 only", table.concat(levels, ","), "5")
+    eq("  and the player is told once", told(), 1)
+
+    -- Quiet (a delta with a narrower one to try) gets the level-8 try too (Codex,
+    -- #670), without telling the player when that is refused as well.
+    setup(33000, 33500)
+    results = {}
+    eq("  quiet, just over: taken for the level-8 try",
+       T.ChunkAndSendPayload("payload", "BNET", BEE, onDone, true), true)
+    flush()
+    eq("  tried at both levels", table.concat(levels, ","), "5,8")
+    eq("  the player is not told", told(), 0)
+    eq("  onDone gets the refusal", table.concat(results, ","), "false/too-large")
+
+    -- The player refuses the peer between the two frames (Codex, #670).
+    setup(33000, 30000)
+    results = {}
+    T.ChunkAndSendPayload("payload", "BNET", BEE, onDone)
+    AltStableConfig.syncAuth = { [BEE:lower()] = "never" }
+    flush()
+    AltStableConfig.syncAuth = nil
+    eq("  refused for good before the retry: nothing more goes", #fake.sent, 1)
+    eq("  not even deflated again", table.concat(levels, ","), "5")
+    eq("  and onDone says it was cancelled", table.concat(results, ","), "false/cancelled")
+    setup(33000, 30000)
+    results = {}
+    local allow = true
+    T.ChunkAndSendPayload("payload", "BNET", BEE, onDone, nil, nil, function() return allow end)
+    allow = false
+    flush()
+    eq("  the caller's own check (a reply's current consent) is asked too", #fake.sent, 1)
+    eq("  cancelled as well", table.concat(results, ","), "false/cancelled")
+    setup(33000, 30000)
+    results = {}
+    T.ChunkAndSendPayload("payload", "BNET", BEE, onDone)
+    fake.peers = {}
+    L.Forget()
+    flush()
+    eq("  the peer gone from the library before the retry: nothing more goes", #fake.sent, 1)
+    eq("  cancelled", table.concat(results, ","), "false/cancelled")
+
+    -- An owed full reply refused at level 8 too is spent, as a refusal at 5 is.
+    setup(33000, 33500)
+    WoW.now = 100000
+    AltStableConfig.syncScopeGeneration = 7
+    fromBee(T.MSG_REQUEST_V .. "|2000")
+    flush()
+    local spent = false
+    for _, g in pairs(AltStableConfig.peerScopeGeneration or {}) do spent = spent or g == 7 end
+    eq("  an owed reply: tried at both levels", table.concat(levels, ","), "5,8")
+    check("  and spent once level 8 is refused too", spent)
+
+    -- An owed reply cancelled between the frames is not spent: it stays owed.
+    setup(33000, 30000)
+    WoW.now = 100000
+    AltStableConfig.syncScopeGeneration = 8
+    fromBee(T.MSG_REQUEST_V .. "|2000")
+    while #WoW.timers > 0 and #fake.sent == 0 do WoW.flushTimers() end   -- the reply's own delay
+    AltStableConfig.syncAuth = { [BEE:lower()] = "never" }
+    flush()
+    AltStableConfig.syncAuth = nil
+    spent = false
+    for _, g in pairs(AltStableConfig.peerScopeGeneration or {}) do spent = spent or g == 8 end
+    eq("  an owed reply refused for good before the retry: one send only", #fake.sent, 1)
+    check("  and not spent", not spent)
+
+    -- A delta just over the cap at 5 that fits at 8 goes whole, relayed records
+    -- and all; the narrower one is only for a delta that can't fit at all.
+    -- The stub sizes by what the payload holds: the whole delta has "Relayed".
+    local realStub = LD.CompressDeflate
+    LD.CompressDeflate = function(_, str, configs)
+        levels[#levels + 1] = configs.level .. (str:find("Relayed", 1, true) and "w" or "n")
+        local whole = str:find("Relayed", 1, true)
+        return string.rep("z", whole and (configs.level == 8 and 30000 or 33000) or 1000)
+    end
+    local function relayed()
+        AltStableDB["Player-9-R"] = { guid = "Player-9-R", name = "Relayed", class = "MAGE", level = 9,
+                                      lastUpdate = 1000, changedAt = 99000 }
+        AltStableDB["Player-9-N"] = { guid = "Player-9-N", name = "Newest", class = "MAGE", level = 9,
+                                      lastUpdate = 99500 }
+    end
+    setup(33000, 30000)
+    relayed()
+    ok = T.SendFullDatabase("BNET", BEE, 98000)
+    flush()
+    eq("  a delta just over at 5: taken", ok, true)
+    eq("  whole, at 5 then 8, the narrower never built", table.concat(levels, ","), "5w,8w")
+    eq("  and it goes", #fake.sent, 2)
+    -- Too large at 8 as well: then the narrower one, on a later frame, owns onDone.
+    LD.CompressDeflate = function(_, str, configs)
+        levels[#levels + 1] = configs.level .. (str:find("Relayed", 1, true) and "w" or "n")
+        local whole = str:find("Relayed", 1, true)
+        return string.rep("z", whole and (configs.level == 8 and 33500 or 33000) or 1000)
+    end
+    setup(33000, 30000)
+    relayed()
+    WoW.chatOut = {}
+    ok = T.SendFullDatabase("BNET", BEE, 98000)
+    flush()
+    eq("  too large at 8 too: the narrower one goes next", table.concat(levels, ","), "5w,8w,5n")
+    eq("  sent", #fake.sent, 3)
+    eq("  and the player is not told", told(), 0)
+    -- Frame by frame: level 8 on the next frame, the narrower one on the one after.
+    setup(33000, 30000)
+    relayed()
+    T.SendFullDatabase("BNET", BEE, 98000)
+    WoW.flushTimers()
+    eq("  frame 2: level 8 alone", table.concat(levels, ","), "5w,8w")
+    WoW.flushTimers()
+    eq("  frame 3: then the narrower one", table.concat(levels, ","), "5w,8w,5n")
+    -- The narrower one too large as well, past the window: onDone hears it.
+    LD.CompressDeflate = function(_, str, configs)
+        levels[#levels + 1] = configs.level .. (str:find("Relayed", 1, true) and "w" or "n")
+        local whole = str:find("Relayed", 1, true)
+        return string.rep("z", whole and (configs.level == 8 and 33500 or 33000) or 40000)
+    end
+    setup(33000, 30000)
+    relayed()
+    results = {}
+    T.SendFullDatabase("BNET", BEE, 98000, onDone)
+    flush()
+    eq("  the narrower one refused too: tried once", table.concat(levels, ","), "5w,8w,5n")
+    eq("  onDone gets it, once", table.concat(results, ","), "false/too-large")
+    eq("  and the player is told once", told(), 1)
+    LD.CompressDeflate = realStub
+
+    LD.CompressDeflate = realCompress
+    fake.tooLarge = nil
+    AltStableConfig.syncScopeGeneration = nil
+end
+
 ------------------------------------------------------------
 -- Inbound: the same gates as the whisper path
 ------------------------------------------------------------
