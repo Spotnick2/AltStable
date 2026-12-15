@@ -1295,20 +1295,101 @@ def cache_says(build_number, **outcome):
 
 
 logged, argvs = [], []
-gen.refresh_hotfixes("1.60.1.71427", logged.append, fake_run(cache_says(71427, spellreagents="changed"), argvs))
-check("refresh_hotfixes checks every client table", argvs and argvs[0][3:] == ["hotfixes"] + list(gen.CLIENT_TABLES),
+at71427 = lambda: ("71427", "2026-12-15 00:08:01")
+gen.refresh_hotfixes("1.60.1.71427", logged.append, fake_run(cache_says(71427, spellreagents="changed"), argvs),
+                     cache=at71427)
+check("refresh_hotfixes checks every client table, at the selected build only",
+      argvs and argvs[0][3:] == ["hotfixes"] + list(gen.CLIENT_TABLES) + ["--build", "1.60.1.71427"],
       repr(argvs[0][3:] if argvs else None))
 check("  and logs the cache it read", any("checked again" in m and "2026-12-15 00:08:01" in m for m in logged),
       repr(logged))
-logged = []
-gen.refresh_hotfixes("1.60.1.71346", logged.append, fake_run(cache_says(71427)))
-check("a cache at another build refreshes nothing and says the hotfixes are as last checked",
+logged, argvs = [], []
+gen.refresh_hotfixes("1.60.1.71346", logged.append, fake_run(cache_says(71427), argvs), cache=at71427)
+check("a cache at another build: the tool is not run at all (it would refresh that build)", argvs == [], repr(argvs))
+check("  and the log says the hotfixes are as last checked",
       any("as last checked" in m and "71427" in m for m in logged), repr(logged))
-bad = error_of(lambda: gen.refresh_hotfixes("1.60.1.71427", lambda m: None, fake_run(cache_says(71427, itemsparse="error"))))
+check("no client cache is an error naming --no-hotfixes",
+      "--no-hotfixes" in (error_of(lambda: gen.refresh_hotfixes("1.60.1.71427", lambda m: None, fake_run([]),
+                                                                  cache=lambda: None)) or ""))
+bad = error_of(lambda: gen.refresh_hotfixes("1.60.1.71427", lambda m: None,
+                                            fake_run(cache_says(71427, itemsparse="error")), cache=at71427))
 check("a check that fails at the selected build is an error", bad is not None and "itemsparse" in bad, repr(bad))
 check("no answer from the tool is an error",
-      raises(lambda: gen.refresh_hotfixes("1.60.1.71427", lambda m: None, lambda argv, **kw: Ran("not json", "trace"))))
-check("no result at all is an error", raises(lambda: gen.refresh_hotfixes("1.60.1.71427", lambda m: None, fake_run([]))))
+      raises(lambda: gen.refresh_hotfixes("1.60.1.71427", lambda m: None, lambda argv, **kw: Ran("not json", "trace"),
+                                          cache=at71427)))
+check("no result at all is an error",
+      raises(lambda: gen.refresh_hotfixes("1.60.1.71427", lambda m: None, fake_run([]), cache=at71427)))
+
+# The cache's header and time, read only.
+import re
+import struct
+cdir = tempfile.mkdtemp()
+cfile = os.path.join(cdir, "DBCache.bin")
+with open(cfile, "wb") as f:
+    f.write(b"XFTH" + struct.pack("<II", 9, 71427) + bytes(40))
+st = gen.cache_state(cfile)
+check("cache_state reads the build from the header", st is not None and st[0] == "71427", repr(st))
+check("  and the write time as wago.py records it",
+      st is not None and re.match(r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$", st[1]) is not None, repr(st))
+with open(cfile, "wb") as f:
+    f.write(b"NOPE" + bytes(40))
+check("  not a DBCache: None", gen.cache_state(cfile) is None)
+check("  no file: None", gen.cache_state(os.path.join(cdir, "missing.bin")) is None)
+
+# --check compares instead of refreshing (Codex on #671).
+stale = error_of(lambda: gen.hotfixes_fresh("1.60.1.71427", "2026-12-15 00:08:01", lambda m: None,
+                                            cache=lambda: ("71427", "2026-12-15 09:00:00")))
+check("--check: a cache newer than the last check is an error naming the refresh",
+      stale is not None and "hotfixes" in stale and "--build 1.60.1.71427" in stale, repr(stale))
+check("  as is a check never recorded",
+      raises(lambda: gen.hotfixes_fresh("1.60.1.71427", None, lambda m: None, cache=at71427)))
+logged = []
+gen.hotfixes_fresh("1.60.1.71427", "2026-12-15 00:08:01", logged.append, cache=at71427)
+check("  the cache as last checked passes", any("as it is" in m for m in logged), repr(logged))
+logged = []
+gen.hotfixes_fresh("1.60.1.71346", "2026-12-14 09:24:32", logged.append, cache=at71427)
+check("  a cache at another build: the check stands", any("as last checked" in m for m in logged), repr(logged))
+check("  no cache at all: the check stands",
+      not raises(lambda: gen.hotfixes_fresh("1.60.1.71427", "2026-12-15 00:08:01", lambda m: None,
+                                            cache=lambda: None)))
+
+
+def stamped(table):
+    a = answers()(table)
+    a["cacheWritten"] = "2026-12-15 00:08:01" if table != "itemsparse" else "2026-12-14 09:24:32"
+    return a
+
+
+check("load_client keeps the oldest check's time",
+      gen.load_client(hot, lambda m: None, hotfixes=stamped)["hotfixes_checked"] == "2026-12-14 09:24:32")
+
+# main(): --check runs no refresh, only the comparison; a run refreshes.
+calls = []
+saved = gen.hotfix_lookup, gen.refresh_hotfixes, gen.hotfixes_fresh, gen.build, gen.SOURCE_KEEP
+cbuild = gen.client_tables(cdb)[0]
+gen.hotfix_lookup = lambda client_db, no=False: (lambda t: {"table": t, "build": cbuild, "outcome": "unchanged",
+                                                          "cacheWritten": "2026-12-15 00:08:01"})
+gen.refresh_hotfixes = lambda build, log: calls.append(("refresh", build))
+gen.hotfixes_fresh = lambda build, checked, log: calls.append(("fresh", build, checked))
+gen.build = lambda log, meta=None, teaches=None: {k: dict(v) for k, v in main_recipes.items()}
+gen.SOURCE_KEEP = {}
+mtmp = tempfile.mkdtemp()
+mout = os.path.join(mtmp, "RecipeData.lua")
+check_calls = None
+try:
+    old_stdout, sys.stdout = sys.stdout, open(os.devnull, "w")
+    try:
+        gen.main(["--check", "--out", mout, "--reference", "", "--client-db", cdb])
+        check_calls = list(calls)
+        calls[:] = []
+        gen.main(["--out", mout, "--reference", "", "--client-db", cdb])
+    finally:
+        sys.stdout = old_stdout
+finally:
+    gen.hotfix_lookup, gen.refresh_hotfixes, gen.hotfixes_fresh, gen.build, gen.SOURCE_KEEP = saved
+check("main --check: no refresh, the comparison only",
+      check_calls == [("fresh", cbuild, "2026-12-15 00:08:01")], repr(check_calls))
+check("main without --check: the refresh, no comparison", calls == [("refresh", cbuild)], repr(calls))
 
 applied = "with Blizzard's server hotfixes applied (#668)"
 check("the header claims the hotfixes only when they were read",

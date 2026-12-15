@@ -104,7 +104,10 @@ into a table of their own (wow-dev-tools#157):
 
 The run does that itself first, for every table, when the client's cache is at
 the selected build (Codex on #671: the last check can be older than the cache);
-at another build it says the hotfixes are as last checked. Then, for each table,
+at another build it doesn't run the tool, and says the hotfixes are as last
+checked. --check writes nothing, so it runs no check: it compares the cache's
+write time with the last check's and stops, naming the command, when the cache is
+newer. Then, for each table,
 it asks `wago.py where <table> --hotfix` which file to read,
 and reads that: the hotfix file where a hotfix changed the table, else the build
 file. Never a path of its own making: the hotfix files move with each cache
@@ -171,6 +174,7 @@ import csv
 import json
 import os
 import re
+import struct
 import subprocess
 import sys
 import time
@@ -180,7 +184,10 @@ OUT =os.path.join(HERE, "..", "..", "Plugins", "Professions", "RecipeData.lua")
 REFERENCES = r"C:\Projects\WoW\References\Forever\recipes"
 CLIENT_DB = r"C:\Projects\WoW\References\Forever\db"
 WAGO_TOOL = r"C:\Projects\WoW\References\Tools\Wago\wago.py"
-WAGO_WHERE_BUILD_ISSUE = 159   # wow-dev-tools: where --hotfix for a given build
+WAGO_WHERE_BUILD_ISSUE = 159
+# The client's hotfix cache, the one `wago.py hotfixes` reads by default. The
+# generator reads only its header (the build) and its write time, never its rows.
+CLIENT_CACHE = r"C:\Program Files (x86)\World of Warcraft\_forever_\Cache\ADB\enUS\DBCache.bin"   # wow-dev-tools: where --hotfix for a given build
 SEASON_CATEGORY = "SEASON OF DISCOVERY"
 WOWHEAD_TOOL = r"C:\Projects\WoW\References\Tools\Wowhead\wowhead.py"
 FAVOR_CURRENCY = 3402
@@ -629,24 +636,42 @@ def hotfix_lookup(client_db, no_hotfixes=False):
     return wago_hotfix if shared and not no_hotfixes else None
 
 
-def refresh_hotfixes(build, log, run=subprocess.run):
-    """Checks the client's cache again for every client table (`wago.py hotfixes`), so
-    `where` answers from the cache as it is now, not as it was at the last check
-    (Codex on #671: a SpellCategories push the index had not seen). The cache is
-    the client's, at the client's build: when that is another build than `build`
-    nothing is refreshed, and the log says the hotfixes are as last checked."""
-    proc = run([sys.executable, "-I", WAGO_TOOL, "hotfixes"] + list(CLIENT_TABLES),
+def cache_state(path=CLIENT_CACHE):
+    """(build number, write time "YYYY-MM-DD HH:MM:SS") of the client's DBCache.bin,
+    from its header and its file time, read only; None when there is none. The time
+    is written as `wago.py` records a check's `cacheWritten`, so the two compare."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(12)
+        mtime = os.stat(path).st_mtime
+    except OSError:
+        return None
+    if len(head) < 12 or head[:4] != b"XFTH":
+        return None
+    return str(struct.unpack_from("<I", head, 8)[0]), time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(mtime))
+
+
+def refresh_hotfixes(build, log, run=subprocess.run, cache=cache_state):
+    """Checks the client's cache again for every client table (`wago.py hotfixes
+    --build`), so `where` answers from the cache as it is now, not as it was at the
+    last check (Codex on #671: a SpellCategories push the index had not seen). The
+    cache is the client's, at the client's build: when that is another build than
+    `build` the tool is not run at all (Codex: it would refresh that build's
+    records), and the log says the hotfixes are as last checked. A write step: never
+    in --check, which compares instead (hotfixes_fresh)."""
+    number = build.rsplit(".", 1)[-1]
+    state = cache()
+    if state is None:
+        raise DataError("no client hotfix cache at %s to check (or pass --no-hotfixes)" % CLIENT_CACHE)
+    if state[0] != number:
+        log("hotfixes: the client's cache is build %s, not %s: its hotfixes as last checked" % (state[0], build))
+        return
+    proc = run([sys.executable, "-I", WAGO_TOOL, "hotfixes"] + list(CLIENT_TABLES) + ["--build", build],
                capture_output=True, text=True, encoding="utf-8")
     try:
         results = json.loads(proc.stdout)["results"]
     except (ValueError, KeyError, TypeError):
         raise DataError("wago.py hotfixes gave no answer: %s" % (proc.stderr or proc.stdout).strip()[:300])
-    number = build.rsplit(".", 1)[-1]
-    cache_builds = {str(r["cacheBuild"]) for r in results if r.get("cacheBuild") is not None}
-    if cache_builds and number not in cache_builds:
-        log("hotfixes: the client's cache is build %s, not %s: its hotfixes as last checked"
-            % (", ".join(sorted(cache_builds)), build))
-        return
     failed = [r for r in results if r.get("outcome") not in ("changed", "unchanged")]
     if failed or not results:
         raise DataError("wago.py hotfixes could not check the client's cache: %s (or pass --no-hotfixes)"
@@ -656,17 +681,38 @@ def refresh_hotfixes(build, log, run=subprocess.run):
         % (number, results[0].get("cacheWritten")))
 
 
+def hotfixes_fresh(build, checked, log, cache=cache_state):
+    """--check's read-only stand-in for refresh_hotfixes (Codex on #671): the client's
+    cache at `build` written after the oldest recorded check means a hotfix the
+    index has not seen may be there, which is an error naming the refresh. At another
+    build, or with no cache, the check stands as recorded."""
+    number = build.rsplit(".", 1)[-1]
+    state = cache()
+    if state is None or state[0] != number:
+        log("hotfixes: as last checked (%s); the client's cache is %s"
+            % (checked, "not there" if state is None else "build %s" % state[0]))
+        return
+    if checked is None or state[1] > checked:
+        raise DataError("the client's hotfix cache (written %s) is newer than the last hotfix check (%s): "
+                        "run the generator without --check, which checks again, or python %s hotfixes %s --build %s"
+                        % (state[1], checked, WAGO_TOOL, " ".join(CLIENT_TABLES), build))
+    log("hotfixes: the last check (%s) has the client's cache as it is" % checked)
+
+
 def hotfix_paths(build, paths, lookup):
     """`paths` with each table's hotfix file where a server hotfix changed it (#668).
-    `lookup(table)` is wago_hotfix, or a test's stand-in. Returns (paths, {table: push}).
+    `lookup(table)` is wago_hotfix, or a test's stand-in. Returns (paths, {table: push},
+    the oldest check's cache write time among the answers, or None).
 
     The shared tool answers for a table's newest saved build, so an answer for
     another build is an error, and so is a table no hotfix check has looked at yet:
     either way the build file could be missing a change Blizzard already made."""
     out = dict(paths)
-    pushes, unchecked, elsewhere = {}, [], []
+    pushes, unchecked, elsewhere, checked = {}, [], [], []
     for table in CLIENT_TABLES:
         answer = lookup(table)
+        if answer.get("cacheWritten"):
+            checked.append(answer["cacheWritten"])
         if answer.get("build") != build:
             elsewhere.append("%s (%s)" % (table, answer.get("build")))
         elif answer.get("outcome") == "changed":
@@ -685,7 +731,7 @@ def hotfix_paths(build, paths, lookup):
         raise DataError("no hotfix check at %s for %s: run python %s hotfixes %s --build %s "
                         "(or pass --no-hotfixes)"
                         % (build, ", ".join(unchecked), WAGO_TOOL, " ".join(unchecked), build))
-    return out, pushes
+    return out, pushes, (min(checked) if checked else None)
 
 
 def _read_csv(path, columns):
@@ -906,11 +952,11 @@ def load_client(directory, log, want=None, hotfixes=None, refresh=None):
     read)}. `hotfixes` is the lookup hotfix_paths uses (wago_hotfix), or None to read
     the build files alone; `refresh(build, log)` (refresh_hotfixes) runs before it."""
     build, paths = client_tables(directory, want)
-    pushes = {}
+    pushes, checked = {}, None
     if hotfixes:
         if refresh:
             refresh(build, log)
-        paths, pushes = hotfix_paths(build, paths, hotfixes)
+        paths, pushes, checked = hotfix_paths(build, paths, hotfixes)
         log("hotfixes at %s: %s" % (build, ", ".join("%s push %s (%s)" % (t, pushes[t], paths[t])
                                                      for t in sorted(pushes))
                                     if pushes else "none change these tables"))
@@ -952,7 +998,7 @@ def load_client(directory, log, want=None, hotfixes=None, refresh=None):
     return {"build": build, "season": season, "reagents": reagents, "cooldowns": cooldowns,
             "item_ranks": item_ranks, "parents": parents, "trivial": trivial, "auto": auto, "teaches": teaches,
             "stations": stations, "station_names": station_names, "tools": tools, "tool_names": tool_names,
-            "crafting": crafting, "hotfixes": pushes, "hotfixed": bool(hotfixes), "zeroed": zeroed}
+            "crafting": crafting, "hotfixes": pushes, "hotfixed": bool(hotfixes), "hotfixes_checked": checked, "zeroed": zeroed}
 
 
 def crafting_spells(abilities, parents, reagents):
@@ -1597,8 +1643,11 @@ def main(argv=None):
         print(msg, flush=True)
 
     lookup = hotfix_lookup(args.client_db, args.no_hotfixes)
+    # --check writes nothing, the shared store included: it compares instead.
     client = load_client(args.client_db, log, args.client_build, lookup,
-                         refresh_hotfixes if lookup else None)   # before the pages: a missing table fails fast
+                         refresh_hotfixes if lookup and not args.check else None)
+    if lookup and args.check:
+        hotfixes_fresh(client["build"], client["hotfixes_checked"], log)   # before the pages: a missing table fails fast
     meta = {}
     recipes = build(log, meta, teaches=client["teaches"])
     dropped = drop_season(recipes, meta, client["season"])
