@@ -36,14 +36,16 @@ local TREES = {
 local FERAL_CAT, FERAL_BEAR = "druid/feral-dps", "druid/feral-tank"
 
 -- The sheet's slots and the guide's slot groups each one looks in, in order.
--- A two-hander is worn in the main hand. A one-hand weapon the guide gives the
--- main hand is still a fair off hand for a dual wielder.
+-- A two-hander is worn in the main hand. The off hand is the guide's off-hand
+-- list only: a main-hand BiS isn't an off-hand one (Combat's Persuader is
+-- main hand, its off hand Flurry Axe and Felstriker; Codex on #672), and the
+-- grade, the count and the suggestions all read the same list.
 local GROUPS = {
     head = { "head" }, neck = { "neck" }, shoulder = { "shoulder" }, back = { "back" },
     chest = { "chest" }, wrist = { "wrist" }, hands = { "hands" }, waist = { "waist" },
     legs = { "legs" }, feet = { "feet" },
     ring1 = { "ring" }, ring2 = { "ring" }, trinket1 = { "trinket" }, trinket2 = { "trinket" },
-    mainhand = { "mainhand", "twohand" }, offhand = { "offhand", "mainhand" }, ranged = { "ranged" },
+    mainhand = { "mainhand", "twohand" }, offhand = { "offhand" }, ranged = { "ranged" },
 }
 B.SLOTS = { "head", "neck", "shoulder", "back", "chest", "wrist", "hands", "waist", "legs", "feet",
             "ring1", "ring2", "trinket1", "trinket2", "mainhand", "offhand", "ranged" }
@@ -266,14 +268,12 @@ function B.Grade(key, slot, itemID)
 end
 
 -- The slot's BiS item IDs, in the guide's order (main hand: one-handers, then
--- two-handers; the off hand: off-hand items only, so a caster's BiS is not a
--- sword).
+-- two-handers).
 function B.Best(key, slot)
     local list = List(key)
     if not (list and GROUPS[slot]) then return {} end
     local ix, out, seen = Index(list), {}, {}
-    local groups = slot == "offhand" and { "offhand" } or GROUPS[slot]
-    for _, group in ipairs(groups) do
+    for _, group in ipairs(GROUPS[slot]) do
         for _, id in ipairs(ix.best[group] or {}) do
             if not seen[id] then seen[id] = true; out[#out + 1] = id end
         end
@@ -402,32 +402,34 @@ local WHY = {
     class  = { "No best-in-slot list", nil },
 }
 
--- The BiS column's cell text and its tooltip: text, line1, line2, line3, lines.
-function B.CountCell(char)
+-- The BiS column's cell text, for every repaint: no item names, so nothing
+-- asks the item cache until a hover does (Codex on #672).
+function B.CountText(char)
+    local key = B.ListFor(char)
+    if not key then return "|cff888888\226\128\148|r" end
+    local have, slots = B.Count(char, key)
+    if have == 0 then return ("|cff888888%d/%d|r"):format(have, slots) end
+    -- White toward green as the slots fill.
+    local fade = math.floor(255 * (1 - (slots > 0 and have / slots or 0)))
+    return ("|cff%02xff%02x%d/%d|r"):format(fade, fade, have, slots)
+end
+
+-- Its tooltip, built on hover: line1, line2, line3, lines.
+function B.CountTip(char)
     local key, how = B.ListFor(char)
     if not key then
         local why = WHY[how] or WHY.class
-        return "|cff888888\226\128\148|r", why[1], why[2], nil, nil
+        return why[1], why[2], nil, nil
     end
     local have, slots, missing = B.Count(char, key)
-    local ratio = slots > 0 and have / slots or 0
-    local text
-    if have == 0 then
-        text = ("|cff888888%d/%d|r"):format(have, slots)
-    else
-        -- White toward green as the slots fill.
-        text = ("|cff%02xff%02x%d/%d|r"):format(math.floor(255 * (1 - ratio)), math.floor(255 * (1 - ratio)), have, slots)
-    end
     local lines
     if #missing > 0 then
         lines = { "Still to get:" }
         for _, slot in ipairs(missing) do
-            local ids = B.Missing(char, key, slot)
-            lines[#lines + 1] = { SLOT_LABEL[slot] or slot, Names(ids, 2) }
+            lines[#lines + 1] = { SLOT_LABEL[slot] or slot, Names(B.Missing(char, key, slot), 2) }
         end
     end
-    return text,
-        ("%d of %d slots in best-in-slot items"):format(have, slots),
+    return ("%d of %d slots in best-in-slot items"):format(have, slots),
         ("%s, %s"):format(B.Label(key), HOW[how] or ""),
         "Wowhead's Forever guide, Phase 1",
         lines
@@ -450,6 +452,9 @@ function B.SlotLines(char, key, slot, itemID)
     elseif itemID and itemID > 0 then
         lines[#lines + 1] = { ("Not in the %s guide"):format(label), 0.6, 0.6, 0.6 }
     end
+    -- An empty off hand beside a two-hander: nothing to put there without
+    -- giving up the two-hander, and the count leaves it out too (Codex on #672).
+    if slot == "offhand" and not (itemID and itemID > 0) and TwoHanded(char, key) then return lines end
     local ids = B.Missing(char, key, slot)
     if #ids > 0 then
         lines[#lines + 1] = { "Best in slot: " .. Names(ids, 3), 0.8, 0.8, 0.8 }

@@ -211,7 +211,13 @@ end
 check("the data has a situational grade", sitItem ~= nil)
 local ROGUE = "rogue/combat"
 local mh = first(ROGUE, "mainhand", "BiS")
-eq("a dual wielder's main-hand BiS also counts in the off hand", B.Grade(ROGUE, "offhand", mh), "BiS")
+-- The off hand is the guide's off-hand list only (Codex on #672): Combat's
+-- Persuader is main-hand BiS, its off hand Flurry Axe and Felstriker.
+eq("a main-hand BiS is not off-hand BiS", B.Grade(ROGUE, "offhand", 22384), nil)
+eq("  it is in the main hand", B.Grade(ROGUE, "mainhand", 22384), "BiS")
+local ohBest = B.Best(ROGUE, "offhand")
+check("the off hand's suggestions are what it grades BiS", #ohBest > 0)
+for _, id in ipairs(ohBest) do eq("  " .. id, B.Grade(ROGUE, "offhand", id), "BiS") end
 
 ------------------------------------------------------------
 -- The count
@@ -231,6 +237,12 @@ local function fullSet(key)
     g.trinket1, g.trinket2 = trinkets[1], trinkets[2]
     return g
 end
+
+local rset = fullSet(ROGUE)
+rset.offhand = 22384
+local rhave, rslots, rmiss = B.Count(char("r", "ROGUE", rset), ROGUE)
+eq("a main-hand BiS in the off hand leaves the off hand to fill", rhave, rslots - 1)
+eq("  the off hand is missing", rmiss[1], "offhand")
 
 local FROST = "mage/frost"
 local set = fullSet(FROST)
@@ -312,14 +324,18 @@ names[set.head] = "Frosty Hat"
 
 talents.cellmage = { index = 3 }
 local mageChar = char("cellmage", "MAGE", less)
-local text, l1, l2, l3, lines = B.CountCell(mageChar)
+asked = {}
+local text = B.CountText(mageChar)
+eq("the cell text asks the item cache nothing (Codex on #672)", #asked, 0)
+local l1, l2, l3, lines = B.CountTip(mageChar)
 check("the cell reads have/slots", text:find("16/17", 1, true) ~= nil, text)
 check("  the tooltip says so", l1:find("16 of 17", 1, true) ~= nil, l1)
 check("  names the list and where it came from", l2:find("Frost", 1, true) and l2:find("talents", 1, true), l2)
 check("  credits the guide", l3:find("Wowhead", 1, true) ~= nil, l3)
 eq("  lists what's still to get", lines and lines[2] and lines[2][1], "Head")
 check("  by name", lines[2][2]:find("Frosty Hat", 1, true) ~= nil, lines[2][2])
-text, l1 = B.CountCell(char("never", "MAGE"))
+text = B.CountText(char("never", "MAGE"))
+l1 = B.CountTip(char("never", "MAGE"))
 check("no list: a dash", text:find("\226\128\148", 1, true) ~= nil, text)
 check("  and why", l1 and l1:find("No best-in-slot", 1, true) ~= nil, l1)
 
@@ -344,6 +360,15 @@ if sitItem then
     eq("a situational grade says the situation", sl[1] and sl[1][1], sitGrade:sub(2) .. " for " .. D.lists[sitKey].label)
 end
 eq("no list: no lines", #B.SlotLines(mageChar, nil, "head", set.head), 0)
+
+-- An empty off hand beside a two-hander suggests nothing (Codex on #672).
+local staffMage = char("cellmage", "MAGE", staffed)
+eq("a staff worn: the empty off hand suggests nothing", #B.SlotLines(staffMage, FROST, "offhand", nil), 0)
+AltStable.API.GetItemInfoInstant = function(id) return id, "Weapon", "Sword", "INVTYPE_WEAPON" end
+local oneMage = char("cellmage", "MAGE", bare)
+check("a one-hander alone: the empty off hand suggests its BiS",
+      #B.SlotLines(oneMage, FROST, "offhand", nil) == 1)
+AltStable.API.GetItemInfoInstant = realInstant
 
 ------------------------------------------------------------
 -- Choosing

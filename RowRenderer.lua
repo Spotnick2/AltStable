@@ -1021,8 +1021,7 @@ local function MakeColumnWidgets(row, col, height)
         if col.type == "bisCount" then
             tip.refresh = function(t)
                 if t.bisChar then
-                    local _
-                    _, t.line1, t.line2, t.line3, t.cdLines = AltStable.Bis.CountCell(t.bisChar)
+                    t.line1, t.line2, t.line3, t.cdLines = AltStable.Bis.CountTip(t.bisChar)
                 end
             end
         end
@@ -1417,7 +1416,7 @@ function AltStable.RenderRow(row, char, index, columns)
 
         elseif col.type=="bisCount" then
             -- Best in slot (#16): the tooltip is built on hover (tip.refresh).
-            value = AltStable.Bis and AltStable.Bis.CountCell(char) or "|cff888888\226\128\148|r"
+            value = AltStable.Bis and AltStable.Bis.CountText(char) or "|cff888888\226\128\148|r"
             if tip then
                 tip.bisChar = char
                 tip.line1, tip.line2, tip.line3, tip.cdLines = nil, nil, nil, nil
