@@ -317,9 +317,11 @@ item, "3/16", and a green check marks each of those items in its slot. Hover the
 slots still to get and their items. Hover a slot for what the guide calls the item worn there
 (Near BiS, Pre-raid BiS, in the budget set...) and the slot's BiS item. The lists come from
 [Wowhead](https://www.wowhead.com/forever)'s Forever class guides (Phase 1), and only a guide's
-raid BiS set counts as BiS. Each character's talents pick its list, the tree with the most points;
-a Feral druid with Thick Hide gets the bear tank list, any other the cat list. To use another,
-right-click its name: **Best-in-slot list...** (kept on this computer).
+raid BiS set counts as BiS. Each character's talents pick its list, the tree with the most points,
+once AltStable has read them (log in on it with the Armory on). A Feral druid with points in Thick
+Hide gets the bear tank list, any other the cat list (also when its talents can't be read for
+Thick Hide). Talents not read yet, or two trees tied, show a dash. To choose a list yourself, or
+another one, right-click the name: **Best-in-slot list...** (kept on this computer).
 
 The **Durability** column shows each character's most worn item, "83%", orange below 50 % and red
 below 25 %; hover it for every slot below 100 %. Two more columns are off until you tick them in
@@ -505,7 +507,7 @@ There are three separate pieces here, and only the first is required:
 | Piece | What it is | Do you need it? |
 |---|---|---|
 | **AltStable** (this addon) | Tracks and compares your characters in the game, including the Armory | Yes. It's complete on its own |
-| **[AltStable Companion](https://github.com/Spotnick2/AltStableCompanion/releases)** | A free Windows app that turns your portrait captures into the Armory's character portraits | Only for portraits in the Armory |
+| **[AltStable Companion](https://github.com/Spotnick2/AltStableCompanion/releases)** | A free Windows app that turns your portrait captures into the Armory's character portraits | Only for portraits in the Armory, and (coming soon, with a future version) the Raids tab's Warcraft Logs rankings |
 | **Enhanced portraits** | A setting in the Companion that asks the Codex CLI on your PC for a nicer picture of each portrait | No. It's off by default and uses your ChatGPT account's usage |
 
 The Companion makes ordinary portraits without any AI. Enhanced portraits are the only part that

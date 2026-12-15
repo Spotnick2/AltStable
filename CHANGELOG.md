@@ -23,8 +23,11 @@ It can also keep your characters in a Google Sheet in your own Google Drive. Get
   check marks each BiS item in its slot. Hover the count for the slots still to get and their
   items; hover a slot for what the guide calls the item you wear there (Near BiS, Pre-raid BiS, in
   the budget set...) and the slot's BiS item.
-  - The list follows each character's talents: the tree with the most points picks the guide. A
-    druid with Thick Hide uses the bear tank list, any other Feral druid the cat list.
+  - The list follows each character's talents once AltStable has read them (log in on it with the
+    Armory on): the tree with the most points picks the guide. A Feral druid with points in Thick
+    Hide uses the bear tank list, any other Feral druid the cat list (also when its talents can't
+    be read for Thick Hide). Talents not read yet, or two trees tied, show a dash until you choose
+    a list.
   - To use another list, right-click the character's name: **Best-in-slot list...** Your choice is
     kept on this computer.
   - The lists come from [Wowhead](https://www.wowhead.com/forever)'s Forever class guides (Phase

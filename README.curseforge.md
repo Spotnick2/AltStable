@@ -99,7 +99,7 @@ Playing both at once? They can stay in step as you play.
 
 **How far from best in slot?** Gear Progression counts each alt's best-in-slot pieces, checks
 them off slot by slot, and names the item still to chase, from Wowhead's Forever class guides. It
-follows each alt's talents, even a bear's Thick Hide.
+follows each alt's talents, even a bear's Thick Hide, or the list you pick for it.
 
 **Up-to-date recipes.** Blizzard's latest reagent changes are in, so the counts you see are the
 ones the game asks for.
