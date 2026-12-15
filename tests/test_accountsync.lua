@@ -822,12 +822,43 @@ do
     eq("  at level 5 only", table.concat(levels, ","), "5")
     eq("  and the player is told once", told(), 1)
 
-    -- A delta with a narrower one to try: that goes first, at level 5.
-    setup(33000, 30000)
-    ok, why = T.ChunkAndSendPayload("payload", "BNET", BEE, nil, true)
+    -- Quiet (a delta with a narrower one to try) gets the level-8 try too (Codex,
+    -- #670), without telling the player when that is refused as well.
+    setup(33000, 33500)
+    results = {}
+    eq("  quiet, just over: taken for the level-8 try",
+       T.ChunkAndSendPayload("payload", "BNET", BEE, onDone, true), true)
     flush()
-    eq("  quiet (a narrower payload to try): refused at once", tostring(ok) .. "/" .. tostring(why), "false/too-large")
-    eq("  without the level-8 try", table.concat(levels, ","), "5")
+    eq("  tried at both levels", table.concat(levels, ","), "5,8")
+    eq("  the player is not told", told(), 0)
+    eq("  onDone gets the refusal", table.concat(results, ","), "false/too-large")
+
+    -- The player refuses the peer between the two frames (Codex, #670).
+    setup(33000, 30000)
+    results = {}
+    T.ChunkAndSendPayload("payload", "BNET", BEE, onDone)
+    AltStableConfig.syncAuth = { [BEE:lower()] = "never" }
+    flush()
+    AltStableConfig.syncAuth = nil
+    eq("  refused for good before the retry: nothing more goes", #fake.sent, 1)
+    eq("  not even deflated again", table.concat(levels, ","), "5")
+    eq("  and onDone says it was cancelled", table.concat(results, ","), "false/cancelled")
+    setup(33000, 30000)
+    results = {}
+    local allow = true
+    T.ChunkAndSendPayload("payload", "BNET", BEE, onDone, nil, nil, function() return allow end)
+    allow = false
+    flush()
+    eq("  the caller's own check (a reply's current consent) is asked too", #fake.sent, 1)
+    eq("  cancelled as well", table.concat(results, ","), "false/cancelled")
+    setup(33000, 30000)
+    results = {}
+    T.ChunkAndSendPayload("payload", "BNET", BEE, onDone)
+    fake.peers = {}
+    L.Forget()
+    flush()
+    eq("  the peer gone from the library before the retry: nothing more goes", #fake.sent, 1)
+    eq("  cancelled", table.concat(results, ","), "false/cancelled")
 
     -- An owed full reply refused at level 8 too is spent, as a refusal at 5 is.
     setup(33000, 33500)
@@ -839,6 +870,80 @@ do
     for _, g in pairs(AltStableConfig.peerScopeGeneration or {}) do spent = spent or g == 7 end
     eq("  an owed reply: tried at both levels", table.concat(levels, ","), "5,8")
     check("  and spent once level 8 is refused too", spent)
+
+    -- An owed reply cancelled between the frames is not spent: it stays owed.
+    setup(33000, 30000)
+    WoW.now = 100000
+    AltStableConfig.syncScopeGeneration = 8
+    fromBee(T.MSG_REQUEST_V .. "|2000")
+    while #WoW.timers > 0 and #fake.sent == 0 do WoW.flushTimers() end   -- the reply's own delay
+    AltStableConfig.syncAuth = { [BEE:lower()] = "never" }
+    flush()
+    AltStableConfig.syncAuth = nil
+    spent = false
+    for _, g in pairs(AltStableConfig.peerScopeGeneration or {}) do spent = spent or g == 8 end
+    eq("  an owed reply refused for good before the retry: one send only", #fake.sent, 1)
+    check("  and not spent", not spent)
+
+    -- A delta just over the cap at 5 that fits at 8 goes whole, relayed records
+    -- and all; the narrower one is only for a delta that can't fit at all.
+    -- The stub sizes by what the payload holds: the whole delta has "Relayed".
+    local realStub = LD.CompressDeflate
+    LD.CompressDeflate = function(_, str, configs)
+        levels[#levels + 1] = configs.level .. (str:find("Relayed", 1, true) and "w" or "n")
+        local whole = str:find("Relayed", 1, true)
+        return string.rep("z", whole and (configs.level == 8 and 30000 or 33000) or 1000)
+    end
+    local function relayed()
+        AltStableDB["Player-9-R"] = { guid = "Player-9-R", name = "Relayed", class = "MAGE", level = 9,
+                                      lastUpdate = 1000, changedAt = 99000 }
+        AltStableDB["Player-9-N"] = { guid = "Player-9-N", name = "Newest", class = "MAGE", level = 9,
+                                      lastUpdate = 99500 }
+    end
+    setup(33000, 30000)
+    relayed()
+    ok = T.SendFullDatabase("BNET", BEE, 98000)
+    flush()
+    eq("  a delta just over at 5: taken", ok, true)
+    eq("  whole, at 5 then 8, the narrower never built", table.concat(levels, ","), "5w,8w")
+    eq("  and it goes", #fake.sent, 2)
+    -- Too large at 8 as well: then the narrower one, on a later frame, owns onDone.
+    LD.CompressDeflate = function(_, str, configs)
+        levels[#levels + 1] = configs.level .. (str:find("Relayed", 1, true) and "w" or "n")
+        local whole = str:find("Relayed", 1, true)
+        return string.rep("z", whole and (configs.level == 8 and 33500 or 33000) or 1000)
+    end
+    setup(33000, 30000)
+    relayed()
+    WoW.chatOut = {}
+    ok = T.SendFullDatabase("BNET", BEE, 98000)
+    flush()
+    eq("  too large at 8 too: the narrower one goes next", table.concat(levels, ","), "5w,8w,5n")
+    eq("  sent", #fake.sent, 3)
+    eq("  and the player is not told", told(), 0)
+    -- Frame by frame: level 8 on the next frame, the narrower one on the one after.
+    setup(33000, 30000)
+    relayed()
+    T.SendFullDatabase("BNET", BEE, 98000)
+    WoW.flushTimers()
+    eq("  frame 2: level 8 alone", table.concat(levels, ","), "5w,8w")
+    WoW.flushTimers()
+    eq("  frame 3: then the narrower one", table.concat(levels, ","), "5w,8w,5n")
+    -- The narrower one too large as well, past the window: onDone hears it.
+    LD.CompressDeflate = function(_, str, configs)
+        levels[#levels + 1] = configs.level .. (str:find("Relayed", 1, true) and "w" or "n")
+        local whole = str:find("Relayed", 1, true)
+        return string.rep("z", whole and (configs.level == 8 and 33500 or 33000) or 40000)
+    end
+    setup(33000, 30000)
+    relayed()
+    results = {}
+    T.SendFullDatabase("BNET", BEE, 98000, onDone)
+    flush()
+    eq("  the narrower one refused too: tried once", table.concat(levels, ","), "5w,8w,5n")
+    eq("  onDone gets it, once", table.concat(results, ","), "false/too-large")
+    eq("  and the player is told once", told(), 1)
+    LD.CompressDeflate = realStub
 
     LD.CompressDeflate = realCompress
     fake.tooLarge = nil
