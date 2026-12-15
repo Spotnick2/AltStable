@@ -102,9 +102,12 @@ The in-repo plugins are Warband, Instances (Raids), Roster and Professions (#14)
 
 Best in slot (#16) is `Bis.lua` over `BisData.lua`, which `Tools/BisData/gen-bis.py` generates
 from the reference TSV in `References\Forever\bis\` (Wowhead's Forever class guides, saved by
-hand). Per guide: each item's grade, the level the BiS set counts from (`from`, #673) and, for the
-6 guides that have one, the pre-raid set (`preraid`, #674). A character counts against the
-pre-raid set until it wears a piece of the BiS set that isn't also in it. The list and the set
+hand). Per guide: each item's grade and, for the 6 guides that have one, the pre-raid set
+(`preraid`, #674) with the level it counts from (the median required level of its items, #673); a
+BiS set counts from 60. A character counts against the pre-raid set until it wears a piece of the
+BiS set that isn't also in it. `alike`/`side` pair faction counterparts (identical stats, one
+cell of a guide: Songstone of Ironforge / Eye of Orgrimmar): either fills the place, and the
+suggestion is the character's faction's. The list and the set
 chosen in the character menu are per client (`AltStableConfig.bisList`, `bisTarget`), not synced.
 
 ## Build & validate

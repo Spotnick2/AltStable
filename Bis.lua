@@ -59,6 +59,18 @@ B.PARTNER = PARTNER
 
 local function Data() return AltStable.BisData end
 
+-- An item's faction counterpart (BisData `alike`: identical stats, named in
+-- one cell of a guide; Codex on #676), or nil.
+local function Twin(id)
+    local d = Data()
+    return id and d and d.alike and d.alike[id] or nil
+end
+
+-- Whether two items fill the same place: the same, or counterparts.
+local function Same(a, b)
+    return a ~= nil and (a == b or Twin(a) == b)
+end
+
 local function List(key)
     local d = Data()
     return key and d and d.lists and d.lists[key] or nil
@@ -264,9 +276,9 @@ function B.Grade(key, slot, itemID)
     local list = List(key)
     itemID = tonumber(itemID)
     if not (list and itemID and itemID > 0 and GROUPS[slot]) then return nil end
-    local ix = Index(list)
+    local ix, twin = Index(list), Twin(itemID)
     for _, group in ipairs(GROUPS[slot]) do
-        local g = ix.grades[group] and ix.grades[group][itemID]
+        local g = ix.grades[group] and (ix.grades[group][itemID] or (twin and ix.grades[group][twin]))
         if g then return g end
     end
     return nil
@@ -308,8 +320,9 @@ function B.InTarget(key, target, slot, itemID)
     if target ~= "preraid" then return false end
     local pre = List(key) and PreSet(List(key))
     if not (pre and GROUPS[slot]) then return false end
+    local twin = Twin(itemID)
     for _, group in ipairs(GROUPS[slot]) do
-        if pre[group] and pre[group][itemID] then return true end
+        if pre[group] and (pre[group][itemID] or (twin and pre[group][twin])) then return true end
     end
     return false
 end
@@ -325,9 +338,9 @@ local function WearsRaidPiece(char, key)
     for _, slot in ipairs(B.SLOTS) do
         local id = Worn(char, slot)
         if id and B.Grade(key, slot, id) == "BiS" then
-            local shared = false
+            local shared, twin = false, Twin(id)
             for _, group in ipairs(GROUPS[slot]) do
-                if pre and pre[group] and pre[group][id] then shared = true end
+                if pre and pre[group] and (pre[group][id] or (twin and pre[group][twin])) then shared = true end
             end
             if not shared then return true end
         end
@@ -346,12 +359,13 @@ function B.TargetFor(char, key)
     return "preraid", "gear"
 end
 
--- The level the set counts from (#673): 60 when the data doesn't say.
+-- The level the set counts from (#673): a pre-raid set's own (BisData
+-- `from`), a BiS set's the level cap (Codex on #676: a level-59 character in
+-- leveling gear reads a dash, whatever the set's required levels say).
 function B.From(key, target)
     local list = List(key)
-    if not list then return 60 end
-    if target == "preraid" and list.preraid then return tonumber(list.preraid.from) or 60 end
-    return tonumber(list.from) or 60
+    if target == "preraid" and list and list.preraid then return tonumber(list.preraid.from) or 60 end
+    return 60
 end
 
 function B.Ready(char, key, target)
@@ -376,11 +390,23 @@ end
 
 -- The set's items still to get for a slot: for a ring or trinket, one copy of
 -- what the other slot wears doesn't count (it already fills the pair's place).
+-- A faction counterpart is named as the character's own side's (BisData
+-- `side`): a Horde mage is sent after Eye of Orgrimmar, not Songstone of
+-- Ironforge.
 function B.Missing(char, key, slot, target)
     local out = {}
     local skip = PARTNER[slot] and Worn(char, PARTNER[slot])
+    local sides, faction = Data() and Data().side, type(char) == "table" and char.faction
     for _, id in ipairs(B.Best(key, slot, target)) do
-        if skip and id == skip then skip = nil else out[#out + 1] = id end
+        if skip and Same(id, skip) then
+            skip = nil
+        else
+            local twin = Twin(id)
+            if twin and sides and faction and sides[id] and sides[id] ~= faction and sides[twin] == faction then
+                id = twin
+            end
+            out[#out + 1] = id
+        end
     end
     return out
 end
@@ -433,7 +459,7 @@ function B.Count(char, key, target)
         for _, slot in ipairs(pair) do
             local id, hit = Worn(char, slot), false
             for i, b in ipairs(pool) do
-                if id and b == id and credited < room then
+                if id and Same(b, id) and credited < room then
                     table.remove(pool, i)
                     credited, hit = credited + 1, true
                     break

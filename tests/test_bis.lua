@@ -531,12 +531,21 @@ eq("Shadow's pre-raid set counts from 57", B.From(SHADOW, "preraid"), 57)
 eq("its raid set from 60", B.From(SHADOW, "raid"), 60)
 eq("an unknown list from 60", B.From("nope/nope", "raid"), 60)
 for k, l in pairs(D.lists) do
-    check(k .. " counts from a level", type(l.from) == "number" and l.from >= 1 and l.from <= 60, tostring(l.from))
+    eq(k .. "'s BiS set counts from 60", B.From(k, "raid"), 60)
     if l.preraid then
-        check(k .. " pre-raid from a level", type(l.preraid.from) == "number" and l.preraid.from <= l.from,
-              tostring(l.preraid.from))
+        check(k .. " pre-raid from a level", type(l.preraid.from) == "number" and l.preraid.from >= 1
+              and l.preraid.from <= 60, tostring(l.preraid.from))
     end
 end
+-- Codex on #676: a level-59 Protection warrior in leveling gear reads a dash,
+-- though its set's items would allow 55.
+talents.prot = { index = 3 }
+local prot = char("prot", "WARRIOR", {}, 59)
+check("a level-59 warrior: a dash", B.CountText(prot):find("\226\128\148", 1, true) ~= nil, B.CountText(prot))
+eq("  the tooltip says 60", (B.CountTip(prot)), "Counts from level 60")
+prot.level = 60
+check("  at 60 the count", B.CountText(prot):find("0/", 1, true) ~= nil, B.CountText(prot))
+talents.prot = nil
 local young = char("p", "PRIEST", priest and {
     back = 272411, ring1 = 12545, trinket1 = 13968 }, 56)
 check("below the set's level: a dash", B.CountText(young):find("\226\128\148", 1, true) ~= nil, B.CountText(young))
@@ -555,6 +564,55 @@ local unknown = char("p", "PRIEST", {})
 unknown.level = nil
 check("an unknown level counts as below", B.CountText(unknown):find("\226\128\148", 1, true) ~= nil)
 talents.p = nil; talents.rp = nil
+
+------------------------------------------------------------
+-- Faction counterparts (Codex on #676)
+------------------------------------------------------------
+
+local FROST = "mage/frost"
+eq("Frost's pre-raid rings name the Alliance quest ring", D.lists[FROST].preraid.ring[2], 12543)
+eq("its counterpart is the Horde one", D.alike[12543], 12545)
+eq("  both ways", D.alike[12545], 12543)
+eq("  sides", D.side[12543] .. "/" .. D.side[12545], "Alliance/Horde")
+local channeler = D.lists[FROST].preraid.ring[1]
+local horde = char("hm", "MAGE", { ring1 = channeler, ring2 = 12545 }, 60)
+horde.faction = "Horde"
+local alone = char("hm", "MAGE", { ring1 = channeler }, 60)
+alone.faction = "Horde"
+eq("a Horde mage's Eye of Orgrimmar fills the second pre-raid ring",
+   B.Count(horde, FROST, "preraid") - B.Count(alone, FROST, "preraid"), 1)
+check("  and gets the check", B.IsCheck(horde, FROST, "ring2", 12545))
+eq("  graded as the guide's ring", B.Grade(FROST, "ring2", 12545), B.Grade(FROST, "ring2", 12543))
+local m = B.Missing(alone, FROST, "ring2", "preraid")
+eq("the Horde mage is sent after Eye of Orgrimmar", m[1], 12545)
+local ally = char("am", "MAGE", { ring1 = channeler }, 60)
+ally.faction = "Alliance"
+eq("an Alliance mage after Songstone of Ironforge", B.Missing(ally, FROST, "ring2", "preraid")[1], 12543)
+local nofaction = char("nm", "MAGE", { ring1 = channeler }, 60)
+eq("no faction known: the guide's", B.Missing(nofaction, FROST, "ring2", "preraid")[1], 12543)
+local wearsTwin = char("hm", "MAGE", { ring1 = 12545 }, 60)
+wearsTwin.faction = "Horde"
+local left = B.Missing(wearsTwin, FROST, "ring2", "preraid")
+local again = false
+for _, id in ipairs(left) do if id == 12545 or id == 12543 then again = true end end
+check("wearing the counterpart in ring 1: ring 2 isn't sent after it again", not again and #left == 1,
+      table.concat(left, ","))
+-- Today's guides name both items of a pair in their rankings. A list that names
+-- one only still grades the other, and a counterpart of a pre-raid piece isn't
+-- a raid piece (made-up list).
+D.lists["test/twin"] = { label = "Twin", guide = "", ring = { 12543, "BiS" }, preraid = { from = 57, ring = { 12545 } } }
+eq("a counterpart takes the named item's grade", B.Grade("test/twin", "ring1", 12545), "BiS")
+local twinChar = char("tw", "MAGE", { ring1 = 12543 }, 60)
+eq("a BiS ring whose counterpart is in the pre-raid set isn't a raid piece",
+   (B.TargetFor(twinChar, "test/twin")), "preraid")
+D.lists["test/twin"] = nil
+
+-- Shadow names Eye of Orgrimmar; an Alliance priest's Songstone is not a raid
+-- piece either, and counts.
+local allyPriest = char("ap", "PRIEST", { ring1 = 12543 }, 60)
+allyPriest.faction = "Alliance"
+eq("an Alliance priest's Songstone stays pre-raid", (B.TargetFor(allyPriest, SHADOW)), "preraid")
+check("  and fills a Shadow ring", B.IsCheck(allyPriest, SHADOW, "ring1", 12543))
 
 ------------------------------------------------------------
 -- The generated file is the generator's
