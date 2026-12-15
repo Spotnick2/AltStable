@@ -369,9 +369,9 @@ total, and on hover the per-character list and the changes. Left-click opens Alt
 right-click its Options.
 The same entry is in the minimap's **AddOn Compartment**.
 
-![The sheet's gear view: the item level of every equipped slot for each character, coloured by quality](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/sheet-gear.jpg)
+![The sheet's gear view: the item level of every equipped slot for each character, coloured by quality, with the BiS count and a check on a best-in-slot trinket](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/sheet-gear.jpg)
 
-*Gear: the item level in every slot, for every character. (This picture predates the BiS column.)*
+*Gear: the item level in every slot, for every character, and how many slots wear their best-in-slot item.*
 
 ![The sheet's skill view: each character's level in every profession and secondary skill](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/sheet-skills.jpg)
 
