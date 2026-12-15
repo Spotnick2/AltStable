@@ -1219,6 +1219,22 @@ check("  a row the hotfix leaves alone is as before",
 check("  and the run names the push it read", hclient["hotfixes"] == {"spellreagents": 114992},
       repr(hclient["hotfixes"]))
 check("the lookup is asked for the selected build", set(changed.builds) == {"1.60.1.70532"}, repr(set(changed.builds)))
+# A store holding both builds' records (Codex on #671): each build gets its own file.
+older, newer = os.path.join(hot, "older-sr.csv"), os.path.join(hot, "newer-sr.csv")
+
+
+def two_builds(table, asked_build):
+    store = {"1.60.1.71346": older, "1.60.1.71427": newer}
+    if table == "spellreagents":
+        return {"table": table, "build": asked_build, "outcome": "changed", "push": 114992,
+                "path": store[asked_build], "cacheWritten": "2026-12-14 09:24:32"}
+    return {"table": table, "build": asked_build, "outcome": "unchanged"}
+
+
+for pinned, want in (("1.60.1.71346", older), ("1.60.1.71427", newer)):
+    got, _, _ = gen.hotfix_paths(pinned, {"spellreagents": "build.csv"}, two_builds)
+    check("a store with 71346 and 71427: a run at %s reads that build's file" % pinned,
+          got["spellreagents"] == want, repr(got.get("spellreagents")))
 check("every client table is asked about, not only SpellReagents",
       sorted(changed.asked) == sorted(gen.CLIENT_TABLES), repr(changed.asked))
 plain = gen.load_client(hot, lambda m: None)
