@@ -65,7 +65,7 @@ beside the bank window.
 
 ## Is everyone's gear keeping up?
 
-![Gear Progression: the item level of every equipped slot for each character, coloured by quality](https://media.forgecdn.net/attachments/2281/759/sheet-gear-jpg.jpg)
+![Gear Progression: the item level of every equipped slot for each character, coloured by quality, with each character's best-in-slot count](https://media.forgecdn.net/attachments/2405/698/sheet-gear-jpg.jpg)
 
 **Gear Progression** shows every character's gear on one screen: the item level of each slot,
 coloured by quality, beside its level, spec and average item level. Hover a slot to see the item
