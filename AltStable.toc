@@ -38,6 +38,8 @@ Config.lua
 Toasts.lua
 Columns.lua
 Cooldowns.lua
+BisData.lua
+Bis.lua
 RowRenderer.lua
 CharacterMenu.lua
 ItemActions.lua

@@ -1002,7 +1002,7 @@ local function MakeColumnWidgets(row, col, height)
     if col.type=="classIcon" or col.type=="raceIcon" or col.type=="ruleset"
     or col.field=="level" or col.type=="restXP"
     or col.field=="restPercent" or col.type=="profSkill" or col.type=="bags"
-    or col.type=="played" or col.type=="spec" or col.type=="cooldown"
+    or col.type=="played" or col.type=="spec" or col.type=="cooldown" or col.type=="bisCount"
     or col.type=="durability" or col.type=="guild" or col.type=="mail" or col.type=="taxi" then
         local tip = CreateFrame("Button", nil, row)
         tip:SetSize(col.width, height)
@@ -1016,6 +1016,16 @@ local function MakeColumnWidgets(row, col, height)
         end
         -- A cooldown's (#545): its recipes and where each is learned are read
         -- from the Recipe Book on hover, not on every second's repaint.
+        -- The BiS column's (#16): the missing items are named on hover, from
+        -- the item cache, not on every repaint.
+        if col.type == "bisCount" then
+            tip.refresh = function(t)
+                if t.bisChar then
+                    local _
+                    _, t.line1, t.line2, t.line3, t.cdLines = AltStable.Bis.CountCell(t.bisChar)
+                end
+            end
+        end
         if col.type == "cooldown" then
             tip.refresh = function(t)
                 if t.cdChar then
@@ -1089,12 +1099,19 @@ local function MakeColumnWidgets(row, col, height)
         -- #578, and the enchant), else the synced item string, else the id.
         local function Words()
             local lines = {}
-            if not (tip.slotIlvl and tip.slotIlvl > 0) then return lines end
-            local qColor = QUALITY_COLORS[tip.slotQuality or 1] or "|cffffffff"
-            if tip.itemName and tip.itemName ~= "" then
-                lines[#lines + 1] = { qColor .. tip.itemName .. "|r", 1, 1, 1 }
+            if tip.slotIlvl and tip.slotIlvl > 0 then
+                local qColor = QUALITY_COLORS[tip.slotQuality or 1] or "|cffffffff"
+                if tip.itemName and tip.itemName ~= "" then
+                    lines[#lines + 1] = { qColor .. tip.itemName .. "|r", 1, 1, 1 }
+                end
+                lines[#lines + 1] = { col.label .. " — ilvl " .. tip.slotIlvl, 0.8, 0.8, 0.8 }
             end
-            lines[#lines + 1] = { col.label .. " — ilvl " .. tip.slotIlvl, 0.8, 0.8, 0.8 }
+            -- Best in slot (#16), an empty slot included: what to put there.
+            if tip.bisKey and AltStable.Bis then
+                for _, l in ipairs(AltStable.Bis.SlotLines(tip.bisChar, tip.bisKey, col.field:sub(6), tip.itemID)) do
+                    lines[#lines + 1] = l
+                end
+            end
             return lines
         end
         tip:SetScript("OnEnter", function()
@@ -1398,6 +1415,14 @@ function AltStable.RenderRow(row, char, index, columns)
                 tip.cdLines = nil
             end
 
+        elseif col.type=="bisCount" then
+            -- Best in slot (#16): the tooltip is built on hover (tip.refresh).
+            value = AltStable.Bis and AltStable.Bis.CountCell(char) or "|cff888888\226\128\148|r"
+            if tip then
+                tip.bisChar = char
+                tip.line1, tip.line2, tip.line3, tip.cdLines = nil, nil, nil, nil
+            end
+
         elseif col.type=="played" then
             -- Time played (#378): a dim dash until the character's first
             -- reading, never a 0 that reads as "never played".
@@ -1428,6 +1453,11 @@ function AltStable.RenderRow(row, char, index, columns)
             local itemName = char["gearname_"..slotKey] or ""
             local itemLink = char["gearlink_"..slotKey] or ""
             value = FormatGearIlvl(v, q)
+            -- A green check on an item the character's BiS list calls BiS (#16).
+            local bisKey = AltStable.Bis and AltStable.Bis.ListFor(char)
+            if bisKey and AltStable.Bis.Grade(bisKey, slotKey, char["gearid_"..slotKey]) == "BiS" then
+                value = "|TInterface\\RAIDFRAME\\ReadyCheck-Ready:0:0:0:0:64:64:4:60:4:60|t" .. value
+            end
             if row.gearTips[i] then
                 local t = row.gearTips[i]
                 t.slotIlvl         = v
@@ -1437,6 +1467,7 @@ function AltStable.RenderRow(row, char, index, columns)
                 t.itemID           = tonumber(char["gearid_"..slotKey]) or 0
                 t.slotID           = col.slotID
                 t.isCurrentPlayer  = (char.guid == UnitGUID("player"))
+                t.bisKey, t.bisChar = bisKey, char
                 -- The synced item string (gearstr_, #281), only when it is the
                 -- worn item's (an older client relays stale ones; Codex, #488).
                 local str = char["gearstr_"..slotKey]

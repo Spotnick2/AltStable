@@ -110,6 +110,18 @@ AltStable.Columns = {
           return s and s.name or nil
       end },
 
+    -- Best in slot (#16): how many slots wear an item Wowhead's Forever guide
+    -- calls BiS, of the slots the character's list has one for (Bis.lua).
+    -- Sorted by the share; no list sorts with the blanks.
+    { label="BiS",         field="bisCount",    width=45,  align="RIGHT", type="bisCount",   group="always",
+      orderWords={ "fewest first", "most first" },
+      sortValue=function(c)
+          local key = AltStable.Bis and AltStable.Bis.ListFor(c)
+          if not key then return nil end
+          local have, slots = AltStable.Bis.Count(c, key)
+          return slots > 0 and have / slots or nil
+      end },
+
     -- Info (always visible — shown in name tooltip but kept as columns too)
     -- Its hover names the rank too (#515).
     { label="Guild",       field="guild",       width=110, align="LEFT",  type="guild",      group="always", sortText=true },

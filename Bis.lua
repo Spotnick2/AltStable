@@ -1,0 +1,503 @@
+------------------------------------------------------------
+-- Bis.lua - best in slot, from Wowhead's Forever guides (#16)
+--
+-- The lists are BisData.lua (generated, Tools/BisData/gen-bis.py): one per
+-- guide, keyed "class/spec" as the guide's URL is, each slot group a flat
+-- { itemID, grade, ... } in the guide's order of preference.
+--
+-- Which list a character uses:
+--   * the one chosen for it in its right-click menu (stored per client in
+--     AltStableConfig.bisList, not synced), else
+--   * its talents: the tree with the most points (the Roster's TalentSpec,
+--     #506), by POSITION - the client's tree names are localized and not the
+--     guides' ("Shadow Magic", "Elemental Combat", "Feral Combat"). A druid's
+--     second tree is a bear with points in Thick Hide, else a cat (owner,
+--     2026-12-15), read from the stored talent build string.
+-- Items are matched by ID, never by name (AltTracker's TBC lists matched
+-- English names, which no other client language could).
+------------------------------------------------------------
+
+local B = {}
+AltStable.Bis = B
+
+-- The tree order the client gives (Talents.lua stores it as is), checked
+-- against every class's stored trees on 1.60.1.71427.
+local TREES = {
+    WARRIOR = { "warrior/arms", "warrior/fury", "warrior/protection" },
+    PALADIN = { "paladin/holy", "paladin/protection", "paladin/retribution" },
+    HUNTER  = { "hunter/beast-mastery", "hunter/marksmanship", "hunter/survival" },
+    ROGUE   = { "rogue/assassination", "rogue/combat", "rogue/subtlety" },
+    PRIEST  = { "priest/discipline", "priest/holy", "priest/shadow" },
+    SHAMAN  = { "shaman/elemental", "shaman/enhancement", "shaman/restoration" },
+    MAGE    = { "mage/arcane", "mage/fire", "mage/frost" },
+    WARLOCK = { "warlock/affliction", "warlock/demonology", "warlock/destruction" },
+    DRUID   = { "druid/balance", "feral", "druid/restoration" },
+}
+local FERAL_CAT, FERAL_BEAR = "druid/feral-dps", "druid/feral-tank"
+
+-- The sheet's slots and the guide's slot groups each one looks in, in order.
+-- A two-hander is worn in the main hand. A one-hand weapon the guide gives the
+-- main hand is still a fair off hand for a dual wielder.
+local GROUPS = {
+    head = { "head" }, neck = { "neck" }, shoulder = { "shoulder" }, back = { "back" },
+    chest = { "chest" }, wrist = { "wrist" }, hands = { "hands" }, waist = { "waist" },
+    legs = { "legs" }, feet = { "feet" },
+    ring1 = { "ring" }, ring2 = { "ring" }, trinket1 = { "trinket" }, trinket2 = { "trinket" },
+    mainhand = { "mainhand", "twohand" }, offhand = { "offhand", "mainhand" }, ranged = { "ranged" },
+}
+B.SLOTS = { "head", "neck", "shoulder", "back", "chest", "wrist", "hands", "waist", "legs", "feet",
+            "ring1", "ring2", "trinket1", "trinket2", "mainhand", "offhand", "ranged" }
+local PARTNER = { ring1 = "ring2", ring2 = "ring1", trinket1 = "trinket2", trinket2 = "trinket1" }
+B.PARTNER = PARTNER
+
+local function Data() return AltStable.BisData end
+
+local function List(key)
+    local d = Data()
+    return key and d and d.lists and d.lists[key] or nil
+end
+
+------------------------------------------------------------
+-- Thick Hide, from a talent build string
+------------------------------------------------------------
+
+-- Blizzard's loadout string (Blizzard_ClassTalentImportExport.lua, ExportUtil):
+-- base64 ('A'-'Z', 'a'-'z', '0'-'9', '+', '/'), six bits a character, read low
+-- bit first. A header of 8 + 16 + 128 bits (version, spec, tree hash), then one
+-- record per node of the class tree, ascending node ID: selected (1); if so,
+-- purchased (1); if that, partially ranked (1) + its ranks (6), choice (1) +
+-- its pick (2).
+local B64 = {}
+do
+    local alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    for i = 1, #alphabet do B64[alphabet:byte(i)] = i - 1 end
+end
+
+-- true or false, or nil when the string can't be read as the druid tree the
+-- data knows (another layout after a client update: then nobody's a bear by
+-- mistake, the caller falls back to the cat).
+local decoded = {}   -- build string -> true / false / "?" (nil)
+
+local function ReadThickHide(build, feral)
+    local pos, used, len = 1, 0, #build
+    local function bit1()
+        local v = B64[build:byte(pos) or 0]
+        if not v then return nil end
+        local b = math.floor(v / 2 ^ used) % 2
+        used = used + 1
+        if used == 6 then used, pos = 0, pos + 1 end
+        return b
+    end
+    local function skip(n)
+        for _ = 1, n do if bit1() == nil then return false end end
+        return true
+    end
+    -- The header: a version (8 bits), the spec (16), the tree's hash (128).
+    -- Only a druid's string is read as one (the priest tree has 52 nodes too).
+    if not skip(8) then return nil end
+    local spec = 0
+    for i = 0, 15 do
+        local b = bit1()
+        if b == nil then return nil end
+        spec = spec + b * 2 ^ i
+    end
+    if spec ~= feral.spec or not skip(128) then return nil end
+    local found
+    for node = 1, feral.nodes do
+        local selected = bit1()
+        if selected == nil then return nil end
+        local purchased = 0
+        if selected == 1 then
+            purchased = bit1()
+            if purchased == nil then return nil end
+            if purchased == 1 then
+                local partial = bit1()
+                if partial == nil or (partial == 1 and not skip(6)) then return nil end
+                local choice = bit1()
+                if choice == nil or (choice == 1 and not skip(2)) then return nil end
+            end
+        end
+        if node == feral.thickHide then found = (purchased == 1) end
+    end
+    -- What's left is the last character's padding: fewer than six bits. More
+    -- means the tree has more nodes than the data says.
+    local left = (len - pos + 1) * 6 - used
+    if left < 0 or left >= 6 then return nil end
+    return found
+end
+
+function B.HasThickHide(build)
+    local feral = Data() and Data().feral
+    if type(build) ~= "string" or not feral then return nil end
+    local known = decoded[build]
+    if known == nil then
+        known = ReadThickHide(build, feral)
+        if known == nil then known = "?" end
+        decoded[build] = known
+    end
+    if known == "?" then return nil end
+    return known
+end
+
+------------------------------------------------------------
+-- Which list
+------------------------------------------------------------
+
+-- The lists a class can use, in the game's tree order: { key, label }.
+function B.ListsFor(class)
+    local out = {}
+    for _, key in ipairs(TREES[class] or {}) do
+        local keys = key == "feral" and { FERAL_CAT, FERAL_BEAR } or { key }
+        for _, k in ipairs(keys) do
+            local l = List(k)
+            if l then out[#out + 1] = { key = k, label = l.label } end
+        end
+    end
+    return out
+end
+
+local function Chosen(char)
+    local map = AltStableConfig and AltStableConfig.bisList
+    local key = type(map) == "table" and char.guid and map[char.guid]
+    if not (key and List(key)) then return nil end
+    -- Only one of the character's own class: a class change can't happen,
+    -- but a hand-edited or stale entry must not show a mage a warrior's list.
+    for _, l in ipairs(B.ListsFor(char.class)) do
+        if l.key == key then return key end
+    end
+    return nil
+end
+
+-- key, how. how: "chosen", "talents", "guess" (a druid whose build string
+-- couldn't be read: the cat), or for no list the reason: "class" (no lists
+-- for it), "unread" (talents never read, or the Roster is off), "none" (no
+-- tree leads: none spent, or a tie).
+function B.ListFor(char)
+    if type(char) ~= "table" then return nil, "class" end
+    local chosen = Chosen(char)
+    if chosen then return chosen, "chosen" end
+    return B.FromTalents(char)
+end
+
+-- The list its talents give, whatever was chosen: key, how (as ListFor).
+function B.FromTalents(char)
+    if type(char) ~= "table" then return nil, "class" end
+    local trees = TREES[char.class]
+    if not trees then return nil, "class" end
+    local s = AltStable.TalentSpec and char.guid and AltStable.TalentSpec(char.guid)
+    if not s then return nil, "unread" end
+    local key = s.index and trees[s.index]
+    if not key then return nil, "none" end
+    if key == "feral" then
+        local bear = B.HasThickHide(s.build)
+        if bear == nil then return FERAL_CAT, "guess" end
+        key = bear and FERAL_BEAR or FERAL_CAT
+    end
+    if not List(key) then return nil, "class" end
+    return key, "talents"
+end
+
+function B.Label(key)
+    local l = List(key)
+    return l and l.label or nil
+end
+
+function B.Guide(key)
+    local l = List(key)
+    return l and l.guide or nil
+end
+
+-- Explicit setter: nil goes back to the talents.
+function B.Choose(guid, key)
+    if not guid then return end
+    AltStableConfig = AltStableConfig or {}
+    local copy = {}
+    for k, v in pairs(AltStableConfig.bisList or {}) do copy[k] = v end
+    copy[guid] = key
+    AltStable.SetConfigValue("bisList", copy)
+end
+
+function B.ChosenKey(guid)
+    local map = AltStableConfig and AltStableConfig.bisList
+    return type(map) == "table" and guid and map[guid] or nil
+end
+
+------------------------------------------------------------
+-- Grades
+------------------------------------------------------------
+
+-- Per list, built on first use: grades[group][itemID] = grade, and best[group]
+-- = the BiS item IDs in the guide's order.
+local index = setmetatable({}, { __mode = "k" })
+
+local function Index(list)
+    local ix = index[list]
+    if ix then return ix end
+    ix = { grades = {}, best = {} }
+    for _, group in ipairs({ "head", "neck", "shoulder", "back", "chest", "wrist", "hands", "waist",
+                             "legs", "feet", "ring", "trinket", "mainhand", "offhand", "twohand", "ranged" }) do
+        local flat = list[group]
+        if flat then
+            local grades, best = {}, {}
+            for i = 1, #flat - 1, 2 do
+                local id, grade = flat[i], flat[i + 1]
+                if grades[id] == nil then grades[id] = grade end
+                if grade == "BiS" then best[#best + 1] = id end
+            end
+            ix.grades[group], ix.best[group] = grades, best
+        end
+    end
+    index[list] = ix
+    return ix
+end
+
+-- The guide's grade for an item worn in a sheet slot, or nil when the guide
+-- doesn't name it there. "~text" is a situational grade.
+function B.Grade(key, slot, itemID)
+    local list = List(key)
+    itemID = tonumber(itemID)
+    if not (list and itemID and itemID > 0 and GROUPS[slot]) then return nil end
+    local ix = Index(list)
+    for _, group in ipairs(GROUPS[slot]) do
+        local g = ix.grades[group] and ix.grades[group][itemID]
+        if g then return g end
+    end
+    return nil
+end
+
+-- The slot's BiS item IDs, in the guide's order (main hand: one-handers, then
+-- two-handers; the off hand: off-hand items only, so a caster's BiS is not a
+-- sword).
+function B.Best(key, slot)
+    local list = List(key)
+    if not (list and GROUPS[slot]) then return {} end
+    local ix, out, seen = Index(list), {}, {}
+    local groups = slot == "offhand" and { "offhand" } or GROUPS[slot]
+    for _, group in ipairs(groups) do
+        for _, id in ipairs(ix.best[group] or {}) do
+            if not seen[id] then seen[id] = true; out[#out + 1] = id end
+        end
+    end
+    return out
+end
+
+local function Worn(char, slot)
+    local id = tonumber(char["gearid_" .. slot])
+    return (id and id > 0) and id or nil
+end
+
+-- The BiS items still to get for a slot: for a ring or trinket, one copy of
+-- what the other slot wears doesn't count (it already fills the pair's place).
+function B.Missing(char, key, slot)
+    local out = {}
+    local skip = PARTNER[slot] and Worn(char, PARTNER[slot])
+    for _, id in ipairs(B.Best(key, slot)) do
+        if skip and id == skip then skip = nil else out[#out + 1] = id end
+    end
+    return out
+end
+
+------------------------------------------------------------
+-- The count
+------------------------------------------------------------
+
+-- A main-hand two-hander leaves no off hand to fill: the guide says so (the
+-- item is in its two-handers), or the client does, or, with nothing worn in
+-- the off hand and nothing else to go by, it's taken as one.
+local function TwoHanded(char, key)
+    local mh = Worn(char, "mainhand")
+    if not mh or Worn(char, "offhand") then return false end
+    local list = List(key)
+    local th = list and Index(list).grades.twohand
+    if th and th[mh] then return true end
+    local instant = AltStable.API and AltStable.API.GetItemInfoInstant
+    if instant then
+        local ok, _, _, _, loc = pcall(instant, mh)
+        if ok and type(loc) == "string" and loc ~= "" then return loc == "INVTYPE_2HWEAPON" end
+    end
+    return true
+end
+
+-- have, slots, missing: how many slots wear a BiS item, of the slots the
+-- list has a BiS item for, and those that don't ({ slot, ... }). A ring or
+-- trinket pair counts as a set: each BiS entry fills one slot, so two copies
+-- of one BiS ring are one, and a list with one BiS ring has one ring slot.
+function B.Count(char, key)
+    local list = List(key)
+    if not (list and type(char) == "table") then return 0, 0, {} end
+    local have, slots, missing = 0, 0, {}
+    local twoHanded = TwoHanded(char, key)
+    for _, slot in ipairs(B.SLOTS) do
+        if not PARTNER[slot] and not (slot == "offhand" and twoHanded) and #B.Best(key, slot) > 0 then
+            slots = slots + 1
+            if B.Grade(key, slot, Worn(char, slot)) == "BiS" then
+                have = have + 1
+            else
+                missing[#missing + 1] = slot
+            end
+        end
+    end
+    for _, pair in ipairs({ { "ring1", "ring2" }, { "trinket1", "trinket2" } }) do
+        local pool = B.Best(key, pair[1])
+        local room = math.min(2, #pool)
+        local credited, unmatched = 0, {}
+        for _, slot in ipairs(pair) do
+            local id, hit = Worn(char, slot), false
+            for i, b in ipairs(pool) do
+                if id and b == id and credited < room then
+                    table.remove(pool, i)
+                    credited, hit = credited + 1, true
+                    break
+                end
+            end
+            if not hit then unmatched[#unmatched + 1] = slot end
+        end
+        -- Only as many slots missing as the pair has room left: a list with
+        -- one BiS ring has one ring slot to fill, not two.
+        for i = 1, room - credited do missing[#missing + 1] = unmatched[i] end
+        slots, have = slots + room, have + credited
+    end
+    return have, slots, missing
+end
+
+------------------------------------------------------------
+-- Words for the sheet
+------------------------------------------------------------
+
+local SLOT_LABEL = {
+    head = "Head", neck = "Neck", shoulder = "Shoulder", back = "Back", chest = "Chest",
+    wrist = "Wrist", hands = "Hands", waist = "Waist", legs = "Legs", feet = "Feet",
+    ring1 = "Ring 1", ring2 = "Ring 2", trinket1 = "Trinket 1", trinket2 = "Trinket 2",
+    mainhand = "Main Hand", offhand = "Off Hand", ranged = "Ranged",
+}
+
+-- The client's name for an item, in the player's language. Not cached yet:
+-- asked for, and "item <id>" until the next hover.
+function B.ItemName(id)
+    local C = rawget(_G, "C_Item")
+    local byID = type(C) == "table" and rawget(C, "GetItemNameByID")
+    local name = byID and select(2, pcall(byID, id))
+    if type(name) == "string" and name ~= "" then return name end
+    local load = type(C) == "table" and rawget(C, "RequestLoadItemDataByID")
+    if load then pcall(load, id) end
+    return "item " .. id
+end
+
+local function Names(ids, most)
+    local out = {}
+    for i = 1, math.min(#ids, most) do out[i] = B.ItemName(ids[i]) end
+    local text = table.concat(out, ", ")
+    if #ids > most then text = text .. (" and %d more"):format(#ids - most) end
+    return text
+end
+
+local HOW = {
+    chosen  = "your choice (right-click the name to change it)",
+    talents = "from its talents",
+    guess   = "from its talents (cat: its build couldn't be read for Thick Hide)",
+}
+local WHY = {
+    unread = { "No best-in-slot list yet", "Its talents aren't read yet: log in on it once with the Roster enabled, or right-click the name to choose a list." },
+    none   = { "No best-in-slot list yet", "No talent tree leads: right-click the name to choose a list." },
+    class  = { "No best-in-slot list", nil },
+}
+
+-- The BiS column's cell text and its tooltip: text, line1, line2, line3, lines.
+function B.CountCell(char)
+    local key, how = B.ListFor(char)
+    if not key then
+        local why = WHY[how] or WHY.class
+        return "|cff888888\226\128\148|r", why[1], why[2], nil, nil
+    end
+    local have, slots, missing = B.Count(char, key)
+    local ratio = slots > 0 and have / slots or 0
+    local text
+    if have == 0 then
+        text = ("|cff888888%d/%d|r"):format(have, slots)
+    else
+        -- White toward green as the slots fill.
+        text = ("|cff%02xff%02x%d/%d|r"):format(math.floor(255 * (1 - ratio)), math.floor(255 * (1 - ratio)), have, slots)
+    end
+    local lines
+    if #missing > 0 then
+        lines = { "Still to get:" }
+        for _, slot in ipairs(missing) do
+            local ids = B.Missing(char, key, slot)
+            lines[#lines + 1] = { SLOT_LABEL[slot] or slot, Names(ids, 2) }
+        end
+    end
+    return text,
+        ("%d of %d slots in best-in-slot items"):format(have, slots),
+        ("%s, %s"):format(B.Label(key), HOW[how] or ""),
+        "Wowhead's Forever guide, Phase 1",
+        lines
+end
+
+-- A gear cell's lines: what the guide calls the worn item, and the slot's BiS
+-- items when it isn't one. { { text, r, g, b }, ... }
+function B.SlotLines(char, key, slot, itemID)
+    local lines = {}
+    if not key then return lines end
+    local label = B.Label(key)
+    local grade = itemID and itemID > 0 and B.Grade(key, slot, itemID)
+    if grade == "BiS" then
+        lines[#lines + 1] = { ("Best in slot for %s"):format(label), 0.12, 1, 0 }
+        return lines
+    elseif grade and grade:sub(1, 1) == "~" then
+        lines[#lines + 1] = { ("%s for %s"):format(grade:sub(2), label), 1, 0.82, 0 }
+    elseif grade then
+        lines[#lines + 1] = { ("%s for %s"):format(grade, label), 1, 1, 1 }
+    elseif itemID and itemID > 0 then
+        lines[#lines + 1] = { ("Not in the %s guide"):format(label), 0.6, 0.6, 0.6 }
+    end
+    local ids = B.Missing(char, key, slot)
+    if #ids > 0 then
+        lines[#lines + 1] = { "Best in slot: " .. Names(ids, 3), 0.8, 0.8, 0.8 }
+    end
+    return lines
+end
+
+------------------------------------------------------------
+-- Choosing a character's list (its right-click menu)
+------------------------------------------------------------
+
+local CHECK_ON  = "|TInterface\\Buttons\\UI-CheckBox-Check:14:14:0:0:32:32:0:32:0:32:255:255:255|t "
+local CHECK_OFF = "|TInterface\\Buttons\\UI-CheckBox-Check:14:14:0:0:32:32:0:32:0:32:60:60:60|t "
+
+-- "auto" (its talents decide) and each of the class's lists, the current one
+-- checked. Nothing for a class without lists.
+function B.ChooserEntries(char)
+    if type(char) ~= "table" then return {} end
+    local lists = B.ListsFor(char.class)
+    if #lists == 0 then return {} end
+    local chosen, auto = Chosen(char), B.FromTalents(char)
+    local out = { { id = "title", title = true, text = "Best-in-slot list" } }
+    out[#out + 1] = { id = "auto", text = (chosen and CHECK_OFF or CHECK_ON)
+        .. "From its talents" .. (auto and (" (" .. B.Label(auto) .. ")") or "") }
+    for _, l in ipairs(lists) do
+        out[#out + 1] = { id = l.key, text = ((chosen == l.key) and CHECK_ON or CHECK_OFF) .. l.label }
+    end
+    return out
+end
+
+-- What a pick does: "auto" goes back to the talents.
+function B.Pick(char, id)
+    if type(char) ~= "table" or not char.guid then return false end
+    if id == "auto" then
+        B.Choose(char.guid, nil)
+    else
+        local ok = false
+        for _, l in ipairs(B.ListsFor(char.class)) do if l.key == id then ok = true end end
+        if not ok then return false end
+        B.Choose(char.guid, id)
+    end
+    if AltStable.RefreshSheet then AltStable.RefreshSheet() end
+    return true
+end
+
+function B.ShowChooser(char)
+    if not (AltStable.ShowMenu and type(char) == "table" and char.guid) then return false end
+    local entries = B.ChooserEntries(char)
+    if #entries == 0 then return false end
+    return AltStable.ShowMenu(entries, function(id) B.Pick(char, id) end)
+end

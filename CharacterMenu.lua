@@ -143,6 +143,12 @@ function AltStable.CharacterMenuEntries(char)
         end
     end
 
+    -- Which best-in-slot list the sheet uses for it (#16): its talents', or one
+    -- chosen. Only for a class with lists.
+    if AltStable.Bis and #AltStable.Bis.ListsFor(char.class) > 0 then
+        out[#out + 1] = { id = "bis", text = "Best-in-slot list\226\128\166" }
+    end
+
     if AltStable.IsCharacterHidden and AltStable.IsCharacterHidden(guid) then
         out[#out + 1] = { id = "unhide", text = "Unhide" }
     else
@@ -209,6 +215,11 @@ function AltStable.CharacterMenuInvoke(id, char)
         if not AltStable.RequestForgetCharacter then return false end
         AltStable.RequestForgetCharacter(char)
         return true
+    end
+
+    if id == "bis" then
+        if not (AltStable.Bis and AltStable.Bis.ShowChooser) then return false end
+        return AltStable.Bis.ShowChooser(char)
     end
 
     if id == "look" then

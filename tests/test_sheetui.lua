@@ -4234,15 +4234,19 @@ do
     check("  the pool holds at least this section's worth", #pool >= #gearCols)
     check("  and its dividers too", #divs >= #gearCols - 1)
 
-    -- A reused button takes its new column's look. Slot 5 is an icon in Gear
-    -- (Head) and a text header in Summary (Guild).
-    check("Gear's fifth header is an icon", gearAgain[5].iconTex:IsShown())
+    -- A reused button takes its new column's look. Head's slot is an icon in
+    -- Gear and a text header in Summary (whichever: Rested XP since BiS joined
+    -- Gear, #16).
+    local hs
+    for i, c in ipairs(gearCols) do if c.field == "gear_head" then hs = i end end
+    check("Gear's Head header is an icon", hs and gearAgain[hs].iconTex:IsShown())
     Open("summary")
     local sumCols, sum = Headers()
-    eq("Summary's fifth column is Guild", sumCols[5].field, "guild")
-    check("  a reused icon button shows no icon as a text header", not sum[5].iconTex:IsShown())
-    check("  its label is back", sum[5].label:IsShown())
-    eq("  and reads its new column", sum[5].label:GetText(), "Guild")
+    check("Summary's column in that slot is a text one", sumCols[hs].slotSlug == nil and not sumCols[hs].profIcon,
+          sumCols[hs].field)
+    check("  a reused icon button shows no icon as a text header", not sum[hs].iconTex:IsShown())
+    check("  its label is back", sum[hs].label:IsShown())
+    eq("  and reads its new column", sum[hs].label:GetText(), sumCols[hs].label)
     for i = #sumCols + 1, #pool do
         if pool[i]:IsShown() then check("a header past the section's columns is hidden", false) end
     end
@@ -4378,8 +4382,10 @@ do
     -- Gear slots do not sort: no click, no hover, no order in the tooltip.
     Open("gear")
     local gearCols2, gear = Headers()
-    local head = gear[5]
-    eq("Gear's fifth column is Head", gearCols2[5].field, "gear_head")
+    local headAt
+    for i, c in ipairs(gearCols2) do if c.field == "gear_head" then headAt = i end end
+    local head = gear[headAt]
+    eq("Gear lists Head after BiS", gearCols2[headAt - 1].field, "bisCount")
     local before, beforeAsc = T.SortState()
     head:GetScript("OnClick")(head)
     local after, afterAsc = T.SortState()
