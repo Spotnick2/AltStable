@@ -333,6 +333,11 @@ eq("  Eye of the Beast is BiS", B.Grade(SHADOW, "trinket1", 13968), "BiS")
 eq("  the cloak a slot ranking calls BiS is Ranked BiS", B.Grade(SHADOW, "back", 272411), "Ranked BiS")
 local cloak = B.SlotLines(priest, SHADOW, "back", 272411)
 eq("  and says so", cloak[1] and cloak[1][1], "Top of the Shadow slot ranking, but not in its BiS set")
+-- Codex on #672: Retribution's "Near BiS" is its own grade, not pre-raid.
+local RET = "paladin/retribution"
+eq("Near BiS stays Near BiS", B.Grade(RET, "back", 272414), "Near BiS")
+local furs = B.SlotLines(char("r", "PALADIN", {}), RET, "back", 272414)
+eq("  and says so", furs[1] and furs[1][1], "Near best in slot for Retribution")
 local boots = B.SlotLines(priest, SHADOW, "feet", 11822)
 eq("  the boots say budget", boots[1] and boots[1][1], "In the Shadow budget set")
 eq("  the boots are budget", B.Grade(SHADOW, "feet", 11822), "Budget")

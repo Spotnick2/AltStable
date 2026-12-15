@@ -438,6 +438,7 @@ end
 -- How a grade reads, where "<grade> for <list>" doesn't say it.
 local GRADE_WORDS = {
     ["Ranked BiS"] = "Top of the %s slot ranking, but not in its BiS set",
+    ["Near BiS"]   = "Near best in slot for %s",
     ["Pre-BiS"]    = "Pre-raid best in slot for %s",
     ["Budget"]     = "In the %s budget set",
 }

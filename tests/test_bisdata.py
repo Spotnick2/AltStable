@@ -57,9 +57,10 @@ check("a situational grade keeps its words", lists["mage/frost"]["slots"]["trink
 check("the label from the slug", lists["mage/frost"]["label"] == "Frost")
 check("the feral labels", gen.label("feral-tank") == "Feral (bear)" and gen.label("beast-mastery") == "Beast Mastery")
 check("an unknown tier stops it", raises(lambda: gen.build([row(1, "Legendary")])))
-order = gen.build([row(1, "Budget"), row(2, "Pre-BiS"), row(3, "Ranked BiS"), row(4, "Great"), row(5, "BiS")])
+order = gen.build([row(1, "Budget"), row(2, "Pre-BiS"), row(3, "Ranked BiS"), row(4, "Great"), row(5, "BiS"),
+                   row(6, "Near BiS")])
 check("the set grades between BiS and Great",
-      [i for i, _ in order["mage/frost"]["slots"]["head"]] == [5, 3, 2, 1, 4], order["mage/frost"]["slots"]["head"])
+      [i for i, _ in order["mage/frost"]["slots"]["head"]] == [5, 3, 6, 2, 1, 4], order["mage/frost"]["slots"]["head"])
 check("an unknown slot stops it", raises(lambda: gen.build([row(1, "BiS", slot="tabard")])))
 check("a bad item id stops it", raises(lambda: gen.build([row("x1", "BiS")])))
 check("one list from two guides stops it", raises(lambda: gen.build([row(1, "BiS"), row(2, "BiS", guide=G + "-2")])))
