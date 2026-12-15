@@ -210,9 +210,16 @@ The **Raid Lockouts** tab shows who is saved to which raid, how many bosses each
 each lockout resets. Hover a cell for the boss-by-boss detail. It lists your level-60
 characters, plus anyone else who holds a lockout.
 
-![The Raid Lockouts tab: Barrow Deeps, Hyjal Summit and Onyxia's Lair, with the active saves and the characters tracked along the bottom](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/raids.jpg)
+**Coming soon:** the tab's title switches to **Performance**, each character's **Warcraft Logs** scores per raid,
+in their percentile colours. Click a raid for its bosses, or a score for that character's boss
+table; the menus choose the role (Automatic, Damage, Healing, Tank) and the metric (Best, Median,
+All Star Points). The rankings come from [AltStable Companion](#optional-character-portraits-and-the-companion),
+which fetches them: AltStable itself makes no web request. The view is in, and fills once a
+Companion version with that fetch is out; until then it says it has no data yet.
 
-*The Raid Lockouts tab before any character has a raid to show: no level-60 character and no lockout yet.*
+![The Raid Lockouts tab: Barrow Deeps, Hyjal Summit and Onyxia's Lair, a character saved to Barrow Deeps at 4/8, and its tooltip listing each boss as killed or not with the time to the reset](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/raids.jpg)
+
+*The Raid Lockouts tab: hover a save for its bosses, killed or not, and the time until it resets.*
 
 ### How far along are my Legacy Challenges?
 
@@ -305,6 +312,17 @@ bags it carries or keeps in the bank or the mail.
 
 The **Hearthstone** column shows the inn each character is bound to.
 
+The **BiS** column, in Gear Progression, counts the slots where a character wears its best-in-slot
+item, "3/16", and a green check marks each of those items in its slot. Hover the count for the
+slots still to get and their items. Hover a slot for what the guide calls the item worn there
+(Near BiS, Pre-raid BiS, in the budget set...) and the slot's BiS item. The lists come from
+[Wowhead](https://www.wowhead.com/forever)'s Forever class guides (Phase 1), and only a guide's
+raid BiS set counts as BiS. Each character's talents pick its list, the tree with the most points,
+once AltStable has read them (log in on it with the Armory on). A Feral druid with points in Thick
+Hide gets the bear tank list, any other the cat list (also when its talents can't be read for
+Thick Hide). Talents not read yet, or two trees tied, show a dash. To choose a list yourself, or
+another one, right-click the name: **Best-in-slot list...** (kept on this computer).
+
 The **Durability** column shows each character's most worn item, "83%", orange below 50 % and red
 below 25 %; hover it for every slot below 100 %. Two more columns are off until you tick them in
 **Columns**: **Location**, where the character was last ("The Drag, Orgrimmar"), and **Guild
@@ -353,9 +371,9 @@ total, and on hover the per-character list and the changes. Left-click opens Alt
 right-click its Options.
 The same entry is in the minimap's **AddOn Compartment**.
 
-![The sheet's gear view: the item level of every equipped slot for each character, coloured by quality](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/sheet-gear.jpg)
+![The sheet's gear view: the item level of every equipped slot for each character, coloured by quality, with the BiS count and a check on a best-in-slot trinket](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/sheet-gear.jpg)
 
-*Gear: the item level in every slot, for every character.*
+*Gear: the item level in every slot, for every character, and how many slots wear their best-in-slot item.*
 
 ![The sheet's skill view: each character's level in every profession and secondary skill](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/sheet-skills.jpg)
 
@@ -489,7 +507,7 @@ There are three separate pieces here, and only the first is required:
 | Piece | What it is | Do you need it? |
 |---|---|---|
 | **AltStable** (this addon) | Tracks and compares your characters in the game, including the Armory | Yes. It's complete on its own |
-| **[AltStable Companion](https://github.com/Spotnick2/AltStableCompanion/releases)** | A free Windows app that turns your portrait captures into the Armory's character portraits | Only for portraits in the Armory |
+| **[AltStable Companion](https://github.com/Spotnick2/AltStableCompanion/releases)** | A free Windows app that turns your portrait captures into the Armory's character portraits | Only for portraits in the Armory, and (coming soon, with a future version) the Raids tab's Warcraft Logs rankings |
 | **Enhanced portraits** | A setting in the Companion that asks the Codex CLI on your PC for a nicer picture of each portrait | No. It's off by default and uses your ChatGPT account's usage |
 
 The Companion makes ordinary portraits without any AI. Enhanced portraits are the only part that

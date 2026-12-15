@@ -1,5 +1,64 @@
 # Changelog
 
+## v1.26.0 - 2026-12-15
+
+**Best in slot** comes to Gear Progression: a BiS column counts how many of each character's
+slots wear the item Wowhead's Forever class guide calls best in slot, and a check marks each one.
+Coming soon: a **Performance** view in the Raids tab for Warcraft Logs rankings, which fills once
+AltStable Companion can fetch them. Recipes follow Blizzard's reagent hotfixes. Built for
+client 1.60.1.71427, the live build. v1.26.0 syncs with everything v1.25.0 does.
+
+### AltStable Companion
+
+The Armory's character portraits come from **AltStable Companion**, a free Windows app that turns
+your `/alts portrait` captures into the transparent cutouts the scene draws (and can enhance them).
+It can also keep your characters in a Google Sheet in your own Google Drive. Get it from
+[AltStable Companion releases](https://github.com/Spotnick2/AltStableCompanion/releases).
+**Companion v1.5.1** is the current version.
+
+### New
+
+- **Best in slot in Gear Progression** ([#16](https://github.com/Spotnick2/AltStable/issues/16)).
+  The **BiS** column shows how many slots wear their best-in-slot item, such as 3/16, and a green
+  check marks each BiS item in its slot. Hover the count for the slots still to get and their
+  items; hover a slot for what the guide calls the item you wear there (Near BiS, Pre-raid BiS, in
+  the budget set...) and the slot's BiS item.
+  - The list follows each character's talents once AltStable has read them (log in on it with the
+    Armory on): the tree with the most points picks the guide. A Feral druid with points in Thick
+    Hide uses the bear tank list, any other Feral druid the cat list (also when its talents can't
+    be read for Thick Hide). Talents not read yet, or two trees tied, show a dash until you choose
+    a list.
+  - To use another list, right-click the character's name: **Best-in-slot list...** Your choice is
+    kept on this computer.
+  - The lists come from [Wowhead](https://www.wowhead.com/forever)'s Forever class guides (Phase
+    1, read 2026-12-15). Only a guide's raid BiS set counts as BiS; its pre-raid and budget sets
+    show in the hover.
+- **Coming soon: Warcraft Logs in the Raids tab** ([#661](https://github.com/Spotnick2/AltStable/issues/661)).
+  The tab's title switches between **Lockouts** and **Performance**: each alt's Warcraft Logs
+  scores per raid, in their percentile colours. Click a raid for its bosses, or a score for that
+  character's boss table. Choose the role (Automatic, Damage, Healing, Tank) and the metric (Best,
+  Median, All Star Points). The rankings come from AltStable Companion, which fetches them;
+  AltStable makes no web request. The view is in already; it fills once a Companion version with
+  that fetch is out, and until then it says it has no data yet.
+
+### Changed
+
+- **Recipes follow Blizzard's hotfixes** ([#668](https://github.com/Spotnick2/AltStable/issues/668)).
+  The reagent changes Blizzard made on 2026-12-12 without a new client, 26 Alchemy recipes and 191
+  in Tailoring, Leatherworking, Blacksmithing, Enchanting and Engineering, are in the Recipe Book
+  and the reagent counts. Six new ritual component recipes are in, and so are Enchant Boots -
+  Speed and Centaur Hoofwarmers. 28 recipes that were never in the game are gone. Drop sources and
+  learn levels come from fresh Wowhead pages
+  ([#664](https://github.com/Spotnick2/AltStable/issues/664),
+  [#666](https://github.com/Spotnick2/AltStable/issues/666)).
+
+### Fixed
+
+- **"Script ran too long" while syncing**
+  ([#669](https://github.com/Spotnick2/AltStable/issues/669)). Answering your other account's sync
+  request could stop with that error on a large roster. Sync now compresses faster, and only takes
+  the slower, smaller way when a message would otherwise be too big to send.
+
 ## v1.25.0 - 2026-12-08
 
 Your **auctions** count now: wherever AltStable shows who holds an item, it also shows what each
