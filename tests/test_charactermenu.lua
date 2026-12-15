@@ -772,6 +772,19 @@ do
     check("  and closes it", not T.MenuIsShown())
     check("an empty one does not open", not AltStable.ShowMenu({}, function() end) and not T.MenuIsShown())
 
+    -- A title on a pooled button last drawn as an entry is gold all the same
+    -- (the BiS menu's second title was white, 2026-12-15).
+    AltStable.ShowMenu({ { id = "a", text = "A" }, { id = "b", text = "B" } }, function() end)
+    AltStable.ShowMenu({ { id = "t1", title = true, text = "One" }, { id = "t2", title = true, text = "Two" } },
+                       function() end)
+    local acc = AltStable.C.ACCENT
+    for i = 1, 2 do
+        local r, g, b = T.MenuEntryLabel(i):GetTextColor()
+        check("  title " .. i .. " is gold", r == acc[1] and g == acc[2] and b == acc[3],
+              tostring(r) .. "," .. tostring(g) .. "," .. tostring(b))
+    end
+    T.MenuEscape()
+
     picked = nil
     AltStable.ShowMenu({ { id = "favourite", text = "Not a character" } }, function(id) picked = id end)
     AltStable.ShowCharacterMenu(OTHER)
