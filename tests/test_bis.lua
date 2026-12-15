@@ -186,9 +186,10 @@ for k, l in pairs(D.lists) do
     end
 end
 
-local ARCANE = "mage/arcane"
+-- Discipline's Wowhead list has a BiS one-hander, off hand and staff alike,
+-- so it carries every weapon case below.
+local ARCANE = "priest/discipline"
 local staff = first(ARCANE, "twohand", "BiS")
-local wand = first(ARCANE, "ranged", "BiS")
 eq("a BiS two-hander is BiS in the main hand", B.Grade(ARCANE, "mainhand", staff), "BiS")
 eq("  not in the off hand", B.Grade(ARCANE, "offhand", staff), nil)
 local ring = first(ARCANE, "ring", "BiS")
@@ -196,7 +197,13 @@ eq("ring 1 looks in the rings", B.Grade(ARCANE, "ring1", ring), "BiS")
 eq("ring 2 too", B.Grade(ARCANE, "ring2", ring), "BiS")
 eq("an item the guide doesn't name", B.Grade(ARCANE, "head", 1), nil)
 eq("no item", B.Grade(ARCANE, "head", 0), nil)
-local great = first(ARCANE, "head", "Great") or first(ARCANE, "head", "Good")
+local function lesser(key, group)
+    local flat = D.lists[key][group]
+    for i = 1, #flat - 1, 2 do
+        if flat[i + 1] ~= "BiS" and flat[i + 1]:sub(1, 1) ~= "~" then return flat[i] end
+    end
+end
+local great = lesser(ARCANE, "head")
 check("a lesser grade as the guide gives it", B.Grade(ARCANE, "head", great) ~= "BiS"
       and B.Grade(ARCANE, "head", great) ~= nil, tostring(great))
 local sitKey, sitItem, sitGrade
@@ -210,11 +217,11 @@ for k, l in pairs(D.lists) do
 end
 check("the data has a situational grade", sitItem ~= nil)
 local ROGUE = "rogue/combat"
-local mh = first(ROGUE, "mainhand", "BiS")
+local mh = B.Best(ROGUE, "mainhand")[1]
 -- The off hand is the guide's off-hand list only (Codex on #672): Combat's
--- Persuader is main-hand BiS, its off hand Flurry Axe and Felstriker.
-eq("a main-hand BiS is not off-hand BiS", B.Grade(ROGUE, "offhand", 22384), nil)
-eq("  it is in the main hand", B.Grade(ROGUE, "mainhand", 22384), "BiS")
+-- main-hand BiS isn't its off-hand BiS.
+check("a main-hand BiS is not off-hand BiS", B.Grade(ROGUE, "offhand", mh) ~= "BiS", tostring(mh))
+eq("  it is in the main hand", B.Grade(ROGUE, "mainhand", mh), "BiS")
 local ohBest = B.Best(ROGUE, "offhand")
 check("the off hand's suggestions are what it grades BiS", #ohBest > 0)
 for _, id in ipairs(ohBest) do eq("  " .. id, B.Grade(ROGUE, "offhand", id), "BiS") end
@@ -239,42 +246,42 @@ local function fullSet(key)
 end
 
 local rset = fullSet(ROGUE)
-rset.offhand = 22384
+rset.offhand = mh
 local rhave, rslots, rmiss = B.Count(char("r", "ROGUE", rset), ROGUE)
 eq("a main-hand BiS in the off hand leaves the off hand to fill", rhave, rslots - 1)
 eq("  the off hand is missing", rmiss[1], "offhand")
 
-local FROST = "mage/frost"
+local FROST = "priest/discipline"
 local set = fullSet(FROST)
 set.mainhand, set.offhand = first(FROST, "mainhand", "BiS"), first(FROST, "offhand", "BiS")
-local have, slots, miss = B.Count(char("f", "MAGE", set), FROST)
+local have, slots, miss = B.Count(char("f", "PRIEST", set), FROST)
 eq("a full set: every slot", have, slots)
-eq("  17 slots for frost (one-hander and off hand)", slots, 17)
+eq("  17 slots (one-hander and off hand)", slots, 17)
 eq("  nothing missing", #miss, 0)
 
 local less = {}
 for k, v in pairs(set) do less[k] = v end
 less.head = great
-have, slots, miss = B.Count(char("f", "MAGE", less), FROST)
+have, slots, miss = B.Count(char("f", "PRIEST", less), FROST)
 eq("a lesser head: one fewer", have, slots - 1)
 eq("  the head is missing", miss[1], "head")
 
 local swapped = {}
 for k, v in pairs(set) do swapped[k] = v end
 swapped.ring1, swapped.ring2 = set.ring2, set.ring1
-eq("rings either way round count", (B.Count(char("f", "MAGE", swapped), FROST)), have + 1)
+eq("rings either way round count", (B.Count(char("f", "PRIEST", swapped), FROST)), have + 1)
 
 local twin = {}
 for k, v in pairs(set) do twin[k] = v end
 twin.ring2 = set.ring1
-have, slots, miss = B.Count(char("f", "MAGE", twin), FROST)
+have, slots, miss = B.Count(char("f", "PRIEST", twin), FROST)
 eq("two copies of one BiS ring fill one ring slot", have, slots - 1)
 eq("  the other ring slot is missing", miss[#miss], "ring2")
 
 local staffed = {}
 for k, v in pairs(set) do staffed[k] = v end
 staffed.mainhand, staffed.offhand = first(FROST, "twohand", "BiS"), nil
-have, slots = B.Count(char("f", "MAGE", staffed), FROST)
+have, slots = B.Count(char("f", "PRIEST", staffed), FROST)
 eq("a BiS staff: no off hand to fill", slots, 16)
 eq("  all filled", have, 16)
 
@@ -285,13 +292,13 @@ AltStable.API.GetItemInfoInstant = function(id) return id, "Weapon", "Sword", "I
 local bare = {}
 for k, v in pairs(set) do bare[k] = v end
 bare.mainhand, bare.offhand = oneHand, nil
-have, slots, miss = B.Count(char("f", "MAGE", bare), FROST)
+have, slots, miss = B.Count(char("f", "PRIEST", bare), FROST)
 eq("a one-hander alone: the off hand still counts", slots, 17)
 eq("  and is missing", miss[1], "offhand")
 AltStable.API.GetItemInfoInstant = function() return nil end
-eq("  the client can't say: taken as a two-hander", select(2, B.Count(char("f", "MAGE", bare), FROST)), 16)
+eq("  the client can't say: taken as a two-hander", select(2, B.Count(char("f", "PRIEST", bare), FROST)), 16)
 AltStable.API.GetItemInfoInstant = function(id) return id, "Weapon", "Staff", "INVTYPE_WEAPON" end
-eq("the guide's two-hander list decides first", select(2, B.Count(char("f", "MAGE", staffed), FROST)), 16)
+eq("the guide's two-hander list decides first", select(2, B.Count(char("f", "PRIEST", staffed), FROST)), 16)
 AltStable.API.GetItemInfoInstant = realInstant
 
 -- A list with one BiS ring has one ring slot.
@@ -307,10 +314,33 @@ if oneRing then
     eq("  only one ring slot is missing", rings, 1)
 end
 
-local wears = char("w", "MAGE", { ring1 = set.ring1 })
+local wears = char("w", "PRIEST", { ring1 = set.ring1 })
 local still = B.Missing(wears, FROST, "ring2")
 check("the other ring slot doesn't suggest the ring worn in this one",
       still[1] ~= set.ring1, tostring(still[1]))
+
+-- The owner's Shadow priest, 2026-12-15: four checks where Wowhead's Raid set
+-- has one. The cloak, boots and ring were in the guide's Pre-Raid and Budget
+-- sets, and every set read as BiS. Only the set in the Raid BiS tab is BiS now.
+local SHADOW = "priest/shadow"
+local priest = char("p", "PRIEST", {
+    head = 276877, neck = 279833, shoulder = 11624, back = 272411, chest = 1716, wrist = 13958,
+    hands = 18387, waist = 12589, legs = 13170, feet = 11822, ring1 = 12545, ring2 = 275043,
+    trinket1 = 13968, trinket2 = 270225, mainhand = 18534, ranged = 20082 })
+local ph, ps = B.Count(priest, SHADOW)
+eq("the owner's priest: one BiS (Eye of the Beast)", ph, 1)
+eq("  Eye of the Beast is BiS", B.Grade(SHADOW, "trinket1", 13968), "BiS")
+eq("  the cloak a slot ranking calls BiS is Ranked BiS", B.Grade(SHADOW, "back", 272411), "Ranked BiS")
+local cloak = B.SlotLines(priest, SHADOW, "back", 272411)
+eq("  and says so", cloak[1] and cloak[1][1], "Top of the Shadow slot ranking, but not in its BiS set")
+local boots = B.SlotLines(priest, SHADOW, "feet", 11822)
+eq("  the boots say budget", boots[1] and boots[1][1], "In the Shadow budget set")
+eq("  the boots are budget", B.Grade(SHADOW, "feet", 11822), "Budget")
+eq("  the Raid set's cloak is BiS", B.Best(SHADOW, "back")[1] ~= 272411, true)
+for _, slot in ipairs(B.SLOTS) do
+    local g = B.Grade(SHADOW, slot, priest["gearid_" .. slot])
+    check("  no other check (" .. slot .. ")", slot == "trinket1" or g ~= "BiS", tostring(g))
+end
 
 ------------------------------------------------------------
 -- Words
@@ -322,15 +352,15 @@ C_Item.GetItemNameByID = function(id) return names[id] end
 C_Item.RequestLoadItemDataByID = function(id) asked[#asked + 1] = id end
 names[set.head] = "Frosty Hat"
 
-talents.cellmage = { index = 3 }
-local mageChar = char("cellmage", "MAGE", less)
+talents.cellmage = { index = 1 }
+local mageChar = char("cellmage", "PRIEST", less)
 asked = {}
 local text = B.CountText(mageChar)
 eq("the cell text asks the item cache nothing (Codex on #672)", #asked, 0)
 local l1, l2, l3, lines = B.CountTip(mageChar)
 check("the cell reads have/slots", text:find("16/17", 1, true) ~= nil, text)
 check("  the tooltip says so", l1:find("16 of 17", 1, true) ~= nil, l1)
-check("  names the list and where it came from", l2:find("Frost", 1, true) and l2:find("talents", 1, true), l2)
+check("  names the list and where it came from", l2:find("Discipline", 1, true) and l2:find("talents", 1, true), l2)
 check("  credits the guide", l3:find("Wowhead", 1, true) ~= nil, l3)
 eq("  lists what's still to get", lines and lines[2] and lines[2][1], "Head")
 check("  by name", lines[2][2]:find("Frosty Hat", 1, true) ~= nil, lines[2][2])
@@ -340,7 +370,7 @@ check("no list: a dash", text:find("\226\128\148", 1, true) ~= nil, text)
 check("  and why", l1 and l1:find("No best-in-slot", 1, true) ~= nil, l1)
 
 local sl = B.SlotLines(mageChar, FROST, "head", great)
-check("a lesser item: its grade", sl[1] and sl[1][1]:find("for Frost", 1, true) ~= nil, sl[1] and sl[1][1])
+check("a lesser item: its grade", sl[1] and sl[1][1]:find("Discipline", 1, true) ~= nil, sl[1] and sl[1][1])
 check("  and the BiS to get", sl[2] and sl[2][1]:find("Frosty Hat", 1, true) ~= nil, sl[2] and sl[2][1])
 sl = B.SlotLines(mageChar, FROST, "head", set.head)
 eq("a BiS item: one line", #sl, 1)
@@ -350,7 +380,7 @@ sl = B.SlotLines(mageChar, FROST, "neck", nil)
 check("an empty slot: what to put there", sl[1] and sl[1][1]:find("Best in slot: item ", 1, true) ~= nil, sl[1] and sl[1][1])
 check("  an uncached name is asked for", #asked > 0)
 sl = B.SlotLines(mageChar, FROST, "head", 1)
-check("an item the guide doesn't name", sl[1] and sl[1][1]:find("Not in the Frost guide", 1, true) ~= nil, sl[1] and sl[1][1])
+check("an item the guide doesn't name", sl[1] and sl[1][1]:find("Not in the Discipline guide", 1, true) ~= nil, sl[1] and sl[1][1])
 if sitItem then
     local sitSlot = sitGrade and (D.lists[sitKey].trinket and "trinket1") or "mainhand"
     for _, s in ipairs({ "mainhand", "offhand", "trinket1", "ring1" }) do
@@ -362,10 +392,10 @@ end
 eq("no list: no lines", #B.SlotLines(mageChar, nil, "head", set.head), 0)
 
 -- An empty off hand beside a two-hander suggests nothing (Codex on #672).
-local staffMage = char("cellmage", "MAGE", staffed)
+local staffMage = char("cellmage", "PRIEST", staffed)
 eq("a staff worn: the empty off hand suggests nothing", #B.SlotLines(staffMage, FROST, "offhand", nil), 0)
 AltStable.API.GetItemInfoInstant = function(id) return id, "Weapon", "Sword", "INVTYPE_WEAPON" end
-local oneMage = char("cellmage", "MAGE", bare)
+local oneMage = char("cellmage", "PRIEST", bare)
 check("a one-hander alone: the empty off hand suggests its BiS",
       #B.SlotLines(oneMage, FROST, "offhand", nil) == 1)
 AltStable.API.GetItemInfoInstant = realInstant

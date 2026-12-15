@@ -435,6 +435,13 @@ function B.CountTip(char)
         lines
 end
 
+-- How a grade reads, where "<grade> for <list>" doesn't say it.
+local GRADE_WORDS = {
+    ["Ranked BiS"] = "Top of the %s slot ranking, but not in its BiS set",
+    ["Pre-BiS"]    = "Pre-raid best in slot for %s",
+    ["Budget"]     = "In the %s budget set",
+}
+
 -- A gear cell's lines: what the guide calls the worn item, and the slot's BiS
 -- items when it isn't one. { { text, r, g, b }, ... }
 function B.SlotLines(char, key, slot, itemID)
@@ -448,7 +455,8 @@ function B.SlotLines(char, key, slot, itemID)
     elseif grade and grade:sub(1, 1) == "~" then
         lines[#lines + 1] = { ("%s for %s"):format(grade:sub(2), label), 1, 0.82, 0 }
     elseif grade then
-        lines[#lines + 1] = { ("%s for %s"):format(grade, label), 1, 1, 1 }
+        local words = GRADE_WORDS[grade]
+        lines[#lines + 1] = { words and words:format(label) or ("%s for %s"):format(grade, label), 1, 1, 1 }
     elseif itemID and itemID > 0 then
         lines[#lines + 1] = { ("Not in the %s guide"):format(label), 0.6, 0.6, 0.6 }
     end
