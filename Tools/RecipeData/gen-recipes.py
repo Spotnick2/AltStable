@@ -102,13 +102,18 @@ into a table of their own (wow-dev-tools#157):
 
     python C:\Projects\WoW\References\Tools\Wago\wago.py hotfixes <the tables above> --build <build>
 
-For each table the run asks `wago.py where <table> --hotfix` which file to read,
+The run does that itself first, for every table, when the client's cache is at
+the selected build (Codex on #671: the last check can be older than the cache);
+at another build it says the hotfixes are as last checked. Then, for each table,
+it asks `wago.py where <table> --hotfix` which file to read,
 and reads that: the hotfix file where a hotfix changed the table, else the build
 file. Never a path of its own making: the hotfix files move with each cache
 snapshot. A table no hotfix check has looked at, at this build, or an answer for
 another build, is an error, since the run would then quietly miss a server change.
 --no-hotfixes reads the build files alone; so does a --client-db other than the
-shared store.
+shared store, and the file's header then says so. `where` answers only at a
+table's newest saved build, so --client-build with an older one stops
+(wow-dev-tools#159 asks for a --build).
 
 Reagents (#268) come from the client's SpellReagents, in its order. Wowhead's
 listing carries them too, and is the fallback for a recipe the table lacks (27 on
@@ -175,6 +180,7 @@ OUT =os.path.join(HERE, "..", "..", "Plugins", "Professions", "RecipeData.lua")
 REFERENCES = r"C:\Projects\WoW\References\Forever\recipes"
 CLIENT_DB = r"C:\Projects\WoW\References\Forever\db"
 WAGO_TOOL = r"C:\Projects\WoW\References\Tools\Wago\wago.py"
+WAGO_WHERE_BUILD_ISSUE = 159   # wow-dev-tools: where --hotfix for a given build
 SEASON_CATEGORY = "SEASON OF DISCOVERY"
 WOWHEAD_TOOL = r"C:\Projects\WoW\References\Tools\Wowhead\wowhead.py"
 FAVOR_CURRENCY = 3402
@@ -623,6 +629,33 @@ def hotfix_lookup(client_db, no_hotfixes=False):
     return wago_hotfix if shared and not no_hotfixes else None
 
 
+def refresh_hotfixes(build, log, run=subprocess.run):
+    """Checks the client's cache again for every client table (`wago.py hotfixes`), so
+    `where` answers from the cache as it is now, not as it was at the last check
+    (Codex on #671: a SpellCategories push the index had not seen). The cache is
+    the client's, at the client's build: when that is another build than `build`
+    nothing is refreshed, and the log says the hotfixes are as last checked."""
+    proc = run([sys.executable, "-I", WAGO_TOOL, "hotfixes"] + list(CLIENT_TABLES),
+               capture_output=True, text=True, encoding="utf-8")
+    try:
+        results = json.loads(proc.stdout)["results"]
+    except (ValueError, KeyError, TypeError):
+        raise DataError("wago.py hotfixes gave no answer: %s" % (proc.stderr or proc.stdout).strip()[:300])
+    number = build.rsplit(".", 1)[-1]
+    cache_builds = {str(r["cacheBuild"]) for r in results if r.get("cacheBuild") is not None}
+    if cache_builds and number not in cache_builds:
+        log("hotfixes: the client's cache is build %s, not %s: its hotfixes as last checked"
+            % (", ".join(sorted(cache_builds)), build))
+        return
+    failed = [r for r in results if r.get("outcome") not in ("changed", "unchanged")]
+    if failed or not results:
+        raise DataError("wago.py hotfixes could not check the client's cache: %s (or pass --no-hotfixes)"
+                        % "; ".join("%s %s: %s" % (r.get("table"), r.get("outcome"), r.get("error") or r.get("note"))
+                                    for r in failed) or "no result")
+    log("hotfixes: checked again in the client's cache (build %s, written %s)"
+        % (number, results[0].get("cacheWritten")))
+
+
 def hotfix_paths(build, paths, lookup):
     """`paths` with each table's hotfix file where a server hotfix changed it (#668).
     `lookup(table)` is wago_hotfix, or a test's stand-in. Returns (paths, {table: push}).
@@ -644,9 +677,10 @@ def hotfix_paths(build, paths, lookup):
         elif answer.get("outcome") != "unchanged":
             raise DataError("wago.py where %s --hotfix: outcome %r" % (table, answer.get("outcome")))
     if elsewhere:
-        raise DataError("the shared tool knows hotfixes at another build than %s for %s: get every table "
-                        "at that build and rerun with --client-build, or pass --no-hotfixes"
-                        % (build, ", ".join(elsewhere)))
+        raise DataError("the shared tool answers for another build than %s for %s: it gives hotfixes "
+                        "only at a table's newest saved build (wow-dev-tools#%s). Get every table at that "
+                        "build and rerun without --client-build; --no-hotfixes would leave out the "
+                        "server's changes" % (build, ", ".join(elsewhere), WAGO_WHERE_BUILD_ISSUE))
     if unchecked:
         raise DataError("no hotfix check at %s for %s: run python %s hotfixes %s --build %s "
                         "(or pass --no-hotfixes)"
@@ -865,16 +899,20 @@ def spell_tools(rows):
     return out
 
 
-def load_client(directory, log, want=None, hotfixes=None):
+def load_client(directory, log, want=None, hotfixes=None, refresh=None):
     """The client tables' answers: {"build", "season" (spell IDs), "reagents", "cooldowns",
     "item_ranks", "parents", "trivial", "teaches", "stations", "station_names", "tools",
-    "tool_names", "hotfixes" ({table: push} read)}. `hotfixes` is the lookup
-    hotfix_paths uses (wago_hotfix), or None to read the build files alone."""
+    "tool_names", "hotfixes" ({table: push} read), "hotfixed" (whether they were
+    read)}. `hotfixes` is the lookup hotfix_paths uses (wago_hotfix), or None to read
+    the build files alone; `refresh(build, log)` (refresh_hotfixes) runs before it."""
     build, paths = client_tables(directory, want)
     pushes = {}
     if hotfixes:
+        if refresh:
+            refresh(build, log)
         paths, pushes = hotfix_paths(build, paths, hotfixes)
-        log("hotfixes at %s: %s" % (build, ", ".join("%s push %s" % (t, pushes[t]) for t in sorted(pushes))
+        log("hotfixes at %s: %s" % (build, ", ".join("%s push %s (%s)" % (t, pushes[t], paths[t])
+                                                     for t in sorted(pushes))
                                     if pushes else "none change these tables"))
     else:
         log("hotfixes: not read, the build files alone")
@@ -914,7 +952,7 @@ def load_client(directory, log, want=None, hotfixes=None):
     return {"build": build, "season": season, "reagents": reagents, "cooldowns": cooldowns,
             "item_ranks": item_ranks, "parents": parents, "trivial": trivial, "auto": auto, "teaches": teaches,
             "stations": stations, "station_names": station_names, "tools": tools, "tool_names": tool_names,
-            "crafting": crafting, "hotfixes": pushes, "zeroed": zeroed}
+            "crafting": crafting, "hotfixes": pushes, "hotfixed": bool(hotfixes), "zeroed": zeroed}
 
 
 def crafting_spells(abilities, parents, reagents):
@@ -1298,10 +1336,13 @@ def _lua_names(names):
     return "{" + ",".join("[%d]=%s" % (i, json.dumps(names[i])) for i in sorted(names)) + "}"
 
 
-def render_lua(recipes, source, stations=None, tools=None):
+def render_lua(recipes, source, stations=None, tools=None, hotfixed=False):
+    """`hotfixed`: the client tables were read with Blizzard's server hotfixes (#668);
+    the header says which, so a build-files-only file never claims them (Codex, #671)."""
     lines = [
         "-- GENERATED by Tools/RecipeData/gen-recipes.py from Wowhead's Forever database and the",
-        "-- client's own tables (wago.tools), with Blizzard's server hotfixes applied (#668).",
+        "-- client's own tables (wago.tools), with Blizzard's server hotfixes applied (#668)." if hotfixed else
+        "-- client's own tables (wago.tools), the build files alone: no server hotfixes (#668).",
         "-- Do not edit by hand: rerun the generator (it says how) and commit the result.",
         "--",
         "-- recipes[spellID] = { skill = {skill lines}, learn = required skill or nil (unknown),",
@@ -1555,8 +1596,9 @@ def main(argv=None):
     def log(msg):
         print(msg, flush=True)
 
-    client = load_client(args.client_db, log, args.client_build,
-                         hotfix_lookup(args.client_db, args.no_hotfixes))   # before the pages: a missing table fails fast
+    lookup = hotfix_lookup(args.client_db, args.no_hotfixes)
+    client = load_client(args.client_db, log, args.client_build, lookup,
+                         refresh_hotfixes if lookup else None)   # before the pages: a missing table fails fast
     meta = {}
     recipes = build(log, meta, teaches=client["teaches"])
     dropped = drop_season(recipes, meta, client["season"])
@@ -1617,7 +1659,7 @@ def main(argv=None):
     # not `source = null` for ever after (review of #130).
     source = (probe == old_rows and source_line(old_text)) or \
         "wowhead forever %s" % time.strftime("%Y-%m-%d")
-    text = render_lua(recipes, source, stations, tools)
+    text = render_lua(recipes, source, stations, tools, client["hotfixed"])
     # --check compares the WHOLE file: a change to the header or the row format
     # is a change too, not only a changed recipe.
     unchanged = text == old_text

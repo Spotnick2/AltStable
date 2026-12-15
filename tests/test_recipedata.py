@@ -1248,6 +1248,72 @@ check("  and is not 'left out'", 403919 not in zeroed)
 check("the shared store reads hotfixes", gen.hotfix_lookup(gen.CLIENT_DB) is gen.wago_hotfix)
 check("  unless --no-hotfixes", gen.hotfix_lookup(gen.CLIENT_DB, True) is None)
 check("another --client-db reads its build files alone", gen.hotfix_lookup(hot) is None)
+check("  the older-build error names the tool's issue, not --no-hotfixes as a way out",
+      other is not None and "wow-dev-tools#159" in other and "would leave out" in other, repr(other))
+
+# Codex on #671: the hotfix check runs again before `where`, so the index answers
+# from the client's cache as it is now. And the header says what was read.
+order = []
+
+
+def refresher(build, log):
+    order.append(("refresh", build))
+
+
+def ordered(table):
+    order.append(("where", table))
+    return answers()(table)
+
+
+rclient = gen.load_client(hot, lambda m: None, hotfixes=ordered, refresh=refresher)
+check("the hotfix check runs again before the first where", order[:2] == [("refresh", "1.60.1.70532"),
+                                                                       ("where", gen.CLIENT_TABLES[0])], repr(order[:2]))
+check("  once", sum(1 for o in order if o[0] == "refresh") == 1)
+check("  and the client says hotfixes were read", rclient["hotfixed"] is True)
+order[:] = []
+check("without a lookup nothing is refreshed, and the client says so",
+      gen.load_client(hot, lambda m: None, refresh=refresher)["hotfixed"] is False and order == [], repr(order))
+
+
+class Ran:
+    def __init__(self, stdout, stderr=""):
+        self.stdout, self.stderr = stdout, stderr
+
+
+def fake_run(results, argv_seen=None):
+    def run(argv, **kw):
+        if argv_seen is not None:
+            argv_seen.append(argv)
+        return Ran(json.dumps({"ok": True, "results": results}))
+    return run
+
+
+def cache_says(build_number, **outcome):
+    return [{"table": t, "cacheBuild": build_number, "cacheWritten": "2026-12-15 00:08:01",
+             "outcome": outcome.get(t, "unchanged"), "error": "boom" if outcome.get(t) == "error" else None}
+            for t in gen.CLIENT_TABLES]
+
+
+logged, argvs = [], []
+gen.refresh_hotfixes("1.60.1.71427", logged.append, fake_run(cache_says(71427, spellreagents="changed"), argvs))
+check("refresh_hotfixes checks every client table", argvs and argvs[0][3:] == ["hotfixes"] + list(gen.CLIENT_TABLES),
+      repr(argvs[0][3:] if argvs else None))
+check("  and logs the cache it read", any("checked again" in m and "2026-12-15 00:08:01" in m for m in logged),
+      repr(logged))
+logged = []
+gen.refresh_hotfixes("1.60.1.71346", logged.append, fake_run(cache_says(71427)))
+check("a cache at another build refreshes nothing and says the hotfixes are as last checked",
+      any("as last checked" in m and "71427" in m for m in logged), repr(logged))
+bad = error_of(lambda: gen.refresh_hotfixes("1.60.1.71427", lambda m: None, fake_run(cache_says(71427, itemsparse="error"))))
+check("a check that fails at the selected build is an error", bad is not None and "itemsparse" in bad, repr(bad))
+check("no answer from the tool is an error",
+      raises(lambda: gen.refresh_hotfixes("1.60.1.71427", lambda m: None, lambda argv, **kw: Ran("not json", "trace"))))
+check("no result at all is an error", raises(lambda: gen.refresh_hotfixes("1.60.1.71427", lambda m: None, fake_run([]))))
+
+applied = "with Blizzard's server hotfixes applied (#668)"
+check("the header claims the hotfixes only when they were read",
+      applied in gen.render_lua({}, "t", hotfixed=True) and applied not in gen.render_lua({}, "t"))
+check("  and says when it is the build files alone", "the build files alone: no server hotfixes" in gen.render_lua({}, "t"))
 
 print("test_recipedata: %d passed, %d failed" % (passed, failed))
 sys.exit(1 if failed else 0)
