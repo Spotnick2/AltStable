@@ -1183,5 +1183,260 @@ check("the headers are there with every cell empty",
       head.split("\t")[9:12] == ["station", "tools", "toolitems"], head)
 check("  and the cells are empty, not 0", row.split("\t")[9:12] == ["", "", ""], repr(row))
 
+# Server hotfixes (#668): the shared tool's answer picks each table's file. On
+# 1.60.1.71346 a hotfix cut 217 recipes' reagent counts with no new build; here the
+# hotfix file halves 1250794's first reagent and leaves 2329 alone.
+hot = tempfile.mkdtemp()
+write_client_db(hot, "1.60.1.70532")
+hotdir = tempfile.mkdtemp()
+hotfile = os.path.join(hotdir, "forever-spellreagents-1.60.1.70532-hotfix-114992.csv")
+with open(hotfile, "w", encoding="utf-8") as f:
+    f.write("\n".join([SR_HEADER, SR_ROWS[0],
+                       "36428,1250794,3355,785,3371,0,0,0,0,0,1,1,1,0,0,0,0,0" + ",0" * 16]) + "\n")
+
+
+def answers(build="1.60.1.70532", **outcome):
+    """A stand-in for wago_hotfix: `outcome` per table, else unchanged."""
+    asked = []
+
+    def lookup(table, asked_build=None):
+        asked.append(table)
+        lookup.builds.append(asked_build)
+        o = outcome.get(table, "unchanged")
+        return {"table": table, "build": build, "outcome": o, "push": 114992 if o == "changed" else 114294,
+                "path": hotfile if o == "changed" else os.path.join(hot, "forever-%s-%s.csv" % (table, build))}
+    lookup.asked = asked
+    lookup.builds = []
+    return lookup
+
+
+changed = answers(spellreagents="changed")
+hclient = gen.load_client(hot, lambda m: None, hotfixes=changed)
+check("a changed table is read from its hotfix file",
+      hclient["reagents"][1250794] == [[3355, 1], [785, 1], [3371, 1]], repr(hclient["reagents"].get(1250794)))
+check("  a row the hotfix leaves alone is as before",
+      hclient["reagents"][2329] == [[2449, 1], [765, 1], [3371, 1]], repr(hclient["reagents"].get(2329)))
+check("  and the run names the push it read", hclient["hotfixes"] == {"spellreagents": 114992},
+      repr(hclient["hotfixes"]))
+check("the lookup is asked for the selected build", set(changed.builds) == {"1.60.1.70532"}, repr(set(changed.builds)))
+# A store holding both builds' records (Codex on #671): each build gets its own file.
+older, newer = os.path.join(hot, "older-sr.csv"), os.path.join(hot, "newer-sr.csv")
+
+
+def two_builds(table, asked_build):
+    store = {"1.60.1.71346": older, "1.60.1.71427": newer}
+    if table == "spellreagents":
+        return {"table": table, "build": asked_build, "outcome": "changed", "push": 114992,
+                "path": store[asked_build], "cacheWritten": "2026-12-14 09:24:32"}
+    return {"table": table, "build": asked_build, "outcome": "unchanged"}
+
+
+for pinned, want in (("1.60.1.71346", older), ("1.60.1.71427", newer)):
+    got, _, _ = gen.hotfix_paths(pinned, {"spellreagents": "build.csv"}, two_builds)
+    check("a store with 71346 and 71427: a run at %s reads that build's file" % pinned,
+          got["spellreagents"] == want, repr(got.get("spellreagents")))
+check("every client table is asked about, not only SpellReagents",
+      sorted(changed.asked) == sorted(gen.CLIENT_TABLES), repr(changed.asked))
+plain = gen.load_client(hot, lambda m: None)
+quiet = gen.load_client(hot, lambda m: None, hotfixes=answers())
+check("no table changed reads the build files, as without hotfixes",
+      quiet["reagents"] == plain["reagents"] and quiet["hotfixes"] == {}, repr(quiet["hotfixes"]))
+check("without a lookup nothing is hotfixed", plain["hotfixes"] == {})
+unchecked = error_of(lambda: gen.load_client(hot, lambda m: None, hotfixes=answers(itemsparse="unchecked")))
+check("a table no hotfix check looked at is an error, not a run that may miss one",
+      unchecked is not None and "itemsparse" in unchecked and "hotfixes itemsparse --build 1.60.1.70532" in unchecked,
+      repr(unchecked))
+other = error_of(lambda: gen.load_client(hot, lambda m: None, hotfixes=answers(build="1.60.1.71427")))
+check("an answer for another build is an error, not another build's file",
+      other is not None and "1.60.1.71427" in other, repr(other))
+check("an outcome the tool doesn't document is an error",
+      raises(lambda: gen.load_client(hot, lambda m: None, hotfixes=answers(spellreagents="maybe"))))
+# A hotfix that takes a reagent away sets its count to 0 and keeps the item (#668:
+# Pristine Circlet, 1257400, lost its Greater Astral Essence on 1.60.1.71346).
+zrows = [{"SpellID": "1257400", "Reagent_0": "4305", "ReagentCount_0": "6",
+          "Reagent_1": "11082", "ReagentCount_1": "0", "Reagent_2": "2842", "ReagentCount_2": "1"},
+         {"SpellID": "403919", "Reagent_0": "6260", "ReagentCount_0": "0"}]
+zeroed = set()
+zr = gen.spell_reagents(zrows, zeroed)
+check("a reagent with no count beside counted ones is left out",
+      zr[1257400] == [[4305, 6], [2842, 1]], repr(zr.get(1257400)))
+check("  and its spell is named", zeroed == {1257400}, repr(zeroed))
+check("a row with no counted reagent at all is still kept as None", 403919 in zr and zr[403919] is None,
+      repr(zr.get(403919)))
+check("  and is not 'left out'", 403919 not in zeroed)
+check("the shared store reads hotfixes", gen.hotfix_lookup(gen.CLIENT_DB) is gen.wago_hotfix)
+check("  unless --no-hotfixes", gen.hotfix_lookup(gen.CLIENT_DB, True) is None)
+check("another --client-db reads its build files alone", gen.hotfix_lookup(hot) is None)
+check("  the error says the tool answered for another build than asked",
+      other is not None and "asked for 1.60.1.70532" in other, repr(other))
+check("  the unchecked error names --cache for another build's check",
+      unchecked is not None and "--cache" in unchecked, repr(unchecked))
+class WhereRan:
+    def __init__(self, stdout, stderr=""):
+        self.stdout, self.stderr = stdout, stderr
+
+
+def fake_where(results, argv_seen=None):
+    def run(argv, **kw):
+        if argv_seen is not None:
+            argv_seen.append(argv)
+        return WhereRan(json.dumps({"ok": True, "results": results}))
+    return run
+
+
+wargs = []
+wh = gen.wago_hotfix("spellreagents", "1.60.1.71346", fake_where([{"build": "1.60.1.71346", "outcome": "unchanged"}], wargs))
+check("wago_hotfix asks where for the selected build",
+      wargs and wargs[0][3:] == ["where", "spellreagents", "--hotfix", "--build", "1.60.1.71346"], repr(wargs))
+check("  and gives its first answer", wh == {"build": "1.60.1.71346", "outcome": "unchanged"}, repr(wh))
+none = error_of(lambda: gen.wago_hotfix("spellreagents", "1.60.1.1", fake_where([])))
+check("  no answer at that build is an error saying so", none is not None and "at that build" in none, repr(none))
+check("  no JSON is an error", raises(lambda: gen.wago_hotfix("x", "1.60.1.1", lambda argv, **kw: WhereRan("oops", "trace"))))
+
+# Codex on #671: the hotfix check runs again before `where`, so the index answers
+# from the client's cache as it is now. And the header says what was read.
+order = []
+
+
+def refresher(build, log):
+    order.append(("refresh", build))
+
+
+def ordered(table, build):
+    order.append(("where", table))
+    return answers()(table, build)
+
+
+rclient = gen.load_client(hot, lambda m: None, hotfixes=ordered, refresh=refresher)
+check("the hotfix check runs again before the first where", order[:2] == [("refresh", "1.60.1.70532"),
+                                                                       ("where", gen.CLIENT_TABLES[0])], repr(order[:2]))
+check("  once", sum(1 for o in order if o[0] == "refresh") == 1)
+check("  and the client says hotfixes were read", rclient["hotfixed"] is True)
+order[:] = []
+check("without a lookup nothing is refreshed, and the client says so",
+      gen.load_client(hot, lambda m: None, refresh=refresher)["hotfixed"] is False and order == [], repr(order))
+
+
+class Ran:
+    def __init__(self, stdout, stderr=""):
+        self.stdout, self.stderr = stdout, stderr
+
+
+def fake_run(results, argv_seen=None):
+    def run(argv, **kw):
+        if argv_seen is not None:
+            argv_seen.append(argv)
+        return Ran(json.dumps({"ok": True, "results": results}))
+    return run
+
+
+def cache_says(build_number, **outcome):
+    return [{"table": t, "cacheBuild": build_number, "cacheWritten": "2026-12-15 00:08:01",
+             "outcome": outcome.get(t, "unchanged"), "error": "boom" if outcome.get(t) == "error" else None}
+            for t in gen.CLIENT_TABLES]
+
+
+logged, argvs = [], []
+at71427 = lambda: ("71427", "2026-12-15 00:08:01")
+gen.refresh_hotfixes("1.60.1.71427", logged.append, fake_run(cache_says(71427, spellreagents="changed"), argvs),
+                     cache=at71427)
+check("refresh_hotfixes checks every client table, at the selected build only",
+      argvs and argvs[0][3:] == ["hotfixes"] + list(gen.CLIENT_TABLES) + ["--build", "1.60.1.71427"],
+      repr(argvs[0][3:] if argvs else None))
+check("  and logs the cache it read", any("checked again" in m and "2026-12-15 00:08:01" in m for m in logged),
+      repr(logged))
+logged, argvs = [], []
+gen.refresh_hotfixes("1.60.1.71346", logged.append, fake_run(cache_says(71427), argvs), cache=at71427)
+check("a cache at another build: the tool is not run at all (it would refresh that build)", argvs == [], repr(argvs))
+check("  and the log says the hotfixes are as last checked",
+      any("as last checked" in m and "71427" in m for m in logged), repr(logged))
+check("no client cache is an error naming --no-hotfixes",
+      "--no-hotfixes" in (error_of(lambda: gen.refresh_hotfixes("1.60.1.71427", lambda m: None, fake_run([]),
+                                                                  cache=lambda: None)) or ""))
+bad = error_of(lambda: gen.refresh_hotfixes("1.60.1.71427", lambda m: None,
+                                            fake_run(cache_says(71427, itemsparse="error")), cache=at71427))
+check("a check that fails at the selected build is an error", bad is not None and "itemsparse" in bad, repr(bad))
+check("no answer from the tool is an error",
+      raises(lambda: gen.refresh_hotfixes("1.60.1.71427", lambda m: None, lambda argv, **kw: Ran("not json", "trace"),
+                                          cache=at71427)))
+check("no result at all is an error",
+      raises(lambda: gen.refresh_hotfixes("1.60.1.71427", lambda m: None, fake_run([]), cache=at71427)))
+
+# The cache's header and time, read only.
+import re
+import struct
+cdir = tempfile.mkdtemp()
+cfile = os.path.join(cdir, "DBCache.bin")
+with open(cfile, "wb") as f:
+    f.write(b"XFTH" + struct.pack("<II", 9, 71427) + bytes(40))
+st = gen.cache_state(cfile)
+check("cache_state reads the build from the header", st is not None and st[0] == "71427", repr(st))
+check("  and the write time as wago.py records it",
+      st is not None and re.match(r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$", st[1]) is not None, repr(st))
+with open(cfile, "wb") as f:
+    f.write(b"NOPE" + bytes(40))
+check("  not a DBCache: None", gen.cache_state(cfile) is None)
+check("  no file: None", gen.cache_state(os.path.join(cdir, "missing.bin")) is None)
+
+# --check compares instead of refreshing (Codex on #671).
+stale = error_of(lambda: gen.hotfixes_fresh("1.60.1.71427", "2026-12-15 00:08:01", lambda m: None,
+                                            cache=lambda: ("71427", "2026-12-15 09:00:00")))
+check("--check: a cache newer than the last check is an error naming the refresh",
+      stale is not None and "hotfixes" in stale and "--build 1.60.1.71427" in stale, repr(stale))
+check("  as is a check never recorded",
+      raises(lambda: gen.hotfixes_fresh("1.60.1.71427", None, lambda m: None, cache=at71427)))
+logged = []
+gen.hotfixes_fresh("1.60.1.71427", "2026-12-15 00:08:01", logged.append, cache=at71427)
+check("  the cache as last checked passes", any("as it is" in m for m in logged), repr(logged))
+logged = []
+gen.hotfixes_fresh("1.60.1.71346", "2026-12-14 09:24:32", logged.append, cache=at71427)
+check("  a cache at another build: the check stands", any("as last checked" in m for m in logged), repr(logged))
+check("  no cache at all: the check stands",
+      not raises(lambda: gen.hotfixes_fresh("1.60.1.71427", "2026-12-15 00:08:01", lambda m: None,
+                                            cache=lambda: None)))
+
+
+def stamped(table, build):
+    a = answers()(table, build)
+    a["cacheWritten"] = "2026-12-15 00:08:01" if table != "itemsparse" else "2026-12-14 09:24:32"
+    return a
+
+
+check("load_client keeps the oldest check's time",
+      gen.load_client(hot, lambda m: None, hotfixes=stamped)["hotfixes_checked"] == "2026-12-14 09:24:32")
+
+# main(): --check runs no refresh, only the comparison; a run refreshes.
+calls = []
+saved = gen.hotfix_lookup, gen.refresh_hotfixes, gen.hotfixes_fresh, gen.build, gen.SOURCE_KEEP
+cbuild = gen.client_tables(cdb)[0]
+gen.hotfix_lookup = lambda client_db, no=False: (lambda t, b: {"table": t, "build": b, "outcome": "unchanged",
+                                                          "cacheWritten": "2026-12-15 00:08:01"})
+gen.refresh_hotfixes = lambda build, log: calls.append(("refresh", build))
+gen.hotfixes_fresh = lambda build, checked, log: calls.append(("fresh", build, checked))
+gen.build = lambda log, meta=None, teaches=None: {k: dict(v) for k, v in main_recipes.items()}
+gen.SOURCE_KEEP = {}
+mtmp = tempfile.mkdtemp()
+mout = os.path.join(mtmp, "RecipeData.lua")
+check_calls = None
+try:
+    old_stdout, sys.stdout = sys.stdout, open(os.devnull, "w")
+    try:
+        gen.main(["--check", "--out", mout, "--reference", "", "--client-db", cdb])
+        check_calls = list(calls)
+        calls[:] = []
+        gen.main(["--out", mout, "--reference", "", "--client-db", cdb])
+    finally:
+        sys.stdout = old_stdout
+finally:
+    gen.hotfix_lookup, gen.refresh_hotfixes, gen.hotfixes_fresh, gen.build, gen.SOURCE_KEEP = saved
+check("main --check: no refresh, the comparison only",
+      check_calls == [("fresh", cbuild, "2026-12-15 00:08:01")], repr(check_calls))
+check("main without --check: the refresh, no comparison", calls == [("refresh", cbuild)], repr(calls))
+
+applied = "with Blizzard's server hotfixes applied (#668)"
+check("the header claims the hotfixes only when they were read",
+      applied in gen.render_lua({}, "t", hotfixed=True) and applied not in gen.render_lua({}, "t"))
+check("  and says when it is the build files alone", "the build files alone: no server hotfixes" in gen.render_lua({}, "t"))
+
 print("test_recipedata: %d passed, %d failed" % (passed, failed))
 sys.exit(1 if failed else 0)
