@@ -96,6 +96,11 @@ local MSG_CHUNK_V   = MSG_CHUNK   .. CHUNK_VERSION     -- "CHUNK5"
 
 -- Compression codec (loaded before Core.lua in the .toc).
 local LibDeflate = LibStub and LibStub:GetLibrary("LibDeflate", true)
+-- The level a sync payload is deflated at, all in one frame (#669). Level 8,
+-- AltTracker's, ran too long in game on a full database: measured offline,
+-- 0.76 s for 170 KB at 8 and 0.13 s at 5, for about 8% more bytes. A receiver
+-- inflates any level, so this changes nothing on the wire.
+local SYNC_DEFLATE = { level = 5 }
 
 -- WoW addon messages are capped at 255 bytes.
 -- Wire packet format: "CHUNK5|<sid>|<seq>/<total>|<encoded-bytes>"
@@ -2489,7 +2494,7 @@ local function ChunkAndSendPayload(payload, channel, target, onDone, quiet, noAt
     local libPeer = LibSync.RouteFor(channel, target)
     local why
     if libPeer and LibDeflate then
-        local msg = LibSync.MSG_DB .. "|" .. LibDeflate:CompressDeflate(payload or "", { level = 8 })
+        local msg = LibSync.MSG_DB .. "|" .. LibDeflate:CompressDeflate(payload or "", SYNC_DEFLATE)
         local sent
         sent, why = LibSync.SendGuid(libPeer.guid, msg, onDone, not noAttribution and target or nil)
         if sent then return true end
@@ -2515,7 +2520,7 @@ local function ChunkAndSendPayload(payload, channel, target, onDone, quiet, noAt
     local encoded
     if LibDeflate then
         encoded = LibDeflate:EncodeForWoWAddonChannel(
-            LibDeflate:CompressDeflate(payload or "", { level = 8 }))
+            LibDeflate:CompressDeflate(payload or "", SYNC_DEFLATE))
     else
         encoded = payload or ""   -- defensive; LibDeflate ships in the .toc
     end

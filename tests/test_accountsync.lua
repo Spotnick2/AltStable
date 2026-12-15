@@ -744,6 +744,26 @@ for _, m in ipairs(wire()) do
     if m.target ~= BEE then check("  every whisper to them alone", false, m.target) break end
 end
 
+-- #669: both sends deflate at level 5. Level 8 ran too long in game on a full
+-- database. The same refused push goes through both: the library, then the
+-- whispered chunks.
+do
+    local realCompress, levels = LD.CompressDeflate, {}
+    LD.CompressDeflate = function(self, str, configs)
+        levels[#levels + 1] = tostring(configs and configs.level)
+        return realCompress(self, str, configs)
+    end
+    reset()
+    seed()
+    listBee()
+    fromBee(L.MSG_CAP)
+    fake.sent, fake.ret = {}, nil
+    T.SendFullDatabase("WHISPER", BEE)
+    LD.CompressDeflate = realCompress
+    eq("a sync payload is deflated at level 5, on the library and on the whisper",
+       table.concat(levels, ","), "5,5")
+end
+
 ------------------------------------------------------------
 -- Inbound: the same gates as the whisper path
 ------------------------------------------------------------
