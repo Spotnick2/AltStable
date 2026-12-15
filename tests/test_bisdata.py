@@ -106,8 +106,25 @@ finally:
     sys.stdout = saved
 check("main writes", rc_write == 0 and os.path.exists(out), rc_write)
 check("--check passes on its own output", rc_check == 0, rc_check)
+with open(out, encoding="utf-8") as f:
+    wrote_nothing = "99," not in f.read()   # before the regeneration below
+saved, sys.stdout = sys.stdout, devnull
+try:
+    gen.main(["--tsv", tsv, "--client-db", db, "--out", out])   # the TSV as it is now
+finally:
+    sys.stdout = saved
+with open(out, encoding="utf-8", newline="") as f:
+    lf = f.read()
+with open(out, "w", encoding="utf-8", newline="") as f:
+    f.write(lf.replace("\n", "\r\n"))
+saved, sys.stdout = sys.stdout, devnull
+try:
+    rc_crlf = gen.main(["--tsv", tsv, "--client-db", db, "--out", out, "--check"])
+finally:
+    sys.stdout = saved
+check("  and on a CRLF checkout of it", rc_crlf == 0, rc_crlf)
 check("--check fails when the TSV changed", rc_stale == 1, rc_stale)
-check("--check wrote nothing", "99," not in open(out, encoding="utf-8").read())
+check("--check wrote nothing", wrote_nothing)
 check("a missing TSV is an error, not a crash", rc_bad == 2, rc_bad)
 
 # The committed file is the generator's output for the newest reference TSV.

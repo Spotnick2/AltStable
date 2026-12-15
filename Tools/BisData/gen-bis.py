@@ -182,7 +182,11 @@ def main(argv=None):
     except DataError as e:
         print("ERROR: %s - nothing written" % e)
         return 2
-    old = open(args.out, encoding="utf-8").read() if os.path.exists(args.out) else None
+    # Compared without line endings: git may check the file out with CRLF.
+    old = None
+    if os.path.exists(args.out):
+        with open(args.out, encoding="utf-8", newline="") as f:
+            old = f.read().replace("\r\n", "\n")
     print("%d lists, %d entries" % (len(lists), sum(len(v) for l in lists.values() for v in l["slots"].values())))
     if args.check:
         print("BisData.lua is %s" % ("up to date" if old == text else "OUT OF DATE"))
