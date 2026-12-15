@@ -4,8 +4,8 @@
 
 **Best in slot** comes to Gear Progression: a BiS column counts how many of each character's
 slots wear the item Wowhead's Forever class guide calls best in slot, and a check marks each one.
-The Raids tab gets a **Performance** view for Warcraft Logs rankings, ready for AltStable
-Companion's coming Warcraft Logs fetch. Recipes follow Blizzard's reagent hotfixes. Built for
+Coming soon: a **Performance** view in the Raids tab for Warcraft Logs rankings, which fills once
+AltStable Companion can fetch them. Recipes follow Blizzard's reagent hotfixes. Built for
 client 1.60.1.71427, the live build. v1.26.0 syncs with everything v1.25.0 does.
 
 ### AltStable Companion
@@ -30,13 +30,13 @@ It can also keep your characters in a Google Sheet in your own Google Drive. Get
   - The lists come from [Wowhead](https://www.wowhead.com/forever)'s Forever class guides (Phase
     1, read 2026-12-15). Only a guide's raid BiS set counts as BiS; its pre-raid and budget sets
     show in the hover.
-- **Warcraft Logs in the Raids tab** ([#661](https://github.com/Spotnick2/AltStable/issues/661)).
+- **Coming soon: Warcraft Logs in the Raids tab** ([#661](https://github.com/Spotnick2/AltStable/issues/661)).
   The tab's title switches between **Lockouts** and **Performance**: each alt's Warcraft Logs
   scores per raid, in their percentile colours. Click a raid for its bosses, or a score for that
   character's boss table. Choose the role (Automatic, Damage, Healing, Tank) and the metric (Best,
   Median, All Star Points). The rankings come from AltStable Companion, which fetches them;
-  AltStable makes no web request. Until a Companion version with that fetch is out, the view says
-  it has no data yet.
+  AltStable makes no web request. The view is in already; it fills once a Companion version with
+  that fetch is out, and until then it says it has no data yet.
 
 ### Changed
 

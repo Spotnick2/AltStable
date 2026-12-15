@@ -210,16 +210,16 @@ The **Raid Lockouts** tab shows who is saved to which raid, how many bosses each
 each lockout resets. Hover a cell for the boss-by-boss detail. It lists your level-60
 characters, plus anyone else who holds a lockout.
 
-The tab's title switches to **Performance**: each character's **Warcraft Logs** scores per raid,
+**Coming soon:** the tab's title switches to **Performance**, each character's **Warcraft Logs** scores per raid,
 in their percentile colours. Click a raid for its bosses, or a score for that character's boss
 table; the menus choose the role (Automatic, Damage, Healing, Tank) and the metric (Best, Median,
 All Star Points). The rankings come from [AltStable Companion](#optional-character-portraits-and-the-companion),
-which fetches them: AltStable itself makes no web request. Until a Companion version with that
-fetch is out, the view says it has no data yet.
+which fetches them: AltStable itself makes no web request. The view is in, and fills once a
+Companion version with that fetch is out; until then it says it has no data yet.
 
-![The Raid Lockouts tab: Barrow Deeps, Hyjal Summit and Onyxia's Lair, with the active saves and the characters tracked along the bottom](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/raids.jpg)
+![The Raid Lockouts tab: Barrow Deeps, Hyjal Summit and Onyxia's Lair, a character saved to Barrow Deeps at 4/8, and its tooltip listing each boss as killed or not with the time to the reset](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/raids.jpg)
 
-*The Raid Lockouts tab before any character has a raid to show: no level-60 character and no lockout yet.*
+*The Raid Lockouts tab: hover a save for its bosses, killed or not, and the time until it resets.*
 
 ### How far along are my Legacy Challenges?
 
