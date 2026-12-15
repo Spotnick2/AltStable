@@ -1010,7 +1010,8 @@ def link_kept(recipes, kept, teaches):
 # these 20 "drop" (code 2); the 2026-12-10 ones give no source at all, on the
 # spell, the recipe-item listing and the item's own XML alike (checked
 # 2026-12-10). Wowhead not knowing is not a change in the game, so they keep the
-# last source it gave. One Wowhead gives a source for again is an error: take it out.
+# last source it gave. One Wowhead gives a source for again is an error: take it out
+# (the 2026-12-15 pages gave one again for 22749, 22797 and 24912, #668).
 SOURCE_KEEP = {
     3174: [2],      # Potion of Poison Cleansing (Recipe 3394)
     15295: [2],     # Dark Iron Shoulders (Plans 11615)
@@ -1021,12 +1022,9 @@ SOURCE_KEEP = {
     21940: [2],     # Snowmaster 9000 (Schematic 17720)
     21943: [2],     # Gloves of the Greatfather (Pattern 17722)
     21945: [2],     # Green Holiday Shirt (Pattern 17724)
-    22749: [2],     # Enchant Weapon - Spell Power (Formula 18259)
     22759: [2],     # Flarecore Wraps (Pattern 18265)
     22793: [2],     # Biznicks 247x128 Accurascope (Schematic 18290)
     22795: [2],     # Core Marksman Rifle (Schematic 18292)
-    22797: [2],     # Force Reactive Disk (Schematic 18291)
-    24912: [2],     # Darkrune Gauntlets (Plans 20553)
     25072: [2],     # Enchant Gloves - Threat (Formula 20726)
     25084: [2],     # Enchant Cloak - Subtlety (Formula 20735)
     26087: [2],     # Core Felcloth Bag (Pattern 21371)
