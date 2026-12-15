@@ -108,15 +108,15 @@ at another build it doesn't run the tool, and says the hotfixes are as last
 checked. --check writes nothing, so it runs no check: it compares the cache's
 write time with the last check's and stops, naming the command, when the cache is
 newer. Then, for each table,
-it asks `wago.py where <table> --hotfix` which file to read,
+it asks `wago.py where <table> --hotfix --build <build>` which file to read,
 and reads that: the hotfix file where a hotfix changed the table, else the build
 file. Never a path of its own making: the hotfix files move with each cache
 snapshot. A table no hotfix check has looked at, at this build, or an answer for
 another build, is an error, since the run would then quietly miss a server change.
 --no-hotfixes reads the build files alone; so does a --client-db other than the
-shared store, and the file's header then says so. `where` answers only at a
-table's newest saved build, so --client-build with an older one stops
-(wow-dev-tools#159 asks for a --build).
+shared store, and the file's header then says so. `where` is asked for the
+selected build (--build, wow-dev-tools#159), so --client-build with an older
+build reads that build's hotfixes.
 
 Reagents (#268) come from the client's SpellReagents, in its order. Wowhead's
 listing carries them too, and is the fallback for a recipe the table lacks (27 on
@@ -184,7 +184,6 @@ OUT =os.path.join(HERE, "..", "..", "Plugins", "Professions", "RecipeData.lua")
 REFERENCES = r"C:\Projects\WoW\References\Forever\recipes"
 CLIENT_DB = r"C:\Projects\WoW\References\Forever\db"
 WAGO_TOOL = r"C:\Projects\WoW\References\Tools\Wago\wago.py"
-WAGO_WHERE_BUILD_ISSUE = 159
 # The client's hotfix cache, the one `wago.py hotfixes` reads by default. The
 # generator reads only its header (the build) and its write time, never its rows.
 CLIENT_CACHE = r"C:\Program Files (x86)\World of Warcraft\_forever_\Cache\ADB\enUS\DBCache.bin"   # wow-dev-tools: where --hotfix for a given build
@@ -613,18 +612,20 @@ def client_tables(directory, want=None):
     return build, found[build]
 
 
-def wago_hotfix(table):
-    """The shared tool's answer for one table (wow-dev-tools#157): `wago.py where
-    <table> --hotfix`'s first result, {"build", "outcome", "path", "push", ...}."""
-    run = subprocess.run([sys.executable, "-I", WAGO_TOOL, "where", table, "--hotfix"],
-                         capture_output=True, text=True, encoding="utf-8")
+def wago_hotfix(table, build, run=subprocess.run):
+    """The shared tool's answer for one table at the selected build (wow-dev-tools#157,
+    #159): `wago.py where <table> --hotfix --build <build>`'s first result,
+    {"build", "outcome", "path", "push", "cacheWritten", ...}."""
+    proc = run([sys.executable, "-I", WAGO_TOOL, "where", table, "--hotfix", "--build", build],
+               capture_output=True, text=True, encoding="utf-8")
     try:
-        results = json.loads(run.stdout)["results"]
+        results = json.loads(proc.stdout)["results"]
     except (ValueError, KeyError, TypeError):
-        raise DataError("wago.py where %s --hotfix gave no answer: %s"
-                        % (table, (run.stderr or run.stdout).strip()[:300]))
+        raise DataError("wago.py where %s --hotfix --build %s gave no answer: %s"
+                        % (table, build, (proc.stderr or proc.stdout).strip()[:300]))
     if not results:
-        raise DataError("wago.py where %s --hotfix: the shared store has no such table" % table)
+        raise DataError("wago.py where %s --hotfix --build %s: the shared store has no such table at that build"
+                        % (table, build))
     return results[0]
 
 
@@ -701,16 +702,17 @@ def hotfixes_fresh(build, checked, log, cache=cache_state):
 
 def hotfix_paths(build, paths, lookup):
     """`paths` with each table's hotfix file where a server hotfix changed it (#668).
-    `lookup(table)` is wago_hotfix, or a test's stand-in. Returns (paths, {table: push},
-    the oldest check's cache write time among the answers, or None).
+    `lookup(table, build)` is wago_hotfix, or a test's stand-in. Returns (paths,
+    {table: push}, the oldest check's cache write time among the answers, or None).
 
-    The shared tool answers for a table's newest saved build, so an answer for
-    another build is an error, and so is a table no hotfix check has looked at yet:
-    either way the build file could be missing a change Blizzard already made."""
+    The shared tool is asked for the selected build (wow-dev-tools#159), so an
+    answer for another one is an error, and so is a table no hotfix check has looked
+    at, at that build: either way the build file could be missing a change Blizzard
+    already made."""
     out = dict(paths)
     pushes, unchecked, elsewhere, checked = {}, [], [], []
     for table in CLIENT_TABLES:
-        answer = lookup(table)
+        answer = lookup(table, build)
         if answer.get("cacheWritten"):
             checked.append(answer["cacheWritten"])
         if answer.get("build") != build:
@@ -723,13 +725,12 @@ def hotfix_paths(build, paths, lookup):
         elif answer.get("outcome") != "unchanged":
             raise DataError("wago.py where %s --hotfix: outcome %r" % (table, answer.get("outcome")))
     if elsewhere:
-        raise DataError("the shared tool answers for another build than %s for %s: it gives hotfixes "
-                        "only at a table's newest saved build (wow-dev-tools#%s). Get every table at that "
-                        "build and rerun without --client-build; --no-hotfixes would leave out the "
-                        "server's changes" % (build, ", ".join(elsewhere), WAGO_WHERE_BUILD_ISSUE))
+        raise DataError("the shared tool, asked for %s, answered for another build for %s"
+                        % (build, ", ".join(elsewhere)))
     if unchecked:
-        raise DataError("no hotfix check at %s for %s: run python %s hotfixes %s --build %s "
-                        "(or pass --no-hotfixes)"
+        raise DataError("no hotfix check at %s for %s: run python %s hotfixes %s --build %s, with "
+                        "--cache <a copy of that build's DBCache.bin> when the client is at another build "
+                        "(--no-hotfixes would leave out the server's changes)"
                         % (build, ", ".join(unchecked), WAGO_TOOL, " ".join(unchecked), build))
     return out, pushes, (min(checked) if checked else None)
 
