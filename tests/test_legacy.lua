@@ -241,6 +241,19 @@ local alts = L.OwnAlts()
 local names = {}
 for _, a in ipairs(alts) do names[#names + 1] = a.name end
 eq("our own alts only, hidden ones left out", table.concat(names, ","), "Drakuza,Elegia,Kaleidria,Karuzo")
+-- #680: and another ruleset's with Show only this ruleset's characters on.
+do
+    local realCurrent = AltStable.CurrentRuleset
+    AltStable.CurrentRuleset = function() return "Normal" end
+    AltStableDB["G-mage"].ruleset = "PvP"
+    AltStableConfig.showRulesetOnly = true
+    local n2 = {}
+    for _, a in ipairs(L.OwnAlts()) do n2[#n2 + 1] = a.name end
+    eq("#680 on: another ruleset's alt is left out", table.concat(n2, ","), "Elegia,Kaleidria,Karuzo")
+    AltStableConfig.showRulesetOnly = nil
+    AltStableDB["G-mage"].ruleset = nil
+    AltStable.CurrentRuleset = realCurrent
+end
 
 local m = L.Model(s, alts)
 local function classRow(key) for _, r in ipairs(m.classes) do if r.key == key then return r end end end

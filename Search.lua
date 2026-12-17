@@ -69,11 +69,12 @@ end
 
 local PLACES = { "bags", "bank", "mail", "ah" }   -- ah: on the auction house (#505)
 
--- The characters the sheet lists: a named record, not hidden. A forgotten
+-- The characters the sheet lists: a named record, not hidden, nor on another
+-- ruleset with "Show only this ruleset's characters" on (#680). A forgotten
 -- character has no record, so what someone mailed it never shows here.
 local function Eligible(guid, c)
     if type(c) ~= "table" or c.name == nil then return false end
-    return not (AltStable.IsCharacterHidden and AltStable.IsCharacterHidden(guid))
+    return not (AltStable.IsCharacterLeftOut and AltStable.IsCharacterLeftOut(guid))
 end
 
 function S.BuildSnapshot()

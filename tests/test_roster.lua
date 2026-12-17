@@ -1178,6 +1178,23 @@ do
     AltStableDB["wire-7"], AltStableCutoutManifest["wire-7"] = nil, nil
     T.Refresh()
     eq("  and lets one whose record went go", firstMembers(), "wire-6,wire-5,wire-4,wire-3")
+    -- #680: the switch filters who stands at the fire, never who the made-
+    -- for-you camp holds (Codex review of #682).
+    do
+        local realCurrent = AltStable.CurrentRuleset
+        AltStable.CurrentRuleset = function() return "Normal" end
+        AltStableDB["wire-5"].ruleset = "PvP"
+        AltStableConfig.showRulesetOnly = true
+        T.Refresh()
+        eq("#680 on: the made-for-you camp keeps a member on another ruleset", firstMembers(), "wire-6,wire-5,wire-4,wire-3")
+        check("  still made for the player", AltStable.CampsAutoSeeded())
+        eq("  who doesn't stand at the fire", seated(), 3)
+        AltStableConfig.showRulesetOnly = nil
+        AltStableDB["wire-5"].ruleset = nil
+        AltStable.CurrentRuleset = realCurrent
+        T.Refresh()
+        eq("  off: the same camp", firstMembers(), "wire-6,wire-5,wire-4,wire-3")
+    end
     -- ...until the player changes a camp. Then it is only what they made it.
     local id1 = camps[1].id
     AltStable.RemoveFromCamp("wire-3")
@@ -1214,6 +1231,20 @@ do
     T.Refresh()
     check("a hidden member is left out and counted", hint():find("1 hidden", 1, true) ~= nil, hint())
     AltStable.SetCharacterHidden("wire-5", false)
+    -- #680: a member on another ruleset, with the switch on: left out, said so.
+    do
+        local realCurrent = AltStable.CurrentRuleset
+        AltStable.CurrentRuleset = function() return "Normal" end
+        AltStableDB["wire-5"].ruleset = "PvP"
+        AltStableConfig.showRulesetOnly = true
+        T.Refresh()
+        eq("#680: a member on another ruleset is left out", seated(), 2)
+        check("  and the hint says so", hint():find("showing 2 of 4 in Camp 1 - 1 without a portrait, 1 on another ruleset", 1, true) ~= nil, hint())
+        AltStableConfig.showRulesetOnly = nil
+        AltStableDB["wire-5"].ruleset = nil
+        AltStable.CurrentRuleset = realCurrent
+        T.Refresh()
+    end
     AltStable.RemoveFromCamp("wire-1"); AltStable.AddToCamp("wire-3", id1)
     -- Pets take no seat (#170): four stand with them as without.
     AltStableConfig.rosterPets = true
@@ -4462,6 +4493,7 @@ do
     end
     eq("a header, its four seats, a divider, then everyone in no camp", kinds(),
        "header slot:8 slot:7 slot:6 slot:5 sep char:4 char:3 char:2 char:1")
+
     local rows = LT.Rows()
     eq("the header row names the camp", rows[1].text:GetText(), "Camp 1")
     local camp1 = AltStable.GetCamps()[1].id
@@ -4473,6 +4505,48 @@ do
         end
     end
     local function members(id) return table.concat(AltStable.GetCamp(id).members, ","):gsub("pool%-", "") end
+
+    -- #680: with the switch on, a seat taken by another ruleset's character
+    -- shows as taken, nothing about who; the campless one isn't listed, and
+    -- keeps its place in the saved order (Codex review of #682).
+    do
+        local realCurrent = AltStable.CurrentRuleset
+        local heldOrder = AltStableConfig.rosterListOrder
+        AltStable.CurrentRuleset = function() return "Normal" end
+        AltStableDB["pool-7"].ruleset = "PvP"
+        AltStableDB["pool-2"].ruleset = "PvP"
+        AltStableConfig.showRulesetOnly = true
+        AltStable.RosterPlugin.Refresh()
+        eq("#680: the seat shows taken, the campless one is left out", kinds(),
+           "header slot:8 slot slot:6 slot:5 sep char:4 char:3 char:1")
+        local taken
+        for _, it in ipairs(L.Items()) do if it.away then taken = it end end
+        check("  the taken seat names no one", taken and taken.guid == nil and taken.char == nil)
+        local shown
+        for _, r in ipairs(LT.Rows()) do if r:IsShown() and r.item and r.item.away then shown = r end end
+        eq("  and reads as taken", shown and shown.text:GetText(), "Taken on another ruleset")
+        L.drag = nil
+        L.DragStart({ item = taken })
+        eq("  it can't be dragged", L.drag, nil)
+        check("  nor dropped on", not L.Drop({ kind = "char", guid = "pool-4" }, taken))
+        eq("  so its member stays", members(camp1), "8,7,6,5")
+        L.search = AltStableDB["pool-7"].name:lower()
+        local found = false
+        for _, it in ipairs(L.Items()) do if it.away or it.guid == "pool-7" then found = true end end
+        check("  a search for its name finds nothing", not found)
+        L.search = ""
+        check("a campless move keeps the left-out one in the saved order",
+              L.Drop({ kind = "char", guid = "pool-1" }, item("sep")))
+        local inOrder = false
+        for _, g in ipairs(AltStableConfig.rosterListOrder or {}) do if g == "pool-2" then inOrder = true end end
+        check("  still there", inOrder)
+        AltStableConfig.showRulesetOnly = nil
+        AltStableDB["pool-7"].ruleset, AltStableDB["pool-2"].ruleset = nil, nil
+        AltStable.CurrentRuleset = realCurrent
+        AltStableConfig.rosterListOrder = heldOrder
+        AltStable.RosterPlugin.Refresh()
+        eq("  off: as before", kinds(), "header slot:8 slot:7 slot:6 slot:5 sep char:4 char:3 char:2 char:1")
+    end
 
     -- Dropping.
     local outsider = { kind = "char", guid = "pool-3" }
@@ -5273,6 +5347,30 @@ do
     h = hint()
     check("a hidden character is out of the count", h:find("20 of 29 characters", 1, true) ~= nil, h)
     check("  and out of the not-shown count", h:find("+5 more not shown", 1, true) ~= nil, h)
+
+    -- #680: another ruleset's character with "Show only this ruleset's
+    -- characters" on is out too, even with Show hidden on.
+    do
+        local realCurrent = AltStable.CurrentRuleset
+        AltStable.CurrentRuleset = function() return "Normal" end
+        AltStableDB["big-29"].ruleset = "PvP"
+        AltStableConfig.showRulesetOnly = true
+        T.Refresh()
+        h = hint()
+        check("#680 on: another ruleset's character is out of the count", h:find("20 of 28 characters", 1, true) ~= nil, h)
+        local heldShow = AltStableConfig.sheetShowHidden
+        AltStableConfig.sheetShowHidden = true
+        local ids = {}
+        for _, c in ipairs(T.AllCharacters(true)) do ids[c.guid] = true end
+        check("  Show hidden brings back the hidden one, not it", ids["big-30"] and not ids["big-29"])
+        AltStableConfig.sheetShowHidden = heldShow
+        AltStableConfig.showRulesetOnly = nil
+        T.Refresh()
+        h = hint()
+        check("  off: back in", h:find("20 of 29 characters", 1, true) ~= nil, h)
+        AltStableDB["big-29"].ruleset = nil
+        AltStable.CurrentRuleset = realCurrent
+    end
 
     -- Fitting everyone, until the tall hint costs a row - and the not-shown
     -- line that THAT adds must be made room for too (#180 review): the cards

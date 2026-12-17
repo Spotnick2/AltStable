@@ -71,7 +71,7 @@ local function DayKey(t) return date("%Y%m%d", t) end
 -- by `filter` (the gold scope's, #600) when there is one.
 local function Counted(guid, c, filter)
     return type(c) == "table" and c.name
-        and not (AltStable.IsCharacterHidden and AltStable.IsCharacterHidden(guid))
+        and not (AltStable.IsCharacterLeftOut and AltStable.IsCharacterLeftOut(guid))
         and (filter == nil or filter(c))
 end
 

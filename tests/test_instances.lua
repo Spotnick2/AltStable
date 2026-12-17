@@ -224,6 +224,21 @@ check("an unsaved character has none", lookup["Player-B-1"] == nil)
 eq("the killmask is read with its lockout (#17)", lookup["Player-A-1"]["molten core"].mask, 127)
 eq("  but no names without a learned list", T.bossNames(lookup["Player-A-1"]["molten core"]), nil)
 
+-- #680: Show only this ruleset's characters leaves another ruleset's out.
+do
+    local realCurrent = AltStable.CurrentRuleset
+    AltStable.CurrentRuleset = function() return "Normal" end
+    AltStableDB["Player-A-1"].ruleset = "PvP"
+    AltStableConfig.showRulesetOnly = true
+    local all2, look2 = T.gather()
+    eq("#680 on: another ruleset's character is no column", #all2, 3)
+    check("  and has no lockouts read", look2["Player-A-1"] == nil)
+    AltStableConfig.showRulesetOnly = nil
+    eq("  off: back", #(T.gather()), 4)
+    AltStableDB["Player-A-1"].ruleset = nil
+    AltStable.CurrentRuleset = realCurrent
+end
+
 -- Boss names, from the list the core learned off a lockout (#17).
 do
     local names8 = { "Chillhowl", "Khalith the Dreadspinner", "Amethrax", "Ravus and Darlissa",

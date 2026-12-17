@@ -321,7 +321,9 @@ local function ScanCooldowns()
     local newlyNotified  = {}
 
     for guid, char in pairs(AltStableDB) do
-        if type(char) == "table" and char.name then
+        -- #680: no toast for another ruleset's character with the switch on.
+        if type(char) == "table" and char.name
+           and not (AltStable.IsCharacterOnOtherRuleset and AltStable.IsCharacterOnOtherRuleset(guid, char)) then
             -- Discover cooldowns directly from the character's dynamic
             -- cd_<prof>@<label> fields. A present field means the character has
             -- that profession and cast the recipe; once its expiry has passed the

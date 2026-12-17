@@ -1496,12 +1496,14 @@ end
 --   only       = guid    one character (Personal), hidden or not
 --   ruleset    = "PvP"   characters whose realm is on that ruleset
 --   faction    = "Horde" characters of that faction (#461)
---   skipHidden = true    leave hidden characters out, as the sheet's totals do
+--   skipHidden = true    leave hidden characters out, as the sheet's totals do,
+--                        and another ruleset's with "Show only this ruleset's
+--                        characters" on (#680), whatever `ruleset` says
 -- No filter is every character - the tooltips' and the tests' view.
 local function Included(guid, c, filter)
     if not filter then return true end
     if filter.personal or filter.only then return filter.only ~= nil and guid == filter.only end
-    if filter.skipHidden and AltStable.IsCharacterHidden and AltStable.IsCharacterHidden(guid) then
+    if filter.skipHidden and AltStable.IsCharacterLeftOut and AltStable.IsCharacterLeftOut(guid) then
         return false
     end
     if filter.ruleset and AltStableWarbandModel.RulesetOf(c) ~= filter.ruleset then
@@ -2990,7 +2992,7 @@ local function FocusStillValid(agg)
     local f = AT_WB.focus
     if not f then return true end
     if not (AltStable.HasNamedRecord and AltStable.HasNamedRecord(f.guid)) then return false end
-    if AltStable.IsCharacterHidden and AltStable.IsCharacterHidden(f.guid) then return false end
+    if AltStable.IsCharacterLeftOut and AltStable.IsCharacterLeftOut(f.guid) then return false end
     if agg == nil then return true end
     -- By the base id: a holder of suffixed copies only has no plain cell (#578).
     for _, a in pairs(agg) do

@@ -919,8 +919,10 @@ end
 -- Read model
 ------------------------------------------------------------
 
+-- Hidden, or on another ruleset with "Show only this ruleset's characters" on
+-- (#680): out of the lists, still counted where "nobody" is decided.
 local function IsHidden(guid)
-    return AltStable.IsCharacterHidden and AltStable.IsCharacterHidden(guid) or false
+    return AltStable.IsCharacterLeftOut and AltStable.IsCharacterLeftOut(guid) or false
 end
 
 -- Everyone who has this profession, as far as anything says so:

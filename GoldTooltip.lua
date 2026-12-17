@@ -50,7 +50,7 @@ function AltStable.GoldTooltipRows()
     local rows = {}
     for _, c in pairs(type(AltStableDB) == "table" and AltStableDB or {}) do
         if type(c) == "table" and c.name
-           and not (AltStable.IsCharacterHidden and AltStable.IsCharacterHidden(c.guid))
+           and not (AltStable.IsCharacterLeftOut and AltStable.IsCharacterLeftOut(c.guid))
            and (filter == nil or filter(c)) then
             rows[#rows + 1] = { name = c.name, class = c.class, money = Plain(c.money) }
         end

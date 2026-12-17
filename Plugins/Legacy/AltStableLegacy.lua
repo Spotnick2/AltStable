@@ -245,7 +245,7 @@ function L.OwnAlts()
     local out = {}
     for guid, c in pairs(AltStableDB or {}) do
         if type(c) == "table" and c.name and (c.scannedHere or c.provKind == "own-account")
-           and not (AltStable.IsCharacterHidden and AltStable.IsCharacterHidden(guid)) then
+           and not (AltStable.IsCharacterLeftOut and AltStable.IsCharacterLeftOut(guid)) then
             out[#out + 1] = { guid = guid, name = c.name, class = c.class,
                               level = tonumber(c.level) or 0, rec = c }
         end

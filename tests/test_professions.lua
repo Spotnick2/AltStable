@@ -1045,6 +1045,21 @@ eq("  and counted", hiddenOwners, 1)
 rows = T.BuildRows({ line = 171, filter = "nobody" })
 eq("with a hidden owner, nobody-knows is only 'recorded'", rows[1] and rows[1].nobody, "Nobody recorded")
 AltStable.IsCharacterHidden = realHidden
+-- #680: an owner on another ruleset, with Show only this ruleset's
+-- characters on, is left out the same way: out of the list, still counted.
+do
+    local realCurrent = AltStable.CurrentRuleset
+    AltStable.CurrentRuleset = function() return "Normal" end
+    local held = AltStableDB[B].ruleset
+    AltStableDB[B].ruleset = "PvP"
+    AltStableConfig.showRulesetOnly = true
+    local vis, hid = T.Owners(171)
+    eq("#680 on: an owner on another ruleset is left out of the list", #vis, 1)
+    eq("  and counted with the left-out ones", hid, 1)
+    AltStableConfig.showRulesetOnly = nil
+    AltStableDB[B].ruleset = held
+    AltStable.CurrentRuleset = realCurrent
+end
 
 readModelState()
 WoW.spellNames = { [2331] = "Elixir of Lesser Agility", [3101] = "Rough Copper Vest" }
