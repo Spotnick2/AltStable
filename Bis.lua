@@ -382,7 +382,10 @@ function B.Best(key, slot, target)
         local ids = Index(list).best[group]
         if target == "preraid" and list.preraid then ids = list.preraid[group] end
         for _, id in ipairs(ids or {}) do
-            if not seen[id] then seen[id] = true; out[#out + 1] = id end
+            -- A faction counterpart is the same place (Codex on #676: Destruction
+            -- lists both quest rings as BiS): the first named stands for both.
+            local twin = Twin(id)
+            if not seen[id] and not (twin and seen[twin]) then seen[id] = true; out[#out + 1] = id end
         end
     end
     return out

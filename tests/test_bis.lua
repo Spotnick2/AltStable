@@ -607,6 +607,34 @@ eq("a BiS ring whose counterpart is in the pre-raid set isn't a raid piece",
    (B.TargetFor(twinChar, "test/twin")), "preraid")
 D.lists["test/twin"] = nil
 
+-- Codex on #676 (154bfa8): Destruction's raid rings name both quest rings as
+-- BiS. They're one place: listed once, never suggested twice.
+local DESTRO = "warlock/destruction"
+local both = 0
+for i = 1, #D.lists[DESTRO].ring, 2 do
+    local id, g = D.lists[DESTRO].ring[i], D.lists[DESTRO].ring[i + 1]
+    if (id == 12543 or id == 12545) and g == "BiS" then both = both + 1 end
+end
+eq("Destruction lists both quest rings as BiS", both, 2)
+local quest = 0
+for _, id in ipairs(B.Best(DESTRO, "ring1", "raid")) do
+    if id == 12543 or id == 12545 then quest = quest + 1 end
+end
+eq("  its best rings: one of the pair", quest, 1)
+local lock = char("wl", "WARLOCK", { ring1 = 12545 }, 60)
+lock.faction = "Horde"
+local wanted = B.Missing(lock, DESTRO, "ring2", "raid")
+local named = 0
+for _, id in ipairs(wanted) do if id == 12543 or id == 12545 then named = named + 1 end end
+eq("Eye of Orgrimmar worn: ring 2 isn't sent after either", named, 0)
+eq("  the rest of the BiS rings", #wanted, #B.Best(DESTRO, "ring1", "raid") - 1)
+local lock2 = char("wl", "WARLOCK", {}, 60)
+lock2.faction = "Horde"
+local n2 = 0
+for _, id in ipairs(B.Missing(lock2, DESTRO, "ring1", "raid")) do if id == 12545 then n2 = n2 + 1 end
+    check("  nothing worn: never Songstone for the Horde", id ~= 12543) end
+eq("  nothing worn: Eye of Orgrimmar named once", n2, 1)
+
 -- Shadow names Eye of Orgrimmar; an Alliance priest's Songstone is not a raid
 -- piece either, and counts.
 local allyPriest = char("ap", "PRIEST", { ring1 = 12543 }, 60)
