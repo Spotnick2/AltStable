@@ -70,6 +70,13 @@ C_AuctionHouse = rawget(_G, "C_AuctionHouse") or {}
 C_AuctionHouse.HasFullOwnedAuctionResults = function() return full end
 C_AuctionHouse.GetOwnedAuctions = function() return owned end
 C_AuctionHouse.QueryOwnedAuctions = function(sorts) queries[#queries + 1] = sorts end
+-- Other requests, as an auction addon or Blizzard's window sends them (#679).
+local throttleReady = true
+C_AuctionHouse.PostItem = function() end
+C_AuctionHouse.SendSellSearchQuery = function() end
+C_AuctionHouse.IsThrottledMessageSystemReady = function() return throttleReady end
+local clock = 100
+GetTime = function() return clock end
 Enum.AuctionStatus = Enum.AuctionStatus or { Active = 0, Sold = 1 }
 Enum.AuctionHouseSortOrder = Enum.AuctionHouseSortOrder or { Price = 0, Name = 1 }
 local function row(id, item, n, left, status, link)
@@ -145,12 +152,91 @@ eq("  so does a row without its item", entry(1001).n, 2)
 eq("  neither recorded", mine().ahStamp, before)
 owned[1] = row(1001, CLOTH, 2, 7100)
 
--- Posting: Blizzard's window doesn't ask again, so this does, once.
+-- Posting: Blizzard's window doesn't ask again, so this does, once, when
+-- the auction house has gone quiet (#679): a request between an auction
+-- addon's posts made them fail.
 WoW.fire("AUCTION_HOUSE_AUCTION_CREATED", 1003)
 WoW.fire("AUCTION_HOUSE_AUCTION_CREATED", 1004)
-eq("a post asks after a moment", #queries, 1)
+eq("a post asks nothing at once", #queries, 1)
+local waits = 0
+for _, t in ipairs(WoW.timers) do if t.delay == 10 then waits = waits + 1 end end
+eq("  one timer for a multisell's posts, waiting the 10 s of quiet", waits, 1)
+clock = clock + 9
 WoW.flushTimers()
-eq("  once for a multisell's posts", #queries, 2)
+eq("  nothing asked before 10 s of quiet", #queries, 1)
+clock = clock + 1
+WoW.flushTimers()
+eq("  asked once, after 10 s with no request", #queries, 2)
+WoW.flushTimers()
+eq("  and only once", #queries, 2)
+
+-- Anyone's request in the meantime starts the quiet again.
+WoW.fire("AUCTION_HOUSE_AUCTION_CREATED", 1005)
+clock = clock + 6
+C_AuctionHouse.SendSellSearchQuery()
+clock = clock + 6
+WoW.flushTimers()
+eq("an addon's search 6 s after a post: still waiting", #queries, 2)
+clock = clock + 3
+WoW.flushTimers()
+eq("  not before 10 s after the search", #queries, 2)
+clock = clock + 1
+WoW.flushTimers()
+eq("  then asked", #queries, 3)
+
+-- An addon's own post (the hooked call, before its event) counts too.
+WoW.fire("AUCTION_HOUSE_AUCTION_CREATED", 1006)
+clock = clock + 8
+C_AuctionHouse.PostItem()
+clock = clock + 2
+WoW.flushTimers()
+eq("a post through the API resets the quiet", #queries, 3)
+clock = clock + 8
+WoW.flushTimers()
+eq("  asked 10 s after it", #queries, 4)
+
+-- The throttle not ready: wait for it.
+WoW.fire("AUCTION_HOUSE_AUCTION_CREATED", 1007)
+throttleReady = false
+clock = clock + 10
+WoW.flushTimers()
+eq("quiet, but the throttle isn't ready: nothing asked", #queries, 4)
+throttleReady = true
+clock = clock + 1
+WoW.flushTimers()
+eq("  asked once it is", #queries, 5)
+
+-- Someone else asks after the post (TSM, when its post run ends): its
+-- answer holds the posts, so ours isn't sent.
+WoW.fire("AUCTION_HOUSE_AUCTION_CREATED", 1008)
+clock = clock + 2
+C_AuctionHouse.QueryOwnedAuctions({})
+update()
+clock = clock + 20
+WoW.flushTimers()
+WoW.flushTimers()
+eq("another addon's query after the post answered: ours is dropped", #queries, 6)
+
+-- A query sent before the post doesn't hold it.
+C_AuctionHouse.QueryOwnedAuctions({})
+clock = clock + 1
+WoW.fire("AUCTION_HOUSE_AUCTION_CREATED", 1010)
+update()
+clock = clock + 10
+WoW.flushTimers()
+eq("an answer to a query sent before the post: ours still goes", #queries, 8)
+
+-- The post itself counts, even when no hooked request came before it.
+clock = clock + 60
+WoW.fire("AUCTION_HOUSE_AUCTION_CREATED", 1011)
+clock = clock + 5
+WoW.flushTimers()
+eq("a post a minute after the last request: still 10 s of quiet", #queries, 8)
+clock = clock + 5
+WoW.flushTimers()
+eq("  then asked", #queries, 9)
+queries = { queries[1], queries[2] }
+
 WoW.fire("AUCTION_HOUSE_AUCTION_CREATED", 1009)
 WoW.fire("AUCTION_HOUSE_CLOSED")
 WoW.flushTimers()

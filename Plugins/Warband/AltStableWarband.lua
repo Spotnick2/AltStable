@@ -753,9 +753,16 @@ end
 -- r = returnedAt or nil }, ... } by auction ID, db.ahStamp the last read
 -- (forever-api-notes.md, "Own auctions", measured on 71309):
 --   * The list is read only while the auction house is open: it arrives only
---     after a QueryOwnedAuctions (sent once a visit here, and again after a
---     post, which Blizzard's window doesn't re-query), and reads empty once
---     the window closes. A partial list is never read.
+--     after a QueryOwnedAuctions, and reads empty once the window closes. A
+--     partial list is never read, and anyone's query answers it.
+--   * We ask once a visit, when the window opens. After posts, which
+--     Blizzard's window doesn't follow with a query, we ask once more, but
+--     only when the auction house has gone quiet (#679). An auction addon
+--     hooks every C_AuctionHouse request: TSM cancels whatever it is waiting
+--     for when a request it didn't send arrives, so a query between its
+--     posts made them fail. The query waits AH_QUIET seconds with no request
+--     from anyone, and is dropped when someone else's query, sent after the
+--     last post, answers first (TSM asks when its post run ends).
 --   * An entry without `r` counts "on the auction house" until `x`. Past `x`
 --     it just stops counting: it may have sold in the meantime, so it is
 --     never credited to the mail. The next mailbox visit says what came back.
@@ -775,6 +782,11 @@ do
     local AH_DEFAULT_LEFT = 48 * 3600   -- a row without its time left: the longest duration
 
     local isAHOpen, ahVisitStamped, ahQueryPending = false, false, false
+    -- After a post (#679): a query is owed, and goes out once nobody has
+    -- sent the auction house a request for AH_QUIET seconds (GetTime).
+    local AH_QUIET = 10
+    local ahQueryOwed, ahHooked = false, false
+    local ahLastBusy, ahLastPost, ahOwnedAskedAt = 0, nil, nil
 
     -- A returned auction still counts as its owner's mail.
     local function ReturnLive(e, db, now)
@@ -899,6 +911,11 @@ do
         local now = time()
         local active = ReadOwned(now)
         if not active then return end
+        -- A query sent after the last post has answered: it holds the posts,
+        -- so the one we owe isn't needed (#679).
+        if ahQueryOwed and ahOwnedAskedAt and ahLastPost and ahOwnedAskedAt >= ahLastPost then
+            ahQueryOwed = false
+        end
         local db = GetDB(guid)
         local list = {}
         for _, e in ipairs(db.ah or {}) do
@@ -924,11 +941,63 @@ do
         pcall(AH.QueryOwnedAuctions, { { sortOrder = order, reverseSort = false } })
     end
 
+    -- Every request to the auction house, from anyone (Blizzard's window, an
+    -- auction addon, us), marks it busy. Hooked at the first visit: a
+    -- secure post-hook changes nothing for the caller.
+    local AH_REQUESTS = {
+        "PostItem", "PostCommodity", "ConfirmPostItem", "ConfirmPostCommodity",
+        "SendBrowseQuery", "SendSearchQuery", "SendSellSearchQuery", "SearchForItemKeys",
+        "SearchForFavorites", "RequestMoreBrowseResults", "RequestMoreCommoditySearchResults",
+        "RequestMoreItemSearchResults", "RefreshCommoditySearchResults", "RefreshItemSearchResults",
+        "ReplicateItems", "QueryBids", "RequestOwnedAuctionBidderInfo", "CancelAuction",
+        "PlaceBid", "StartCommoditiesPurchase", "ConfirmCommoditiesPurchase",
+    }
+    local function MarkBusy() ahLastBusy = GetTime() end
+    local function HookRequests()
+        local AH = C_AuctionHouse
+        if ahHooked or type(AH) ~= "table" or not hooksecurefunc then return end
+        ahHooked = true
+        for _, name in ipairs(AH_REQUESTS) do
+            if type(AH[name]) == "function" then hooksecurefunc(AH, name, MarkBusy) end
+        end
+        if type(AH.QueryOwnedAuctions) == "function" then
+            hooksecurefunc(AH, "QueryOwnedAuctions", function()
+                MarkBusy()
+                ahOwnedAskedAt = GetTime()
+            end)
+        end
+    end
+
+    local function ThrottleReady()
+        local AH = C_AuctionHouse
+        if not AH or not AH.IsThrottledMessageSystemReady then return true end
+        local ok, ready = pcall(AH.IsThrottledMessageSystemReady)
+        return not ok or ready ~= false
+    end
+
+    -- The query owed after posts: once the auction house has been quiet for
+    -- AH_QUIET seconds and the throttle is ready, unless an answer made it
+    -- unneeded or the window closed. One timer at a time.
+    local function QueryWhenQuiet()
+        if ahQueryPending then return end
+        ahQueryPending = true
+        local wait = math.max(1, AH_QUIET - (GetTime() - ahLastBusy))
+        C_Timer.After(wait, function()
+            ahQueryPending = false
+            if not ahQueryOwed or not isAHOpen then return end
+            if GetTime() - ahLastBusy < AH_QUIET or not ThrottleReady() then
+                return QueryWhenQuiet()
+            end
+            QueryOwned()
+        end)
+    end
+
     -- AUCTION_HOUSE_SHOW and the interaction manager's Auctioneer SHOW come in
     -- one frame: the first opens the visit.
     local function OnAHShow()
         if isAHOpen then return end
-        isAHOpen, ahVisitStamped = true, false
+        HookRequests()
+        isAHOpen, ahVisitStamped, ahQueryOwed = true, false, false
         QueryOwned()
     end
 
@@ -936,11 +1005,14 @@ do
         isAHOpen = false
     end
 
-    -- A post (a multisell posts several): one query once they settle.
+    -- A post (a multisell posts several): one query once the auction house
+    -- has gone quiet (#679).
     local function OnAuctionCreated()
-        if ahQueryPending or not isAHOpen then return end
-        ahQueryPending = true
-        C_Timer.After(0.5, function() ahQueryPending = false; QueryOwned() end)
+        if not isAHOpen then return end
+        MarkBusy()
+        ahLastPost = GetTime()
+        ahQueryOwed = true
+        QueryWhenQuiet()
     end
 
     -- A confirmed cancel of an auction we hold: on its way to the mailbox now.
