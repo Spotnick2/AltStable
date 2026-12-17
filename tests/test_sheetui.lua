@@ -2063,9 +2063,19 @@ do
         end
         check("there is a surface and a viewport to compare", dataBG and body)
         if dataBG and body then
+            local heldX, heldY = edge(body, "BOTTOMRIGHT")
+            AltStable._test.ApplyContentAnchors(false, false)
             local _, surfaceBot = edge(dataBG, "BOTTOMRIGHT")
             local _, viewBot    = edge(body,   "BOTTOMRIGHT")
             eq("the surface ends where the table ends", surfaceBot, viewBot)
+            -- With a horizontal scrollbar the table ends above it, and the
+            -- surface still runs to the footer (Codex review of #685).
+            AltStable._test.ApplyContentAnchors(true, false)
+            local _, sBotH = edge(dataBG, "BOTTOMRIGHT")
+            local _, vBotH = edge(body,   "BOTTOMRIGHT")
+            check("  scrolling sideways: the table ends above the scrollbar", vBotH > viewBot, tostring(vBotH))
+            eq("  the surface still at the footer", sBotH, surfaceBot)
+            AltStable._test.ApplyContentAnchors(heldY ~= viewBot, heldX ~= -2)
             local _, surfaceTop = edge(dataBG, "TOPLEFT")
             local _, viewTop    = edge(body,   "TOPLEFT")
             eq("  and starts where it starts", surfaceTop, viewTop)

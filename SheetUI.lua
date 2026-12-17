@@ -1746,7 +1746,9 @@ local SCROLLBAR_GUTTER_W = 18  -- width of vertical scrollbar + a 2px breathing 
 -- like Gear Progression). 20 puts the thumb cleanly below the body row.
 local HSCROLL_GUTTER_H   = 20
 
-local function ApplyContentAnchors(needsH, needsV)
+local ApplyContentAnchors
+AltStable._test.ApplyContentAnchors = function(...) return ApplyContentAnchors(...) end
+function ApplyContentAnchors(needsH, needsV)
     -- Single source of truth for content-area anchors. Header, body, and
     -- frozen scrolls all use the SAME right offset, so the column header
     -- never extends beyond the body grid (and vice versa).
@@ -1787,10 +1789,13 @@ local function ApplyContentAnchors(needsH, needsV)
     -- world under the last row. The top has the same problem in reverse - it
     -- was frozen at the header height of whichever section built the frame,
     -- and the taller ones poked the surface up into the header.
+    -- Down to the FOOTER, not the viewport: the horizontal scrollbar sits on
+    -- the backing, one surface from the header to the footer (#534; Codex
+    -- review of #685: the 20-unit gutter showed bare glass).
     if AltStable._dataBG then
         AltStable._dataBG:ClearAllPoints()
         Left(AltStable._dataBG, "TOPLEFT", 0, -BodyTopY())
-        AltStable._dataBG:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -rightInset, bodyBot)
+        AltStable._dataBG:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -rightInset, footerTop)
     end
 
     frozenScroll:ClearAllPoints()
