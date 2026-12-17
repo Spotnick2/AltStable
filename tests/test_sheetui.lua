@@ -8371,6 +8371,34 @@ do
     eq("  a plugin tab's too", AltStableConfig.windowSizes, nil)
     eq("  back to the size it asks for", Size(), own)
 
+    -- Options' "Reset to Default": every tab's size forgotten, the open tab
+    -- back at its own, the window centred.
+    local rb = T.OptResetWindow
+    check("Options has the button", rb ~= nil)
+    AltStableConfig.windowSizes = { grip222 = { 1000, 1090 }, summary = { 1200, 1200 } }
+    AltStableConfig.windowPosition = { "TOPLEFT", "UIParent", "TOPLEFT", 10, -10 }
+    Open("summary")
+    AltStable._OpenPluginTab("grip222")
+    eq("  before: the dragged size", Size(), "1000x1090")
+    rb:GetScript("OnClick")(rb)
+    eq("  every tab's size forgotten", AltStableConfig.windowSizes, nil)
+    eq("  the position too", AltStableConfig.windowPosition, nil)
+    eq("  the open tab at its own size", Size(), own)
+    eq("  centred", (f:GetPoint(1)), "CENTER")
+    Open("summary")
+    eq("  another tab: its own too", Size(), fitted)
+    -- Maximized: it stays so, and Restore comes back to the tab's own size.
+    AltStableConfig.windowSizes = { grip222 = { 1000, 1090 } }
+    AltStable._OpenPluginTab("grip222")
+    AltStable.SetWindowMaximized(true)
+    rb:GetScript("OnClick")(rb)
+    check("  maximized, it stays maximized", AltStable.IsWindowMaximized())
+    AltStable.SetWindowMaximized(false)
+    eq("  Restore: the tab's own size", Size(), own)
+    -- With no dragged size, only the position is reset.
+    rb:GetScript("OnClick")(rb)
+    eq("  nothing dragged: the size untouched", Size(), own)
+
     -- A saved size below the tab's floor as it is now: the floor wins, the
     -- saved size kept for when it drops (Codex review of #684: a wider
     -- sidebar, then a later request re-applying the narrow width).

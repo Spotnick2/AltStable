@@ -3026,16 +3026,34 @@ function winSize.Reset()
     local id = activeSection and activeSection.id
     if not (id and winSize.For()) then return end
     winSize.Remember(nil, nil)
-    AnimateWindowChange(function()
-        if not activeSection._isPlugin then
-            ResizeFrameToContent()
-        else
-            local nat = winSize.natural[id]
-            if nat then ResizeFrame(nat[1], nat[2]) end
-            local fl = winSize.floors[id]
-            if fl then AltStable.EnsureWindowMinSize(fl[1], fl[2]) end
-        end
-    end)
+    AnimateWindowChange(winSize.ApplyOwn)
+end
+
+-- The open tab at its own size: what it fits (a sheet tab) or asked for
+-- (a plugin), at least its floor.
+function winSize.ApplyOwn()
+    local id = activeSection and activeSection.id
+    if not id then return end
+    if not activeSection._isPlugin then
+        ResizeFrameToContent()
+    else
+        local nat = winSize.natural[id]
+        if nat then ResizeFrame(nat[1], nat[2]) end
+        local fl = winSize.floors[id]
+        if fl then AltStable.EnsureWindowMinSize(fl[1], fl[2]) end
+    end
+end
+
+-- Options' "Reset to Default": every tab's own size back, and the window
+-- centred (the position reset it replaces). No glide: it lands centred at
+-- its new size. Maximized, it stays so, and Restore comes back to the tab's
+-- own size (ResizeFrame and ResizeFrameToContent set what Restore reads).
+-- Docked, the drawer keeps the dock's size; the next tab opened is its own.
+function AltStable.ResetWindow()
+    local had = winSize.For() ~= nil
+    if AltStable.SetConfigValue then AltStable.SetConfigValue("windowSizes", nil) end
+    if had and frame and not dock.on then winSize.ApplyOwn() end
+    ResetWindowPosition()
 end
 
 -- A tab opening: its floor is what it asks for this time (a view it left
@@ -6036,24 +6054,32 @@ local function CreateFrameIfNeeded()
         end)
 
     local optResetPosition = CreateFrame("Button", nil, optionsFrame, "BackdropTemplate")
-    optResetPosition:SetSize(92, 20)
+    optResetPosition:SetSize(112, 20)
     optResetPosition:SetPoint("LEFT", optRememberPositionCheck, "RIGHT", 260, 0)
     AltStable.ApplyBackdrop(optResetPosition, 0.12, 0.12, 0.12, 1)
     do -- (scoped: the builder is at Lua 5.1's 200 locals)
         local optResetPositionLbl = optResetPosition:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         optResetPositionLbl:SetAllPoints()
         optResetPositionLbl:SetJustifyH("CENTER")
-        optResetPositionLbl:SetText("Reset Position")
+        optResetPositionLbl:SetText("Reset to Default")
     end
+    -- The position and every tab's dragged size (#222).
     optResetPosition:SetScript("OnClick", function()
-        ResetWindowPosition()
+        AltStable.ResetWindow()
     end)
-    optResetPosition:SetScript("OnEnter", function()
+    optResetPosition:SetScript("OnEnter", function(self)
         optResetPosition:SetBackdropColor(0.18, 0.18, 0.18, 1)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Reset to Default")
+        GameTooltip:AddLine("Centres the window, and gives every tab its own size back.", 0.7, 0.7, 0.7, true)
+        GameTooltip:AddLine("Double-click the corner grip to reset just the open tab.", 0.7, 0.7, 0.7, true)
+        GameTooltip:Show()
     end)
     optResetPosition:SetScript("OnLeave", function()
         optResetPosition:SetBackdropColor(0.12, 0.12, 0.12, 1)
+        GameTooltip:Hide()
     end)
+    AltStable._test.OptResetWindow = optResetPosition
     Y = Y - 22
 
     Y = Y - 8
