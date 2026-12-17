@@ -3492,7 +3492,7 @@ do
     check("  and opens the search, with no query", opened ~= nil and opened.q == nil)
     AltStable.ShowSearch = realShow
     T.navBtn:GetScript("OnEnter")(T.navBtn)
-    eq("  its tooltip offers to collapse", GameTooltip:IsOwned(T.navBtn) and GameTooltip._text, "Collapse menu")
+    eq("  its tooltip offers to collapse", GameTooltip:IsOwned(T.navBtn) and GameTooltip._text, "Collapse sidebar")
     T.navBtn:GetScript("OnLeave")(T.navBtn)
 
     -- What sits beside the sidebar is anchored to its edge, not the window.
@@ -3544,7 +3544,7 @@ do
     check("  and so are its column headers", hdrRel == sidebar)
     check("a compact sidebar's toggle shows an empty pane", not T.navPane:IsShown())
     T.navBtn:GetScript("OnEnter")(T.navBtn)
-    eq("  its tooltip offers to expand", GameTooltip._text, "Expand menu")
+    eq("  its tooltip offers to expand", GameTooltip._text, "Expand sidebar")
     T.navBtn:GetScript("OnLeave")(T.navBtn)
 
     -- Compact, each label is its button's tooltip.
@@ -4291,6 +4291,22 @@ do
     check("sorting by another column takes the arrow off Name", not name.arrow:IsShown())
     check("  and its tint", not SameColour(ar, ag, ab, name.label:GetTextColor()))
     check("  and puts it on that column", lvl.arrow:IsShown())
+    -- The file points down and fills the left 9/16 (Blizzard's realm list):
+    -- up means flipped (#534: levels highest first showed "^").
+    local function Points(tex)
+        local c = tex._texCoord or {}
+        eq("  the arrow uses the drawn part of the file", c[2], 0.5625)
+        return (c[3] == 1 and c[4] == 0) and "up" or ((c[3] == 0 and c[4] == 1) and "down" or "?")
+    end
+    local _, asc = T.SortState()
+    eq("levels highest first: the arrow points down", Points(lvl.arrow), asc and "up" or "down")
+    check("  (a first click on a number sorts highest first)", not asc)
+    lvl:GetScript("OnClick")(lvl)
+    _, asc = T.SortState()
+    check("  a second click: lowest first", asc)
+    eq("  and the arrow points up", Points(lvl.arrow), "up")
+    eq("  drawn 9x8, as the file's arrow is", lvl.arrow:GetWidth() .. "x" .. lvl.arrow:GetHeight(), "9x8")
+    lvl:GetScript("OnClick")(lvl)
 
     local function ButtonFor(cols, hdrs, field)
         for i, c in ipairs(cols) do if c.field == field then return hdrs[i] end end
@@ -8164,6 +8180,209 @@ do
     AltStableConfig.sheetGroupByRealm, AltStableConfig.sheetGroupByFaction = heldGroup, heldFaction
     AltStableConfig.sheetShowHidden, AltStableConfig.hiddenCharacters = heldShow, heldHidden
     AltStable.CurrentRuleset = realCurrent
+end
+
+------------------------------------------------------------
+-- The window's corner held (#534) and the resize grip (#222)
+------------------------------------------------------------
+
+do
+    local T = AltStable._test
+    AltStable.EnsureSheetVisible()
+    local f, W = T.frame, T.WinSize
+    local savedAnim, savedSizes = AltStableConfig.enableOpenAnimation, AltStableConfig.windowSizes
+    local savedW, savedH = UIParent:GetWidth(), UIParent:GetHeight()
+    UIParent:SetWidth(1600); UIParent:SetHeight(1400)
+    AltStableConfig.enableOpenAnimation = false
+    AltStableConfig.windowSizes = nil
+    if AltStable.IsWindowMaximized() then AltStable.SetWindowMaximized(false) end
+    local btnFor = {}
+    for _, b in ipairs(T.sidebarBtns) do
+        if b.sectionId then btnFor[b.sectionId] = b end
+    end
+    local function Open(id) btnFor[id]:GetScript("OnClick")(btnFor[id]) end
+    local function Size() return f:GetWidth() .. "x" .. f:GetHeight() end
+
+    -- Centred (the default), a resize grew around the middle: a wider tab
+    -- moved the sidebar out from under the pointer.
+    f:ClearAllPoints(); f:SetPoint("CENTER")
+    f._GetLeft, f._GetTop = 300, 650
+    T.ResizeFrame(900, 500)
+    local p, rel, rp, x, y = f:GetPoint(1)
+    eq("a resize holds the window's top-left corner", p .. "/" .. rp .. "/" .. x .. "/" .. y,
+       "TOPLEFT/BOTTOMLEFT/300/650")
+    check("  against the screen", rel == UIParent and f:GetNumPoints() == 1)
+    f:ClearAllPoints(); f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 40, -30)
+    T.ResizeFrame(1000, 520)
+    p, rel, rp, x, y = f:GetPoint(1)
+    eq("  a TOPLEFT anchor already holds it: kept", p .. "/" .. rp .. "/" .. x .. "/" .. y, "TOPLEFT/TOPLEFT/40/-30")
+    f:ClearAllPoints(); f:SetPoint("CENTER")
+    Open("summary")
+    eq("a sheet tab fitting itself holds the corner too", (f:GetPoint(1)), "TOPLEFT")
+    f:ClearAllPoints(); f:SetPoint("CENTER")
+    AltStable.SetWindowMaximized(true)
+    eq("maximized: centred, not pinned", (f:GetPoint(1)), "CENTER")
+    local grip = f.resizeGrip
+    check("the grip exists", grip ~= nil)
+    check("  hidden while maximized", not grip:IsShown())
+    T.ResizeFrame(950, 500)
+    eq("  a resize while maximized doesn't pin it", (f:GetPoint(1)), "CENTER")
+    AltStable.SetWindowMaximized(false)
+    check("  shown again on Restore", grip:IsShown())
+    eq("  in the bottom-right corner", (grip:GetPoint(1)), "BOTTOMRIGHT")
+
+    -- A plugin tab: its own size, then dragged.
+    local relaid = 0
+    AltStable.RegisterPlugin({ id = "grip222", label = "Grip 222", _isPlugin = true,
+        OnActivate = function()
+            AltStable.EnsureWindowMinSize(AltStable.LAYOUT.SIDEBAR_WIDTH + 1 + 300, 400)
+            AltStable.RequestPluginSize(500)
+        end,
+        OnResize = function() relaid = relaid + 1 end })
+    AltStable._OpenPluginTab("grip222")
+    local own = Size()
+    local sideH = select(2, W.Floor())          -- the sidebar's floor: taller than the tab's 400
+    eq("the plugin tab at its own size", own,
+       (AltStable.LAYOUT.SIDEBAR_WIDTH + 1 + 500) .. "x" .. math.max(AltStable.PLUGIN_WINDOW_H, sideH))
+
+    local sizing, bounds, stopped = nil, nil, 0
+    f.StartSizing = function(_, point) sizing = point end
+    -- The client may leave the window on another anchor after a drag.
+    f.StopMovingOrSizing = function() stopped = stopped + 1; f:ClearAllPoints(); f:SetPoint("CENTER") end
+    f.SetResizeBounds = function(_, a, b, c, d) bounds = { a, b, c, d } end
+    f.SetResizable = function() end
+    grip:GetScript("OnMouseDown")(grip, "RightButton")
+    eq("a right click doesn't drag", sizing, nil)
+    grip:GetScript("OnMouseDown")(grip, "LeftButton")
+    eq("the grip drags the bottom-right corner", sizing, "BOTTOMRIGHT")
+    eq("  from the top-left corner held", (f:GetPoint(1)), "TOPLEFT")
+    local minW, minH = W.Floor()
+    check("  no smaller than the tab's floor", bounds and bounds[1] == minW and bounds[2] == minH
+          and minW >= AltStable.LAYOUT.SIDEBAR_WIDTH + 1 + 300 and minH >= 400, tostring(bounds and bounds[1]))
+    check("  nor bigger than the screen", bounds and bounds[3] <= 1600 and bounds[4] <= 1400)
+    grip:GetScript("OnMouseUp")(grip)
+    eq("a click that didn't move it: nothing remembered", AltStableConfig.windowSizes, nil)
+    eq("  the drag stopped", stopped, 1)
+
+    grip:GetScript("OnMouseDown")(grip, "LeftButton")
+    f:SetSize(1000.4, 1090)                       -- the client sizes it while dragging
+    relaid = 0
+    grip:GetScript("OnMouseUp")(grip)
+    local saved = AltStableConfig.windowSizes and AltStableConfig.windowSizes.grip222
+    eq("the dragged size is the tab's", saved and (saved[1] .. "x" .. saved[2]), "1000x1090")
+    check("  the tab laid out again at it", relaid > 0)
+    eq("  the corner held again after the drag", (f:GetPoint(1)), "TOPLEFT")
+    AltStable.SetWindowMaximized(true)
+    AltStable.SetWindowMaximized(false)
+    eq("  Maximize, then Restore, straight after: the dragged size", Size(), "1000x1090")
+
+    Open("summary")
+    check("another tab: its own size", Size() ~= "1000x1090")
+    AltStable._OpenPluginTab("grip222")
+    eq("back on the tab: the dragged size", Size(), "1000x1090")
+    AltStable.SetWindowMaximized(true)
+    AltStable.SetWindowMaximized(false)
+    eq("  Maximize, then Restore: back to it", Size(), "1000x1090")
+    AltStable.EnsureWindowMinSize(1100, 400)
+    eq("  a floor above it still grows the window", f:GetWidth(), 1100)
+    eq("  and is the grip's minimum", (W.Floor()), 1100)
+
+    -- A sheet tab dragged: the size it fits replaced, down to its floor.
+    Open("summary")
+    local fitted = Size()
+    grip:GetScript("OnMouseDown")(grip, "LeftButton")
+    f:SetSize(1200, 1200)
+    grip:GetScript("OnMouseUp")(grip)
+    eq("a sheet tab keeps its dragged size", Size(), "1200x1200")
+    AltStable.RefreshSheet()
+    eq("  a refresh doesn't fit it back", Size(), "1200x1200")
+    AltStableConfig.windowSizes.summary = { 10, 10 }
+    T.ResizeFrameToContent()
+    local _, _, _, _, floorW, floorH = T.ComputeContentSize()
+    eq("  a size below its floor gets the floor", Size(), floorW .. "x" .. floorH)
+    AltStableConfig.windowSizes.summary = { 1200, 1200 }
+    T.ResizeFrameToContent()
+
+    -- Double-click: the tab's own size again.
+    grip:GetScript("OnDoubleClick")(grip)
+    eq("a double-click forgets the sheet tab's size", AltStableConfig.windowSizes.summary, nil)
+    eq("  and fits it again", Size(), fitted)
+    AltStable._OpenPluginTab("grip222")
+    eq("opened again: its floor is this visit's", (W.Floor()), AltStable.LAYOUT.SIDEBAR_WIDTH + 1 + 300)
+    grip:GetScript("OnDoubleClick")(grip)
+    eq("  a plugin tab's too", AltStableConfig.windowSizes, nil)
+    eq("  back to the size it asks for", Size(), own)
+
+    -- A saved size below the tab's floor as it is now: the floor wins, the
+    -- saved size kept for when it drops (Codex review of #684: a wider
+    -- sidebar, then a later request re-applying the narrow width).
+    local floorNow = 0
+    AltStable.RegisterPlugin({ id = "floor222", label = "Floor 222", _isPlugin = true,
+        OnActivate = function()
+            AltStable.EnsureWindowMinSize(floorNow, 0)
+            AltStable.RequestPluginSize(500)
+        end })
+    AltStableConfig.windowSizes = { floor222 = { 700, 1100 } }
+    floorNow = 900
+    AltStable._OpenPluginTab("floor222")
+    eq("a saved size under the floor: the floor's width", f:GetWidth(), 900)
+    AltStable.RequestPluginSize(520)
+    eq("  a later request keeps it", f:GetWidth(), 900)
+    eq("  the saved size untouched", AltStableConfig.windowSizes.floor222[1], 700)
+    Open("summary")
+    floorNow = 0
+    AltStable._OpenPluginTab("floor222")
+    eq("  the floor gone: the saved size again", f:GetWidth(), 700)
+
+    -- Tabs that keep their own size: one sizing the window to its grid
+    -- (Raids) and Options, laid out for 960 x 760. No grip, no saved size.
+    AltStable.RegisterPlugin({ id = "fit222", label = "Fit 222", _isPlugin = true, sizesWindow = true, fixedSize = true,
+        OnActivate = function() AltStable.RequestWindowSize(700, 1300) end })
+    AltStableConfig.windowSizes = { fit222 = { 1200, 1200 }, options = { 1200, 1200 } }
+    AltStable._OpenPluginTab("fit222")
+    eq("a tab sizing the window to its grid keeps its size", Size(), "700x1300")
+    check("  no grip there", not grip:IsShown())
+    sizing = nil
+    grip:GetScript("OnMouseDown")(grip, "LeftButton")
+    eq("  and no drag", sizing, nil)
+    Open("summary")
+    check("another tab: the grip again", grip:IsShown())
+    AltStable.OpenConfig()
+    eq("Options keeps its own size", f:GetWidth(), 960)
+    check("  no grip there", not grip:IsShown())
+    Open("summary")
+
+    -- `sizesWindow` alone is only the glide's measuring: Armory sets it for
+    -- compact cards and clears it for the scene, in the same tab. The saved
+    -- size and the grip hold through both (Codex follow-up on #684).
+    local compact222 = { id = "compact222", label = "Compact 222", _isPlugin = true,
+        OnActivate = function() AltStable.RequestPluginSize(600, 1100) end }
+    AltStable.RegisterPlugin(compact222)
+    AltStableConfig.windowSizes = { compact222 = { 1250, 1150 } }
+    AltStable._OpenPluginTab("compact222")
+    eq("a plugin in its scene view: its saved size", Size(), "1250x1150")
+    compact222.sizesWindow = true
+    AltStable.RequestWindowSize(600, 1100)
+    eq("  switched to compact cards: still its saved size", Size(), "1250x1150")
+    check("  the grip still there", grip:IsShown())
+    sizing = nil
+    grip:GetScript("OnMouseDown")(grip, "LeftButton")
+    eq("  and it drags", sizing, "BOTTOMRIGHT")
+    grip:GetScript("OnMouseUp")(grip, "LeftButton")
+    Open("summary")
+    AltStable._OpenPluginTab("compact222")
+    check("  reopened in compact cards: the grip", grip:IsShown())
+    eq("  and the saved size", Size(), "1250x1150")
+    compact222.sizesWindow = nil
+    AltStableConfig.windowSizes = nil
+    Open("summary")
+
+    AltStableConfig.windowSizes = savedSizes
+    AltStableConfig.enableOpenAnimation = savedAnim
+    f.StartSizing, f.StopMovingOrSizing, f.SetResizeBounds, f.SetResizable = nil, nil, nil, nil
+    f._GetLeft, f._GetTop = nil, nil
+    UIParent:SetWidth(savedW); UIParent:SetHeight(savedH)
+    Open("summary")
 end
 
 WoW.finish("test_sheetui", passed, failed)

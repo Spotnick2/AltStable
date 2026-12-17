@@ -679,6 +679,8 @@ do
         check("the Raids tab sizes the window through the request", asked ~= nil)
         check("  and says so, so a geometry animation lays it out before measuring",
               plugin.sizesWindow == true)
+        check("  and keeps its own size: fixed-width columns, no resize grip (#222)",
+              plugin.fixedSize == true)
         local fullW = asked and asked[1]
         AltStable.LAYOUT.SIDEBAR_WIDTH = 56
         plugin.OnResize()

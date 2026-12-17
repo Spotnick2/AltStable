@@ -1357,6 +1357,8 @@ function AT_SI._Bootstrap()
         -- Refresh sizes the window to the grid, so a geometry animation lays
         -- this tab out before measuring where it ends, as for a sheet tab.
         sizesWindow  = true,
+        -- Its columns are fixed widths: no resize grip, no dragged size (#222).
+        fixedSize    = true,
         OnDeactivate = function(mainFrame) AT_SI.Deactivate(mainFrame) end,
         _test        = {
             parseLockout = parseLockout, gather = gather, shortName = shortName,
