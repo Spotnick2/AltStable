@@ -240,6 +240,19 @@ do
         standing.Raw[SHAKER.key] = { "usable", 260 }
         AltStable.ScanCooldowns()
         eq("  at the skill, toasted", toasted and #toasted, 1)
+        -- #680: none for another ruleset's character with the switch on.
+        local realCurrent = AltStable.CurrentRuleset
+        AltStable.CurrentRuleset = function() return "Normal" end
+        raw.ruleset, raw.guid = "PvP", "raw"
+        AltStableConfig.toastsShown, toasted = {}, nil
+        AltStableConfig.showRulesetOnly = true
+        AltStable.ScanCooldowns()
+        eq("  #680 on, the character on another ruleset: not toasted", toasted, nil)
+        AltStableConfig.showRulesetOnly = nil
+        AltStable.ScanCooldowns()
+        eq("  off: toasted", toasted and #toasted, 1)
+        raw.ruleset, raw.guid = nil, nil
+        AltStable.CurrentRuleset = realCurrent
         AltStable.ShowAggregateToast, AltStableConfig.toastsShown, AltStableDB = realShow, realNotified, realDB
     end
     standing.Raw[SHAKER.key] = { "usable", 260 }

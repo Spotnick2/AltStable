@@ -891,7 +891,16 @@ end
 -- whether the toggle is on or off. Folding the toggle into IsHidden would have
 -- made switching a view silently change the account's reported gold.
 -- Above EligibleColumns, which lists the Cooldowns view's columns by it (#543).
+--
+-- #680: another ruleset's character, with "Show only this ruleset's
+-- characters" on, is never listed. It isn't hidden, so Show hidden doesn't
+-- bring it back; the totals leave it out too (CharacterTotals).
+local function OnOtherRuleset(char)
+    return AltStable.IsCharacterOnOtherRuleset and AltStable.IsCharacterOnOtherRuleset(char.guid, char) or false
+end
+
 local function ShouldShowInGrid(char)
+    if OnOtherRuleset(char) then return false end
     if not IsHidden(char) then return true end
     return AltStable.IsShowingHidden and AltStable.IsShowingHidden() or false
 end
@@ -1659,7 +1668,7 @@ local function UpdateTotalsBar()
     local totalIlvl, ilvlCount = 0, 0
     local store = GetCharacterStore()
     for _, char in next, store do
-        if type(char)=="table" and char.name and not IsHidden(char) then
+        if type(char)=="table" and char.name and not IsHidden(char) and not OnOtherRuleset(char) then
             if char.ilvl and char.ilvl > 0 then
                 totalIlvl = totalIlvl + char.ilvl
                 ilvlCount  = ilvlCount  + 1
@@ -6054,6 +6063,34 @@ local function CreateFrameIfNeeded()
         AltStable._test.OptGroupMode = function() local m = Current(); return m and m.id end
     end
     Y = Y - 58
+
+    -- Only the ruleset being played (#680, Config.lua's ShownRuleset): mail and
+    -- gold don't cross rulesets, so a player may not want the others at all.
+    -- Off by default.
+    do
+        local only = MakeOptCheckRow("showRulesetOnly", "Show only this ruleset's characters", Y,
+            function(checked)
+                AltStable.SetConfigValue("showRulesetOnly", checked)
+                -- Repaints the grid, its totals and every tab; the data source
+                -- repaints on the same notification.
+                if AltStable.RefreshSheet then AltStable.RefreshSheet() end
+            end,
+            function() return type(AltStableConfig) == "table" and AltStableConfig.showRulesetOnly == true end)
+        only:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine("This ruleset's characters", 1, 1, 1)
+            GameTooltip:AddLine("On: characters on another ruleset than the one you're playing (PvE, PvP, RP, ...) "
+                .. "are left out everywhere: the sheet and its totals, every tab, the item and gold tooltips "
+                .. "and the toasts. Log in on their ruleset to see them.", nil, nil, nil, true)
+            GameTooltip:AddLine("A character whose ruleset isn't known yet stays listed. Nothing is deleted "
+                .. "and they still sync.", nil, nil, nil, true)
+            GameTooltip:Show()
+        end)
+        only:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        OptDesc(only, "The others are left out everywhere until you play on their ruleset.")
+        AltStable._test.OptRulesetOnly = only
+    end
+    Y = Y - 44
 
     -- ── Item tooltips (#304, #403) ─────────────────────────
     -- Who holds an item, in its tooltip everywhere: the main box, the layout,

@@ -555,7 +555,7 @@ end
 -- could be cut before the scene ever saw it, purely for sorting late
 -- alphabetically, and a roster whose portraits all sat past the cap produced an
 -- empty camp.
-local function AllCharacters(includeHidden)
+local function AllCharacters(includeHidden, everyRuleset)
     local out = {}
     for _, c in next, CharacterStore() do
         if type(c) == "table" and c.name then
@@ -569,8 +569,16 @@ local function AllCharacters(includeHidden)
             -- diorama says nothing to anybody. CharactersFor already had to
             -- tell those two views apart, which is why this is a parameter and
             -- not a read of the config right here.
+            --
+            -- Another ruleset's character with "Show only this ruleset's
+            -- characters" on (#680) is out of both: it isn't hidden, so Show
+            -- hidden doesn't bring it back. `everyRuleset`: the switch only
+            -- filters what is drawn, never what is saved (the camps' seeding,
+            -- the list's order: Codex review of #682).
             local hidden = AltStable.IsCharacterHidden and AltStable.IsCharacterHidden(c.guid)
-            if not hidden or includeHidden then
+            local away = not everyRuleset and AltStable.IsCharacterOnOtherRuleset
+                         and AltStable.IsCharacterOnOtherRuleset(c.guid, c)
+            if not away and (not hidden or includeHidden) then
                 out[#out + 1] = c
             end
         end
@@ -1232,7 +1240,9 @@ end
 -- even an empty list, after they delete the last one.
 local function EnsureCamps()
     if not (AltStable.CampsSetUp and AltStable.SeedCamp) then return end
-    local chars = AllCharacters(false)
+    -- Every ruleset's: what the camp holds doesn't change with the switch
+    -- (#680; Codex review of #682), only who stands at the fire (CampCast).
+    local chars = AllCharacters(false, true)
     if not AltStable.CampsSetUp() then
         if #chars == 0 then return end
         AltStable.SeedCamp(SeedMembers(chars, CutoutFor), AltStableConfig and AltStableConfig.rosterScene)
@@ -1252,7 +1262,7 @@ AltStable.EnsureRosterCamps = EnsureCamps
 local function CampCast(camp, cutoutFor, limit)
     local store = CharacterStore()
     local cast = {}
-    local info = { members = 0, gone = 0, hidden = 0, noArt = 0 }
+    local info = { members = 0, gone = 0, hidden = 0, away = 0, noArt = 0 }
     for _, guid in ipairs(camp and camp.members or {}) do
         info.members = info.members + 1
         local c = store[guid]
@@ -1260,6 +1270,9 @@ local function CampCast(camp, cutoutFor, limit)
             info.gone = info.gone + 1
         elseif AltStable.IsCharacterHidden and AltStable.IsCharacterHidden(guid) then
             info.hidden = info.hidden + 1
+        elseif AltStable.IsCharacterOnOtherRuleset and AltStable.IsCharacterOnOtherRuleset(guid, c) then
+            -- "Show only this ruleset's characters" (#680).
+            info.away = info.away + 1
         elseif not cutoutFor(c) then
             info.noArt = info.noArt + 1
         elseif #cast >= (limit or SCENE_CAST) then
@@ -3013,8 +3026,9 @@ function Roster.Refresh()
             local why = {}
             if info.noArt > 0 then why[#why + 1] = ("%d without a portrait"):format(info.noArt) end
             if info.hidden > 0 then why[#why + 1] = ("%d hidden"):format(info.hidden) end
+            if info.away > 0 then why[#why + 1] = ("%d on another ruleset"):format(info.away) end
             if #why > 0 then
-                local seated = info.members - info.gone - info.noArt - info.hidden
+                local seated = info.members - info.gone - info.noArt - info.hidden - info.away
                 hintText:SetText(("showing %d of %d in %s - %s"):format(
                     seated, info.members - info.gone, name, table.concat(why, ", ")))
                 hintText:Show()

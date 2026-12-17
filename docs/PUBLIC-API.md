@@ -77,7 +77,9 @@ you like, it is not AltStable's data.
 These are the characters AltStable's sheet lists: every one it has a record for. A character
 the player **forgot** has no record, so it is not here - unless the player has logged into it
 since, in which case it is back on the sheet and here too. **Hidden** ones are included,
-flagged; `GetTotals` leaves them out, as the sheet's footer does.
+flagged; `GetTotals` leaves them out, as the sheet's footer does. So are another ruleset's
+characters when the player turned on "Show only this ruleset's characters" (compare `ruleset`
+with the current character's to do the same); `GetTotals` leaves those out too.
 
 ## `AltStable.GetTotals()` → table
 
@@ -90,6 +92,7 @@ function, so a bar that shows "total gold" shows the same figure.
 | `unknown` | How many of those have no readable money. They are not counted as 0 — say so, e.g. `12,345g (+1 unknown)`. |
 | `characters` | How many count: every character the sheet lists, less the hidden ones. Low-level bank alts count; they hold gold. |
 | `hidden` | How many were left out for being hidden. |
+| `otherRuleset` | How many were left out by the player's "Show only this ruleset's characters" option: on another ruleset than the one being played. 0 with it off. |
 | `levels` | Their levels summed. |
 
 ## `AltStable.GetCharacterProvenance(guid)` → `kind, at, via`

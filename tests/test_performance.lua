@@ -283,6 +283,23 @@ do
     eq("columns: the characters with rankings AltStable knows, by item level",
        table.concat(names, ","), "Mender Madeup,Example Surname,Shield Madeup")
 end
+-- #680: Show only this ruleset's characters leaves another ruleset's out.
+do
+    local realCurrent = AltStable.CurrentRuleset
+    AltStable.CurrentRuleset = function() return "Normal" end
+    local out
+    for _, c in ipairs(cols) do if c.name == "Shield Madeup" then out = c.guid end end
+    local rec = AltStableDB[out]
+    local held = rec.ruleset
+    rec.ruleset = "RP"
+    AltStableConfig.showRulesetOnly = true
+    local names = {}
+    for _, c in ipairs(P.Columns(model)) do names[#names + 1] = c.name end
+    eq("#680 on: another ruleset's character is no column, the played one is", table.concat(names, ","), "Mender Madeup,Example Surname")
+    AltStableConfig.showRulesetOnly = nil
+    rec.ruleset = held
+    AltStable.CurrentRuleset = realCurrent
+end
 do
     local bosses = P.BossList(cols, "Hyjal Summit", "auto")
     local names = {}

@@ -400,6 +400,23 @@ check("  with its quests done out of its total", foot:find("quests", 1, true) ~=
 
 local cols = L.Columns()
 eq("two columns: the hidden one is left out", #cols, 2)
+-- #680: another ruleset's, with Show only this ruleset's characters on.
+do
+    local realCurrent = AltStable.CurrentRuleset
+    AltStable.CurrentRuleset = function() return "Normal" end
+    AltStableDB[OTHER].ruleset = "RP"
+    AltStableConfig.showRulesetOnly = true
+    eq("#680 on: another ruleset's character is no column", #L.Columns(), 1)
+    AltStableDB["Player-680"] = { name = "Not Read", class = "MAGE", scannedHere = true, ruleset = "RP" }
+    local onCount = L.Unscanned()
+    AltStableConfig.showRulesetOnly = nil
+    eq("  nor an unscanned one counted as still to read", L.Unscanned(), onCount + 1)
+    AltStableConfig.showRulesetOnly = true
+    AltStableDB["Player-680"] = nil
+    AltStableConfig.showRulesetOnly = nil
+    AltStableDB[OTHER].ruleset = nil
+    AltStable.CurrentRuleset = realCurrent
+end
 eq("  the one playing first", cols[1] and cols[1].guid, ME)
 local rows = L.DisplayRows(cols)
 local hasGroup, hasDesolace = false, false

@@ -331,7 +331,9 @@ function P.Columns(model)
     if not model then return cols end
     for guid, entry in pairs(model.chars) do
         local c = AltStableDB and AltStableDB[guid]
-        if type(c) == "table" and c.name then
+        -- #680: another ruleset's character is left out with the switch on.
+        if type(c) == "table" and c.name
+           and not (AltStable.IsCharacterOnOtherRuleset and AltStable.IsCharacterOnOtherRuleset(guid, c)) then
             cols[#cols + 1] = { guid = guid, name = c.name, class = c.class,
                                 level = tonumber(c.level) or 0, ilvl = tonumber(c.ilvl) or 0,
                                 entry = entry }

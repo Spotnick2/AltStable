@@ -354,7 +354,9 @@ local function gather()
     local allChars, lookup = {}, {}
     AltStableDB = AltStableDB or {}
     for guid, c in pairs(AltStableDB) do
-        if type(c) == "table" and c.name then
+        -- #680: another ruleset's character is left out with the switch on.
+        if type(c) == "table" and c.name
+           and not (AltStable.IsCharacterOnOtherRuleset and AltStable.IsCharacterOnOtherRuleset(guid, c)) then
             local mine
             for k, v in pairs(c) do
                 if type(k) == "string" then

@@ -142,6 +142,18 @@ eq("  but it is in the total", G.TotalAt(NOW), 504200)
 AltStableConfig.hiddenCharacters = { n = true }
 eq("a hidden character is in no total", G.TotalAt(NOW), 4200)
 AltStableConfig.hiddenCharacters = {}
+-- #680: nor one on another ruleset, with Show only this ruleset's characters on.
+do
+    local realCurrent = AltStable.CurrentRuleset
+    AltStable.CurrentRuleset = function() return "Normal" end
+    AltStableDB.n.ruleset = "PvP"
+    AltStableConfig.showRulesetOnly = true
+    eq("#680 on: another ruleset's character is in no total", G.TotalAt(NOW), 4200)
+    AltStableConfig.showRulesetOnly = nil
+    AltStableDB.n.ruleset = nil
+    AltStable.CurrentRuleset = realCurrent
+end
+AltStableConfig.hiddenCharacters = {}
 -- Forgotten (no record): gone from every total.
 AltStableDB.n = nil
 eq("a forgotten character is in no total", G.TotalAt(NOW), 4200)

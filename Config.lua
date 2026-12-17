@@ -219,6 +219,12 @@ local function EnsureDefaults()
         AltStableConfig.sheetShowHidden = false
     end
 
+    -- Only the characters on the ruleset being played (#680): off unless
+    -- turned on. Additive; absence reads as off (AltStable.ShownRuleset).
+    if AltStableConfig.showRulesetOnly == nil then
+        AltStableConfig.showRulesetOnly = false
+    end
+
     -- Retired with the gem audit. Sockets, gems and meta-gems were introduced in
     -- TBC and do not exist here, so the quality threshold this configured is
     -- meaningless on this client - it is an enchant audit now, and enchants need
@@ -1857,6 +1863,43 @@ function AltStable.IsCharacterHidden(guid)
     if not guid then return false end
     local hidden = AltStableConfig and AltStableConfig.hiddenCharacters
     return (hidden and hidden[guid]) and true or false
+end
+
+-- #680: Options' "Show only this ruleset's characters" (showRulesetOnly, off
+-- by default, not synced: it is about where this account is playing). Mail
+-- and gold don't cross rulesets, so a player may not want the others at all.
+--
+-- The ruleset shown, or nil for every character: nil too while the played
+-- character's own can't be read (CurrentRuleset says "Unknown"), as the gold
+-- scope (Core.lua, GoldScope) does - leaving everyone out on a guess would be
+-- worse than leaving no one out.
+function AltStable.ShownRuleset()
+    if not (type(AltStableConfig) == "table" and AltStableConfig.showRulesetOnly == true) then return nil end
+    local r = AltStable.CurrentRuleset and AltStable.CurrentRuleset()
+    if r == nil or r == "Unknown" then return nil end
+    return r
+end
+
+-- Whether the switch leaves a character out: its ruleset is known and isn't
+-- the one shown. Never the character being played, never one whose ruleset
+-- can't be read (an old record with no realm stored). A different question
+-- from IsCharacterHidden, the player's own Hide: the character menu's
+-- Hide/Unhide and the hidden list answer that one alone. `rec`: the record to
+-- read, AltStableDB's when not given.
+function AltStable.IsCharacterOnOtherRuleset(guid, rec)
+    local scope = AltStable.ShownRuleset()
+    if not scope or not guid then return false end
+    if UnitGUID and guid == UnitGUID("player") then return false end
+    if rec == nil then rec = type(AltStableDB) == "table" and AltStableDB[guid] or nil end
+    if type(rec) ~= "table" then return false end
+    local r = AltStable.RulesetOf(rec)
+    return r ~= scope and r ~= "Unknown"
+end
+
+-- Left out of the lists: hidden by the player, or on another ruleset with the
+-- switch on. What every view that leaves hidden characters out asks.
+function AltStable.IsCharacterLeftOut(guid)
+    return AltStable.IsCharacterHidden(guid) or AltStable.IsCharacterOnOtherRuleset(guid)
 end
 
 function AltStable.SetCharacterHidden(guid, hidden)
