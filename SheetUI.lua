@@ -2502,12 +2502,12 @@ function winSize.PinTopLeft()
     frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l, t)
 end
 
--- A tab that keeps its own size: one that sizes the window to what it
--- shows (Raids, `sizesWindow`: its columns are fixed widths) or is laid out
--- for one size (Options, `fixedSize`). No grip there, and no dragged size
--- (Codex review of #684).
+-- A tab that keeps its own size (`fixedSize`): Raids, whose columns are
+-- fixed widths, and Options, laid out for one size. No grip there, and no
+-- dragged size (Codex review of #684). Not `sizesWindow`: that only asks for
+-- the glide's layout-first measuring, and Armory sets it for compact cards.
 function winSize.Fixed()
-    return activeSection and (activeSection.sizesWindow or activeSection.fixedSize) and true or false
+    return activeSection and activeSection.fixedSize and true or false
 end
 
 -- The size dragged for the open tab, if any.

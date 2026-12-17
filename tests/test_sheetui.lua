@@ -8336,7 +8336,7 @@ do
 
     -- Tabs that keep their own size: one sizing the window to its grid
     -- (Raids) and Options, laid out for 960 x 760. No grip, no saved size.
-    AltStable.RegisterPlugin({ id = "fit222", label = "Fit 222", _isPlugin = true, sizesWindow = true,
+    AltStable.RegisterPlugin({ id = "fit222", label = "Fit 222", _isPlugin = true, sizesWindow = true, fixedSize = true,
         OnActivate = function() AltStable.RequestWindowSize(700, 1300) end })
     AltStableConfig.windowSizes = { fit222 = { 1200, 1200 }, options = { 1200, 1200 } }
     AltStable._OpenPluginTab("fit222")
@@ -8350,6 +8350,31 @@ do
     AltStable.OpenConfig()
     eq("Options keeps its own size", f:GetWidth(), 960)
     check("  no grip there", not grip:IsShown())
+    Open("summary")
+
+    -- `sizesWindow` alone is only the glide's measuring: Armory sets it for
+    -- compact cards and clears it for the scene, in the same tab. The saved
+    -- size and the grip hold through both (Codex follow-up on #684).
+    local compact222 = { id = "compact222", label = "Compact 222", _isPlugin = true,
+        OnActivate = function() AltStable.RequestPluginSize(600, 1100) end }
+    AltStable.RegisterPlugin(compact222)
+    AltStableConfig.windowSizes = { compact222 = { 1250, 1150 } }
+    AltStable._OpenPluginTab("compact222")
+    eq("a plugin in its scene view: its saved size", Size(), "1250x1150")
+    compact222.sizesWindow = true
+    AltStable.RequestWindowSize(600, 1100)
+    eq("  switched to compact cards: still its saved size", Size(), "1250x1150")
+    check("  the grip still there", grip:IsShown())
+    sizing = nil
+    grip:GetScript("OnMouseDown")(grip, "LeftButton")
+    eq("  and it drags", sizing, "BOTTOMRIGHT")
+    grip:GetScript("OnMouseUp")(grip, "LeftButton")
+    Open("summary")
+    AltStable._OpenPluginTab("compact222")
+    check("  reopened in compact cards: the grip", grip:IsShown())
+    eq("  and the saved size", Size(), "1250x1150")
+    compact222.sizesWindow = nil
+    AltStableConfig.windowSizes = nil
     Open("summary")
 
     AltStableConfig.windowSizes = savedSizes
