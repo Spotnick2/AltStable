@@ -616,6 +616,29 @@ do
           not has("Alliance") and has("Other characters|12") and has("Total|12"), t)
     AltStableWarbandDB[GUID], AltStableWarbandDB[ALLY] = { bags = { [2318] = 1 } }, { bags = { [2318] = 2 } }
 
+    -- #680: Show only this ruleset's characters. Cedar is the PvP alt; Kaleid
+    -- (the played one) and the others are on PvE.
+    AltStable.SetConfigValue("tooltipSameFaction", false)
+    AltStable.SetConfigValue("tooltipSameRuleset", false)
+    AltStable.SetConfigValue("tooltipScope", "all")
+    AltStableConfig.showRulesetOnly = true
+    t, has = shown()
+    check("#680 on: another ruleset's holder leaves the tooltip, its count too",
+          has("Total:|7") and has("Birch") and has("Kaleid") and not has("Cedar"), t)
+    AltStable.SetConfigValue("tooltipSameRuleset", true)
+    AltStable.SetConfigValue("tooltipScope", "side")
+    t, has = shown()
+    check("  the ruleset box has nobody left to summarize", has("Total:|7") and not has("+") and not has("Cedar"), t)
+    local heldWB = AltStableWarbandDB
+    AltStableWarbandDB = { [PVP] = { bags = { [2318] = 8 } } }
+    shown()
+    eq("  only another ruleset's characters hold it: no counts at all", #lines, 0)
+    AltStableWarbandDB = heldWB
+    AltStableConfig.showRulesetOnly = false
+    t, has = shown()
+    check("  off: back in", has("+8 on"), t)
+    AltStableConfig.showRulesetOnly = nil
+
     -- The Warband tab's own grid counts everyone.
     local _, all = T.CountItem(2318)
     eq("CountItem itself is unfiltered (the Warband grid's view)", #all, 4)
@@ -1515,6 +1538,11 @@ do
     -- All rulesets: Morph's wool and his quest item come in; the quest item is Other's.
     AltStable.SetConfigValue("warbandRuleset", "all"); wb.Refresh()
     eq("all rulesets: every visible character", shownIDs(), "101,102")
+    -- #680: Show only this ruleset's characters beats the tab's own "all".
+    AltStableConfig.showRulesetOnly = true; wb.Refresh()
+    eq("  #680 on: the PvE character's wool is out, all rulesets or not", shownIDs(), "101")
+    AltStableConfig.showRulesetOnly = nil; wb.Refresh()
+    eq("  off: back", shownIDs(), "101,102")
     AltStable.SetConfigValue("warbandTab", "other"); wb.Refresh()
     eq("an item no tab claims is in Other", shownIDs(), "301")
 

@@ -1214,6 +1214,20 @@ do
     T.Refresh()
     check("a hidden member is left out and counted", hint():find("1 hidden", 1, true) ~= nil, hint())
     AltStable.SetCharacterHidden("wire-5", false)
+    -- #680: a member on another ruleset, with the switch on: left out, said so.
+    do
+        local realCurrent = AltStable.CurrentRuleset
+        AltStable.CurrentRuleset = function() return "Normal" end
+        AltStableDB["wire-5"].ruleset = "PvP"
+        AltStableConfig.showRulesetOnly = true
+        T.Refresh()
+        eq("#680: a member on another ruleset is left out", seated(), 2)
+        check("  and the hint says so", hint():find("showing 2 of 4 in Camp 1 - 1 without a portrait, 1 on another ruleset", 1, true) ~= nil, hint())
+        AltStableConfig.showRulesetOnly = nil
+        AltStableDB["wire-5"].ruleset = nil
+        AltStable.CurrentRuleset = realCurrent
+        T.Refresh()
+    end
     AltStable.RemoveFromCamp("wire-1"); AltStable.AddToCamp("wire-3", id1)
     -- Pets take no seat (#170): four stand with them as without.
     AltStableConfig.rosterPets = true
@@ -5273,6 +5287,30 @@ do
     h = hint()
     check("a hidden character is out of the count", h:find("20 of 29 characters", 1, true) ~= nil, h)
     check("  and out of the not-shown count", h:find("+5 more not shown", 1, true) ~= nil, h)
+
+    -- #680: another ruleset's character with "Show only this ruleset's
+    -- characters" on is out too, even with Show hidden on.
+    do
+        local realCurrent = AltStable.CurrentRuleset
+        AltStable.CurrentRuleset = function() return "Normal" end
+        AltStableDB["big-29"].ruleset = "PvP"
+        AltStableConfig.showRulesetOnly = true
+        T.Refresh()
+        h = hint()
+        check("#680 on: another ruleset's character is out of the count", h:find("20 of 28 characters", 1, true) ~= nil, h)
+        local heldShow = AltStableConfig.sheetShowHidden
+        AltStableConfig.sheetShowHidden = true
+        local ids = {}
+        for _, c in ipairs(T.AllCharacters(true)) do ids[c.guid] = true end
+        check("  Show hidden brings back the hidden one, not it", ids["big-30"] and not ids["big-29"])
+        AltStableConfig.sheetShowHidden = heldShow
+        AltStableConfig.showRulesetOnly = nil
+        T.Refresh()
+        h = hint()
+        check("  off: back in", h:find("20 of 29 characters", 1, true) ~= nil, h)
+        AltStableDB["big-29"].ruleset = nil
+        AltStable.CurrentRuleset = realCurrent
+    end
 
     -- Fitting everyone, until the tall hint costs a row - and the not-shown
     -- line that THAT adds must be made room for too (#180 review): the cards

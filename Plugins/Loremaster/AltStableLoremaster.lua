@@ -253,7 +253,7 @@ function L.Columns()
     for guid, snap in pairs(db.chars) do
         local c = AltStableDB and AltStableDB[guid]
         if type(snap) == "table" and type(c) == "table" and c.name
-           and not (AltStable.IsCharacterHidden and AltStable.IsCharacterHidden(guid))
+           and not (AltStable.IsCharacterLeftOut and AltStable.IsCharacterLeftOut(guid))
            and (not db.thisChar or guid == me) then
             out[#out + 1] = { guid = guid, name = c.name, class = c.class, snap = snap,
                               level = tonumber(snap.level) or tonumber(c.level) or 0, isMe = guid == me }
@@ -273,7 +273,7 @@ function L.Unscanned()
     for guid, c in pairs(AltStableDB or {}) do
         if type(c) == "table" and c.name and not db.chars[guid]
            and (c.scannedHere or c.provKind == "own-account")
-           and not (AltStable.IsCharacterHidden and AltStable.IsCharacterHidden(guid)) then
+           and not (AltStable.IsCharacterLeftOut and AltStable.IsCharacterLeftOut(guid)) then
             n = n + 1
         end
     end

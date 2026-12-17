@@ -135,6 +135,20 @@ do
     eq("  and worn gear", snap[200] and snap[200].total, 2)
     AltStableConfig.warbandMail = nil
 
+    -- #680: Show only this ruleset's characters leaves Brom (RP) out, as hidden is.
+    local realCurrent = AltStable.CurrentRuleset
+    AltStable.CurrentRuleset = function() return "Normal" end
+    AltStableDB[ALT].ruleset = "RP"
+    AltStableConfig.showRulesetOnly = true
+    snap = S.BuildSnapshot()
+    eq("#680 on: another ruleset's copies are left out", snap[101] and snap[101].total, 2)
+    check("  and its own items with them", snap[102] == nil)
+    AltStableConfig.showRulesetOnly = nil
+    snap = S.BuildSnapshot()
+    eq("  off: back", snap[101] and snap[101].total, 10)
+    AltStableDB[ALT].ruleset = nil
+    AltStable.CurrentRuleset = realCurrent
+
     local held = AltStable.ItemMapsFor
     AltStable.ItemMapsFor = nil
     snap = S.BuildSnapshot()
@@ -425,6 +439,20 @@ do
     wb.Refresh()
     eq("the holder hidden: back to the saved view", wb.focus, nil)
     AltStableConfig.hiddenCharacters[ALT] = nil
+    -- #680: the holder on another ruleset with the switch on, the same.
+    AltStable.ShowSearch("linen"); WoW.flushTimers(); Enter()
+    eq("  on Brom again", wb.focus and wb.focus.guid, ALT)
+    do
+        local realCurrent = AltStable.CurrentRuleset
+        AltStable.CurrentRuleset = function() return "Normal" end
+        AltStableDB[ALT].ruleset = "RP"
+        AltStableConfig.showRulesetOnly = true
+        wb.Refresh()
+        eq("#680: the holder on another ruleset: back to the saved view", wb.focus, nil)
+        AltStableConfig.showRulesetOnly = nil
+        AltStableDB[ALT].ruleset = nil
+        AltStable.CurrentRuleset = realCurrent
+    end
     AltStable.ShowSearch("linen"); WoW.flushTimers(); Enter()
     AltStableWarbandDB[ALT].bags[101] = nil
     AltStableWarbandDB[ALT].bank[101] = nil

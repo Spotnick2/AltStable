@@ -363,15 +363,22 @@ end
 -- out of every number and counted apart, as `others` characters holding
 -- `othersMoney` (known amounts) with `othersUnknown` unreadable. Without one,
 -- the table is the footer's and GetTotals()'s, those fields absent.
+--
+-- "Show only this ruleset's characters" (#680, Config.lua): the grid doesn't
+-- list the other rulesets' characters, so nothing here counts them either; they
+-- are counted in `otherRuleset` alone (0 with the switch off). Not `hidden`,
+-- which is the player's own Hide.
 function AltStable.CharacterTotals(filter)
     local Plain = AltStable.API.PlainNumber
-    local t = { money = 0, unknown = 0, characters = 0, hidden = 0, levels = 0,
+    local t = { money = 0, unknown = 0, characters = 0, hidden = 0, otherRuleset = 0, levels = 0,
                 played = 0, playedUnknown = 0 }
     if filter then t.others, t.othersMoney, t.othersUnknown = 0, 0, 0 end
     for _, char in pairs(type(AltStableDB) == "table" and AltStableDB or {}) do
         if type(char) == "table" and char.name then
             if AltStable.IsCharacterHidden and AltStable.IsCharacterHidden(char.guid) then
                 t.hidden = t.hidden + 1
+            elseif AltStable.IsCharacterOnOtherRuleset and AltStable.IsCharacterOnOtherRuleset(char.guid, char) then
+                t.otherRuleset = t.otherRuleset + 1
             elseif filter and not filter(char) then
                 t.others = t.others + 1
                 local m = Plain(char.money)
@@ -6596,7 +6603,24 @@ function AltStable.AppendItemCounts(tt, total, holders, split, now)
 end
 
 -- The whole block for one set of holders, as the settings ask.
+--
+-- "Show only this ruleset's characters" (#680): another ruleset's holders are
+-- left out before anything is grouped or summed, so neither their lines nor
+-- their count shows. The other options (#403) then sort out the rest. Not in
+-- the Options preview (`db` given): its sample is made up, the player isn't
+-- in it, and it is there to show those options' layouts.
 function AltStable.AppendItemCountsFor(tt, total, holders, playerGuid, db, now)
+    if db == nil and AltStable.ShownRuleset and AltStable.ShownRuleset() then
+        local src = type(AltStableDB) == "table" and AltStableDB or {}
+        local kept, sum = {}, 0
+        for _, h in ipairs(holders or {}) do
+            if not AltStable.IsCharacterOnOtherRuleset(h.guid, src[h.guid] or h) then
+                kept[#kept + 1] = h
+                sum = sum + (h.bags or 0) + (h.bank or 0) + (h.mail or 0) + (h.ah or 0)
+            end
+        end
+        if #kept < #(holders or {}) then holders, total = kept, sum end
+    end
     local split = AltStable.SplitItemHolders(holders, playerGuid, db)
     split.scope = AltStable.TooltipScope()
     AltStable.AppendItemCounts(tt, total, holders, split, now)

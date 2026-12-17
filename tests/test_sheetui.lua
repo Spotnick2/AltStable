@@ -8083,4 +8083,87 @@ do
     GameTooltip.SetText = savedSetText
 end
 
+------------------------------------------------------------
+-- Show only this ruleset's characters (#680)
+------------------------------------------------------------
+-- Off: everyone. On: another ruleset's characters leave the grid and the
+-- footer (and Show hidden doesn't bring them back: they aren't hidden); an
+-- unknown ruleset stays; the played character always stays; the current
+-- ruleset unread leaves everyone in. The Options box saves and repaints.
+do
+    local realCurrent = AltStable.CurrentRuleset
+    local current = "Normal"
+    AltStable.CurrentRuleset = function() return current end
+    local heldGroup, heldFaction = AltStableConfig.sheetGroupByRealm, AltStableConfig.sheetGroupByFaction
+    local heldShow, heldHidden = AltStableConfig.sheetShowHidden, AltStableConfig.hiddenCharacters
+    AltStableConfig.sheetGroupByRealm, AltStableConfig.sheetGroupByFaction = false, false
+    AltStableConfig.sheetShowHidden, AltStableConfig.hiddenCharacters = false, {}
+    AltStableConfig.showRulesetOnly = nil
+    AltStable._test.ForgetSessionSorts()
+    local me = UnitGUID("player")
+    local db = {
+        pve  = { guid = "pve",  name = "Aa", class = "MAGE",  level = 60, ilvl = 60, money = 100 * GOLD,
+                 ruleset = "Normal", lastUpdate = 1 },
+        rp   = { guid = "rp",   name = "Bb", class = "ROGUE", level = 50, ilvl = 20, money = 50 * GOLD,
+                 ruleset = "RP", lastUpdate = 1 },
+        old  = { guid = "old",  name = "Cc", class = "PRIEST", level = 40, ilvl = 40, money = 10 * GOLD,
+                 lastUpdate = 1 },                                    -- no ruleset, no realm: Unknown
+        [me] = { guid = me,     name = "Dd", class = "DRUID", level = 30, ilvl = 30, money = 1 * GOLD,
+                 ruleset = "PvP", lastUpdate = 1 },                   -- the played one, whatever it says
+    }
+    local function names()
+        local t = AltStable._test.DisplayNames()
+        table.sort(t)
+        return table.concat(t, ",")
+    end
+    local foot = build(db)
+    eq("#680 off: everyone is listed", names(), "Aa,Bb,Cc,Dd")
+    check("  the footer counts four", (foot or ""):find("4%s+chars") ~= nil, foot)
+
+    AltStableConfig.showRulesetOnly = true
+    foot = refresh()
+    eq("on: another ruleset's character leaves the grid", names(), "Aa,Cc,Dd")
+    check("  the footer counts three", (foot or ""):find("3%s+chars") ~= nil, foot)
+    check("  its levels are out of the total", (foot or ""):find("130%s+total levels") ~= nil, foot)
+    check("  its gold too", (foot or ""):find("111", 1, true) ~= nil and not (foot or ""):find("161", 1, true), foot)
+    check("  and its item level from the average", (foot or ""):find("43 avg iLvl", 1, true) ~= nil, foot)
+    eq("  it isn't counted as hidden", AltStable.CharacterTotals().hidden, 0)
+    eq("  but apart", AltStable.CharacterTotals().otherRuleset, 1)
+    eq("  the menu still says it isn't hidden", AltStable.IsCharacterHidden("rp"), false)
+
+    AltStableConfig.sheetShowHidden = true
+    refresh()
+    eq("Show hidden doesn't bring it back", names(), "Aa,Cc,Dd")
+    AltStableConfig.sheetShowHidden = false
+
+    current = "Unknown"
+    refresh()
+    eq("the played character's ruleset unread: everyone", names(), "Aa,Bb,Cc,Dd")
+
+    current = "RP"
+    refresh()
+    eq("on RP: the RP one, the unknown one and the played one", names(), "Bb,Cc,Dd")
+    current = "Normal"
+
+    -- The Options box.
+    local box = AltStable._test.OptRulesetOnly
+    check("Options has the ruleset-only box", box ~= nil)
+    if box then
+        eq("  its label", box.label:GetText(), "Show only this ruleset's characters")
+        AltStableConfig.showRulesetOnly = nil
+        check("  never chosen: off", box._getter() == false)
+        box:SetChecked(true); box:GetScript("OnClick")(box)
+        eq("  ticking saves true", AltStableConfig.showRulesetOnly, true)
+        eq("  and repaints the grid", names(), "Aa,Cc,Dd")
+        box:SetChecked(false); box:GetScript("OnClick")(box)
+        eq("  unticking saves false", AltStableConfig.showRulesetOnly, false)
+        eq("  and everyone is back", names(), "Aa,Bb,Cc,Dd")
+    end
+
+    AltStableConfig.showRulesetOnly = nil
+    AltStableConfig.sheetGroupByRealm, AltStableConfig.sheetGroupByFaction = heldGroup, heldFaction
+    AltStableConfig.sheetShowHidden, AltStableConfig.hiddenCharacters = heldShow, heldHidden
+    AltStable.CurrentRuleset = realCurrent
+end
+
 WoW.finish("test_sheetui", passed, failed)
