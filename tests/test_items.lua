@@ -292,8 +292,8 @@ do
 
     -- A send's words: kept up while chat may still echo, gone a moment after.
     local spec = { id = 2589, owner = owner }
-    I.Send(spec, "GUILD")
-    eq("sending: said", I.PopupText(), "Sending Linen Cloth to guild...")
+    I.Send(spec, "PARTY")
+    eq("sending: said", I.PopupText(), "Sending Linen Cloth to party...")
     -- The word's own timer first (STATUS_HOLD < SEND_WAIT), as the clock runs.
     local pending, later = WoW.timers, {}
     WoW.timers = {}
@@ -301,22 +301,22 @@ do
         if e.delay <= I._test.STATUS_HOLD then e.fn() else later[#later + 1] = e end
     end
     for _, e in ipairs(later) do WoW.timers[#WoW.timers + 1] = e end
-    check("  still up while chat may echo", PopUp() and I.PopupText() == "Sending Linen Cloth to guild...")
+    check("  still up while chat may echo", PopUp() and I.PopupText() == "Sending Linen Cloth to party...")
     WoW.flushTimers()
-    eq("no echo in time: said, not closed under it", I.PopupText(), "Chat didn't confirm sending Linen Cloth to guild.")
+    eq("no echo in time: said, not closed under it", I.PopupText(), "Chat didn't confirm sending Linen Cloth to party.")
     WoW.flushTimers()
     check("  then gone", not PopUp())
 
     -- A send's outcome after the player moved on to another item: the name
     -- they're typing stays (Codex review of #585).
-    I.Send({ id = 2589, owner = owner }, "GUILD")
+    I.Send({ id = 2589, owner = owner }, "PARTY")
     local b = { id = 14091, owner = owner }
     I.AskName(b)
     WoW.flushTimers()
     check("a late outcome keeps the other item's name box",
           PopUp() and Pop().mode == "name" and Pop().spec == b and Pop().box:IsShown())
     eq("  the word under the box's own line", I.PopupText(),
-       "Whisper Beaded Robe to: type a name, then Enter.\nChat didn't confirm sending Linen Cloth to guild.")
+       "Whisper Beaded Robe to: type a name, then Enter.\nChat didn't confirm sending Linen Cloth to party.")
     check("  the box keeps the keyboard", Pop().box:HasFocus())
     WoW.flushTimers()
     check("  and stays for the player", PopUp() and Pop().mode == "name")
@@ -348,12 +348,12 @@ do
     check("a window closes only its own popup", PopUp())
     I.CloseFor(window)
     check("  its own, it does", not PopUp())
-    I.Send({ id = 2589, window = window }, "GUILD")
+    I.Send({ id = 2589, window = window }, "PARTY")
     I.Release(other)
     check("  and only its own send stops", I.sending ~= nil)
     I.Release(window)
     check("  its own, it does", I.sending == nil and not PopUp())
-    I.Send({ id = 2589 }, "GUILD")
+    I.Send({ id = 2589 }, "PARTY")
     I.Release(window)
     check("a send no window started goes on", I.sending ~= nil)
     WoW.flushTimers(); WoW.flushTimers()

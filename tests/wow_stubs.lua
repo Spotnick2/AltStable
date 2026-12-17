@@ -1646,6 +1646,12 @@ local function ChatBox()
         local eb = makeFrame("EditBox")
         eb.inserted = {}
         eb.Insert = function(self, text) self.inserted[#self.inserted + 1] = text end
+        -- The chat box's own mixin (ChatFrameEditBox.lua): its chat type, and
+        -- the header redrawn after a change.
+        eb.chatType = "SAY"
+        eb.SetChatType = function(self, t) self.chatType = t end
+        eb.GetChatType = function(self) return self.chatType end
+        eb.UpdateHeader = function(self) self.headerFor = self.chatType end
         WoW.chatBox = eb
     end
     return WoW.chatBox
@@ -1657,7 +1663,26 @@ ChatFrameUtil = {
     end,
     GetActiveWindow = function() return WoW.chatActive end,
     ChooseBoxForSend = function() return ChatBox() end,
-    ActivateChat = function(eb) if not WoW.chatRefuses then WoW.chatActive = eb end end,
+    -- Activating clears the chat focus override, leaving its text (ChatFrameUtil.lua:531).
+    ActivateChat = function(eb)
+        if not WoW.chatRefuses then WoW.chatActive = eb; WoW.chatOverride = nil end
+    end,
+    -- Opens the box with `text` (its OnUpdate puts it in: here at once) and
+    -- returns it, refused or not; with a chat focus override (WoW.chatOverride:
+    -- the Guild & Communities box being typed in), text not a slash command
+    -- goes into it instead, and nothing is returned (ChatFrameUtil.lua:448).
+    OpenChat = function(text)
+        local o = WoW.chatOverride
+        if o and (not text or text:sub(1, 1) ~= "/") then
+            o:SetFocus()
+            if text then o:SetText(text) end
+            return nil
+        end
+        local eb = ChatFrameUtil.ChooseBoxForSend()
+        ChatFrameUtil.ActivateChat(eb)
+        if text then eb:SetText(text) end
+        return eb
+    end,
 }
 -- C_Intl.ToLower folds more than ASCII on the client; ASCII is what the tests
 -- type. strlenutf8 counts characters, not bytes.
