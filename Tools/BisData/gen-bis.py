@@ -21,6 +21,18 @@ involved)") is kept as that text with a leading "~", so the sheet can say it
 without counting it. Several lists of a guide name the same item: its best general
 grade wins, a situational one only when there is no general one.
 
+The pre-raid set (#674), per list where the guide has one (6 guides): its item
+IDs per slot group in the guide's order, and `from`, the level it counts from:
+the median required level of its items that have one. Many quest rewards and
+dungeon drops have no requirement, so no single item can say. A BiS set counts
+from the level cap (#673; Codex on #676). A character wearing no piece of the
+BiS set outside the pre-raid set counts against this one (Bis.lua).
+
+Faction counterparts (Codex on #676), for every list: `alike` pairs the items a
+guide names in one cell with identical stats (the TSV's same_as: Songstone of
+Ironforge and Eye of Orgrimmar), so either fills the place; `side` says whose
+each is, where SIDES below knows, so the sheet suggests the character's own.
+
 The Feral split (owner, 2026-12-15): a druid with points in Thick Hide is a bear.
 The sheet reads that from the talent build string the Roster stores (Blizzard's
 loadout format: a 152-bit header, then one record per node of the class tree in
@@ -29,6 +41,7 @@ the druid tree's node count and the node's position, from the client tables.
 """
 import argparse
 import csv
+import statistics
 import glob
 import os
 import re
@@ -58,6 +71,21 @@ DRUID_SPEC = 1484
 GRADES = ["BiS", "Ranked BiS", "Near BiS", "Pre-BiS", "Budget", "Great", "Good", "Option", "Listed"]
 SLOTS = ["head", "neck", "shoulder", "back", "chest", "wrist", "hands", "waist", "legs", "feet",
          "ring", "trinket", "mainhand", "offhand", "twohand", "ranged"]
+# A BiS set, and a set whose items have no required level at all, count from
+# the level cap.
+MAX_LEVEL = 60
+# Whose each faction counterpart is: the quest or battleground faction that
+# gives it. Every item in a `same_as` pair should be here; a pair without
+# sides still counts either item, and suggests the guide's.
+SIDES = {
+    12543: "Alliance", 12545: "Horde",     # The Princess's Surprise (4363) / The Princess Saved? (4004)
+    7673: "Alliance", 7888: "Horde",       # Talvash's / Jarkal's Enhancing Necklace (quest rewards)
+    19514: "Alliance", 19510: "Horde",     # Protector's / Legionnaire's Band (Arathi Basin)
+    19522: "Alliance", 19518: "Horde",     # Lorekeeper's / Advisor's Ring (Arathi Basin)
+}
+# The tiers of a guide's pre-raid set table (the extractor's set_tier).
+PRERAID_TIER = "Pre-BiS"
+
 # The guides' spec names as the sheet shows them, where the URL slug isn't it.
 LABELS = {"feral-dps": "Feral (cat)", "feral-tank": "Feral (bear)"}
 
@@ -95,9 +123,26 @@ def grade_of(row):
     return GRADES.index(grade), grade
 
 
+def from_level(levels):
+    """The median required level of a set's items that have one (median_low:
+    always one of them), or the level cap when none has one."""
+    levels = [v for v in levels.values() if v > 0]
+    return statistics.median_low(levels) if levels else MAX_LEVEL
+
+
+def required(row):
+    v = row.get("required_level")
+    if v is None:
+        raise DataError("the TSV has no required_level column (rebuild it with the extractor)")
+    if not v.isdigit():
+        raise DataError("required level %r for item %s" % (v, row["item_id"]))
+    return int(v)
+
+
 def build(rows):
-    """{ "class/spec": { "label", "guide", slot: [(item, grade), ...] } }, each slot
-    in grade order, then the guide's order."""
+    """{ "class/spec": { "label", "guide", "slots": { slot: [(item, grade), ...] },
+    "from", "preraid" } }, each slot in grade order, then the guide's order;
+    preraid None or { "from", "slots": { slot: [item, ...] } }."""
     lists = {}
     for i, r in enumerate(rows):
         key = "%s/%s" % (r["class"], r["spec"])
@@ -105,9 +150,16 @@ def build(rows):
             raise DataError("unknown slot %r in %s" % (r["slot"], key))
         if not r["item_id"].isdigit():
             raise DataError("item id %r in %s" % (r["item_id"], key))
-        entry = lists.setdefault(key, {"label": label(r["spec"]), "guide": r["guide"], "slots": {}})
+        entry = lists.setdefault(key, {"label": label(r["spec"]), "guide": r["guide"], "slots": {},
+                                       "pre": {}, "preReq": {}})
         if entry["guide"] != r["guide"]:
             raise DataError("%s comes from two guides" % key)
+        level = required(r)
+        if r["list"] == "overview" and r["tier"] == PRERAID_TIER:
+            ids = entry["pre"].setdefault(r["slot"], [])
+            if int(r["item_id"]) not in ids:
+                ids.append(int(r["item_id"]))
+            entry["preReq"][int(r["item_id"])] = level
         slot = entry["slots"].setdefault(r["slot"], {})
         item = int(r["item_id"])
         rank, grade = grade_of(r)
@@ -120,7 +172,28 @@ def build(rows):
         slots = {}
         for slot, items in entry["slots"].items():
             slots[slot] = [(item, g) for item, (_, _, g) in sorted(items.items(), key=lambda kv: kv[1][:2])]
-        out[key] = {"label": entry["label"], "guide": entry["guide"], "slots": slots}
+        pre = None
+        if entry["pre"]:
+            pre = {"from": from_level(entry["preReq"]), "slots": entry["pre"]}
+        out[key] = {"label": entry["label"], "guide": entry["guide"], "slots": slots, "preraid": pre}
+    return out
+
+
+def alike(rows):
+    """{ item: counterpart } from the TSV's same_as, both ways. An item with two
+    counterparts, or a pair one side of which SIDES knows and the other not (or
+    the same), stops the run."""
+    out = {}
+    for r in rows:
+        for other in (r.get("same_as") or "").split():
+            a, b = int(r["item_id"]), int(other)
+            for x, y in ((a, b), (b, a)):
+                if out.get(x, y) != y:
+                    raise DataError("item %d has two counterparts (%d, %d)" % (x, out[x], y))
+                out[x] = y
+    for a, b in out.items():
+        if (a in SIDES) != (b in SIDES) or (a in SIDES and SIDES[a] == SIDES[b]):
+            raise DataError("counterparts %d and %d need opposite sides in SIDES" % (a, b))
     return out
 
 
@@ -143,20 +216,26 @@ def lua_string(s):
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def render(lists, source, feral):
+def render(lists, source, feral, pairs=None):
     count, position, client_build = feral
+    pairs = pairs or {}
     out = [
         "-- BisData.lua: GENERATED by Tools/BisData/gen-bis.py from %s. Do not edit by hand." % source,
         "-- Best-in-slot lists from Wowhead's Forever class guides (Phase 1), one per guide:",
         "-- per slot group, each item the guide names with its best grade (BiS, Ranked BiS, Near BiS,",
         "-- Pre-BiS, Budget, Great, Good, Option, Listed; \"~text\" when only in a situation). Facts",
         "-- only: the client names the items. The guides will change; so will this file (#16).",
+        "-- `preraid`: the guide's pre-raid set, where it has one, with `from`, the level it counts",
+        "-- from (#673, #674). A BiS set counts from 60.",
         "AltStable.BisData = {",
         "    source = %s," % lua_string(source),
         "    -- Where Thick Hide's record sits in a druid's talent build string (Bis.lua): the",
         "    -- druid's spec ID (the string's header), the tree's node count and the node's",
         "    -- 1-based position, at %s." % client_build,
         "    feral = { spec = %d, nodes = %d, thickHide = %d }," % (DRUID_SPEC, count, position),
+        "    -- Faction counterparts: either fills the place; side says whose each is (#676).",
+        "    alike = { %s }," % ", ".join("[%d] = %d" % (a, pairs[a]) for a in sorted(pairs)),
+        "    side = { %s }," % ", ".join("[%d] = %s" % (a, lua_string(SIDES[a])) for a in sorted(pairs) if a in SIDES),
         "    lists = {",
     ]
     for key in sorted(lists):
@@ -169,6 +248,15 @@ def render(lists, source, feral):
             if items:
                 parts = ", ".join("%d, %s" % (item, lua_string(g)) for item, g in items)
                 out.append("            %s = { %s }," % (slot, parts))
+        pre = entry.get("preraid")
+        if pre:
+            out.append("            preraid = {")
+            out.append("                from = %d," % pre["from"])
+            for slot in SLOTS:
+                ids = pre["slots"].get(slot)
+                if ids:
+                    out.append("                %s = { %s }," % (slot, ", ".join(str(i) for i in ids)))
+            out.append("            },")
         out.append("        },")
     out.append("    },")
     out.append("}")
@@ -184,8 +272,9 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         tsv = args.tsv or newest(os.path.join(BIS_DIR, "forever-bis-*.tsv"))
-        lists = build(read_tsv(tsv))
-        text = render(lists, os.path.basename(tsv), thick_hide(args.client_db))
+        rows = read_tsv(tsv)
+        lists = build(rows)
+        text = render(lists, os.path.basename(tsv), thick_hide(args.client_db), alike(rows))
     except DataError as e:
         print("ERROR: %s - nothing written" % e)
         return 2

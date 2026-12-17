@@ -599,6 +599,11 @@ Open = function(list, inPlace)
 
         if e.title then
             b:EnableMouse(false)
+            -- Gold, set every time: the buttons are pooled, and a title on a
+            -- button last drawn as an entry kept that entry's colour (the BiS
+            -- menu's second title was white, 2026-12-15).
+            local a = AltStable.C.ACCENT
+            b.label:SetTextColor(a[1], a[2], a[3])
         elseif e.disabled then
             b:EnableMouse(true)                    -- still hoverable: the tooltip says why
             b.label:SetTextColor(0.42, 0.42, 0.42)

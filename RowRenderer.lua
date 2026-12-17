@@ -1452,9 +1452,10 @@ function AltStable.RenderRow(row, char, index, columns)
             local itemName = char["gearname_"..slotKey] or ""
             local itemLink = char["gearlink_"..slotKey] or ""
             value = FormatGearIlvl(v, q)
-            -- A green check on an item the character's BiS list calls BiS (#16).
+            -- A green check on an item that fills its slot for the set the
+            -- character counts against: BiS, or pre-raid (#16, #674).
             local bisKey = AltStable.Bis and AltStable.Bis.ListFor(char)
-            if bisKey and AltStable.Bis.Grade(bisKey, slotKey, char["gearid_"..slotKey]) == "BiS" then
+            if bisKey and AltStable.Bis.IsCheck(char, bisKey, slotKey, char["gearid_"..slotKey]) then
                 value = "|TInterface\\RAIDFRAME\\ReadyCheck-Ready:0:0:0:0:64:64:4:60:4:60|t" .. value
             end
             if row.gearTips[i] then

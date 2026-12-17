@@ -58,7 +58,7 @@ Lua files at the repo root, loaded in the order listed in `AltStable.toc` (order
 `Libs/` (LibStub, CallbackHandler-1.0, LibDataBroker-1.1, LibDeflate, ChatThrottleLib) →
 `Compat.lua` → `Glass.lua` → `Theme.lua` → `Skin.lua` → `Prompt.lua` → `Core.lua` →
 `Scanner.lua` → `Reputations.lua` → `Config.lua` → `Toasts.lua` → `Columns.lua` →
-`Cooldowns.lua` → `RowRenderer.lua` → `CharacterMenu.lua` → `ItemActions.lua` → `Appearance.lua` → `SheetUI.lua` → `Capture.lua` → `AutoCapture.lua` → `GoldTooltip.lua` → `PublicAPI.lua` → `Broker.lua` → `Export.lua` → `Search.lua` → `Releases.lua` → `WhatsNew.lua`.
+`Cooldowns.lua` → `BisData.lua` → `Bis.lua` → `RowRenderer.lua` → `CharacterMenu.lua` → `ItemActions.lua` → `Appearance.lua` → `SheetUI.lua` → `Capture.lua` → `AutoCapture.lua` → `GoldTooltip.lua` → `PublicAPI.lua` → `Broker.lua` → `Export.lua` → `Search.lua` → `Releases.lua` → `WhatsNew.lua`.
 
 `ItemActions.lua` (`AltStable.Items`, #584) is every item's hover, clicks, menu and link popup.
 A view that shows an item hands it a spec (`{ link, itemString, id, unit, slot }`) and uses
@@ -98,8 +98,17 @@ gold text from `CharacterTotals`, the gold tooltip's lines, the minimap button's
 - `docs/` — the porting guide, the measured API notes, and `docs/WORKFLOW.md` (issue → branch →
   PR → Codex review → merge).
 
-The in-repo plugins are Warband, Instances (Raids), Roster and Professions (#14). There is no
-`BisData.lua` — it exists upstream in AltTracker but has not been ported.
+The in-repo plugins are Warband, Instances (Raids), Roster and Professions (#14).
+
+Best in slot (#16) is `Bis.lua` over `BisData.lua`, which `Tools/BisData/gen-bis.py` generates
+from the reference TSV in `References\Forever\bis\` (Wowhead's Forever class guides, saved by
+hand). Per guide: each item's grade and, for the 6 guides that have one, the pre-raid set
+(`preraid`, #674) with the level it counts from (the median required level of its items, #673); a
+BiS set counts from 60. A character counts against the pre-raid set until it wears a piece of the
+BiS set that isn't also in it. `alike`/`side` pair faction counterparts (identical stats, one
+cell of a guide: Songstone of Ironforge / Eye of Orgrimmar): either fills the place, and the
+suggestion is the character's faction's. The list and the set
+chosen in the character menu are per client (`AltStableConfig.bisList`, `bisTarget`), not synced.
 
 ## Build & validate
 

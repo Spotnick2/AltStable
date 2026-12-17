@@ -30,14 +30,16 @@ def raises(fn):
 
 
 COLUMNS = ["class", "spec", "phase", "list", "slot", "guide_slot", "rank", "tier", "situational",
-           "item_id", "item", "item_level", "source", "guide"]
+           "item_id", "item", "item_level", "source", "guide", "required_level", "same_as"]
 G = "https://www.wowhead.com/forever/guide/classes/mage/frost/bis-gear"
 
 
-def row(item, tier, slot="head", rank=None, situational="", spec_="frost", guide=G, cls="mage"):
-    return {"class": cls, "spec": spec_, "phase": "1", "list": "ranked", "slot": slot, "guide_slot": "",
+def row(item, tier, slot="head", rank=None, situational="", spec_="frost", guide=G, cls="mage", req=60,
+        lst="ranked", same=""):
+    return {"class": cls, "spec": spec_, "phase": "1", "list": lst, "slot": slot, "guide_slot": "",
             "rank": rank if rank is not None else tier, "tier": tier, "situational": situational,
-            "item_id": str(item), "item": "x", "item_level": "", "source": "", "guide": guide}
+            "item_id": str(item), "item": "x", "item_level": "", "source": "", "guide": guide,
+            "required_level": str(req), "same_as": same}
 
 
 rows = [
@@ -62,6 +64,49 @@ order = gen.build([row(1, "Budget"), row(2, "Pre-BiS"), row(3, "Ranked BiS"), ro
 check("the set grades between BiS and Great",
       [i for i, _ in order["mage/frost"]["slots"]["head"]] == [5, 3, 6, 2, 1, 4], order["mage/frost"]["slots"]["head"])
 check("an unknown slot stops it", raises(lambda: gen.build([row(1, "BiS", slot="tabard")])))
+
+# From which level (#673): a pre-raid set's median required level, of its items
+# that have one. A BiS set has none: it counts from 60 (Codex on #676).
+lv = gen.build([row(1, "BiS", req=55), row(2, "BiS", req=56, slot="neck")])
+check("a BiS set has no level of its own", "from" not in lv["mage/frost"], lv["mage/frost"].keys())
+check("  no requirement left out, none at all is the cap",
+      gen.from_level({1: 0, 2: 56, 3: 58}) == 56 and gen.from_level({}) == 60 and gen.from_level({1: 0}) == 60)
+check("  an even count takes the lower middle", gen.from_level({1: 55, 2: 57}) == 55)
+check("a TSV without required levels stops it",
+      raises(lambda: gen.build([{k: v for k, v in row(1, "BiS").items() if k != "required_level"}])))
+check("a bad required level stops it", raises(lambda: gen.build([row(1, "BiS", req="x")])))
+
+# The pre-raid set (#674): the set table's Pre-BiS rows, not a ranking's.
+pre = gen.build([row(1, "BiS", lst="overview"), row(2, "Pre-BiS", lst="overview", req=55),
+                 row(3, "Pre-BiS", lst="overview", slot="ring", req=57),
+                 row(4, "Pre-BiS", lst="overview", slot="ring", req=58),
+                 row(5, "Pre-BiS", lst="ranked", slot="neck", req=40),
+                 row(2, "Pre-BiS", lst="overview", req=55)])
+pr = pre["mage/frost"]["preraid"]
+check("the pre-raid set by slot, in the guide's order, once each",
+      pr and pr["slots"] == {"head": [2], "ring": [3, 4]}, pr)
+check("  its own level", pr["from"] == 57, pr)
+check("  a ranking's Pre-BiS isn't the set", "neck" not in pr["slots"])
+# Faction counterparts (Codex on #676): same_as, both ways, with SIDES.
+pairs = gen.alike([row(12543, "Pre-BiS", same="12545"), row(1, "BiS")])
+check("a counterpart both ways", pairs == {12543: 12545, 12545: 12543}, pairs)
+check("an item with two counterparts stops it",
+      raises(lambda: gen.alike([row(12543, "BiS", same="12545"), row(12543, "BiS", same="7888")])))
+check("a pair with one side unknown stops it", raises(lambda: gen.alike([row(12543, "BiS", same="999")])))
+check("a pair on one side stops it", raises(lambda: gen.alike([row(12543, "BiS", same="7673")])))
+check("a pair neither side knows is fine", gen.alike([row(998, "BiS", same="999")]) == {998: 999, 999: 998})
+atext = gen.render(lists, "t.tsv", (52, 34, "1.60.1.71427"), {12543: 12545, 12545: 12543, 998: 999, 999: 998})
+check("rendered: the pairs and the sides it knows",
+      "    alike = { [998] = 999, [999] = 998, [12543] = 12545, [12545] = 12543 }," in atext
+      and '    side = { [12543] = "Alliance", [12545] = "Horde" },' in atext, atext[:900])
+check("every SIDES item has an opposite partner in it",
+      all(any(SIDES_b != s_ for b, SIDES_b in gen.SIDES.items() if b != a) for a, s_ in gen.SIDES.items()))
+
+check("no set table: no pre-raid set", gen.build([row(1, "BiS"), row(2, "Pre-BiS")])["mage/frost"]["preraid"] is None)
+ptext = gen.render(pre, "t.tsv", (52, 34, "1.60.1.71427"))
+check("rendered: the set and its level", not any(l.startswith("            from = ") for l in ptext.splitlines())
+      and "            preraid = {" in ptext
+      and "                from = 57," in ptext and "                ring = { 3, 4 }," in ptext, ptext)
 check("a bad item id stops it", raises(lambda: gen.build([row("x1", "BiS")])))
 check("one list from two guides stops it", raises(lambda: gen.build([row(1, "BiS"), row(2, "BiS", guide=G + "-2")])))
 
