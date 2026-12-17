@@ -718,12 +718,12 @@ do
     RightClick()
     check("in a guild and a group: guild and party open", not Entry("GUILD").disabled and not Entry("PARTY").disabled)
     check("  raid still greyed", Entry("RAID").disabled)
-    menu.pick("GUILD")
-    eq("Send to guild: the link goes out", LastSent() and LastSent().text, "|Hitem:101|h[Linen Cloth]|h")
-    eq("  to the guild", LastSent() and LastSent().chatType, "GUILD")
+    menu.pick("PARTY")
+    eq("Send to party: the link goes out", LastSent() and LastSent().text, "|Hitem:101|h[Linen Cloth]|h")
+    eq("  to the party", LastSent() and LastSent().chatType, "PARTY")
     -- Not "sent" until chat echoes it: SendChatMessage returns nothing
     -- (Codex review of #561).
-    eq("  said as sending", Said(), "Sending Linen Cloth to guild...")
+    eq("  said as sending", Said(), "Sending Linen Cloth to party...")
     check("  in the popup, words only", PopUp() and Pop().mode == "status" and not Pop().box:IsShown())
     check("  no chat box needed", WoW.chatBox == nil)
     -- A chat event as the client sends it (CHAT_MSG_*): the text, the other
@@ -732,31 +732,66 @@ do
         local ev = Items.events
         ev:GetScript("OnEvent")(ev, event, text, who, "", "", who, "", 0, 0, "", 0, 1, guid)
     end
-    Echo("CHAT_MSG_GUILD", "|cffffffff|Hitem:102::::|h[Wool Cloth]|h|r", "Kaleid", ME)
-    eq("another item's echo: still sending", Said(), "Sending Linen Cloth to guild...")
+    Echo("CHAT_MSG_PARTY", "|cffffffff|Hitem:102::::|h[Wool Cloth]|h|r", "Kaleid", ME)
+    eq("another item's echo: still sending", Said(), "Sending Linen Cloth to party...")
     -- Someone else linking the same item isn't our send (Codex review of #561).
-    Echo("CHAT_MSG_GUILD", "mine too |Hitem:101::::|h[Linen Cloth]|h", "Brom", ALT)
-    eq("a guildmate linking the same item: still sending", Said(), "Sending Linen Cloth to guild...")
-    Echo("CHAT_MSG_GUILD", "|Hitem:101::::|h[Linen Cloth]|h", "Kaleid", nil)
-    eq("  no sender to tell by: still sending", Said(), "Sending Linen Cloth to guild...")
-    Echo("CHAT_MSG_GUILD", "look |cffffffff|Hitem:101::::|h[Linen Cloth]|h|r", "Kaleid", ME)
-    eq("its echo, said by this character: sent", Said(), "Sent to guild: Linen Cloth.")
+    Echo("CHAT_MSG_PARTY", "mine too |Hitem:101::::|h[Linen Cloth]|h", "Brom", ALT)
+    eq("a party member linking the same item: still sending", Said(), "Sending Linen Cloth to party...")
+    Echo("CHAT_MSG_PARTY", "|Hitem:101::::|h[Linen Cloth]|h", "Kaleid", nil)
+    eq("  no sender to tell by: still sending", Said(), "Sending Linen Cloth to party...")
+    Echo("CHAT_MSG_PARTY", "look |cffffffff|Hitem:101::::|h[Linen Cloth]|h|r", "Kaleid", ME)
+    eq("its echo, said by this character: sent", Said(), "Sent to party: Linen Cloth.")
     AltStable.NotifyItemDataChanged()
-    eq("  still said after a refresh of the data", Said(), "Sent to guild: Linen Cloth.")
-    Echo("CHAT_MSG_GUILD", "|Hitem:101|h[Linen Cloth]|h", "Kaleid", ME)
-    eq("  heard once", Said(), "Sent to guild: Linen Cloth.")
+    eq("  still said after a refresh of the data", Said(), "Sent to party: Linen Cloth.")
+    Echo("CHAT_MSG_PARTY", "|Hitem:101|h[Linen Cloth]|h", "Kaleid", ME)
+    eq("  heard once", Said(), "Sent to party: Linen Cloth.")
     WoW.flushTimers()
     check("  the word goes a moment later", not PopUp())
-    RightClick(); menu.pick("GUILD")
+    RightClick(); menu.pick("PARTY")
     WoW.flushTimers()
-    eq("no echo in time: said", Said(), "Chat didn't confirm sending Linen Cloth to guild.")
-    RightClick(); menu.pick("GUILD")
+    eq("no echo in time: said", Said(), "Chat didn't confirm sending Linen Cloth to party.")
+    RightClick(); menu.pick("PARTY")
     local realSecret = rawget(_G, "issecretvalue")
     rawset(_G, "issecretvalue", function() return true end)
-    Echo("CHAT_MSG_GUILD", "|Hitem:101|h[Linen Cloth]|h", "Kaleid", ME)
+    Echo("CHAT_MSG_PARTY", "|Hitem:101|h[Linen Cloth]|h", "Kaleid", ME)
     rawset(_G, "issecretvalue", realSecret)
-    eq("a secret echo isn't compared", Said(), "Sending Linen Cloth to guild...")
+    eq("a secret echo isn't compared", Said(), "Sending Linen Cloth to party...")
     WoW.flushTimers()
+    -- Guild (#677): the game blocks an addon's GUILD send from a click when the
+    -- guild chat is linked to Discord (WoWUIBugs#904). The link goes into the
+    -- chat box set to Guild; the player's Enter sends it.
+    local before = #WoW.chatSent
+    menu.pick("GUILD")
+    eq("Send to guild: nothing sent by the addon", #WoW.chatSent, before)
+    local eb = WoW.chatBox
+    check("  the chat box opens", eb ~= nil and WoW.chatActive == eb)
+    eq("  with the link", eb and eb:GetText(), "|Hitem:101|h[Linen Cloth]|h")
+    eq("  set to Guild", eb and eb:GetChatType(), "GUILD")
+    eq("  its header redrawn for it", eb and eb.headerFor, "GUILD")
+    eq("  and says to press Enter", Said(), "In the chat box: press Enter to send Linen Cloth to guild.")
+    check("  no send waiting on an echo", Items.sending == nil)
+    eb:SetText("half a sentence")
+    RightClick(); menu.pick("GUILD")
+    eq("a message being typed is kept", eb:GetText(), "half a sentence")
+    eq("  and its type", eb:GetChatType(), "GUILD")
+    eq("  said why", Said(), "Send or clear your chat message first.")
+    eb:SetText("   "); eb:SetChatType("SAY")
+    RightClick(); menu.pick("GUILD")
+    eq("blanks only: replaced", eb:GetText(), "|Hitem:101|h[Linen Cloth]|h")
+    eq("  set to Guild", eb:GetChatType(), "GUILD")
+    WoW.chatActive, WoW.chatRefuses = nil, true
+    RightClick(); menu.pick("GUILD")
+    eq("a chat box that won't open: said", Said(), "Chat isn't available.")
+    WoW.chatRefuses = nil
+    local hide = AltStable.IsGameUIHidden
+    AltStable.IsGameUIHidden = function() return true end
+    RightClick(); menu.pick("GUILD")
+    check("presentation mode: the link to copy", PopUp() and Pop().mode == "copy")
+    eq("  nothing sent", #WoW.chatSent, before)
+    AltStable.IsGameUIHidden = hide
+    Items.Close()
+    WoW.chatActive, WoW.chatBox = nil, nil
+
     RightClick(); menu.pick("PARTY")
     eq("Send to party", LastSent() and LastSent().chatType, "PARTY")
     WoW.inRaid = true
@@ -823,10 +858,10 @@ do
     Echo("CHAT_MSG_SYSTEM", "No player named 'nobody here' is currently playing.")
     eq("not online: said", Said(), "No player named Nobody Here is playing.")
     check("  and no longer listening", not Listening("CHAT_MSG_WHISPER_INFORM") and not Listening("CHAT_MSG_SYSTEM"))
-    RightClick(); menu.pick("GUILD")
-    check("a guild send listens for its echo only", Listening("CHAT_MSG_GUILD") and not Listening("CHAT_MSG_SYSTEM"))
+    RightClick(); menu.pick("PARTY")
+    check("a party send listens for its echo only", Listening("CHAT_MSG_PARTY") and not Listening("CHAT_MSG_SYSTEM"))
     Echo("CHAT_MSG_SYSTEM", "No player named 'Nobody Here' is currently playing.")
-    eq("a guild send hears no whisper error", Said(), "Sending Linen Cloth to guild...")
+    eq("a party send hears no whisper error", Said(), "Sending Linen Cloth to party...")
     WoW.flushTimers()
     sent = #WoW.chatSent
     RightClick(); menu.pick("whisper")
@@ -879,7 +914,7 @@ do
 
     -- Chat locked down: said, nothing sent.
     WoW.chatLockdown = true
-    RightClick(); menu.pick("GUILD")
+    RightClick(); menu.pick("PARTY")
     eq("chat locked down: nothing sent", #WoW.chatSent, sent)
     eq("  and said", Said(), "Chat can't be sent right now.")
     WoW.chatLockdown = nil
@@ -936,8 +971,8 @@ do
     eq("  its menu over it", root and root:GetFrameStrata(), "FULLSCREEN_DIALOG")
     check("presentation mode: Link in chat greyed", Entry("link").disabled)
     eq("  and why", Entry("link").why, "Chat is hidden in presentation mode: copy it instead.")
-    menu.pick("GUILD")
-    eq("  Send to guild still goes", LastSent() and LastSent().chatType, "GUILD")
+    menu.pick("PARTY")
+    eq("  Send to party still goes", LastSent() and LastSent().chatType, "PARTY")
     eq("  (one more sent)", #WoW.chatSent, sent + 1)
     eq("  the popup above the hidden UI", Pop():GetParent(), nil)
     eq("    and the menus", Pop():GetFrameStrata(), "FULLSCREEN_DIALOG")

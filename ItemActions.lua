@@ -321,6 +321,13 @@ end
 -- with a system message in chat, which presentation mode hides (Codex review
 -- of #561). So "Sending...", then "Sent" when chat echoes the link back, or
 -- what went wrong; nothing heard in SEND_WAIT seconds is said too.
+--
+-- Guild is the exception (#677): the game blocks an addon's GUILD send that
+-- isn't from a key press when the guild chat is linked to Discord, a mouse
+-- click included, and pcall can't tell (Stanzilla/WoWUIBugs#904, closed as not
+-- planned). So the link goes into the chat box set to Guild, as Blizzard's own
+-- chat menu opens one (ChatFrameMenuButton.lua, SetChatTypeAttribute), and the
+-- player's Enter sends it.
 ------------------------------------------------------------
 
 I.SENT_TO = { GUILD = "guild", PARTY = "party", RAID = "raid" }
@@ -391,8 +398,36 @@ function I.OnChatEvent(event, text, who, ...)
 end
 events:SetScript("OnEvent", function(_, event, ...) I.OnChatEvent(event, ...) end)
 
+I.DRAFTED = { GUILD = true }
+
+-- The link in a chat box of `chatType`, for the player's Enter. A draft
+-- already being typed is never replaced: the player sends or clears it first.
+-- Presentation mode hides chat: the link to copy, as "Link in chat" does.
+function I.Draft(spec, chatType)
+    if not spec then return false end
+    if AltStable.IsGameUIHidden and AltStable.IsGameUIHidden() then return I.Copy(spec) end
+    local link = LinkOf(spec)
+    if not link then return false end
+    local open = ChatFrameUtil.GetActiveWindow()
+    if open and (open:GetText() or ""):find("%S") then
+        I.Say(spec, "Send or clear your chat message first.")
+        return false
+    end
+    local eb = ChatFrameUtil.OpenChat(link)
+    if not eb or ChatFrameUtil.GetActiveWindow() ~= eb then
+        I.Say(spec, "Chat isn't available.")
+        return false
+    end
+    eb:SetChatType(chatType)
+    eb:UpdateHeader()
+    I.Say(spec, "In the chat box: press Enter to send " .. I.NameOf(spec) .. " to "
+          .. (I.SENT_TO[chatType] or chatType) .. ".")
+    return true
+end
+
 function I.Send(spec, chatType, target)
     if not spec then return false end
+    if I.DRAFTED[chatType] and not target then return I.Draft(spec, chatType) end
     if C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then
         I.Say(spec, "Chat can't be sent right now.")
         return false

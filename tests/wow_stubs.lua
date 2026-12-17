@@ -1646,6 +1646,12 @@ local function ChatBox()
         local eb = makeFrame("EditBox")
         eb.inserted = {}
         eb.Insert = function(self, text) self.inserted[#self.inserted + 1] = text end
+        -- The chat box's own mixin (ChatFrameEditBox.lua): its chat type, and
+        -- the header redrawn after a change.
+        eb.chatType = "SAY"
+        eb.SetChatType = function(self, t) self.chatType = t end
+        eb.GetChatType = function(self) return self.chatType end
+        eb.UpdateHeader = function(self) self.headerFor = self.chatType end
         WoW.chatBox = eb
     end
     return WoW.chatBox
@@ -1658,6 +1664,14 @@ ChatFrameUtil = {
     GetActiveWindow = function() return WoW.chatActive end,
     ChooseBoxForSend = function() return ChatBox() end,
     ActivateChat = function(eb) if not WoW.chatRefuses then WoW.chatActive = eb end end,
+    -- Opens the box with `text` (its OnUpdate puts it in: here at once) and
+    -- returns it, refused or not (ChatFrameUtil.lua:448).
+    OpenChat = function(text)
+        local eb = ChatFrameUtil.ChooseBoxForSend()
+        ChatFrameUtil.ActivateChat(eb)
+        if text then eb:SetText(text) end
+        return eb
+    end,
 }
 -- C_Intl.ToLower folds more than ASCII on the client; ASCII is what the tests
 -- type. strlenutf8 counts characters, not bytes.
