@@ -78,7 +78,17 @@ function L.Items()
             for pos = 1, CampSize() do
                 local guid = camp.members[pos]
                 local char = guid and store[guid]
-                if guid and type(char) == "table" then
+                local away = guid and type(char) == "table" and AltStable.IsCharacterOnOtherRuleset
+                             and AltStable.IsCharacterOnOtherRuleset(guid, char)
+                if away then
+                    -- Another ruleset's character with the switch on (#680):
+                    -- the seat shows as taken, nothing about who. Not found
+                    -- by a search, not dragged, not dropped on (Codex review
+                    -- of #682).
+                    if not searching then
+                        items[#items + 1] = { kind = "slot", camp = camp, pos = pos, away = true }
+                    end
+                elseif guid and type(char) == "table" then
                     if Matches(char) then
                         items[#items + 1] = { kind = "slot", camp = camp, pos = pos, guid = guid, char = char }
                     end
@@ -102,9 +112,9 @@ end
 -- Everyone in no camp, in the order the player dragged them into (#170, as on
 -- retail); anyone the saved order does not name follows, in the usual order
 -- (favourites, then level).
-function L.Campless()
+function L.Campless(everyRuleset)
     local out = {}
-    for _, char in ipairs(Roster.AllCharacters and Roster.AllCharacters(false) or {}) do
+    for _, char in ipairs(Roster.AllCharacters and Roster.AllCharacters(false, everyRuleset) or {}) do
         if not AltStable.CampOf(char.guid) then out[#out + 1] = char end
     end
     local rank = {}
@@ -123,8 +133,10 @@ end
 -- `guid` placed among the campless just before `before` (nil: at the end), and
 -- the whole order saved.
 local function PlaceInList(guid, before)
+    -- Every ruleset's: the order saved keeps the characters the switch
+    -- leaves out where they were (#680).
     local seq = {}
-    for _, c in ipairs(L.Campless()) do
+    for _, c in ipairs(L.Campless(true)) do
         if c.guid ~= guid then seq[#seq + 1] = c.guid end
     end
     local at = #seq + 1
@@ -142,7 +154,7 @@ end
 -- fromCamp, fromPos } or { kind = "camp", id }; `target` is a row item, or
 -- { kind = "out" } for the list's empty space. Returns whether anything moved.
 function L.Drop(drag, target)
-    if not (drag and target) then return false end
+    if not (drag and target) or target.away then return false end
     local done = false
     if drag.kind == "camp" then
         if target.kind == "header" and target.camp.id ~= drag.id then
@@ -779,6 +791,14 @@ local function Paint(r, it, shownCamp)
         local badge = L.RulesetBadge(c)
         r.ruleset:SetText(badge)
         r.ruleset:SetShown(badge ~= "")
+    elseif it.away then
+        -- Taken by another ruleset's character (#680): nothing about who.
+        r:SetHeight(CHAR_H)
+        r.bg:SetColorTexture(0.05, 0.05, 0.06, 0.8)
+        r.text:SetPoint("LEFT", 8, 0)
+        r.text:SetFontObject(GameFontDisableSmall)
+        r.text:SetText("Taken on another ruleset")
+        r.text:SetTextColor(0.45, 0.45, 0.45)
     else
         -- An empty seat.
         r:SetHeight(CHAR_H)

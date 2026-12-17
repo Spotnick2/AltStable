@@ -555,7 +555,7 @@ end
 -- could be cut before the scene ever saw it, purely for sorting late
 -- alphabetically, and a roster whose portraits all sat past the cap produced an
 -- empty camp.
-local function AllCharacters(includeHidden)
+local function AllCharacters(includeHidden, everyRuleset)
     local out = {}
     for _, c in next, CharacterStore() do
         if type(c) == "table" and c.name then
@@ -572,9 +572,12 @@ local function AllCharacters(includeHidden)
             --
             -- Another ruleset's character with "Show only this ruleset's
             -- characters" on (#680) is out of both: it isn't hidden, so Show
-            -- hidden doesn't bring it back.
+            -- hidden doesn't bring it back. `everyRuleset`: the switch only
+            -- filters what is drawn, never what is saved (the camps' seeding,
+            -- the list's order: Codex review of #682).
             local hidden = AltStable.IsCharacterHidden and AltStable.IsCharacterHidden(c.guid)
-            local away = AltStable.IsCharacterOnOtherRuleset and AltStable.IsCharacterOnOtherRuleset(c.guid, c)
+            local away = not everyRuleset and AltStable.IsCharacterOnOtherRuleset
+                         and AltStable.IsCharacterOnOtherRuleset(c.guid, c)
             if not away and (not hidden or includeHidden) then
                 out[#out + 1] = c
             end
@@ -1237,7 +1240,9 @@ end
 -- even an empty list, after they delete the last one.
 local function EnsureCamps()
     if not (AltStable.CampsSetUp and AltStable.SeedCamp) then return end
-    local chars = AllCharacters(false)
+    -- Every ruleset's: what the camp holds doesn't change with the switch
+    -- (#680; Codex review of #682), only who stands at the fire (CampCast).
+    local chars = AllCharacters(false, true)
     if not AltStable.CampsSetUp() then
         if #chars == 0 then return end
         AltStable.SeedCamp(SeedMembers(chars, CutoutFor), AltStableConfig and AltStableConfig.rosterScene)
