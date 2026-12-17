@@ -70,6 +70,22 @@ C_AuctionHouse = rawget(_G, "C_AuctionHouse") or {}
 C_AuctionHouse.HasFullOwnedAuctionResults = function() return full end
 C_AuctionHouse.GetOwnedAuctions = function() return owned end
 C_AuctionHouse.QueryOwnedAuctions = function(sorts) queries[#queries + 1] = sorts end
+-- Other requests, as an auction addon or Blizzard's window sends them (#679).
+local throttleReady = true
+C_AuctionHouse.PostItem = function() end
+C_AuctionHouse.SendSellSearchQuery = function() end
+C_AuctionHouse.IsThrottledMessageSystemReady = function() return throttleReady end
+local clock = 100
+GetTime = function() return clock end
+-- Who called a request: the stack the hooks read. Nothing readable counts
+-- as an addon.
+local stack = "[C]: ?"
+debugstack = function() return stack end
+local BLIZZARD = "[Interface/AddOns/AltStableWarband/AltStableWarband.lua]:990\n"
+    .. "[Interface/AddOns/Blizzard_AuctionHouseUI/Blizzard_AuctionHouseSellFrame.lua]:600"
+local TSM = "[Interface/AddOns/AltStableWarband/AltStableWarband.lua]:990\n"
+    .. "[Interface/AddOns/TradeSkillMaster/LibTSMWoW/Source/API/AuctionHouseWrapper.lua]:731"
+local OURS = "[Interface/AddOns/AltStableWarband/AltStableWarband.lua]:990\n[C]: ?"
 Enum.AuctionStatus = Enum.AuctionStatus or { Active = 0, Sold = 1 }
 Enum.AuctionHouseSortOrder = Enum.AuctionHouseSortOrder or { Price = 0, Name = 1 }
 local function row(id, item, n, left, status, link)
@@ -145,12 +161,178 @@ eq("  so does a row without its item", entry(1001).n, 2)
 eq("  neither recorded", mine().ahStamp, before)
 owned[1] = row(1001, CLOTH, 2, 7100)
 
--- Posting: Blizzard's window doesn't ask again, so this does, once.
+-- Posting: Blizzard's window doesn't ask again, so this does, once, when
+-- the auction house has gone quiet (#679): a request between an auction
+-- addon's posts made them fail.
 WoW.fire("AUCTION_HOUSE_AUCTION_CREATED", 1003)
 WoW.fire("AUCTION_HOUSE_AUCTION_CREATED", 1004)
-eq("a post asks after a moment", #queries, 1)
+eq("a post asks nothing at once", #queries, 1)
+local waits = 0
+for _, t in ipairs(WoW.timers) do if t.delay == 10 then waits = waits + 1 end end
+eq("  one timer for a multisell's posts, waiting the 10 s of quiet", waits, 1)
+clock = clock + 9
 WoW.flushTimers()
-eq("  once for a multisell's posts", #queries, 2)
+eq("  nothing asked before 10 s of quiet", #queries, 1)
+clock = clock + 1
+WoW.flushTimers()
+eq("  asked once, after 10 s with no request", #queries, 2)
+WoW.flushTimers()
+eq("  and only once", #queries, 2)
+
+-- Anyone's request in the meantime starts the quiet again.
+WoW.fire("AUCTION_HOUSE_AUCTION_CREATED", 1005)
+clock = clock + 6
+C_AuctionHouse.SendSellSearchQuery()
+clock = clock + 6
+WoW.flushTimers()
+eq("an addon's search 6 s after a post: still waiting", #queries, 2)
+clock = clock + 3
+WoW.flushTimers()
+eq("  not before 10 s after the search", #queries, 2)
+clock = clock + 1
+WoW.flushTimers()
+eq("  then asked", #queries, 3)
+
+-- An addon's own post (the hooked call, before its event) counts too.
+WoW.fire("AUCTION_HOUSE_AUCTION_CREATED", 1006)
+clock = clock + 8
+C_AuctionHouse.PostItem()
+clock = clock + 2
+WoW.flushTimers()
+eq("a post through the API resets the quiet", #queries, 3)
+clock = clock + 8
+WoW.flushTimers()
+eq("  asked 10 s after it", #queries, 4)
+
+-- The throttle not ready: wait for it.
+WoW.fire("AUCTION_HOUSE_AUCTION_CREATED", 1007)
+throttleReady = false
+clock = clock + 10
+WoW.flushTimers()
+eq("quiet, but the throttle isn't ready: nothing asked", #queries, 4)
+throttleReady = true
+clock = clock + 1
+WoW.flushTimers()
+eq("  asked once it is", #queries, 5)
+
+-- Someone else asks (TSM, when its post run ends) and the complete list
+-- holds the posted auctions: ours isn't sent.
+local listed = owned
+WoW.fire("AUCTION_HOUSE_AUCTION_CREATED", 1008)
+WoW.fire("AUCTION_HOUSE_AUCTION_CREATED", 1010)
+clock = clock + 2
+C_AuctionHouse.QueryOwnedAuctions({})
+owned = { listed[1], listed[2], row(1008, OTHER, 1, 7190) }
+update()
+clock = clock + 20
+WoW.flushTimers()
+eq("a list holding one of two posts: ours still goes", #queries, 7)
+WoW.fire("AUCTION_HOUSE_AUCTION_CREATED", 1012)
+clock = clock + 2
+C_AuctionHouse.QueryOwnedAuctions({})
+owned = { listed[1], listed[2], row(1012, OTHER, 1, 7190) }
+update()
+clock = clock + 20
+WoW.flushTimers()
+WoW.flushTimers()
+eq("a list holding the post: ours is dropped", #queries, 8)
+
+-- An older answer (no request ID on Forever) lacking the post: still owed,
+-- whatever query came after it (Codex review of #681).
+WoW.fire("AUCTION_HOUSE_AUCTION_CREATED", 1014)
+C_AuctionHouse.QueryOwnedAuctions({})
+owned = { listed[1], listed[2] }
+update()
+clock = clock + 10
+WoW.flushTimers()
+eq("a complete list without the post: ours still goes", #queries, 10)
+owned = listed
+update()
+
+-- An event without a usable ID: owed until we ask.
+WoW.fire("AUCTION_HOUSE_AUCTION_CREATED", 0)
+update()
+clock = clock + 10
+WoW.flushTimers()
+eq("a post without an ID: no list confirms it, ours goes", #queries, 11)
+
+-- The post itself counts, even when no hooked request came before it.
+clock = clock + 60
+WoW.fire("AUCTION_HOUSE_AUCTION_CREATED", 1011)
+clock = clock + 5
+WoW.flushTimers()
+eq("a post a minute after the last request: still 10 s of quiet", #queries, 11)
+clock = clock + 5
+WoW.flushTimers()
+eq("  then asked", #queries, 12)
+
+-- Posting with Blizzard's window alone: the short wait, as before #679, so
+-- a player who posts and walks off is counted (Codex review of #681).
+WoW.fire("AUCTION_HOUSE_CLOSED")
+stack = OURS
+WoW.fire("AUCTION_HOUSE_SHOW")                  -- our own query: not an addon's
+eq("a new visit asks once", #queries, 13)
+stack = BLIZZARD
+C_AuctionHouse.SendSellSearchQuery()
+C_AuctionHouse.PostItem()
+WoW.fire("AUCTION_HOUSE_AUCTION_CREATED", 1015)
+clock = clock + 0.5
+WoW.flushTimers()
+eq("Blizzard's window posted: asked after half a second", #queries, 14)
+WoW.fire("AUCTION_HOUSE_CLOSED")
+WoW.fire("AUCTION_HOUSE_SHOW")
+eq("  (a new visit)", #queries, 15)
+C_AuctionHouse.SendSellSearchQuery()           -- Blizzard's window searched, posted nothing
+WoW.fire("AUCTION_HOUSE_AUCTION_CREATED", 1016)
+clock = clock + 0.5
+WoW.flushTimers()
+eq("a post seen only as its event (a search isn't a post): the 10 s of quiet", #queries, 15)
+clock = clock + 10
+WoW.flushTimers()
+eq("  then asked", #queries, 16)
+
+-- An addon at the auction house this visit: the long wait, even for posts
+-- through Blizzard's window.
+stack = TSM
+C_AuctionHouse.SendSellSearchQuery()
+stack = BLIZZARD
+C_AuctionHouse.PostItem()
+WoW.fire("AUCTION_HOUSE_AUCTION_CREATED", 1017)
+clock = clock + 0.5
+WoW.flushTimers()
+eq("an addon searched this visit: no quick query", #queries, 16)
+clock = clock + 10
+WoW.flushTimers()
+eq("  asked after the quiet", #queries, 17)
+
+-- A long wait pending when the visit ends: closing cancels it, so a quick
+-- reopen gets its own timer (Codex review of #681).
+stack = TSM
+C_AuctionHouse.PostItem()
+WoW.fire("AUCTION_HOUSE_AUCTION_CREATED", 1018)
+clock = clock + 2
+WoW.fire("AUCTION_HOUSE_CLOSED")
+stack = OURS
+WoW.fire("AUCTION_HOUSE_SHOW")
+eq("closed and reopened with a long wait pending: the visit's query", #queries, 18)
+stack = BLIZZARD
+C_AuctionHouse.PostItem()
+WoW.fire("AUCTION_HOUSE_AUCTION_CREATED", 1019)
+local quick, long = 0, 0
+for _, t in ipairs(WoW.timers) do
+    if t.delay == 0.5 then quick = quick + 1 elseif t.delay == 10 then long = long + 1 end
+end
+eq("  the new visit's post has its own half-second timer", quick, 1)
+eq("  and the old visit's long one is gone", long, 0)
+clock = clock + 0.5
+WoW.flushTimers()
+eq("  a Blizzard post in the new visit: asked after half a second", #queries, 19)
+clock = clock + 20
+WoW.flushTimers()
+eq("  and the old visit's wait asks nothing", #queries, 19)
+stack = "[C]: ?"
+queries = { queries[1], queries[2] }
+
 WoW.fire("AUCTION_HOUSE_AUCTION_CREATED", 1009)
 WoW.fire("AUCTION_HOUSE_CLOSED")
 WoW.flushTimers()

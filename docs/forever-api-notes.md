@@ -2834,7 +2834,18 @@ house is Retail's (`C_AuctionHouse`), one per ruleset and faction (GlassHouse's
   Auctioneer SHOW in the same frame), `GetNumOwnedAuctions()` is 0 and
   `HasFullOwnedAuctionResults()` false, with no `OWNED_AUCTIONS_UPDATED`. The list comes when
   something sends `QueryOwnedAuctions`: Blizzard's Auctions tab does. Auctionator, TradeSkillMaster
-  and an alt manager send it on Forever too, so it is a safe request.
+  and an alt manager send it on Forever too, so it is a safe request when the window opens.
+- **Not between another addon's posts (#679, CurseForge report on v1.25.0).** TradeSkillMaster
+  hooks every `C_AuctionHouse` request (`LibTSMWoW/Source/API/AuctionHouseWrapper.lua`, 4.15.14).
+  A request it didn't send cancels each of its pending calls, and its next call waits until every
+  call is idle. So a `QueryOwnedAuctions` sent 0.5 s after each `AUCTION_HOUSE_AUCTION_CREATED`
+  made its posts fail and retry. The query after posts now waits for 10 s with no request from
+  anyone, as seen through our own secure hooks on the request functions, and for
+  `IsThrottledMessageSystemReady()`. It is dropped once a complete list holds every ID the posts'
+  `AUCTION_HOUSE_AUCTION_CREATED` events named. While only Blizzard's window has used the auction
+  house that visit (the hooks read the caller's folder from `debugstack()`), the wait is 0.5 s as
+  before, so a player who posts and leaves is still counted. Which folder the stack shows for
+  Blizzard's sell frame is unmeasured: an unreadable stack counts as an addon, so the 10 s wait.
 - **Each query answers with `OWNED_AUCTIONS_UPDATED` twice,** 0.1-0.2 s apart, both complete
   (`HasFullOwnedAuctionResults()` true). After a cancel, Blizzard's window queries again by itself
   (two more events). **After a post it does not:** in both runs no `OWNED_AUCTIONS_UPDATED` came
