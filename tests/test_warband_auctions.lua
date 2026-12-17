@@ -304,6 +304,32 @@ eq("an addon searched this visit: no quick query", #queries, 16)
 clock = clock + 10
 WoW.flushTimers()
 eq("  asked after the quiet", #queries, 17)
+
+-- A long wait pending when the visit ends: closing cancels it, so a quick
+-- reopen gets its own timer (Codex review of #681).
+stack = TSM
+C_AuctionHouse.PostItem()
+WoW.fire("AUCTION_HOUSE_AUCTION_CREATED", 1018)
+clock = clock + 2
+WoW.fire("AUCTION_HOUSE_CLOSED")
+stack = OURS
+WoW.fire("AUCTION_HOUSE_SHOW")
+eq("closed and reopened with a long wait pending: the visit's query", #queries, 18)
+stack = BLIZZARD
+C_AuctionHouse.PostItem()
+WoW.fire("AUCTION_HOUSE_AUCTION_CREATED", 1019)
+local quick, long = 0, 0
+for _, t in ipairs(WoW.timers) do
+    if t.delay == 0.5 then quick = quick + 1 elseif t.delay == 10 then long = long + 1 end
+end
+eq("  the new visit's post has its own half-second timer", quick, 1)
+eq("  and the old visit's long one is gone", long, 0)
+clock = clock + 0.5
+WoW.flushTimers()
+eq("  a Blizzard post in the new visit: asked after half a second", #queries, 19)
+clock = clock + 20
+WoW.flushTimers()
+eq("  and the old visit's wait asks nothing", #queries, 19)
 stack = "[C]: ?"
 queries = { queries[1], queries[2] }
 

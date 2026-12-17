@@ -783,7 +783,7 @@ local Auctions = {}
 do
     local AH_DEFAULT_LEFT = 48 * 3600   -- a row without its time left: the longest duration
 
-    local isAHOpen, ahVisitStamped, ahQueryPending = false, false, false
+    local isAHOpen, ahVisitStamped, ahQueryTimer = false, false, nil
     -- After a post (#679): a query is owed until a complete list holds the
     -- posted auctions. It goes out once nobody has sent the auction house a
     -- request for AH_QUIET seconds (GetTime), or AH_QUICK when only
@@ -1010,14 +1010,18 @@ do
 
     -- The query owed after posts: once the auction house has been quiet long
     -- enough and the throttle is ready, unless a list confirmed the posts or
-    -- the window closed. One timer at a time. Once sent, it is the last try:
-    -- a post its answer lacks (sold at once) isn't asked about again.
+    -- the window closed. One timer at a time, and a visit's own: closing
+    -- cancels it, so the next visit's posts get theirs (Codex review of #681).
+    -- Once sent, it is the last try: a post its answer lacks (sold at once)
+    -- isn't asked about again.
+    local function CancelQueryTimer()
+        if ahQueryTimer then ahQueryTimer:Cancel(); ahQueryTimer = nil end
+    end
     local function QueryWhenQuiet()
-        if ahQueryPending then return end
-        ahQueryPending = true
+        if ahQueryTimer then return end
         local wait = math.max(AH_QUICK, QuietNeeded() - (GetTime() - ahLastBusy))
-        C_Timer.After(wait, function()
-            ahQueryPending = false
+        ahQueryTimer = C_Timer.NewTimer(wait, function()
+            ahQueryTimer = nil
             if not QueryOwed() or not isAHOpen then return end
             if GetTime() - ahLastBusy < QuietNeeded() or not ThrottleReady() then
                 return QueryWhenQuiet()
@@ -1039,6 +1043,7 @@ do
 
     local function OnAHClosed()
         isAHOpen = false
+        CancelQueryTimer()
     end
 
     -- A post (a multisell posts several), with the ID the owned list shows
