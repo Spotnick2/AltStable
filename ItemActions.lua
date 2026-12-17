@@ -326,8 +326,10 @@ end
 -- isn't from a key press when the guild chat is linked to Discord, a mouse
 -- click included, and pcall can't tell (Stanzilla/WoWUIBugs#904, closed as not
 -- planned). So the link goes into the chat box set to Guild, as Blizzard's own
--- chat menu opens one (ChatFrameMenuButton.lua, SetChatTypeAttribute), and the
--- player's Enter sends it.
+-- chat menu sets one (ChatFrameMenuButton.lua, SetChatTypeAttribute), and the
+-- player's Enter sends it. The main chat box, chosen and activated as "Link in
+-- chat" does, never OpenChat: with the Guild & Communities box holding the chat
+-- focus override, OpenChat writes into it and returns nil (Codex review of #678).
 ------------------------------------------------------------
 
 I.SENT_TO = { GUILD = "guild", PARTY = "party", RAID = "raid" }
@@ -408,18 +410,20 @@ function I.Draft(spec, chatType)
     if AltStable.IsGameUIHidden and AltStable.IsGameUIHidden() then return I.Copy(spec) end
     local link = LinkOf(spec)
     if not link then return false end
-    local open = ChatFrameUtil.GetActiveWindow()
-    if open and (open:GetText() or ""):find("%S") then
+    local eb = ChatFrameUtil.GetActiveWindow() or ChatFrameUtil.ChooseBoxForSend()
+    if eb and (eb:GetText() or ""):find("%S") then
         I.Say(spec, "Send or clear your chat message first.")
         return false
     end
-    local eb = ChatFrameUtil.OpenChat(link)
+    if eb then ChatFrameUtil.ActivateChat(eb) end
     if not eb or ChatFrameUtil.GetActiveWindow() ~= eb then
         I.Say(spec, "Chat isn't available.")
         return false
     end
     eb:SetChatType(chatType)
     eb:UpdateHeader()
+    eb:SetText(link)
+    eb:SetFocus()
     I.Say(spec, "In the chat box: press Enter to send " .. I.NameOf(spec) .. " to "
           .. (I.SENT_TO[chatType] or chatType) .. ".")
     return true

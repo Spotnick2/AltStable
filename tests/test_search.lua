@@ -761,6 +761,7 @@ do
     -- guild chat is linked to Discord (WoWUIBugs#904). The link goes into the
     -- chat box set to Guild; the player's Enter sends it.
     local before = #WoW.chatSent
+    WoW.chatActive, WoW.chatBox = nil, nil
     menu.pick("GUILD")
     eq("Send to guild: nothing sent by the addon", #WoW.chatSent, before)
     local eb = WoW.chatBox
@@ -780,9 +781,29 @@ do
     eq("blanks only: replaced", eb:GetText(), "|Hitem:101|h[Linen Cloth]|h")
     eq("  set to Guild", eb:GetChatType(), "GUILD")
     WoW.chatActive, WoW.chatRefuses = nil, true
+    eb:SetText("")
     RightClick(); menu.pick("GUILD")
     eq("a chat box that won't open: said", Said(), "Chat isn't available.")
     WoW.chatRefuses = nil
+    -- A message typed in the Guild & Communities box (the chat focus override)
+    -- stays there; the link goes into the main box (Codex review of #678).
+    local community = WoW.makeFrame("EditBox")
+    community:SetText("brb, raid at 8")
+    WoW.chatOverride, WoW.chatActive = community, nil
+    eb:SetText(""); eb:SetChatType("SAY")
+    RightClick(); menu.pick("GUILD")
+    eq("the Communities box keeps its message", community:GetText(), "brb, raid at 8")
+    eq("  the link in the main box", eb:GetText(), "|Hitem:101|h[Linen Cloth]|h")
+    eq("  set to Guild", eb:GetChatType(), "GUILD")
+    check("  which has the keyboard", WoW.chatActive == eb and eb:HasFocus())
+    eq("  said to press Enter", Said(), "In the chat box: press Enter to send Linen Cloth to guild.")
+    WoW.chatOverride = nil
+    WoW.chatActive = nil
+    eb:SetText("not sent yet")
+    RightClick(); menu.pick("GUILD")
+    eq("a draft left in the box chat would reopen: kept", eb:GetText(), "not sent yet")
+    eq("  said why", Said(), "Send or clear your chat message first.")
+    eb:SetText("")
     local hide = AltStable.IsGameUIHidden
     AltStable.IsGameUIHidden = function() return true end
     RightClick(); menu.pick("GUILD")

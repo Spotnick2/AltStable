@@ -1663,10 +1663,21 @@ ChatFrameUtil = {
     end,
     GetActiveWindow = function() return WoW.chatActive end,
     ChooseBoxForSend = function() return ChatBox() end,
-    ActivateChat = function(eb) if not WoW.chatRefuses then WoW.chatActive = eb end end,
+    -- Activating clears the chat focus override, leaving its text (ChatFrameUtil.lua:531).
+    ActivateChat = function(eb)
+        if not WoW.chatRefuses then WoW.chatActive = eb; WoW.chatOverride = nil end
+    end,
     -- Opens the box with `text` (its OnUpdate puts it in: here at once) and
-    -- returns it, refused or not (ChatFrameUtil.lua:448).
+    -- returns it, refused or not; with a chat focus override (WoW.chatOverride:
+    -- the Guild & Communities box being typed in), text not a slash command
+    -- goes into it instead, and nothing is returned (ChatFrameUtil.lua:448).
     OpenChat = function(text)
+        local o = WoW.chatOverride
+        if o and (not text or text:sub(1, 1) ~= "/") then
+            o:SetFocus()
+            if text then o:SetText(text) end
+            return nil
+        end
         local eb = ChatFrameUtil.ChooseBoxForSend()
         ChatFrameUtil.ActivateChat(eb)
         if text then eb:SetText(text) end
