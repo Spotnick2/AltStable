@@ -5511,6 +5511,14 @@ do
         check("  the slider back at it", math.abs(sl:GetValue() - 0.9) < 1e-9)
         check("  the backing too", math.abs(AltStable._dataBG._colorTexture[4] - 0.9) < 1e-9)
         check("a glass skin: the slider can be used", sl._enabled ~= false)
+        -- The footer's right-hand total clears the resize grip (#222).
+        local tb = AltStable._test.frame.totalsBar
+        local _, _, _, rx = tb.right:GetPoint(1)
+        local grip = AltStable._test.frame.resizeGrip
+        local gw = grip and grip:GetWidth() or 0
+        local _, _, _, gx = grip:GetPoint(1)
+        check("the footer's total clears the grip", rx and gx and -rx >= gw - gx + 4,
+              tostring(rx) .. " vs grip " .. tostring(gw) .. " at " .. tostring(gx))
         -- Under the flat skin: greyed out, saying why.
         local heldGlass, heldOB = AltStable.SkinIsGlass, AltStable._test.OptBacking
         AltStable.SkinIsGlass = function() return false end

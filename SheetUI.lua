@@ -7802,7 +7802,9 @@ local function CreateFrameIfNeeded()
     totalsBar.mid:SetJustifyH("CENTER")
     totalsBar.mid:SetTextColor(unpack(AltStable.C.TEXT_DIM))
     totalsBar.right=totCore:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
-    totalsBar.right:SetPoint("RIGHT",totCore,"RIGHT",-10,0); totalsBar.right:SetJustifyH("RIGHT")
+    -- Clear of the resize grip in the corner (16 wide, 2 in: #222; the
+    -- owner's screenshot, 2026-12-17, had "total gold" touching it).
+    totalsBar.right:SetPoint("RIGHT",totCore,"RIGHT",-24,0); totalsBar.right:SetJustifyH("RIGHT")
     totalsBar.right:SetTextColor(unpack(AltStable.C.TEXT_NORM))
 
     -- "(N hidden)" is its OWN button rather than a run of text inside
