@@ -8313,6 +8313,45 @@ do
     eq("  a plugin tab's too", AltStableConfig.windowSizes, nil)
     eq("  back to the size it asks for", Size(), own)
 
+    -- A saved size below the tab's floor as it is now: the floor wins, the
+    -- saved size kept for when it drops (Codex review of #684: a wider
+    -- sidebar, then a later request re-applying the narrow width).
+    local floorNow = 0
+    AltStable.RegisterPlugin({ id = "floor222", label = "Floor 222", _isPlugin = true,
+        OnActivate = function()
+            AltStable.EnsureWindowMinSize(floorNow, 0)
+            AltStable.RequestPluginSize(500)
+        end })
+    AltStableConfig.windowSizes = { floor222 = { 700, 1100 } }
+    floorNow = 900
+    AltStable._OpenPluginTab("floor222")
+    eq("a saved size under the floor: the floor's width", f:GetWidth(), 900)
+    AltStable.RequestPluginSize(520)
+    eq("  a later request keeps it", f:GetWidth(), 900)
+    eq("  the saved size untouched", AltStableConfig.windowSizes.floor222[1], 700)
+    Open("summary")
+    floorNow = 0
+    AltStable._OpenPluginTab("floor222")
+    eq("  the floor gone: the saved size again", f:GetWidth(), 700)
+
+    -- Tabs that keep their own size: one sizing the window to its grid
+    -- (Raids) and Options, laid out for 960 x 760. No grip, no saved size.
+    AltStable.RegisterPlugin({ id = "fit222", label = "Fit 222", _isPlugin = true, sizesWindow = true,
+        OnActivate = function() AltStable.RequestWindowSize(700, 1300) end })
+    AltStableConfig.windowSizes = { fit222 = { 1200, 1200 }, options = { 1200, 1200 } }
+    AltStable._OpenPluginTab("fit222")
+    eq("a tab sizing the window to its grid keeps its size", Size(), "700x1300")
+    check("  no grip there", not grip:IsShown())
+    sizing = nil
+    grip:GetScript("OnMouseDown")(grip, "LeftButton")
+    eq("  and no drag", sizing, nil)
+    Open("summary")
+    check("another tab: the grip again", grip:IsShown())
+    AltStable.OpenConfig()
+    eq("Options keeps its own size", f:GetWidth(), 960)
+    check("  no grip there", not grip:IsShown())
+    Open("summary")
+
     AltStableConfig.windowSizes = savedSizes
     AltStableConfig.enableOpenAnimation = savedAnim
     f.StartSizing, f.StopMovingOrSizing, f.SetResizeBounds, f.SetResizable = nil, nil, nil, nil

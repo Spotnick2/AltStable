@@ -2502,8 +2502,17 @@ function winSize.PinTopLeft()
     frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l, t)
 end
 
+-- A tab that keeps its own size: one that sizes the window to what it
+-- shows (Raids, `sizesWindow`: its columns are fixed widths) or is laid out
+-- for one size (Options, `fixedSize`). No grip there, and no dragged size
+-- (Codex review of #684).
+function winSize.Fixed()
+    return activeSection and (activeSection.sizesWindow or activeSection.fixedSize) and true or false
+end
+
 -- The size dragged for the open tab, if any.
 function winSize.For()
+    if winSize.Fixed() then return nil end
     local id = activeSection and activeSection.id
     local all = AltStableConfig and AltStableConfig.windowSizes
     local s = id and type(all) == "table" and all[id]
@@ -2519,7 +2528,13 @@ function winSize.Request(w, h)
     local id = activeSection and activeSection.id
     if id then winSize.natural[id] = { w, h } end
     local uw, uh = winSize.For()
-    return uw or w, uh or h
+    if not uw then return w, h end
+    -- Never below the tab's floor as it is now (a wider sidebar, a view
+    -- needing more): the saved size stays as dragged, for when the floor
+    -- drops again (Codex review of #684).
+    local fl = winSize.floors[id]
+    if fl then uw, uh = math.max(uw, fl[1]), math.max(uh, fl[2]) end
+    return uw, uh
 end
 
 local function ResizeFrame(w, h)
@@ -2971,7 +2986,7 @@ function winSize.Remember(w, h)
 end
 
 function winSize.Start()
-    if not frame or maxState.on or dock.on or not frame.StartSizing then return end
+    if not frame or maxState.on or dock.on or winSize.Fixed() or not frame.StartSizing then return end
     FinishWindowAnimation()
     winSize.PinTopLeft()
     local minW, minH = winSize.Floor()
@@ -3021,12 +3036,13 @@ end
 -- A tab opening: its floor is what it asks for this time (a view it left
 -- may have needed more).
 function AltStable.TabActivating(tab)
-    if tab and tab.id then winSize.floors[tab.id] = nil end
+    if tab and tab.id and tab._isPlugin then winSize.floors[tab.id] = nil end
+    AltStable.UpdateResizeGrip()
 end
 
 function AltStable.UpdateResizeGrip()
     local g = frame and frame.resizeGrip
-    if g then g:SetShown(not maxState.on and not dock.on) end
+    if g then g:SetShown(not maxState.on and not dock.on and not winSize.Fixed()) end
 end
 
 function AltStable.BuildResizeGrip(f)
@@ -3552,6 +3568,7 @@ local function SwitchSectionNow(section)
     end
 
     activeSection = section
+    AltStable.TabActivating(section)
     if AltStable.UpdateColumnsButton then AltStable.UpdateColumnsButton() end
     -- A closed group (#633) shows the tab that's open: placed again even when
     -- the window keeps its size.
@@ -7640,6 +7657,7 @@ local function CreateFrameIfNeeded()
             icon  = (AltStable.MEDIA_PATH or "Interface\\AddOns\\AltStable\\Media\\")
                     .. "Icons\\options.tga",
             _isPlugin  = true,
+            fixedSize = true,          -- laid out for 960 x 760: no grip (#222)
             preferW = 960,
             preferH = 760,
             OnActivate = function(f)
