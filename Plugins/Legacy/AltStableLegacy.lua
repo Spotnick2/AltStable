@@ -1798,8 +1798,8 @@ function L.ApplyTheme()
     local tex = L.backing
     if not tex then return end
     local glass = AltStable.SkinIsGlass and AltStable.SkinIsGlass()
-    if glass and AltStable.SkinDataColor then
-        tex:SetColorTexture(unpack(AltStable.SkinDataColor()))
+    if glass and AltStable.PaintBacking then
+        AltStable.PaintBacking(tex)   -- the player's Backing opacity (#639)
         tex:Show()
     else
         tex:Hide()

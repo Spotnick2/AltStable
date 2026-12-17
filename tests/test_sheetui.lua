@@ -2096,11 +2096,11 @@ do
     -- panel colour - while twenty-one opaque rows sat on top hiding it.
     local dataBG = AltStable._dataBG
     if dataBG then
-        local d = AltStable.SkinDataColor()
+        local d = AltStable.SkinBackingColor()
         check("the underlay is the reading surface",
               same(dataBG._colorTexture, { d[1], d[2], d[3], d[4] }),
               table.concat(dataBG._colorTexture or {}, ","))
-        eq("  and it is opaque", dataBG._colorTexture[4], 1)
+        eq("  at the player's backing opacity (#639)", dataBG._colorTexture[4], AltStable.BackingOpacity())
     end
 end
 
@@ -5482,6 +5482,46 @@ do
         AltStableConfig.drawerBank = nil
     end
     AltStable.Drawers = heldDrawers
+end
+
+-- The Backing slider (#639): applied as it moves, repainting the sheet's
+-- backing and header bands at once; not in the settings sync.
+do
+    local ob = AltStable._test.OptBacking
+    check("Options has the Backing slider", ob ~= nil)
+    if ob then
+        local sl = ob.slider
+        AltStableConfig.backingOpacity = nil
+        sl:GetScript("OnShow")(sl)
+        check("  it shows the default", math.abs(sl:GetValue() - 0.9) < 1e-9, tostring(sl:GetValue()))
+        sl:SetValue(0.6)
+        check("moved: saved at once", math.abs((AltStableConfig.backingOpacity or 0) - 0.6) < 1e-9)
+        check("  the sheet's backing repainted", math.abs(AltStable._dataBG._colorTexture[4] - 0.6) < 1e-9)
+        check("  its header bands too", math.abs(AltStable._test.headerBG._colorTexture[4] - 0.6) < 1e-9
+              and math.abs(AltStable._test.frozenHeaderBG._colorTexture[4] - 0.6) < 1e-9)
+        AltStableConfig.backingOpacity = 0.75
+        local heldSet, writes = AltStable.SetConfigValue, 0
+        AltStable.SetConfigValue = function(...) writes = writes + 1; return heldSet(...) end
+        sl:GetScript("OnShow")(sl)
+        AltStable.SetConfigValue = heldSet
+        check("shown again: the saved value", math.abs(sl:GetValue() - 0.75) < 1e-9)
+        eq("  and showing it writes nothing", writes, 0)
+        ob.reset:GetScript("OnClick")(ob.reset)
+        eq("Reset: the default, saved as nothing", AltStableConfig.backingOpacity, nil)
+        check("  the slider back at it", math.abs(sl:GetValue() - 0.9) < 1e-9)
+        check("  the backing too", math.abs(AltStable._dataBG._colorTexture[4] - 0.9) < 1e-9)
+        check("a glass skin: the slider can be used", sl._enabled ~= false)
+        -- Under the flat skin: greyed out, saying why.
+        local heldGlass, heldOB = AltStable.SkinIsGlass, AltStable._test.OptBacking
+        AltStable.SkinIsGlass = function() return false end
+        local y = AltStable.BuildBackingOption(CreateFrame("Frame", nil, UIParent), 10, -100)
+        local flat = AltStable._test.OptBacking
+        AltStable.SkinIsGlass, AltStable._test.OptBacking = heldGlass, heldOB
+        eq("the row takes its room", y, -148)
+        check("flat: the slider can't be used", flat.slider._enabled == false)
+        check("  nor Reset", flat.reset._enabled == false)
+        check("  and the hint says why", (flat.hint:GetText() or ""):find("flat skin", 1, true) ~= nil)
+    end
 end
 
 -- The scale slider applies on release, not while dragged: it sits inside the

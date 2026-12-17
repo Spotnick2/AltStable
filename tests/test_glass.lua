@@ -746,7 +746,7 @@ do
         local d = AltStable.SkinDataColor()
         local hr, hg, hb, ha = AltStable.SkinHeaderBand()
         local FLAT_HEADER = AltStable.C.BG_HEADER[1] - AltStable.C.BG_ROW_ODD[1]
-        eq(name .. ": the column header is opaque too", ha, 1)
+        eq(name .. ": the column header is as opaque as the backing (#639)", ha, AltStable.SkinBackingColor()[4])
         -- EVERY channel takes the step, not just red. `lift(d[1]), lift(d[1]),
         -- lift(d[3])` is a plausible copy-paste and paints the band magenta
         -- over a cool surface, with red alone asserted it ships green.
@@ -1605,6 +1605,57 @@ do
     check("without Glass.Reflect the shell is plain glass", old ~= nil and old.reflect == nil)
 
     AltStableConfig.skinClean = nil
+    useSkin("clear")
+    AltStable.SkinName()
+end
+
+------------------------------------------------------------
+-- The backing's opacity (#639): the player's, under every tab's table
+------------------------------------------------------------
+do
+    useSkin("clear")
+    local B = AltStable.BACKING
+    AltStableConfig.backingOpacity = nil
+    local d = AltStable.SkinDataColor()
+    eq("the base surface stays opaque, for the popups over the sheet", d[4], 1)
+    eq("the backing starts slightly translucent", AltStable.SkinBackingColor()[4], B.default)
+    check("  in the surface's own colour",
+          AltStable.SkinBackingColor()[1] == d[1] and AltStable.SkinBackingColor()[3] == d[3])
+    eq("  the default is 90%", B.default, 0.9)
+
+    local tex = CreateFrame("Frame", nil, UIParent):CreateTexture()
+    local band = CreateFrame("Frame", nil, UIParent):CreateTexture()
+    AltStable.PaintBacking(tex)
+    AltStable.PaintBacking(band, "header")
+    eq("a backing is painted at it", tex._colorTexture[4], 0.9)
+    eq("  and its header band too", band._colorTexture[4], 0.9)
+    check("  the band lifted from the surface", band._colorTexture[1] > d[1])
+
+    eq("set: saved and returned", AltStable.SetBackingOpacity(0.7), 0.7)
+    check("  saved", math.abs(AltStableConfig.backingOpacity - 0.7) < 1e-9)
+    check("  every backing repainted at once", math.abs(tex._colorTexture[4] - 0.7) < 1e-9, tostring(tex._colorTexture[4]))
+    check("  the header band too", math.abs(band._colorTexture[4] - 0.7) < 1e-9)
+    check("  a band stays a band", band._colorTexture[1] > tex._colorTexture[1])
+    check("to the step", math.abs(AltStable.SetBackingOpacity(0.83) - 0.85) < 1e-9)
+    eq("never under the floor", AltStable.SetBackingOpacity(0.1), 0.5)
+    eq("  saved at the floor", AltStableConfig.backingOpacity, 0.5)
+    eq("never over opaque", AltStable.SetBackingOpacity(3), 1)
+    eq("  opaque is the old table", tex._colorTexture[4], 1)
+    AltStable.SetBackingOpacity(0.9)
+    eq("the default saves as nothing", AltStableConfig.backingOpacity, nil)
+    AltStableConfig.backingOpacity = 0.2
+    eq("a value out of bounds on disk reads in bounds", AltStable.BackingOpacity(), 0.5)
+    AltStableConfig.backingOpacity = "x"
+    eq("  a value that isn't a number reads as the default", AltStable.BackingOpacity(), 0.9)
+    AltStableConfig.backingOpacity = nil
+
+    useSkin("flat")
+    AltStable.SkinName()
+    AltStableConfig.backingOpacity = 0.6
+    check("flat: untouched", AltStable.SkinBackingColor()[4] == AltStable.C.BG_ROW_ODD[4])
+    AltStable.PaintBacking(band, "header")
+    eq("  its header too", band._colorTexture[4], AltStable.C.BG_HEADER[4])
+    AltStableConfig.backingOpacity = nil
     useSkin("clear")
     AltStable.SkinName()
 end

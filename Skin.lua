@@ -768,6 +768,12 @@ end
 
 -- THE READING SURFACE, and the two overlays that mark rows out on it.
 --
+-- SkinDataColor is the surface's colour, opaque: what a popup over the sheet
+-- uses to hide the rows behind it. The backing a tab's table sits on is that
+-- colour at the player's Backing opacity (#639, Options > Appearance): see
+-- SkinBackingColor, below. What follows is why the base is opaque, and why
+-- the slider stops at "slightly" translucent.
+--
 -- Opaque, on purpose, and that is the decision this whole section exists to
 -- make rather than inherit. The window has no blur available to it, so what
 -- shows through a translucent table is the world moving SHARP behind twenty-one
@@ -805,6 +811,65 @@ function AltStable.SkinDataColor()
     return AltStable.Skin().data or AltStable.C.BG_ROW_ODD
 end
 
+-- THE BACKING (#639, #534's "one slightly translucent smoked backing beneath
+-- the full sheet"): the reading surface at the player's opacity, under every
+-- tab's table and its column header. AltStable's own, also while following
+-- Glass UI: the suite never paints our backing (state.own.backing).
+--
+-- No API reads the pixels behind the window, so nothing can pick the value
+-- for the scene: the player does, and the default is a starting point to tune
+-- in game, judged with the camera MOVING. Not in the settings sync: an
+-- appearance group sent by an older build would stamp it back.
+--
+-- The floor is 50%: below that the rows' small text is read against the world
+-- more than against the surface, and the cells carry no shadows (see above).
+-- Flat is untouched, as everywhere in this file.
+AltStable.BACKING = { default = 0.9, min = 0.5, max = 1.0, step = 0.05 }
+
+function AltStable.BackingOpacity()
+    local B = AltStable.BACKING
+    local v = AltStableConfig and tonumber(AltStableConfig.backingOpacity)
+    if not v then return B.default end
+    return math.max(B.min, math.min(B.max, v))
+end
+
+function AltStable.SkinBackingColor()
+    local d = AltStable.SkinDataColor()
+    if not AltStable.SkinIsGlass() then return d end
+    return { d[1], d[2], d[3], (d[4] or 1) * AltStable.BackingOpacity() }
+end
+
+-- Every texture painted as the backing, so a slider change repaints them all
+-- at once. Weak: a texture the client let go of is not kept alive here.
+local backed = setmetatable({}, { __mode = "k" })
+
+-- `kind`: "header" for a column header band, else the table's surface.
+function AltStable.PaintBacking(tex, kind)
+    if not (tex and tex.SetColorTexture) then return end
+    backed[tex] = kind or "data"
+    if kind == "header" then
+        tex:SetColorTexture(AltStable.SkinHeaderBand())
+    else
+        tex:SetColorTexture(unpack(AltStable.SkinBackingColor()))
+    end
+end
+
+-- Saved (to the step, within the bounds; the default saves as nothing) and
+-- painted at once: the backing is a plain colour, so unlike the skin it
+-- needs no reload.
+function AltStable.SetBackingOpacity(v)
+    local B = AltStable.BACKING
+    v = tonumber(v) or B.default
+    v = math.floor(v / B.step + 0.5) * B.step
+    v = math.floor(v * 100 + 0.5) / 100   -- 0.7, not 0.7000000000000001, on disk
+    v = math.max(B.min, math.min(B.max, v))
+    if math.abs(v - B.default) < 1e-6 then v = nil end
+    if AltStable.SetConfigValue then AltStable.SetConfigValue("backingOpacity", v)
+    elseif AltStableConfig then AltStableConfig.backingOpacity = v end
+    for tex, kind in pairs(backed) do AltStable.PaintBacking(tex, kind) end
+    return AltStable.BackingOpacity()
+end
+
 -- The alternating band. Flat keeps its two absolute greys; under glass the odd
 -- row is the surface itself, untouched, and only the even one is painted.
 function AltStable.SkinRowStripe(index)
@@ -830,15 +895,15 @@ end
 -- rows it labels. The same drift as the Roster's hand-rolled 0.05/0.05/0.06,
 -- and the last of it.
 --
--- Opaque, and lifted from the reading surface rather than from the pane, even
--- though the window material is what is actually behind it: these are column
--- labels in small text, and the argument for not putting small text on
--- something translucent does not change because the text is bold.
+-- Lifted from the reading surface rather than from the pane, even though the
+-- window material is what is actually behind it: these are column labels in
+-- small text, and they belong to the table. As opaque as the backing (#639):
+-- one surface from the header to the footer, as #534 asks.
 function AltStable.SkinHeaderBand()
     if not AltStable.SkinIsGlass() then return unpack(AltStable.C.BG_HEADER) end
     local d = AltStable.SkinDataColor()
     local function lift(c) return c + HEADER_LIFT * (1 - c) end
-    return lift(d[1]), lift(d[2]), lift(d[3]), 1
+    return lift(d[1]), lift(d[2]), lift(d[3]), AltStable.SkinBackingColor()[4]
 end
 
 ------------------------------------------------------------
