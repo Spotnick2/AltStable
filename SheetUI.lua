@@ -2113,6 +2113,14 @@ local function PlaceArrow(btn)
     end
 end
 
+-- Interface\Buttons\UI-SortArrow points DOWN, and the arrow fills the left
+-- 9/16 of the file: Blizzard's realm list draws it 9x8 at (0, 0.5625) as is
+-- for its normal order. It was read as pointing up, so a list sorted highest
+-- first showed "^" (#534). Up = flipped.
+function AltStable.SortArrowTexCoord(tex, up)
+    tex:SetTexCoord(0, 0.5625, up and 1 or 0, up and 0 or 1)
+end
+
 -- The sorted state on one header: a faint accent fill, a full-strength accent
 -- underline, the label in the accent, and the arrow for the direction. Hover
 -- is a separate, neutral fill (WireHeader), so the two never look alike.
@@ -2125,8 +2133,8 @@ local function PaintSortState(btn)
         local ar, ag, ab = AltStable.GetAccentRGB()
         btn.sortFill:SetColorTexture(ar, ag, ab, 0.18)
         btn.underline:SetColorTexture(ar, ag, ab, 1)
-        -- The arrow file points up: as is for ascending, flipped for descending.
-        btn.arrow:SetTexCoord(0, 1, sortAsc and 0 or 1, sortAsc and 1 or 0)
+        -- Up for ascending (smallest first), down for descending.
+        AltStable.SortArrowTexCoord(btn.arrow, sortAsc)
         PlaceArrow(btn)
         btn.label:SetTextColor(ar, ag, ab)
     else
@@ -2217,7 +2225,7 @@ local function NewHeaderButton(parent)
     -- A sublevel above the icon, so the corner arrow is never under it.
     local arrow = btn:CreateTexture(nil, "OVERLAY", nil, 2)
     arrow:SetTexture("Interface\\Buttons\\UI-SortArrow")
-    arrow:SetSize(8, 8); arrow:Hide()
+    arrow:SetSize(9, 8); arrow:Hide()
     btn.arrow = arrow
     WireHeader(btn)
     return btn
@@ -2422,6 +2430,13 @@ local maxState = { on = false }
 -- on the bank. Its functions follow ResetWindowPosition; one table, as above.
 local dock = { on = false }
 
+-- The window's size by hand (#222) and its corner held (#534). One table, as
+-- above. `natural[id]`: what the tab asked for itself, to go back to;
+-- `floors[id]`: the tab's floor (EnsureWindowMinSize), the grip's minimum.
+-- A dragged size is AltStableConfig.windowSizes[id] = { w, h }, in the
+-- window's own units, on this computer (not in the settings sync).
+local winSize = { natural = {}, floors = {} }
+
 -- The geometry animation's state (see AnimateWindowChange), declared here so
 -- every sizing path below can end it first.
 local windowAnim = {}
@@ -2460,10 +2475,49 @@ local function SizeFor(w, h)
     return FitToScreen(w, h)
 end
 
+-- Hold the window's top-left corner while its size changes (#534): it used
+-- to grow and shrink around its centre (the default anchor), so switching
+-- from a narrow tab to a wide one moved the sidebar out from under the
+-- pointer. The corner held, the sidebar stays put; the screen clamp
+-- (SetClampedToScreen) still keeps the rest on the display. Not while
+-- maximized (centred) or docked (the dock places it), nor before it has a
+-- place on screen.
+function winSize.PinTopLeft()
+    if not frame or maxState.on or dock.on then return end
+    -- One TOPLEFT anchor already holds the corner, whatever it is to.
+    if frame:GetNumPoints() == 1 and frame:GetPoint(1) == "TOPLEFT" then return end
+    local l, t = frame:GetLeft(), frame:GetTop()
+    if not l or not t then return end
+    frame:ClearAllPoints()
+    -- GetLeft/GetTop and SetPoint offsets are both in the window's own scale.
+    frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l, t)
+end
+
+-- The size dragged for the open tab, if any.
+function winSize.For()
+    local id = activeSection and activeSection.id
+    local all = AltStableConfig and AltStableConfig.windowSizes
+    local s = id and type(all) == "table" and all[id]
+    if type(s) ~= "table" then return nil end
+    local w, h = tonumber(s[1]), tonumber(s[2])
+    if not w or not h or w <= 0 or h <= 0 then return nil end
+    return w, h
+end
+
+-- A tab's own request (RequestPluginSize, RequestWindowSize): remembered as
+-- its natural size, and replaced by the size dragged for it.
+function winSize.Request(w, h)
+    local id = activeSection and activeSection.id
+    if id then winSize.natural[id] = { w, h } end
+    local uw, uh = winSize.For()
+    return uw or w, uh or h
+end
+
 local function ResizeFrame(w, h)
     if not frame then return end
     FinishWindowAnimation()
     wantW, wantH = w, h
+    winSize.PinTopLeft()
     frame:SetSize(SizeFor(w, h))
 end
 
@@ -2487,6 +2541,12 @@ AltStable._test.ResizeFrame = function(...) return ResizeFrame(...) end
 -- the scale afterwards could never bring the preferred size back.
 function AltStable.EnsureWindowMinSize(w, h)
     if not frame then return end
+    -- The tab's floor is also the grip's minimum (#222).
+    local id = activeSection and activeSection.id
+    if id then
+        local fl = winSize.floors[id] or { 0, 0 }
+        winSize.floors[id] = { math.max(fl[1], w or 0), math.max(fl[2], h or 0) }
+    end
     local cw, ch = frame:GetWidth() or 0, frame:GetHeight() or 0
     -- Docked, the drawer's height is the dock's, and a floor raises it
     -- (Warband's 470 under the title, over the bank's 460).
@@ -2525,7 +2585,7 @@ end
 -- than calling SetSize: the request is remembered, clamped to the display, and
 -- not applied while the window is maximized.
 function AltStable.RequestWindowSize(w, h)
-    ResizeFrame(w, h)
+    ResizeFrame(winSize.Request(w, h))
 end
 
 -- A plugin tab's PREFERRED size (#150), asked for when it opens, so it opens
@@ -2549,7 +2609,7 @@ AltStable.WINDOW_STRATA = "MEDIUM"
 -- `windowH`, when given, is the tab's own height instead of the shared one: the
 -- Armory's compact cards ask for as tall as their rows (#657).
 function AltStable.RequestPluginSize(panelW, windowH)
-    ResizeFrame(SIDEBAR_WIDTH + 1 + panelW, windowH or AltStable.PLUGIN_WINDOW_H)
+    ResizeFrame(winSize.Request(SIDEBAR_WIDTH + 1 + panelW, windowH or AltStable.PLUGIN_WINDOW_H))
 end
 -- Forward-declared, because the hook below is registered before the function is
 -- defined and a closure written above the `local` would capture a nil GLOBAL of
@@ -2813,6 +2873,7 @@ function AltStable.SetWindowMaximized(on)
         maxState.point = nil
     end
     frame:SetSize(SizeFor(wantW or frame:GetWidth(), wantH or frame:GetHeight()))
+    AltStable.UpdateResizeGrip()
     if AltStable.OnWindowMaximizedChanged then AltStable.OnWindowMaximizedChanged(on) end
     end)
 end
@@ -2872,6 +2933,117 @@ local function ResetWindowPosition()
 end
 
 AltStable.ResetWindowPosition = ResetWindowPosition
+
+------------------------------------------------------------
+-- The resize grip (#222): the window's bottom-right corner, dragged. The
+-- size is the open tab's from then on (AltStableConfig.windowSizes), in place
+-- of the size the tab picks itself, until a double-click on the grip gives
+-- the tab its own size back. Maximize/Restore comes back to it. Not while
+-- maximized or docked: the screen or the bank decides the size there.
+------------------------------------------------------------
+
+-- The open tab's minimum: its floor, and never shorter than the sidebar.
+function winSize.Floor()
+    local id = activeSection and activeSection.id
+    local fl = (id and winSize.floors[id]) or { 0, 0 }
+    local sideH = TITLE_H + (AltStable.GetSidebarRequiredHeight and AltStable.GetSidebarRequiredHeight() or 0)
+    return math.max(fl[1], SIDEBAR_WIDTH + 200), math.max(fl[2], sideH, 200)
+end
+
+function winSize.Remember(w, h)
+    local id = activeSection and activeSection.id
+    if not id then return end
+    local all = {}
+    for k, v in pairs((AltStableConfig and type(AltStableConfig.windowSizes) == "table") and AltStableConfig.windowSizes or {}) do
+        all[k] = v
+    end
+    all[id] = (w and h) and { w, h } or nil
+    AltStable.SetConfigValue("windowSizes", next(all) and all or nil)
+end
+
+function winSize.Start()
+    if not frame or maxState.on or dock.on or not frame.StartSizing then return end
+    FinishWindowAnimation()
+    winSize.PinTopLeft()
+    local minW, minH = winSize.Floor()
+    local maxW, maxH = ScreenLimit()
+    maxW, maxH = math.max(maxW or minW, minW), math.max(maxH or minH, minH)
+    if frame.SetResizable then frame:SetResizable(true) end
+    if frame.SetResizeBounds then frame:SetResizeBounds(minW, minH, maxW, maxH) end
+    winSize.from = { frame:GetWidth(), frame:GetHeight() }
+    frame:StartSizing("BOTTOMRIGHT")
+end
+
+-- A drag that changed nothing (a click, the first of a double-click) keeps
+-- whatever the tab had.
+function winSize.Stop()
+    local from = winSize.from
+    if not (frame and from) then return end
+    winSize.from = nil
+    frame:StopMovingOrSizing()
+    winSize.PinTopLeft()
+    local w, h = frame:GetWidth(), frame:GetHeight()
+    if math.abs(w - from[1]) < 1 and math.abs(h - from[2]) < 1 then return end
+    w, h = math.floor(w + 0.5), math.floor(h + 0.5)   -- as saved
+    winSize.Remember(w, h)
+    wantW, wantH = w, h
+    RelayoutWindow()
+    SaveWindowPosition()
+end
+
+-- Double-click: the tab's own size again, gliding there as a tab switch does.
+function winSize.Reset()
+    if not frame or maxState.on or dock.on then return end
+    local id = activeSection and activeSection.id
+    if not (id and winSize.For()) then return end
+    winSize.Remember(nil, nil)
+    AnimateWindowChange(function()
+        if not activeSection._isPlugin then
+            ResizeFrameToContent()
+        else
+            local nat = winSize.natural[id]
+            if nat then ResizeFrame(nat[1], nat[2]) end
+            local fl = winSize.floors[id]
+            if fl then AltStable.EnsureWindowMinSize(fl[1], fl[2]) end
+        end
+    end)
+end
+
+-- A tab opening: its floor is what it asks for this time (a view it left
+-- may have needed more).
+function AltStable.TabActivating(tab)
+    if tab and tab.id then winSize.floors[tab.id] = nil end
+end
+
+function AltStable.UpdateResizeGrip()
+    local g = frame and frame.resizeGrip
+    if g then g:SetShown(not maxState.on and not dock.on) end
+end
+
+function AltStable.BuildResizeGrip(f)
+    if not f or f.resizeGrip then return end
+    local g = CreateFrame("Button", nil, f)
+    g:SetSize(16, 16)
+    g:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -2, 2)
+    g:SetFrameLevel((f:GetFrameLevel() or 0) + 30)
+    g:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+    g:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+    g:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+    g:SetScript("OnMouseDown", function(_, button) if button == "LeftButton" then winSize.Start() end end)
+    g:SetScript("OnMouseUp", function() winSize.Stop() end)
+    g:SetScript("OnDoubleClick", function() winSize.Reset() end)
+    g:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Drag to resize")
+        GameTooltip:AddLine("Each tab keeps its own size.", 0.7, 0.7, 0.7)
+        if winSize.For() then GameTooltip:AddLine("Double-click: back to this tab's own size", 0.7, 0.7, 0.7) end
+        GameTooltip:Show()
+    end)
+    g:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    f.resizeGrip = g
+    AltStable.UpdateResizeGrip()
+end
+AltStable._test.WinSize = winSize
 
 ------------------------------------------------------------
 -- Docked as a drawer (#446): Warband's tab on the bank window.
@@ -3002,6 +3174,7 @@ function dock.Finish(keep)
     local s, after = dock.saved or {}, dock.onUndocked
     dock.on, dock.host, dock.saved, dock.onClose, dock.onUndocked = false, nil, nil, nil, nil
     dock.minW = nil
+    AltStable.UpdateResizeGrip()
     FinishWindowAnimation()
     if not keep then frame:Hide() end   -- its OnHide finds the dock already gone
     frame:SetParent(UIParent)
@@ -3064,6 +3237,7 @@ function AltStable._DockWindow(host, opts)
         s.point = p and { p, rel, rp, x, y } or nil
     end
     dock.on, dock.host, dock.saved = true, host, s
+    AltStable.UpdateResizeGrip()
     dock.onClose, dock.onUndocked = opts.onClose, opts.onUndocked
     dock.busy, dock.minW = true, nil
 
@@ -3241,16 +3415,41 @@ local function ComputeContentSize()
     local sidebarMin = TITLE_H + (AltStable.GetSidebarRequiredHeight and AltStable.GetSidebarRequiredHeight() or 0)
     if h < sidebarMin then h = sidebarMin end
 
-    return w, h, needsH, needsV
+    -- How small a dragged size may make this tab (#222): the title, the
+    -- Skills strip, the footer and the frozen Name column across; the
+    -- headers, two rows and the footer down, or the sidebar if taller.
+    local floorW = math.max(titleMin, SIDEBAR_WIDTH + (FROZEN_WIDTH or 156) + 80,
+                            (viewStrip.on and viewStrip.MinWidth) and SIDEBAR_WIDTH + viewStrip.MinWidth() or 0)
+    if totalsBar then
+        local function W(fs) return fs and (tonumber(fs:GetStringWidth()) or 0) or 0 end
+        local hb = totalsBar.hiddenBtn
+        local right = W(totalsBar.right) + ((hb and hb:IsShown()) and ((tonumber(hb:GetWidth()) or 0) + 4) or 0)
+        floorW = math.max(floorW, SIDEBAR_WIDTH + 2 * (10 + math.max(W(totalsBar.left), right) + 16) + W(totalsBar.mid))
+    end
+    local floorH = math.max(sidebarMin, HeaderTopY() + currentHeaderHeight + 1 + 2 * ROW_HEIGHT
+                            + HSCROLL_GUTTER_H + (AltStable.LAYOUT.FOOTER_HEIGHT or 22) + 2)
+
+    return w, h, needsH, needsV, floorW, floorH
 end
+AltStable._test.ComputeContentSize = function() return ComputeContentSize() end
 
 function ResizeFrameToContent()
     if not frame then return end
     FinishWindowAnimation()
     -- Plugins (Recipes, Options) manage their own sizing — don't fight them.
     if activeSection and activeSection._isPlugin then return end
-    local w, h, needsH, needsV = ComputeContentSize()
+    local w, h, needsH, needsV, floorW, floorH = ComputeContentSize()
+    -- A size dragged for this tab (#222) replaces the fitted one, down to the
+    -- tab's floor. The scrollbars follow from the real size (UpdateScroll).
+    local id = activeSection and activeSection.id
+    if id then
+        winSize.natural[id] = { w, h }
+        winSize.floors[id] = { floorW, floorH }
+    end
+    local uw, uh = winSize.For()
+    if uw then w, h = math.max(uw, floorW), math.max(uh, floorH) end
     wantW, wantH = w, h
+    winSize.PinTopLeft()
     -- Through the same clamp: a roster long enough to want more height than the
     -- display has is just as reachable as the Options tab asking for a fixed 760.
     -- Or the whole screen, while maximized.
@@ -3455,6 +3654,7 @@ local function CreateFrameIfNeeded()
     AltStable._test = AltStable._test or {}
     AltStable._test.frame = frame
     frame:SetMovable(true)
+    AltStable.BuildResizeGrip(frame)
     -- THE WINDOW EATS THE MOUSE (#74).
     --
     -- It did not, and the comment here said "drag handled by titleBar" - true,
@@ -3769,7 +3969,7 @@ local function CreateFrameIfNeeded()
         end
         local function NavTipShow()
             GameTooltip:SetOwner(navBtn, "ANCHOR_BOTTOMLEFT")
-            GameTooltip:SetText(AltStableConfig.sidebarCompact and "Expand menu" or "Collapse menu")
+            GameTooltip:SetText(AltStableConfig.sidebarCompact and "Expand sidebar" or "Collapse sidebar")
             GameTooltip:Show()
         end
         navBtn:SetScript("OnClick", function()
@@ -3987,8 +4187,8 @@ local function CreateFrameIfNeeded()
                 chevron[2]:SetStartPoint("CENTER", colArrow, b[1], b[2])
                 chevron[2]:SetEndPoint("CENTER", colArrow, c[1], c[2])
             else
-                -- The file points up: flipped while closed, as is while open.
-                colArrow:SetTexCoord(0, 1, open and 0 or 1, open and 1 or 0)
+                -- Down while closed, up while open.
+                AltStable.SortArrowTexCoord(colArrow, open)
             end
             colBtn._open = open and true or false
         end
@@ -4434,6 +4634,7 @@ local function CreateFrameIfNeeded()
                     activeSection.OnDeactivate(frame)
                 end
                 activeSection = plugin
+                AltStable.TabActivating(plugin)
                 AltStable.UpdateColumnsButton()
                 if viewStrip.Set then viewStrip.Set(plugin) end   -- the Skills strip goes (#543)
                 ShowDataUnderlay(false)
