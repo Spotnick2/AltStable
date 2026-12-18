@@ -811,6 +811,50 @@ eq("  a zone with art shows itself", L.shownMap, 1429)
 -- world map's open/close sounds): from the whole continent into the zone.
 local mf = L.mapFrame
 
+-- #534: colliding first names read "K. Macphisto" / "K. Mistwalker", not two
+-- "Karuzo M"; the others keep their first name, and so does one with no surname.
+do
+    local names = L.HeaderNames({
+        { name = "Karuzo Macphisto" }, { name = "Karuzo Mistwalker" }, { name = "Kalizo Mistwalker" },
+        { name = "Elegia" }, { name = "Elegia Mortalis" },
+        { name = "\195\137lodie Sumner" }, { name = "\195\137lodie Fox" },
+    })
+    eq("two Karuzos, by their surnames", names[1] .. "|" .. names[2], "K. Macphisto|K. Mistwalker")
+    eq("  a first name of its own stays", names[3], "Kalizo")
+    eq("  no surname: the first name", names[4], "Elegia")
+    eq("  its namesake with one: the initial and surname", names[5], "E. Mortalis")
+    eq("  an accented initial whole", names[6] .. "|" .. names[7], "\195\137. Sumner|\195\137. Fox")
+    -- Codex on #691: two namesake groups sharing an initial and a surname.
+    names = L.HeaderNames({
+        { name = "Karuzo Sumner" }, { name = "Karuzo Fox" },
+        { name = "Kalizo Sumner" }, { name = "Kalizo Mortalis" },
+    })
+    eq("  K. Sumner twice: first name and initial", names[1] .. "|" .. names[3], "Karuzo S|Kalizo S")
+    eq("  the others keep the short form", names[2] .. "|" .. names[4], "K. Fox|K. Mortalis")
+    names = L.HeaderNames({
+        { name = "Karuzo Sumner" }, { name = "Karuzo Smith" },
+        { name = "Kalizo Sumner" }, { name = "Kalizo Smith" },
+    })
+    eq("  still alike: the whole name", table.concat(names, "|"),
+        "Karuzo Sumner|Karuzo Smith|Kalizo Sumner|Kalizo Smith")
+    -- Codex on #691: first names that differ after the ninth character.
+    names = L.HeaderNames({
+        { name = "Stormwarda Sumner" }, { name = "Stormwarde Sumner" }, { name = "Stormwardo Fox" },
+        { name = "Stormwardian Sumner" }, { name = "Stormwardian Smith" },
+    })
+    eq("  past the ninth character: the whole first name", names[1] .. "|" .. names[2],
+        "Stormwarda S|Stormwarde S")
+    eq("  its own short form otherwise", names[3], "S. Fox")
+    eq("  a lone long first name still cut to nine", L.HeaderNames({ { name = "Stormwardian Sumner" } })[1], "Stormward")
+    names = L.HeaderNames({ { name = "Karuzo Sumner" }, { name = "Karuzo Sumner" }, { name = "Karuzo Fox" } })
+    eq("  the very same name stays alike", table.concat(names, "|"), "Karuzo Sumner|Karuzo Sumner|K. Fox")
+    -- Drawn on one line, cut short rather than wrapped into the underline.
+    L.Render()
+    local hdr = L.pools.header and L.pools.header.list[1]
+    check("  a header is drawn", hdr ~= nil)
+    check("  its name on one line", hdr and not hdr.text:CanWordWrap())
+end
+
 -- #534: no title row. The window's title bar names the tab; the map opens the
 -- panel, and "This character" is in the toolbar beside Hide map.
 do

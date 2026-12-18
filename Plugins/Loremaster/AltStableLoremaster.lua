@@ -714,6 +714,9 @@ local function MakeHeader()
     b:SetSize(COL_W, COLHDR_H)
     b.text = FS(b, "GameFontHighlightSmall", "CENTER")
     b.text:SetAllPoints()
+    -- One line, cut short when a name is longer than its column (the tooltip
+    -- has the full name): two lines in the 24px header crowded the underline.
+    b.text:SetWordWrap(false)
     b.sel = b:CreateTexture(nil, "OVERLAY")
     b.sel:SetHeight(2)
     b.sel:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 6, 0)
@@ -726,8 +729,17 @@ local function MakeHeader()
 end
 
 ------------------------------------------------------------
--- Column headers: first names, a surname initial where two would collide
--- (as the Raids tab does)
+-- Column headers: first names. Where two collide, the first name's initial
+-- and the surname, "K. Macphisto" / "K. Mistwalker" (#534's mock-up): a
+-- surname initial alone, as the Raids tab's narrower columns do, left two
+-- "Karuzo M" side by side. A character with no surname keeps its first name.
+-- Labels that still match (Karuzo Sumner and Kalizo Sumner are both
+-- "K. Sumner") take the whole first name and a surname initial, "Karuzo S" /
+-- "Kalizo S", and if even those match, the whole name. Two characters with the
+-- very same name stay alike: the header's tooltip tells them apart (Codex on
+-- #691). Those two steps use the whole first name, not the nine characters a
+-- lone first name is cut to: "Stormwarda" and "Stormwarde" differ at the tenth
+-- (Forever allows twelve).
 ------------------------------------------------------------
 
 local function FirstChars(s, n)
@@ -741,15 +753,35 @@ local function FirstChars(s, n)
 end
 
 function L.HeaderNames(cols)
-    local out, first, surname, counts = {}, {}, {}, {}
+    local out, first, whole, surname, counts = {}, {}, {}, {}, {}
     for i, col in ipairs(cols) do
-        first[i] = FirstChars((col.name or "?"):match("^(%S+)") or "?", 9)
+        whole[i] = (col.name or "?"):match("^(%S+)") or "?"
+        first[i] = FirstChars(whole[i], 9)
         surname[i] = (col.name or ""):match("^%S+%s+(%S+)") or ""
         out[i] = first[i]
         counts[out[i]] = (counts[out[i]] or 0) + 1
     end
-    for i = 1, #out do
-        if counts[first[i]] > 1 and surname[i] ~= "" then out[i] = first[i] .. " " .. FirstChars(surname[i], 1) end
+    local styles = {
+        function(i) return FirstChars(first[i], 1) .. ". " .. surname[i] end,
+        function(i) return whole[i] .. " " .. FirstChars(surname[i], 1) end,
+        function(i) return whole[i] .. " " .. surname[i] end,
+    }
+    -- Who needs a surname: the namesakes. Each style is then tried only on the
+    -- labels the one before it left alike.
+    local pending = {}
+    for i = 1, #out do pending[i] = counts[first[i]] > 1 and surname[i] ~= "" end
+    for _, style in ipairs(styles) do
+        for i = 1, #out do
+            if pending[i] then out[i] = style(i) end
+        end
+        local seen = {}
+        for i = 1, #out do seen[out[i]] = (seen[out[i]] or 0) + 1 end
+        local any = false
+        for i = 1, #out do
+            pending[i] = pending[i] and seen[out[i]] > 1
+            any = any or pending[i]
+        end
+        if not any then break end
     end
     return out
 end
