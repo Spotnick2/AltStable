@@ -1127,4 +1127,15 @@ check("  the core's totals are back", main.totalsBar.core:IsShown())
 check("  the grid is back", main.bodyScroll:IsShown())
 
 rawset(_G, "C_QuestLog", nil)
+-- The table's backing is the player's Backing opacity (#639), repainted
+-- when the slider moves.
+do
+    check("loremaster: glass in this test", AltStable.SkinIsGlass())
+    L.ApplyTheme()
+    eq("loremaster: the backing at the default", L.backing._colorTexture and L.backing._colorTexture[4], AltStable.BACKING.default)
+    AltStable.SetBackingOpacity(0.6)
+    check("  repainted when it changes", math.abs(L.backing._colorTexture[4] - 0.6) < 1e-9)
+    AltStable.SetBackingOpacity(AltStable.BACKING.default)
+end
+
 WoW.finish("test_loremaster", passed, failed)

@@ -1746,7 +1746,9 @@ local SCROLLBAR_GUTTER_W = 18  -- width of vertical scrollbar + a 2px breathing 
 -- like Gear Progression). 20 puts the thumb cleanly below the body row.
 local HSCROLL_GUTTER_H   = 20
 
-local function ApplyContentAnchors(needsH, needsV)
+local ApplyContentAnchors
+AltStable._test.ApplyContentAnchors = function(...) return ApplyContentAnchors(...) end
+function ApplyContentAnchors(needsH, needsV)
     -- Single source of truth for content-area anchors. Header, body, and
     -- frozen scrolls all use the SAME right offset, so the column header
     -- never extends beyond the body grid (and vice versa).
@@ -1787,10 +1789,13 @@ local function ApplyContentAnchors(needsH, needsV)
     -- world under the last row. The top has the same problem in reverse - it
     -- was frozen at the header height of whichever section built the frame,
     -- and the taller ones poked the surface up into the header.
+    -- Down to the FOOTER, not the viewport: the horizontal scrollbar sits on
+    -- the backing, one surface from the header to the footer (#534; Codex
+    -- review of #685: the 20-unit gutter showed bare glass).
     if AltStable._dataBG then
         AltStable._dataBG:ClearAllPoints()
         Left(AltStable._dataBG, "TOPLEFT", 0, -BodyTopY())
-        AltStable._dataBG:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -rightInset, bodyBot)
+        AltStable._dataBG:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -rightInset, footerTop)
     end
 
     frozenScroll:ClearAllPoints()
@@ -3021,16 +3026,34 @@ function winSize.Reset()
     local id = activeSection and activeSection.id
     if not (id and winSize.For()) then return end
     winSize.Remember(nil, nil)
-    AnimateWindowChange(function()
-        if not activeSection._isPlugin then
-            ResizeFrameToContent()
-        else
-            local nat = winSize.natural[id]
-            if nat then ResizeFrame(nat[1], nat[2]) end
-            local fl = winSize.floors[id]
-            if fl then AltStable.EnsureWindowMinSize(fl[1], fl[2]) end
-        end
-    end)
+    AnimateWindowChange(winSize.ApplyOwn)
+end
+
+-- The open tab at its own size: what it fits (a sheet tab) or asked for
+-- (a plugin), at least its floor.
+function winSize.ApplyOwn()
+    local id = activeSection and activeSection.id
+    if not id then return end
+    if not activeSection._isPlugin then
+        ResizeFrameToContent()
+    else
+        local nat = winSize.natural[id]
+        if nat then ResizeFrame(nat[1], nat[2]) end
+        local fl = winSize.floors[id]
+        if fl then AltStable.EnsureWindowMinSize(fl[1], fl[2]) end
+    end
+end
+
+-- Options' "Reset to Default": every tab's own size back, and the window
+-- centred (the position reset it replaces). No glide: it lands centred at
+-- its new size. Maximized, it stays so, and Restore comes back to the tab's
+-- own size (ResizeFrame and ResizeFrameToContent set what Restore reads).
+-- Docked, the drawer keeps the dock's size; the next tab opened is its own.
+function AltStable.ResetWindow()
+    local had = winSize.For() ~= nil
+    if AltStable.SetConfigValue then AltStable.SetConfigValue("windowSizes", nil) end
+    if had and frame and not dock.on then winSize.ApplyOwn() end
+    ResetWindowPosition()
 end
 
 -- A tab opening: its floor is what it asks for this time (a view it left
@@ -3069,6 +3092,84 @@ function AltStable.BuildResizeGrip(f)
     AltStable.UpdateResizeGrip()
 end
 AltStable._test.WinSize = winSize
+
+------------------------------------------------------------
+-- Options > Appearance: Backing opacity (#639). Built here, outside the
+-- options builder, which is at Lua 5.1's 200 locals. Returns the next Y.
+--
+--   Backing     50% ──────────●── 100%     Reset
+--
+-- Applied as it moves: the backing is a plain colour (Skin.lua's
+-- PaintBacking), and unlike Scale the slider doesn't move under the cursor.
+-- Under the flat skin there's no glass to see through: greyed out, saying so.
+------------------------------------------------------------
+function AltStable.BuildBackingOption(page, P, Y)
+    local B = AltStable.BACKING
+    local label = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    label:SetPoint("TOPLEFT", P, Y)
+    label:SetText("Backing")
+    label:SetTextColor(unpack(AltStable.C.TEXT_NORM))
+
+    local slider = CreateFrame("Slider", nil, page, "OptionsSliderTemplate")
+    slider:SetPoint("TOPLEFT", P + 60, Y + 4)
+    slider:SetWidth(280); slider:SetHeight(16)
+    slider:SetMinMaxValues(B.min, B.max)
+    slider:SetValueStep(B.step)
+    if slider.Low  then slider.Low:SetText(("%d%%"):format(B.min * 100 + 0.5)) end
+    if slider.High then slider.High:SetText(("%d%%"):format(B.max * 100 + 0.5)) end
+
+    local function Pct(v) return ("Backing opacity: %d%%"):format(v * 100 + 0.5) end
+    local updating = false
+    local function Show(self)
+        updating = true
+        self:SetValue(AltStable.BackingOpacity())
+        updating = false
+    end
+    slider:SetScript("OnShow", Show)
+    slider:SetScript("OnValueChanged", function(self, value)
+        if updating then return end
+        local v = AltStable.SetBackingOpacity(value)
+        if GameTooltip:IsOwned(self) then GameTooltip:SetText(Pct(v), 1, 1, 1) end
+    end)
+    slider:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(Pct(AltStable.BackingOpacity()), 1, 1, 1)
+        GameTooltip:AddLine("How much of the scene shows through the tables. Higher reads "
+            .. "better over bright scenery.", nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    slider:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    Show(slider)
+
+    local reset = CreateFrame("Button", nil, page, "BackdropTemplate")
+    reset:SetSize(58, 20)
+    reset:SetPoint("LEFT", slider, "RIGHT", 16, 0)
+    AltStable.ApplyBackdrop(reset, 0.12, 0.12, 0.12, 1)
+    local resetLbl = reset:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    resetLbl:SetAllPoints(); resetLbl:SetJustifyH("CENTER"); resetLbl:SetText("Reset")
+    reset:SetScript("OnClick", function()
+        AltStable.SetBackingOpacity(B.default)
+        Show(slider)
+    end)
+
+    local hint = page:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    hint:SetPoint("TOPLEFT", P + 60, Y - 22)
+    hint:SetPoint("TOPRIGHT", -P, Y - 22)
+    hint:SetJustifyH("LEFT"); hint:SetWordWrap(true)
+    hint:SetTextColor(unpack(AltStable.C.TEXT_HELP))
+    if AltStable.SkinIsGlass() then
+        hint:SetText("How much of the scene shows through the tables.")
+    else
+        hint:SetText("For the glass skins: the flat skin has nothing to see through.")
+        slider:Disable()
+        slider:SetAlpha(0.5)
+        reset:Disable()
+        reset:SetAlpha(0.5)
+    end
+
+    AltStable._test.OptBacking = { slider = slider, reset = reset, hint = hint }
+    return Y - 48
+end
 
 ------------------------------------------------------------
 -- Docked as a drawer (#446): Warband's tab on the bank window.
@@ -5545,6 +5646,7 @@ local function CreateFrameIfNeeded()
     end)
 
     Y = Y - 44   -- a bit more room for the mid-tick baseline below the slider
+    Y = AltStable.BuildBackingOption(optionsFrame, P, Y)   -- #639, outside the builder
 
     -- Shared builder for the checkbox rows on every page. Each one shows its
     -- setting whenever Options opens (OnShow, below): a list of them kept by
@@ -5952,24 +6054,32 @@ local function CreateFrameIfNeeded()
         end)
 
     local optResetPosition = CreateFrame("Button", nil, optionsFrame, "BackdropTemplate")
-    optResetPosition:SetSize(92, 20)
+    optResetPosition:SetSize(112, 20)
     optResetPosition:SetPoint("LEFT", optRememberPositionCheck, "RIGHT", 260, 0)
     AltStable.ApplyBackdrop(optResetPosition, 0.12, 0.12, 0.12, 1)
     do -- (scoped: the builder is at Lua 5.1's 200 locals)
         local optResetPositionLbl = optResetPosition:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         optResetPositionLbl:SetAllPoints()
         optResetPositionLbl:SetJustifyH("CENTER")
-        optResetPositionLbl:SetText("Reset Position")
+        optResetPositionLbl:SetText("Reset to Default")
     end
+    -- The position and every tab's dragged size (#222).
     optResetPosition:SetScript("OnClick", function()
-        ResetWindowPosition()
+        AltStable.ResetWindow()
     end)
-    optResetPosition:SetScript("OnEnter", function()
+    optResetPosition:SetScript("OnEnter", function(self)
         optResetPosition:SetBackdropColor(0.18, 0.18, 0.18, 1)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Reset to Default")
+        GameTooltip:AddLine("Centres the window, and gives every tab its own size back.", 0.7, 0.7, 0.7, true)
+        GameTooltip:AddLine("Double-click the corner grip to reset just the open tab.", 0.7, 0.7, 0.7, true)
+        GameTooltip:Show()
     end)
     optResetPosition:SetScript("OnLeave", function()
         optResetPosition:SetBackdropColor(0.12, 0.12, 0.12, 1)
+        GameTooltip:Hide()
     end)
+    AltStable._test.OptResetWindow = optResetPosition
     Y = Y - 22
 
     Y = Y - 8
@@ -7723,7 +7833,9 @@ local function CreateFrameIfNeeded()
     totalsBar.mid:SetJustifyH("CENTER")
     totalsBar.mid:SetTextColor(unpack(AltStable.C.TEXT_DIM))
     totalsBar.right=totCore:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
-    totalsBar.right:SetPoint("RIGHT",totCore,"RIGHT",-10,0); totalsBar.right:SetJustifyH("RIGHT")
+    -- Clear of the resize grip in the corner (16 wide, 2 in: #222; the
+    -- owner's screenshot, 2026-12-17, had "total gold" touching it).
+    totalsBar.right:SetPoint("RIGHT",totCore,"RIGHT",-24,0); totalsBar.right:SetJustifyH("RIGHT")
     totalsBar.right:SetTextColor(unpack(AltStable.C.TEXT_NORM))
 
     -- "(N hidden)" is its OWN button rather than a run of text inside
@@ -7789,7 +7901,7 @@ local function CreateFrameIfNeeded()
     frozenHeader:SetSize(FROZEN_WIDTH,HEADER_HEIGHT)
     local fhBg=frozenHeader:CreateTexture(nil,"BACKGROUND")
     fhBg:SetAllPoints()
-    fhBg:SetColorTexture(AltStable.SkinHeaderBand())
+    AltStable.PaintBacking(fhBg, "header")
     AltStable._test.frozenHeaderBG = fhBg
     local fhLine=frozenHeader:CreateTexture(nil,"OVERLAY")
     fhLine:SetHeight(1); fhLine:SetPoint("BOTTOMLEFT"); fhLine:SetPoint("BOTTOMRIGHT")
@@ -7814,7 +7926,7 @@ local function CreateFrameIfNeeded()
     headerScroll:SetScrollChild(headerContent)
     local hBg=headerContent:CreateTexture(nil,"BACKGROUND")
     hBg:SetAllPoints()
-    hBg:SetColorTexture(AltStable.SkinHeaderBand())
+    AltStable.PaintBacking(hBg, "header")
     AltStable._test.headerBG = hBg
     local hLine=headerContent:CreateTexture(nil,"OVERLAY")
     hLine:SetHeight(1); hLine:SetPoint("BOTTOMLEFT"); hLine:SetPoint("BOTTOMRIGHT")
@@ -7860,11 +7972,11 @@ local function CreateFrameIfNeeded()
         -- viewports actually end; these are only so it is never unanchored.
         dataBG:SetPoint("TOPLEFT", frame, "TOPLEFT", SIDEBAR_WIDTH, -BodyTopY())
         dataBG:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -2, 23)
-        -- The reading surface, which is a different colour from the panels
-        -- and deliberately opaque: see SkinDataColor. The rows on top of it
-        -- are lifts now, so this is what the table actually IS - not an
-        -- underlay that twenty-one opaque bands were hiding.
-        dataBG:SetColorTexture(unpack(AltStable.SkinDataColor()))
+        -- The reading surface, which is a different colour from the panels,
+        -- at the player's Backing opacity (#639): see SkinBackingColor. The
+        -- rows on top of it are lifts now, so this is what the table actually
+        -- IS - not an underlay that twenty-one opaque bands were hiding.
+        AltStable.PaintBacking(dataBG)
         -- And clipped, because it runs to the window's right edge.
         AltStable.SkinClipTexture(frame, dataBG, frame)
         AltStable._dataBG = dataBG

@@ -2063,9 +2063,19 @@ do
         end
         check("there is a surface and a viewport to compare", dataBG and body)
         if dataBG and body then
+            local heldX, heldY = edge(body, "BOTTOMRIGHT")
+            AltStable._test.ApplyContentAnchors(false, false)
             local _, surfaceBot = edge(dataBG, "BOTTOMRIGHT")
             local _, viewBot    = edge(body,   "BOTTOMRIGHT")
             eq("the surface ends where the table ends", surfaceBot, viewBot)
+            -- With a horizontal scrollbar the table ends above it, and the
+            -- surface still runs to the footer (Codex review of #685).
+            AltStable._test.ApplyContentAnchors(true, false)
+            local _, sBotH = edge(dataBG, "BOTTOMRIGHT")
+            local _, vBotH = edge(body,   "BOTTOMRIGHT")
+            check("  scrolling sideways: the table ends above the scrollbar", vBotH > viewBot, tostring(vBotH))
+            eq("  the surface still at the footer", sBotH, surfaceBot)
+            AltStable._test.ApplyContentAnchors(heldY ~= viewBot, heldX ~= -2)
             local _, surfaceTop = edge(dataBG, "TOPLEFT")
             local _, viewTop    = edge(body,   "TOPLEFT")
             eq("  and starts where it starts", surfaceTop, viewTop)
@@ -2096,11 +2106,11 @@ do
     -- panel colour - while twenty-one opaque rows sat on top hiding it.
     local dataBG = AltStable._dataBG
     if dataBG then
-        local d = AltStable.SkinDataColor()
+        local d = AltStable.SkinBackingColor()
         check("the underlay is the reading surface",
               same(dataBG._colorTexture, { d[1], d[2], d[3], d[4] }),
               table.concat(dataBG._colorTexture or {}, ","))
-        eq("  and it is opaque", dataBG._colorTexture[4], 1)
+        eq("  at the player's backing opacity (#639)", dataBG._colorTexture[4], AltStable.BackingOpacity())
     end
 end
 
@@ -5484,6 +5494,54 @@ do
     AltStable.Drawers = heldDrawers
 end
 
+-- The Backing slider (#639): applied as it moves, repainting the sheet's
+-- backing and header bands at once; not in the settings sync.
+do
+    local ob = AltStable._test.OptBacking
+    check("Options has the Backing slider", ob ~= nil)
+    if ob then
+        local sl = ob.slider
+        AltStableConfig.backingOpacity = nil
+        sl:GetScript("OnShow")(sl)
+        check("  it shows the default", math.abs(sl:GetValue() - 0.9) < 1e-9, tostring(sl:GetValue()))
+        sl:SetValue(0.6)
+        check("moved: saved at once", math.abs((AltStableConfig.backingOpacity or 0) - 0.6) < 1e-9)
+        check("  the sheet's backing repainted", math.abs(AltStable._dataBG._colorTexture[4] - 0.6) < 1e-9)
+        check("  its header bands too", math.abs(AltStable._test.headerBG._colorTexture[4] - 0.6) < 1e-9
+              and math.abs(AltStable._test.frozenHeaderBG._colorTexture[4] - 0.6) < 1e-9)
+        AltStableConfig.backingOpacity = 0.75
+        local heldSet, writes = AltStable.SetConfigValue, 0
+        AltStable.SetConfigValue = function(...) writes = writes + 1; return heldSet(...) end
+        sl:GetScript("OnShow")(sl)
+        AltStable.SetConfigValue = heldSet
+        check("shown again: the saved value", math.abs(sl:GetValue() - 0.75) < 1e-9)
+        eq("  and showing it writes nothing", writes, 0)
+        ob.reset:GetScript("OnClick")(ob.reset)
+        eq("Reset: the default, saved as nothing", AltStableConfig.backingOpacity, nil)
+        check("  the slider back at it", math.abs(sl:GetValue() - 0.9) < 1e-9)
+        check("  the backing too", math.abs(AltStable._dataBG._colorTexture[4] - 0.9) < 1e-9)
+        check("a glass skin: the slider can be used", sl._enabled ~= false)
+        -- The footer's right-hand total clears the resize grip (#222).
+        local tb = AltStable._test.frame.totalsBar
+        local _, _, _, rx = tb.right:GetPoint(1)
+        local grip = AltStable._test.frame.resizeGrip
+        local gw = grip and grip:GetWidth() or 0
+        local _, _, _, gx = grip:GetPoint(1)
+        check("the footer's total clears the grip", rx and gx and -rx >= gw - gx + 4,
+              tostring(rx) .. " vs grip " .. tostring(gw) .. " at " .. tostring(gx))
+        -- Under the flat skin: greyed out, saying why.
+        local heldGlass, heldOB = AltStable.SkinIsGlass, AltStable._test.OptBacking
+        AltStable.SkinIsGlass = function() return false end
+        local y = AltStable.BuildBackingOption(CreateFrame("Frame", nil, UIParent), 10, -100)
+        local flat = AltStable._test.OptBacking
+        AltStable.SkinIsGlass, AltStable._test.OptBacking = heldGlass, heldOB
+        eq("the row takes its room", y, -148)
+        check("flat: the slider can't be used", flat.slider._enabled == false)
+        check("  nor Reset", flat.reset._enabled == false)
+        check("  and the hint says why", (flat.hint:GetText() or ""):find("flat skin", 1, true) ~= nil)
+    end
+end
+
 -- The scale slider applies on release, not while dragged: it sits inside the
 -- window it scales, and each step moved it out from under the cursor
 -- (owner, 2026-12-01).
@@ -8312,6 +8370,34 @@ do
     grip:GetScript("OnDoubleClick")(grip)
     eq("  a plugin tab's too", AltStableConfig.windowSizes, nil)
     eq("  back to the size it asks for", Size(), own)
+
+    -- Options' "Reset to Default": every tab's size forgotten, the open tab
+    -- back at its own, the window centred.
+    local rb = T.OptResetWindow
+    check("Options has the button", rb ~= nil)
+    AltStableConfig.windowSizes = { grip222 = { 1000, 1090 }, summary = { 1200, 1200 } }
+    AltStableConfig.windowPosition = { "TOPLEFT", "UIParent", "TOPLEFT", 10, -10 }
+    Open("summary")
+    AltStable._OpenPluginTab("grip222")
+    eq("  before: the dragged size", Size(), "1000x1090")
+    rb:GetScript("OnClick")(rb)
+    eq("  every tab's size forgotten", AltStableConfig.windowSizes, nil)
+    eq("  the position too", AltStableConfig.windowPosition, nil)
+    eq("  the open tab at its own size", Size(), own)
+    eq("  centred", (f:GetPoint(1)), "CENTER")
+    Open("summary")
+    eq("  another tab: its own too", Size(), fitted)
+    -- Maximized: it stays so, and Restore comes back to the tab's own size.
+    AltStableConfig.windowSizes = { grip222 = { 1000, 1090 } }
+    AltStable._OpenPluginTab("grip222")
+    AltStable.SetWindowMaximized(true)
+    rb:GetScript("OnClick")(rb)
+    check("  maximized, it stays maximized", AltStable.IsWindowMaximized())
+    AltStable.SetWindowMaximized(false)
+    eq("  Restore: the tab's own size", Size(), own)
+    -- With no dragged size, only the position is reset.
+    rb:GetScript("OnClick")(rb)
+    eq("  nothing dragged: the size untouched", Size(), own)
 
     -- A saved size below the tab's floor as it is now: the floor wins, the
     -- saved size kept for when it drops (Codex review of #684: a wider
