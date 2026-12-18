@@ -1403,6 +1403,23 @@ local function TextsUnder(frame, out)
             + 16 + rb:GetWidth() + 6 + fb:GetWidth() + 6 + xb:GetWidth()
             + 12 + (search and search:GetWidth() or 999) + 12
         check("  and fits the narrowest panel (" .. row .. " of " .. wb.MIN_PANEL_W .. ")", row <= wb.MIN_PANEL_W)
+        -- Squeezed below the floor by the screen (Codex on #690: 700), the
+        -- search shrinks to the room the filters leave, the reset showing.
+        if search then
+            local heldW = wpanel:GetWidth()
+            local function At(w) wpanel:SetWidth(w); wb.FitSearch(); return search:GetWidth() end
+            local before = row - search:GetWidth()   -- everything but the search
+            local w700 = At(700)
+            check("  at 700, the search clears the reset", before + w700 <= 700, tostring(w700))
+            check("  and still has room to type", w700 >= 60, tostring(w700))
+            eq("  never under 60, however narrow", At(400), 60)
+            eq("  at 1010, the search is 160", At(1010), 160)
+            -- A refresh fits it: OnResize refreshes after the window changes.
+            wpanel:SetWidth(700); search:SetWidth(160)
+            wb.Refresh()
+            eq("  and a refresh fits it", search:GetWidth(), w700)
+            wpanel:SetWidth(heldW); wb.FitSearch()
+        end
     else
         check("the Warband tab exposes its view buttons", false)
     end

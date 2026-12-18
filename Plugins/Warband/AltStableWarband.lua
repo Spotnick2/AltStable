@@ -2905,7 +2905,23 @@ local scopeBtns, viewBtns = {}, {}
 AT_WB.viewBtns = viewBtns   -- tests
 local prevBtn, nextBtn, backBtn
 
+-- The search takes the room the views and filters leave, up to 160 (Codex on
+-- #690): a window the screen squeezes below the 740 floor (FitToScreen) would
+-- otherwise lay it over the reset and the faction menu. The reset counts
+-- whether it shows or not, so the search doesn't move when a filter changes.
+-- On AT_WB, not locals: this chunk is at Lua 5.1's 200 locals.
+AT_WB.SEARCH_MAX, AT_WB.SEARCH_MIN = 160, 60
+function AT_WB.FitSearch()
+    if not (panel and searchBox and resetBtn) then return end
+    local used = PAD + viewBtns.single:GetWidth() + 2 + viewBtns.combined:GetWidth()
+        + 16 + rulesetBtn:GetWidth() + 6 + factionBtn:GetWidth() + 6 + resetBtn:GetWidth()
+        + 12 + PAD
+    local w = (tonumber(panel:GetWidth()) or MIN_PANEL_W) - used
+    searchBox:SetWidth(math.max(AT_WB.SEARCH_MIN, math.min(AT_WB.SEARCH_MAX, w)))
+end
+
 local function UpdateControls()
+    AT_WB.FitSearch()
     SetActive(viewBtns.single, View() ~= "combined")
     SetActive(viewBtns.combined, View() == "combined")
     SetActive(scopeBtns.personal, Scope() == "personal")
@@ -3145,7 +3161,7 @@ local function BuildPanel(mainFrame)
     end)
 
     searchBox = CreateFrame("EditBox", nil, panel, "SearchBoxTemplate")
-    searchBox:SetSize(160, 20)
+    searchBox:SetSize(AT_WB.SEARCH_MAX, 20)   -- fitted to the room on every refresh (FitSearch)
     searchBox:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD, -PAD + 2)
     searchBox:HookScript("OnTextChanged", function(self)
         AT_WB.search = (self:GetText() or ""):lower()
