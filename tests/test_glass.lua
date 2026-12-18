@@ -1621,14 +1621,14 @@ do
     eq("the backing starts slightly translucent", AltStable.SkinBackingColor()[4], B.default)
     check("  in the surface's own colour",
           AltStable.SkinBackingColor()[1] == d[1] and AltStable.SkinBackingColor()[3] == d[3])
-    eq("  the default is 90%", B.default, 0.9)
+    eq("  the default is 95%", B.default, 0.95)
 
     local tex = CreateFrame("Frame", nil, UIParent):CreateTexture()
     local band = CreateFrame("Frame", nil, UIParent):CreateTexture()
     AltStable.PaintBacking(tex)
     AltStable.PaintBacking(band, "header")
-    eq("a backing is painted at it", tex._colorTexture[4], 0.9)
-    eq("  and its header band too", band._colorTexture[4], 0.9)
+    eq("a backing is painted at it", tex._colorTexture[4], 0.95)
+    eq("  and its header band too", band._colorTexture[4], 0.95)
     check("  the band lifted from the surface", band._colorTexture[1] > d[1])
 
     eq("set: saved and returned", AltStable.SetBackingOpacity(0.7), 0.7)
@@ -1641,12 +1641,12 @@ do
     eq("  saved at the floor", AltStableConfig.backingOpacity, 0.5)
     eq("never over opaque", AltStable.SetBackingOpacity(3), 1)
     eq("  opaque is the old table", tex._colorTexture[4], 1)
-    AltStable.SetBackingOpacity(0.9)
+    AltStable.SetBackingOpacity(0.95)
     eq("the default saves as nothing", AltStableConfig.backingOpacity, nil)
     AltStableConfig.backingOpacity = 0.2
     eq("a value out of bounds on disk reads in bounds", AltStable.BackingOpacity(), 0.5)
     AltStableConfig.backingOpacity = "x"
-    eq("  a value that isn't a number reads as the default", AltStable.BackingOpacity(), 0.9)
+    eq("  a value that isn't a number reads as the default", AltStable.BackingOpacity(), 0.95)
     AltStableConfig.backingOpacity = nil
 
     useSkin("flat")

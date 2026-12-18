@@ -405,8 +405,14 @@ do
         -- the UI would close (the bank's OnHide ends the visit, #440).
         o.hideUI          = c.hideGameUIOnPresentation ~= false and not AltStable._keepGameUIOnOpen
         o.salute          = c.enableWorldCameraSalute == true
+        -- LibShowcase MINOR 4's hideWorldNames: the "show name" CVars off
+        -- while presenting, each put back as it was by every route out
+        -- (its docs/DESIGN.md, "World names"; measured 70338). Not nameplates.
+        o.hideWorldNames  = c.hideWorldNamesOnPresentation ~= false
         return c.enableWorldCameraPresentation ~= false
     end
+    AltStable._test = AltStable._test or {}
+    AltStable._test.SyncShowcaseOptions = function() return Showcase and SyncOptions() end
 
     -- Enter may present with the game UI still UP (r3): a Blizzard dialog or a
     -- prompt was already open, and hiding the UI would have lost it. Nothing
@@ -5882,6 +5888,15 @@ local function CreateFrameIfNeeded()
     OptDependsOn(optSaluteCheck, optCameraCheck)
     Y = Y - 36
     AltStable._test.OptCamera = { camera = optCameraCheck, orbit = optOrbitCheck, salute = optSaluteCheck }
+
+    do -- (scoped: the builder is at Lua 5.1's 200 locals)
+        local cb = MakeOptCheckRow("hideWorldNamesOnPresentation",
+            "Hide names in the world", Y, nil, nil, 22)
+        OptDesc(cb, "Player, pet and NPC names, back as they were when AltStable closes.")
+        OptDependsOn(cb, optCameraCheck)
+        AltStable._test.OptCamera.names = cb
+    end
+    Y = Y - 36
 
     local optOpenAnimCheck = MakeOptCheckRow("enableOpenAnimation",
         "Fade in when AltStable opens", Y)

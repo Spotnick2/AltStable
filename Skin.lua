@@ -817,14 +817,15 @@ end
 -- Glass UI: the suite never paints our backing (state.own.backing).
 --
 -- No API reads the pixels behind the window, so nothing can pick the value
--- for the scene: the player does, and the default is a starting point to tune
--- in game, judged with the camera MOVING. Not in the settings sync: an
+-- for the scene: the player does. The default, 95%, was picked in game
+-- (owner, 2026-12-18, Orgrimmar at 50-100%): below 90% the world's name text
+-- reads inside the rows, and the brightest places are worse. Not in the settings sync: an
 -- appearance group sent by an older build would stamp it back.
 --
 -- The floor is 50%: below that the rows' small text is read against the world
 -- more than against the surface, and the cells carry no shadows (see above).
 -- Flat is untouched, as everywhere in this file.
-AltStable.BACKING = { default = 0.9, min = 0.5, max = 1.0, step = 0.05 }
+AltStable.BACKING = { default = 0.95, min = 0.5, max = 1.0, step = 0.05 }
 
 function AltStable.BackingOpacity()
     local B = AltStable.BACKING
