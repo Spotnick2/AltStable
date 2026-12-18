@@ -1,5 +1,74 @@
 # Changelog
 
+## v1.27.0 - 2026-12-17
+
+**Resize the window** by its corner, with a size kept for each tab, and set how much of the scene
+shows through the tables with the new **Backing** slider. A switch shows only the characters on
+the ruleset you're playing, and the world's floating names step aside while AltStable presents
+your character. Posting with TSM works again with the Warband Bank on, and the Raids tab's
+**Performance** view fills with AltStable Companion 1.6.0. Built for client 1.60.1.71427, the live
+build. v1.27.0 syncs with everything v1.26.0 does.
+
+### AltStable Companion
+
+The Armory's character portraits come from **AltStable Companion**, a free Windows app that turns
+your `/alts portrait` captures into the transparent cutouts the scene draws (and can enhance them).
+It can also keep your characters in a Google Sheet in your own Google Drive. Get it from
+[AltStable Companion releases](https://github.com/Spotnick2/AltStableCompanion/releases).
+**Companion v1.6.0** is the current version: it fetches your characters' Warcraft Logs rankings
+for the Raids tab's Performance view, with your own free Warcraft Logs API client.
+
+### New
+
+- **Resize the window** ([#222](https://github.com/Spotnick2/AltStable/issues/222)). Drag the grip in the window's bottom-right corner. Each
+  tab keeps its own size, on this computer; double-click the grip to give the open tab its own size
+  back. Maximize and Restore come back to the size you dragged. Raid Lockouts and Options keep the
+  size they're laid out for, and show no grip.
+  - **Options** > **General** > **Reset to Default** (it was Reset Position) centres the window and
+    gives every tab its own size back.
+- **Backing opacity** ([#639](https://github.com/Spotnick2/AltStable/issues/639)). **Options** > **Appearance** > **Backing** sets how much of
+  the scene shows through the tables, from 50% to 100% (95% by default). It changes as you drag,
+  with no reload. The flat skin has nothing to see through, so there it's greyed out.
+- **Show only this ruleset's characters** ([#680](https://github.com/Spotnick2/AltStable/issues/680)). In **Options** > **Character list**:
+  characters on another ruleset leave every view, the item tooltip counts and the totals, until you
+  untick it. Nothing is forgotten, and sync is unchanged. **Show hidden** doesn't bring them back,
+  since they aren't hidden. In the Armory's camps, a seat one of them holds reads "Taken on another
+  ruleset".
+- **Hide names in the world** while AltStable presents your character. Player, guild, pet and NPC
+  names no longer read through the window, and come back as they were when it closes, however it
+  closes (Escape, combat, a loading screen, `/reload`). On by default, in **Options** >
+  **Appearance** > **Camera & Animation**. Nameplates aren't touched.
+
+### Changed
+
+- **Best in slot: the pre-raid set first** ([#674](https://github.com/Spotnick2/AltStable/issues/674)). For the six guides with a pre-raid
+  set (Feral cat, Restoration druid, Arcane, Fire and Frost mage, Shadow priest), a character counts
+  against it until it wears a raid piece: one in the raid set and not in the pre-raid set (a
+  trinket both sets share doesn't count). Right-click the name, **Best-in-slot list...**, to pick
+  the raid or pre-raid set instead.
+- **Best in slot from the right level** ([#673](https://github.com/Spotnick2/AltStable/issues/673)). A raid set counts from level 60, a
+  pre-raid set from about 56 or 57 (its items' usual level). Below that, the BiS column shows a dim
+  dash, and its tooltip says from which level.
+- **The window keeps its top-left corner** when a tab changes its size, so the sidebar stays under
+  the pointer as you switch tabs ([#534](https://github.com/Spotnick2/AltStable/issues/534)).
+- **The Raids tab's Performance view** ([#661](https://github.com/Spotnick2/AltStable/issues/661)) fills with AltStable Companion 1.6.0: each
+  alt's Warcraft Logs scores per raid. The Companion's first fetch adds a small addon,
+  AltStableLogs: quit the game and start it again once (a `/reload` doesn't load a new addon).
+  Until then the view says it has no data yet.
+
+### Fixed
+
+- **Posting with TSM** ([#679](https://github.com/Spotnick2/AltStable/issues/679)). With the Warband Bank on, AltStable asked for your auction
+  list right after each post, and that cancelled TSM's own pending requests, so a run of posts
+  failed. It now waits until the auction house is quiet. After a post from Blizzard's own window,
+  the count still updates within about a second.
+- **Send to guild** ([#677](https://github.com/Spotnick2/AltStable/issues/677)). From an item's menu it was blocked when the guild's chat is
+  linked to Discord, which needs a key press. It now puts the link in your chat box, set to Guild:
+  press Enter to send it.
+- **The sort arrow** pointed up for a list sorted highest first. It now points the way the list
+  runs ([#534](https://github.com/Spotnick2/AltStable/issues/534)).
+- The sidebar toggle's tooltip says **Expand sidebar** or **Collapse sidebar**.
+
 ## v1.26.0 - 2026-12-15
 
 **Best in slot** comes to Gear Progression: a BiS column counts how many of each character's

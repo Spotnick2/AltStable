@@ -5,6 +5,43 @@
 AltStable = AltStable or {}
 AltStable.RELEASES = {
     {
+        version = "1.27.0",
+        date = "2026-12-17",
+        summary = {
+            "Resize the window by its corner, with a size kept for each tab, and set how much of the scene shows through the tables with the new Backing slider. A switch shows only the characters on the ruleset you're playing, and the world's floating names step aside while AltStable presents your character. Posting with TSM works again with the Warband Bank on, and the Raids tab's Performance view fills with AltStable Companion 1.6.0.",
+        },
+        sections = {
+            {
+                title = "New",
+                items = {
+                    "• |cffffd100Resize the window|r (#222). Drag the grip in the window's bottom-right corner. Each tab keeps its own size, on this computer; double-click the grip to give the open tab its own size back. Maximize and Restore come back to the size you dragged. Raid Lockouts and Options keep the size they're laid out for, and show no grip.",
+                    "    – Options > General > Reset to Default (it was Reset Position) centres the window and gives every tab its own size back.",
+                    "• |cffffd100Backing opacity|r (#639). Options > Appearance > Backing sets how much of the scene shows through the tables, from 50% to 100% (95% by default). It changes as you drag, with no reload. The flat skin has nothing to see through, so there it's greyed out.",
+                    "• |cffffd100Show only this ruleset's characters|r (#680). In Options > Character list: characters on another ruleset leave every view, the item tooltip counts and the totals, until you untick it. Nothing is forgotten, and sync is unchanged. Show hidden doesn't bring them back, since they aren't hidden. In the Armory's camps, a seat one of them holds reads \"Taken on another ruleset\".",
+                    "• |cffffd100Hide names in the world|r while AltStable presents your character. Player, guild, pet and NPC names no longer read through the window, and come back as they were when it closes, however it closes (Escape, combat, a loading screen, |cffa8d8f0/reload|r). On by default, in Options > Appearance > Camera & Animation. Nameplates aren't touched.",
+                },
+            },
+            {
+                title = "Changed",
+                items = {
+                    "• |cffffd100Best in slot: the pre-raid set first|r (#674). For the six guides with a pre-raid set (Feral cat, Restoration druid, Arcane, Fire and Frost mage, Shadow priest), a character counts against it until it wears a raid piece: one in the raid set and not in the pre-raid set (a trinket both sets share doesn't count). Right-click the name, Best-in-slot list..., to pick the raid or pre-raid set instead.",
+                    "• |cffffd100Best in slot from the right level|r (#673). A raid set counts from level 60, a pre-raid set from about 56 or 57 (its items' usual level). Below that, the BiS column shows a dim dash, and its tooltip says from which level.",
+                    "• |cffffd100The window keeps its top-left corner|r when a tab changes its size, so the sidebar stays under the pointer as you switch tabs (#534).",
+                    "• |cffffd100The Raids tab's Performance view|r (#661) fills with AltStable Companion 1.6.0: each alt's Warcraft Logs scores per raid. The Companion's first fetch adds a small addon, AltStableLogs: quit the game and start it again once (a |cffa8d8f0/reload|r doesn't load a new addon). Until then the view says it has no data yet.",
+                },
+            },
+            {
+                title = "Fixed",
+                items = {
+                    "• |cffffd100Posting with TSM|r (#679). With the Warband Bank on, AltStable asked for your auction list right after each post, and that cancelled TSM's own pending requests, so a run of posts failed. It now waits until the auction house is quiet. After a post from Blizzard's own window, the count still updates within about a second.",
+                    "• |cffffd100Send to guild|r (#677). From an item's menu it was blocked when the guild's chat is linked to Discord, which needs a key press. It now puts the link in your chat box, set to Guild: press Enter to send it.",
+                    "• |cffffd100The sort arrow|r pointed up for a list sorted highest first. It now points the way the list runs (#534).",
+                    "• The sidebar toggle's tooltip says Expand sidebar or Collapse sidebar.",
+                },
+            },
+        },
+    },
+    {
         version = "1.26.0",
         date = "2026-12-15",
         summary = {
@@ -253,44 +290,6 @@ AltStable.RELEASES = {
                     "• |cffffd100The camera presentation|r showed the window larger than with the game UI up, at a WoW UI scale under 1 (#593). AltStable's scale changed in Options while presented is now kept when the game UI comes back (#595).",
                     "• |cffffd100The scale slider|r in Options could hardly be dragged, since the window resized under it at each step. It now applies when you let go.",
                     "• |cffffd100Find an item|r could stop with a \"C stack overflow\" error while it looked up item names.",
-                },
-            },
-        },
-    },
-    {
-        version = "1.18.0",
-        date = "2026-11-28",
-        summary = {
-            "Durability, location and guild rank for every alt, and a login warning before the game deletes an alt's mail. Also Reputations with one row per faction, Lockpicking and Comprehension on the Skills tab, and fixes for missing column lines and the camera presentation's toggle. Most of it came from players' comments on CurseForge.",
-        },
-        sections = {
-            {
-                title = "New",
-                items = {
-                    "• |cffffd100Durability|r in the Account Summary (#508), after Bags: each character's most worn item, \"83%\", orange below 50 % and red below 25 %. Hover it for every slot below 100 %, lowest first. The Armory's paper doll colours a worn slot's border the same way.",
-                    "• |cffffd100Location|r (#395): where each character was last, \"The Drag, Orgrimmar\". Guild Rank (#515): its rank's name, sorted in the guild's own order. Both are off by default: tick them in Columns. The Guild cell's hover names the rank too, and the character name's hover adds its lowest durability and where it was left.",
-                    "• |cffffd100Mail the game will delete|r (#517): the login warning about expiring mail now starts with a red section: for each character, when its next mail the game will delete (items and gold with it), rather than return to its sender, is due. It's read at each mailbox visit.",
-                    "• Each character's durability, location and rank are read the next time it logs in, and sync like the rest. Until then its cell shows a dash.",
-                    "• |cffffd100Reputations, one row per faction|r (#566): in the Reputations tab, Columns > One row per faction puts the factions down the side, whole names, and the characters across the top by first name. Pick it again to switch back; it's kept on this computer.",
-                    "    – Click a character's header to sort the factions by its standing, right-click it for the character's menu.",
-                    "    – The Columns menu hides and brings back factions, and Show all factions brings them all back.",
-                    "• |cffffd100Lockpicking and Comprehension|r on the Skills tab (#565), after Riding. Each column appears once a character has the skill, so Lockpicking shows only when you have a rogue. Each character's rank is read the next time it logs in.",
-                },
-            },
-            {
-                title = "Changed",
-                items = {
-                    "• |cffffd100Loremaster's quest data is updated|r (#552) to the newest Questie data. Craftsman's Writs are repeatable now, so they no longer count and their row is gone. About 50 quests were added, mostly the Ironforge and Orgrimmar versions of Ahn'Qiraj-era quests, and a few others removed. Each alt's quest lists stay hidden until it logs in again, since they were counted with the old data. Its counts still show, and their hover says they're from the old data.",
-                },
-            },
-            {
-                title = "Fixed",
-                items = {
-                    "• |cffffd100Some column lines were missing|r in the grid tabs, always the same ones, at a lower UI scale or on a large screen (#563). Every line is now one pixel wide on the screen, whatever the scale.",
-                    "• |cffffd100Unticking World camera presentation|r now lets go of the camera at once (#564): the game UI comes back and the camera returns to your view, with the window still open. Before, it kept orbiting until the window closed.",
-                    "• |cffffd100Scrolling a long list down|r drew the wrong rows and left the bottom blank, in a grid tab with more rows than the window shows.",
-                    "• |cffffd100Random-suffix items in the Warband Bank tab|r showed as their base item: \"Scalping Tomahawk\" with its damage and no stats, where the bank held \"Scalping Tomahawk of Healing\" (#578). Each suffix is now its own slot, with its own name, tooltip and Shift-click link. A character's items show this way once it has opened its bags, bank or mailbox with this version, on its own account or synced from the other one. Item counts elsewhere (tooltips, Find an item) still add up every copy of the item.",
-                    "• |cffffd100The Warband Bank tab's hover|r listed every character, even with the tab filtered to one faction or ruleset (#579). It now lists the characters the tab shows, with the count the cell shows.",
                 },
             },
         },

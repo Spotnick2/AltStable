@@ -210,12 +210,15 @@ The **Raid Lockouts** tab shows who is saved to which raid, how many bosses each
 each lockout resets. Hover a cell for the boss-by-boss detail. It lists your level-60
 characters, plus anyone else who holds a lockout.
 
-**Coming soon:** the tab's title switches to **Performance**, each character's **Warcraft Logs** scores per raid,
+The tab's title switches to **Performance**: each character's **Warcraft Logs** scores per raid,
 in their percentile colours. Click a raid for its bosses, or a score for that character's boss
 table; the menus choose the role (Automatic, Damage, Healing, Tank) and the metric (Best, Median,
-All Star Points). The rankings come from [AltStable Companion](#optional-character-portraits-and-the-companion),
-which fetches them: AltStable itself makes no web request. The view is in, and fills once a
-Companion version with that fetch is out; until then it says it has no data yet.
+All Star Points). The rankings come from [AltStable Companion](#optional-character-portraits-and-the-companion)
+1.6.0 or later, which fetches them with your own free Warcraft Logs API client
+([how to set it up](https://github.com/Spotnick2/AltStableCompanion/blob/v1.6.0/README.md#warcraft-logs-optional)):
+AltStable itself makes no web request. The Companion's first fetch adds a small addon,
+AltStableLogs, so quit the game and start it again once: a `/reload` doesn't load a new addon.
+Until then, the view says it has no data yet.
 
 ![The Raid Lockouts tab: Barrow Deeps, Hyjal Summit and Onyxia's Lair, a character saved to Barrow Deeps at 4/8, and its tooltip listing each boss as killed or not with the time to the reset](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/raids.jpg)
 
@@ -300,6 +303,11 @@ seen since then has no server to show. Rested XP keeps counting up while you're
 away, worked out from where the character logged out, up to the cap of 1.5 levels, and faster and
 higher with the Well Rested Legacy talent, by its rank.
 
+Playing on one ruleset only? **Show only this ruleset's characters**, in **Options** > **Character
+list**, takes the characters on other rulesets out of every view, the item tooltip counts and the
+totals, until you untick it. Nothing is forgotten, and sync carries on. **Show hidden** doesn't
+bring them back, since they aren't hidden.
+
 The **Spec** column names the talent tree with the most points, when one tree leads. A tie, no
 points spent, or talents not read yet (log in with the Armory on) show a dash. Hover it for the
 points in each tree, as last recorded. The **Played** column shows each character's time played, with the total
@@ -316,12 +324,16 @@ The **BiS** column, in Gear Progression, counts the slots where a character wear
 item, "3/16", and a green check marks each of those items in its slot. Hover the count for the
 slots still to get and their items. Hover a slot for what the guide calls the item worn there
 (Near BiS, Pre-raid BiS, in the budget set...) and the slot's BiS item. The lists come from
-[Wowhead](https://www.wowhead.com/forever)'s Forever class guides (Phase 1), and only a guide's
-raid BiS set counts as BiS. Each character's talents pick its list, the tree with the most points,
+[Wowhead](https://www.wowhead.com/forever)'s Forever class guides (Phase 1): a guide's raid BiS
+set, and for six guides a pre-raid set too (Feral cat, Restoration druid, Arcane, Fire and Frost
+mage, Shadow priest). A character on one of those counts against the pre-raid set until it wears a
+raid piece, one in the raid set and not in the pre-raid set (a trinket both share doesn't count). A raid set counts from level 60, a pre-raid set from about 56 or 57; below that
+the column shows a dim dash. Each character's talents pick its list, the tree with the most points,
 once AltStable has read them (log in on it with the Armory on). A Feral druid with points in Thick
 Hide gets the bear tank list, any other the cat list (also when its talents can't be read for
 Thick Hide). Talents not read yet, or two trees tied, show a dash. To choose a list yourself, or
-another one, right-click the name: **Best-in-slot list...** (kept on this computer).
+another one, or the raid or pre-raid set, right-click the name: **Best-in-slot list...** (kept on
+this computer).
 
 The **Durability** column shows each character's most worn item, "83%", orange below 50 % and red
 below 25 %; hover it for every slot below 100 %. Two more columns are off until you tick them in
@@ -435,10 +447,23 @@ is missing, the tab says what to open.
 The **sidebar** groups the tabs in two: **Core** (Account Summary, Gear Progression, Skills,
 Reputations) and **Plugins** (the other six). Click a group's name to close or open it. A closed
 group shows how many tabs it hides (hover it for the list), and the tab you're on always stays in
-view. The title bar's **Collapse menu** button shrinks the sidebar to its icons: there an open
+view. The title bar's **Collapse sidebar** button shrinks the sidebar to its icons: there an open
 group's icons sit together in one panel, and a closed group is a folder of the icons it hides. The sidebar's buttons shrink on a short window, so the window can be about 460 tall with
 both groups open, and less with one closed. Prefer one plain list? Untick **Group sidebar tabs** in
 **Options** > **Appearance**.
+
+**Resize the window** by the grip in its bottom-right corner. Each tab keeps its own size, on this
+computer; double-click the grip to give the open tab its own size back. Raid Lockouts and Options
+keep the size they're laid out for. When a tab changes the window's size, the window keeps its
+top-left corner, so the sidebar stays under the pointer. **Options** > **General** > **Reset to
+Default** centres the window and gives every tab its own size back. **Scale**, in **Options** >
+**Appearance**, makes everything bigger or smaller.
+
+**Backing**, in **Options** > **Appearance**, sets how much of the scene shows through the tables,
+from 50% to 100% (95% by default): lower for more glass, higher over bright places. When AltStable
+opens, the camera turns to your character and the game's interface steps aside (**Camera &
+Animation**, same page). The world's floating names (players, guilds, pets, NPCs) hide meanwhile
+too, and come back as they were when it closes; untick **Hide names in the world** to keep them.
 
 After an update, the first login opens a **What's new** window with that version's changes, once
 things are quiet: a few seconds after the loading screen, and never in combat. It remembers the
@@ -507,7 +532,7 @@ There are three separate pieces here, and only the first is required:
 | Piece | What it is | Do you need it? |
 |---|---|---|
 | **AltStable** (this addon) | Tracks and compares your characters in the game, including the Armory | Yes. It's complete on its own |
-| **[AltStable Companion](https://github.com/Spotnick2/AltStableCompanion/releases)** | A free Windows app that turns your portrait captures into the Armory's character portraits | Only for portraits in the Armory, and (coming soon, with a future version) the Raids tab's Warcraft Logs rankings |
+| **[AltStable Companion](https://github.com/Spotnick2/AltStableCompanion/releases)** | A free Windows app that turns your portrait captures into the Armory's character portraits | Only for portraits in the Armory, and the Raids tab's Warcraft Logs rankings (1.6.0 or later) |
 | **Enhanced portraits** | A setting in the Companion that asks the Codex CLI on your PC for a nicer picture of each portrait | No. It's off by default and uses your ChatGPT account's usage |
 
 The Companion makes ordinary portraits without any AI. Enhanced portraits are the only part that
