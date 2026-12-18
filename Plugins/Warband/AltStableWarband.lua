@@ -2905,19 +2905,27 @@ local scopeBtns, viewBtns = {}, {}
 AT_WB.viewBtns = viewBtns   -- tests
 local prevBtn, nextBtn, backBtn
 
--- The search takes the room the views and filters leave, up to 160 (Codex on
--- #690): a window the screen squeezes below the 740 floor (FitToScreen) would
--- otherwise lay it over the reset and the faction menu. The reset counts
--- whether it shows or not, so the search doesn't move when a filter changes.
+-- The toolbar row fits the panel (Codex on #690). A window the screen squeezes
+-- below the 740 floor (FitToScreen; 610 in a 1.25-scale window) would lay the
+-- search over the reset and the faction menu. The search narrows first (160
+-- to 60), then the ruleset menu (200 to 140), then the faction's (130 to 100),
+-- their labels cut short (the menu spells them out): the row stays clear down
+-- to a 550 panel. The reset counts whether it shows
+-- or not, so nothing moves when a filter changes.
 -- On AT_WB, not locals: this chunk is at Lua 5.1's 200 locals.
 AT_WB.SEARCH_MAX, AT_WB.SEARCH_MIN = 160, 60
+AT_WB.RULESET_W, AT_WB.RULESET_MIN, AT_WB.FACTION_W, AT_WB.FACTION_MIN = 200, 140, 130, 100
 function AT_WB.FitSearch()
     if not (panel and searchBox and resetBtn) then return end
-    local used = PAD + viewBtns.single:GetWidth() + 2 + viewBtns.combined:GetWidth()
-        + 16 + rulesetBtn:GetWidth() + 6 + factionBtn:GetWidth() + 6 + resetBtn:GetWidth()
-        + 12 + PAD
-    local w = (tonumber(panel:GetWidth()) or MIN_PANEL_W) - used
-    searchBox:SetWidth(math.max(AT_WB.SEARCH_MIN, math.min(AT_WB.SEARCH_MAX, w)))
+    local fixed = PAD + viewBtns.single:GetWidth() + 2 + viewBtns.combined:GetWidth()
+        + 16 + 6 + 6 + resetBtn:GetWidth() + 12 + PAD
+    local room = (tonumber(panel:GetWidth()) or MIN_PANEL_W) - fixed   -- the menus and the search
+    local short = math.max(0, AT_WB.RULESET_W + AT_WB.FACTION_W + AT_WB.SEARCH_MIN - room)
+    local rw = math.max(AT_WB.RULESET_MIN, AT_WB.RULESET_W - short)
+    local fw = math.max(AT_WB.FACTION_MIN, AT_WB.FACTION_W - (short - (AT_WB.RULESET_W - rw)))
+    rulesetBtn:SetWidth(rw)
+    factionBtn:SetWidth(fw)
+    searchBox:SetWidth(math.max(AT_WB.SEARCH_MIN, math.min(AT_WB.SEARCH_MAX, room - rw - fw)))
 end
 
 local function UpdateControls()
@@ -3178,7 +3186,7 @@ local function BuildPanel(mainFrame)
     viewBtns.combined = MakeButton(panel, 86, 22, "Combined", function() AT_WB.SetView("combined") end)
     viewBtns.combined:SetPoint("LEFT", viewBtns.single, "RIGHT", 2, 0)
 
-    rulesetBtn = MakeButton(panel, 200, 22, "", OpenRulesetMenu)
+    rulesetBtn = MakeButton(panel, AT_WB.RULESET_W, 22, "", OpenRulesetMenu)
     rulesetBtn:SetPoint("LEFT", viewBtns.combined, "RIGHT", 16, 0)
     rulesetBtn.chevron = rulesetBtn:CreateTexture(nil, "OVERLAY")
     rulesetBtn.chevron:SetSize(12, 12)
@@ -3186,12 +3194,20 @@ local function BuildPanel(mainFrame)
     rulesetBtn.chevron:SetTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up")
 
     -- The faction filter (#461), then the reset for both.
-    factionBtn = MakeButton(panel, 130, 22, "", OpenFactionMenu)
+    factionBtn = MakeButton(panel, AT_WB.FACTION_W, 22, "", OpenFactionMenu)
     factionBtn:SetPoint("LEFT", rulesetBtn, "RIGHT", 6, 0)
     factionBtn.chevron = factionBtn:CreateTexture(nil, "OVERLAY")
     factionBtn.chevron:SetSize(12, 12)
     factionBtn.chevron:SetPoint("RIGHT", -8, 0)
     factionBtn.chevron:SetTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up")
+    -- Both labels held inside their button, clear of the chevron: a narrowed
+    -- menu (FitSearch) cuts its label short rather than spilling it.
+    for _, b in ipairs({ rulesetBtn, factionBtn }) do
+        b.label:ClearAllPoints()
+        b.label:SetPoint("LEFT", b, "LEFT", 8, 0)
+        b.label:SetPoint("RIGHT", b.chevron, "LEFT", -4, 0)
+        b.label:SetWordWrap(false)
+    end
 
     resetBtn = MakeButton(panel, 22, 22, "", ResetFilters)
     resetBtn:SetPoint("LEFT", factionBtn, "RIGHT", 6, 0)

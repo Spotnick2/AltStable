@@ -1403,21 +1403,36 @@ local function TextsUnder(frame, out)
             + 16 + rb:GetWidth() + 6 + fb:GetWidth() + 6 + xb:GetWidth()
             + 12 + (search and search:GetWidth() or 999) + 12
         check("  and fits the narrowest panel (" .. row .. " of " .. wb.MIN_PANEL_W .. ")", row <= wb.MIN_PANEL_W)
-        -- Squeezed below the floor by the screen (Codex on #690: 700), the
-        -- search shrinks to the room the filters leave, the reset showing.
+        -- Squeezed below the floor by the screen (Codex on #690: 700, then 610
+        -- in a 1.25-scale window), the whole row stays clear, the reset
+        -- showing: the search narrows first, then the ruleset menu, then the
+        -- faction menu.
         if search then
             local heldW = wpanel:GetWidth()
-            local function At(w) wpanel:SetWidth(w); wb.FitSearch(); return search:GetWidth() end
-            local before = row - search:GetWidth()   -- everything but the search
-            local w700 = At(700)
-            check("  at 700, the search clears the reset", before + w700 <= 700, tostring(w700))
-            check("  and still has room to type", w700 >= 60, tostring(w700))
-            eq("  never under 60, however narrow", At(400), 60)
-            eq("  at 1010, the search is 160", At(1010), 160)
+            local function RowAt(w)
+                wpanel:SetWidth(w); wb.FitSearch()
+                return 12 + wb.viewBtns.single:GetWidth() + 2 + wb.viewBtns.combined:GetWidth()
+                    + 16 + rb:GetWidth() + 6 + fb:GetWidth() + 6 + xb:GetWidth()
+                    + 12 + search:GetWidth() + 12
+            end
+            local function Widths() return rb:GetWidth() .. "/" .. fb:GetWidth() .. "/" .. search:GetWidth() end
+            eq("  at 740, everything at full width", (RowAt(740) and Widths()), "200/130/160")
+            check("  at 700, the row clears the panel's edge", RowAt(700) <= 700, Widths())
+            eq("  the search narrowing first", Widths(), "200/130/120")
+            check("  at 610, still clear", RowAt(610) <= 610, Widths())
+            eq("  then the ruleset menu", Widths(), "170/130/60")
+            check("  at 550, still clear", RowAt(550) <= 550, Widths())
+            eq("  then the faction menu, each at its least", Widths(), "140/100/60")
+            RowAt(450)
+            eq("  and no less, however narrow", Widths(), "140/100/60")
+            eq("  at 1010, the search is 160", (RowAt(1010) and search:GetWidth()), 160)
             -- A refresh fits it: OnResize refreshes after the window changes.
-            wpanel:SetWidth(700); search:SetWidth(160)
+            wpanel:SetWidth(610); search:SetWidth(160); rb:SetWidth(200)
             wb.Refresh()
-            eq("  and a refresh fits it", search:GetWidth(), w700)
+            eq("  and a refresh fits it", Widths(), "170/130/60")
+            check("  the labels kept inside their menus",
+                  select(2, rb.label:GetPoint(2)) == rb.chevron and rb.label:GetNumPoints() == 2
+                  and select(2, fb.label:GetPoint(2)) == fb.chevron)
             wpanel:SetWidth(heldW); wb.FitSearch()
         end
     else
