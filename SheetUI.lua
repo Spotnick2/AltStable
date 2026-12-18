@@ -4430,10 +4430,10 @@ local function CreateFrameIfNeeded()
     sbDivider:SetPoint("TOPRIGHT",sidebar,"TOPRIGHT",0,-4)
     sbDivider:SetColorTexture(unpack(AltStable.C.SEP))
 
-    -- Compact (#150): the label is the button's tooltip instead.
+    -- Compact (#150): the label is the button's tooltip instead, level with it.
     local function NavTip(btn, label)
         if not dock.compact() then return end
-        GameTooltip:SetOwner(btn, "ANCHOR_RIGHT")
+        AltStable.SidebarTipOwner(btn)
         GameTooltip:SetText(label or "")
         GameTooltip:Show()
     end

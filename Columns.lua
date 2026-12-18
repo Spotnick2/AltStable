@@ -131,7 +131,9 @@ AltStable.Columns = {
           if not c.guildRank then return nil end
           return (c.guild or "") .. "\031" .. string.format("%03d", tonumber(c.guildRankIndex) or 999)
       end },
-    { label="Rested XP",   field="restPercent", width=70,  align="RIGHT", type="restXP",     group="always",
+    -- 80 (#534): at 70 the label had 58px beside the sort arrow's room and
+    -- wrapped onto two lines whenever the columns sat at their own widths.
+    { label="Rested XP",   field="restPercent", width=80,  align="RIGHT", type="restXP",     group="always",
       sortValue=RestedSortValue },
     { label="Gold",        field="money",       width=150, align="RIGHT", type="money",      group="always" },
     -- Bag space (#346): free / total in the bags that take anything. Sorted by
