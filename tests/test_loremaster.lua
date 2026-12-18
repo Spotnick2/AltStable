@@ -824,6 +824,21 @@ do
     eq("  no surname: the first name", names[4], "Elegia")
     eq("  its namesake with one: the initial and surname", names[5], "E. Mortalis")
     eq("  an accented initial whole", names[6] .. "|" .. names[7], "\195\137. Sumner|\195\137. Fox")
+    -- Codex on #691: two namesake groups sharing an initial and a surname.
+    names = L.HeaderNames({
+        { name = "Karuzo Sumner" }, { name = "Karuzo Fox" },
+        { name = "Kalizo Sumner" }, { name = "Kalizo Mortalis" },
+    })
+    eq("  K. Sumner twice: first name and initial", names[1] .. "|" .. names[3], "Karuzo S|Kalizo S")
+    eq("  the others keep the short form", names[2] .. "|" .. names[4], "K. Fox|K. Mortalis")
+    names = L.HeaderNames({
+        { name = "Karuzo Sumner" }, { name = "Karuzo Smith" },
+        { name = "Kalizo Sumner" }, { name = "Kalizo Smith" },
+    })
+    eq("  still alike: the whole name", table.concat(names, "|"),
+        "Karuzo Sumner|Karuzo Smith|Kalizo Sumner|Kalizo Smith")
+    names = L.HeaderNames({ { name = "Karuzo Sumner" }, { name = "Karuzo Sumner" }, { name = "Karuzo Fox" } })
+    eq("  the very same name stays alike", table.concat(names, "|"), "Karuzo Sumner|Karuzo Sumner|K. Fox")
     -- Drawn on one line, cut short rather than wrapped into the underline.
     L.Render()
     local hdr = L.pools.header and L.pools.header.list[1]

@@ -733,6 +733,11 @@ end
 -- and the surname, "K. Macphisto" / "K. Mistwalker" (#534's mock-up): a
 -- surname initial alone, as the Raids tab's narrower columns do, left two
 -- "Karuzo M" side by side. A character with no surname keeps its first name.
+-- Labels that still match (Karuzo Sumner and Kalizo Sumner are both
+-- "K. Sumner") take the whole first name and a surname initial, "Karuzo S" /
+-- "Kalizo S", and if even those match, the whole name. Two characters with the
+-- very same name stay alike: the header's tooltip tells them apart (Codex on
+-- #691).
 ------------------------------------------------------------
 
 local function FirstChars(s, n)
@@ -753,10 +758,27 @@ function L.HeaderNames(cols)
         out[i] = first[i]
         counts[out[i]] = (counts[out[i]] or 0) + 1
     end
-    for i = 1, #out do
-        if counts[first[i]] > 1 and surname[i] ~= "" then
-            out[i] = FirstChars(first[i], 1) .. ". " .. surname[i]
+    local styles = {
+        function(i) return FirstChars(first[i], 1) .. ". " .. surname[i] end,
+        function(i) return first[i] .. " " .. FirstChars(surname[i], 1) end,
+        function(i) return first[i] .. " " .. surname[i] end,
+    }
+    -- Who needs a surname: the namesakes. Each style is then tried only on the
+    -- labels the one before it left alike.
+    local pending = {}
+    for i = 1, #out do pending[i] = counts[first[i]] > 1 and surname[i] ~= "" end
+    for _, style in ipairs(styles) do
+        for i = 1, #out do
+            if pending[i] then out[i] = style(i) end
         end
+        local seen = {}
+        for i = 1, #out do seen[out[i]] = (seen[out[i]] or 0) + 1 end
+        local any = false
+        for i = 1, #out do
+            pending[i] = pending[i] and seen[out[i]] > 1
+            any = any or pending[i]
+        end
+        if not any then break end
     end
     return out
 end
