@@ -52,6 +52,8 @@ local HEADER_H  = 8
 local MAP_H     = 190     -- the map panel and the card
 local CARD_W    = 270
 local TOOLBAR_H = 26
+local TOOL_GAP  = 12      -- between the toolbar's controls
+local SEARCH_MAX, SEARCH_MIN = 200, 60   -- the zone search, fitted to the room
 local COLHDR_H  = 24      -- the characters' names
 local ROW_H     = 20
 local GROUP_H   = 22
@@ -1321,14 +1323,14 @@ function L.BuildToolbar()
         L.Render()
     end)
     thisCheck.label = FS(toolbar, "GameFontNormalSmall")
-    thisCheck.label:SetPoint("RIGHT", toolbar.hide, "LEFT", -12, 0)
+    thisCheck.label:SetPoint("RIGHT", toolbar.hide, "LEFT", -TOOL_GAP, 0)
     thisCheck.label:SetText("This character")
     thisCheck.label:SetTextColor(unpack(Color("TEXT_DIM", { 0.7, 0.7, 0.7 })))
     thisCheck:SetPoint("RIGHT", thisCheck.label, "LEFT", -2, 0)
     L.thisCheck = thisCheck
     local box = CreateFrame("EditBox", nil, toolbar)
     box:SetSize(200, 20)
-    box:SetPoint("RIGHT", thisCheck, "LEFT", -12, 0)
+    box:SetPoint("RIGHT", thisCheck, "LEFT", -TOOL_GAP, 0)
     box:SetAutoFocus(false)
     box:SetFontObject("GameFontHighlightSmall")
     box:SetTextInsets(8, 8, 0, 0)
@@ -1364,6 +1366,19 @@ function L.VisibleColumns()
 end
 
 -- Where everything sits, given whether the map shows.
+-- The zone search takes the room between the filter and "This character",
+-- up to 200 (Codex on #690): a window the screen squeezes below the tab's
+-- floor (FitToScreen) would otherwise lay it over the filter. 60 at the least.
+function L.FitSearch()
+    if not (toolbar and toolbar.search and thisCheck) then return end
+    local width = (panel and panel:GetWidth() or PREFERRED_PANEL_W) - 2 * PAD
+    local used = toolbar.filter:GetWidth() + TOOL_GAP          -- the filter, then the search
+        + TOOL_GAP + thisCheck:GetWidth() + 2                    -- the box
+        + (tonumber(thisCheck.label:GetStringWidth()) or 0)      -- "This character"
+        + TOOL_GAP + toolbar.hide:GetWidth()                     -- Hide map
+    toolbar.search:SetWidth(math.max(SEARCH_MIN, math.min(SEARCH_MAX, width - used)))
+end
+
 function L.Layout()
     local showMap = not M.DB().hideMap
     local y = HEADER_H
@@ -1385,6 +1400,7 @@ function L.Layout()
         toolbar:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD, -y)
         toolbar:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD, -y)
         y = y + TOOLBAR_H + 4
+        L.FitSearch()
     end
     L.colHdrTop = y
     y = y + COLHDR_H + 2

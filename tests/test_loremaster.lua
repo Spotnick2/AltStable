@@ -849,6 +849,27 @@ local function TextsUnder(frame, out)
     check("  beside Hide map", lp.p == "RIGHT" and lp.rel == L.toolbar.hide and lp.rp == "LEFT")
     local sp = PointOf(L.toolbar.search)
     check("  and the search beside it", sp.p == "RIGHT" and sp.rel == L.thisCheck and sp.rp == "LEFT")
+    -- Squeezed below the floor (Codex on #690: 490, by FitToScreen), the search
+    -- shrinks to the room left, clear of the filter; wide, it keeps its 200.
+    local tb = L.toolbar
+    local function SearchLeft(panelW)
+        lpanel:SetWidth(panelW)
+        L.Layout()
+        -- From the toolbar's right edge (panelW - 2 * 10) back to the search's left.
+        local right = (panelW - 20) - tb.hide:GetWidth() - 12
+            - (tonumber(L.thisCheck.label:GetStringWidth()) or 0) - 2 - L.thisCheck:GetWidth() - 12
+        return right - tb.search:GetWidth()
+    end
+    local heldW = lpanel:GetWidth()
+    check("  at 490, the search clears the filter", SearchLeft(490) >= tb.filter:GetWidth() + 12,
+          tostring(SearchLeft(490)) .. " " .. tb.search:GetWidth())
+    check("  and still has room to type", tb.search:GetWidth() >= 60, tostring(tb.search:GetWidth()))
+    SearchLeft(300)
+    eq("  never under 60, however narrow", tb.search:GetWidth(), 60)
+    SearchLeft(960)
+    eq("  at 960, the search is 200", tb.search:GetWidth(), 200)
+    lpanel:SetWidth(heldW)
+    L.Layout()
 end
 mf.clip:SetSize(600, 186)
 L.ResetMapCache()
