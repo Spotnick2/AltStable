@@ -3584,6 +3584,16 @@ do
     -- Compact, each label is its button's tooltip.
     sheetBtn:GetScript("OnEnter")(sheetBtn)
     check("a compact button's label shows as its tooltip", GameTooltip:IsOwned(sheetBtn))
+    -- Level with the button, not above it: ANCHOR_RIGHT rose into the title
+    -- bar from the top rows (#534).
+    do
+        local p, rel, rp, x, y = GameTooltip:GetPoint(1)
+        eq("  its tooltip's anchor", GameTooltip._ownerAnchor, "ANCHOR_NONE")
+        eq("  its tooltip sits level, to the right",
+           table.concat({ tostring(p), tostring(rel == sheetBtn), tostring(rp), tostring(x), tostring(y) }, " "),
+           "LEFT true RIGHT 6 0")
+        eq("  with one point", GameTooltip:GetNumPoints(), 1)
+    end
     sheetBtn:GetScript("OnLeave")(sheetBtn)
     check("  and goes with the mouse", not GameTooltip:IsOwned(sheetBtn))
 
@@ -4523,6 +4533,14 @@ do
                 { id = "old",   level = 5, restPercent = 10, restTimestamp = time() - 64 * 3600 } },
               "restPercent", false),
        "old,fresh")
+
+    -- "Rested XP" on one line (#534): at 70 it wrapped in game. The kit's
+    -- text widths are an approximation, so the width itself is the check.
+    do
+        local w
+        for _, x in ipairs(AltStable.Columns) do if x.field == "restPercent" then w = x.width end end
+        eq("the Rested XP column's width", w, 80)
+    end
 
     -- The rested cell's tooltip says that 150% is the cap. "~9d 23h offline
     -- to reach 150%" alone made a user ask why 150.
@@ -8108,6 +8126,12 @@ do
     WoW.tooltipLines = {}
     plugins:GetScript("OnEnter")(plugins)
     check("  the folder's tooltip", GameTooltip:IsOwned(plugins))
+    do
+        local p, rel, rp = GameTooltip:GetPoint(1)
+        eq("  level with the folder (#534)",
+           table.concat({ tostring(GameTooltip._ownerAnchor), tostring(p), tostring(rel == plugins), tostring(rp) }, " "),
+           "ANCHOR_NONE LEFT true RIGHT")
+    end
     local tip = Tip()
     check("  names the group", tip:find("Plugins", 1, true) ~= nil, tip)
     check("  lists the tabs it hides", tip:find(pb2.lbl:GetText(), 1, true) ~= nil, tip)
