@@ -737,7 +737,9 @@ end
 -- "K. Sumner") take the whole first name and a surname initial, "Karuzo S" /
 -- "Kalizo S", and if even those match, the whole name. Two characters with the
 -- very same name stay alike: the header's tooltip tells them apart (Codex on
--- #691).
+-- #691). Those two steps use the whole first name, not the nine characters a
+-- lone first name is cut to: "Stormwarda" and "Stormwarde" differ at the tenth
+-- (Forever allows twelve).
 ------------------------------------------------------------
 
 local function FirstChars(s, n)
@@ -751,17 +753,18 @@ local function FirstChars(s, n)
 end
 
 function L.HeaderNames(cols)
-    local out, first, surname, counts = {}, {}, {}, {}
+    local out, first, whole, surname, counts = {}, {}, {}, {}, {}
     for i, col in ipairs(cols) do
-        first[i] = FirstChars((col.name or "?"):match("^(%S+)") or "?", 9)
+        whole[i] = (col.name or "?"):match("^(%S+)") or "?"
+        first[i] = FirstChars(whole[i], 9)
         surname[i] = (col.name or ""):match("^%S+%s+(%S+)") or ""
         out[i] = first[i]
         counts[out[i]] = (counts[out[i]] or 0) + 1
     end
     local styles = {
         function(i) return FirstChars(first[i], 1) .. ". " .. surname[i] end,
-        function(i) return first[i] .. " " .. FirstChars(surname[i], 1) end,
-        function(i) return first[i] .. " " .. surname[i] end,
+        function(i) return whole[i] .. " " .. FirstChars(surname[i], 1) end,
+        function(i) return whole[i] .. " " .. surname[i] end,
     }
     -- Who needs a surname: the namesakes. Each style is then tried only on the
     -- labels the one before it left alike.

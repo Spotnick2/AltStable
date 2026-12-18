@@ -837,6 +837,15 @@ do
     })
     eq("  still alike: the whole name", table.concat(names, "|"),
         "Karuzo Sumner|Karuzo Smith|Kalizo Sumner|Kalizo Smith")
+    -- Codex on #691: first names that differ after the ninth character.
+    names = L.HeaderNames({
+        { name = "Stormwarda Sumner" }, { name = "Stormwarde Sumner" }, { name = "Stormwardo Fox" },
+        { name = "Stormwardian Sumner" }, { name = "Stormwardian Smith" },
+    })
+    eq("  past the ninth character: the whole first name", names[1] .. "|" .. names[2],
+        "Stormwarda S|Stormwarde S")
+    eq("  its own short form otherwise", names[3], "S. Fox")
+    eq("  a lone long first name still cut to nine", L.HeaderNames({ { name = "Stormwardian Sumner" } })[1], "Stormward")
     names = L.HeaderNames({ { name = "Karuzo Sumner" }, { name = "Karuzo Sumner" }, { name = "Karuzo Fox" } })
     eq("  the very same name stays alike", table.concat(names, "|"), "Karuzo Sumner|Karuzo Sumner|K. Fox")
     -- Drawn on one line, cut short rather than wrapped into the underline.
