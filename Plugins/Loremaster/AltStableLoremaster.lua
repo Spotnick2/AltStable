@@ -714,6 +714,9 @@ local function MakeHeader()
     b:SetSize(COL_W, COLHDR_H)
     b.text = FS(b, "GameFontHighlightSmall", "CENTER")
     b.text:SetAllPoints()
+    -- One line, cut short when a name is longer than its column (the tooltip
+    -- has the full name): two lines in the 24px header crowded the underline.
+    b.text:SetWordWrap(false)
     b.sel = b:CreateTexture(nil, "OVERLAY")
     b.sel:SetHeight(2)
     b.sel:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 6, 0)
@@ -726,8 +729,10 @@ local function MakeHeader()
 end
 
 ------------------------------------------------------------
--- Column headers: first names, a surname initial where two would collide
--- (as the Raids tab does)
+-- Column headers: first names. Where two collide, the first name's initial
+-- and the surname, "K. Macphisto" / "K. Mistwalker" (#534's mock-up): a
+-- surname initial alone, as the Raids tab's narrower columns do, left two
+-- "Karuzo M" side by side. A character with no surname keeps its first name.
 ------------------------------------------------------------
 
 local function FirstChars(s, n)
@@ -749,7 +754,9 @@ function L.HeaderNames(cols)
         counts[out[i]] = (counts[out[i]] or 0) + 1
     end
     for i = 1, #out do
-        if counts[first[i]] > 1 and surname[i] ~= "" then out[i] = first[i] .. " " .. FirstChars(surname[i], 1) end
+        if counts[first[i]] > 1 and surname[i] ~= "" then
+            out[i] = FirstChars(first[i], 1) .. ". " .. surname[i]
+        end
     end
     return out
 end

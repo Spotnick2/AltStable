@@ -811,6 +811,26 @@ eq("  a zone with art shows itself", L.shownMap, 1429)
 -- world map's open/close sounds): from the whole continent into the zone.
 local mf = L.mapFrame
 
+-- #534: colliding first names read "K. Macphisto" / "K. Mistwalker", not two
+-- "Karuzo M"; the others keep their first name, and so does one with no surname.
+do
+    local names = L.HeaderNames({
+        { name = "Karuzo Macphisto" }, { name = "Karuzo Mistwalker" }, { name = "Kalizo Mistwalker" },
+        { name = "Elegia" }, { name = "Elegia Mortalis" },
+        { name = "\195\137lodie Sumner" }, { name = "\195\137lodie Fox" },
+    })
+    eq("two Karuzos, by their surnames", names[1] .. "|" .. names[2], "K. Macphisto|K. Mistwalker")
+    eq("  a first name of its own stays", names[3], "Kalizo")
+    eq("  no surname: the first name", names[4], "Elegia")
+    eq("  its namesake with one: the initial and surname", names[5], "E. Mortalis")
+    eq("  an accented initial whole", names[6] .. "|" .. names[7], "\195\137. Sumner|\195\137. Fox")
+    -- Drawn on one line, cut short rather than wrapped into the underline.
+    L.Render()
+    local hdr = L.pools.header and L.pools.header.list[1]
+    check("  a header is drawn", hdr ~= nil)
+    check("  its name on one line", hdr and not hdr.text:CanWordWrap())
+end
+
 -- #534: no title row. The window's title bar names the tab; the map opens the
 -- panel, and "This character" is in the toolbar beside Hide map.
 do
