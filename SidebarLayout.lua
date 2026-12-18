@@ -242,13 +242,20 @@ end
 
 local DrawGroup   -- below; the button's hover draws it again
 
--- A sidebar tooltip sits level with its button, to the right (#534).
+-- A sidebar tooltip sits beside its button, to the right (#534).
 -- ANCHOR_RIGHT puts its bottom at the button's top, so the top rows' rose
--- into the title bar, over the tab's name.
-function AltStable.SidebarTipOwner(b)
+-- into the title bar, over the tab's name. A tab's one-line name is centred
+-- on the button; a group's list (`down`) hangs from the button's top, since
+-- centred, a folder's four lines at the top row reached the title bar (seen
+-- in game) and Plugins' seven would go into it.
+function AltStable.SidebarTipOwner(b, down)
     GameTooltip:SetOwner(b, "ANCHOR_NONE")
     GameTooltip:ClearAllPoints()
-    GameTooltip:SetPoint("LEFT", b, "RIGHT", 6, 0)
+    if down then
+        GameTooltip:SetPoint("TOPLEFT", b, "TOPRIGHT", 6, 0)
+    else
+        GameTooltip:SetPoint("LEFT", b, "RIGHT", 6, 0)
+    end
 end
 
 local function Tooltip(b)
@@ -256,7 +263,7 @@ local function Tooltip(b)
     local tabs, active = b._tabs or {}, b._active
     local open = (b._open or 0) >= 0.5
     if b._kind == "header" and open then return end   -- an open header says it all
-    AltStable.SidebarTipOwner(b)
+    AltStable.SidebarTipOwner(b, true)
     GameTooltip:SetText(AltStable.SIDEBAR_GROUP_LABEL[g] or g)
     if not open then
         -- What opening it shows: the tabs it hides (the open one is in view).

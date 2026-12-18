@@ -8128,9 +8128,10 @@ do
     check("  the folder's tooltip", GameTooltip:IsOwned(plugins))
     do
         local p, rel, rp = GameTooltip:GetPoint(1)
-        eq("  level with the folder (#534)",
+        eq("  hanging from the folder's top, to its right (#534)",
            table.concat({ tostring(GameTooltip._ownerAnchor), tostring(p), tostring(rel == plugins), tostring(rp) }, " "),
-           "ANCHOR_NONE LEFT true RIGHT")
+           "ANCHOR_NONE TOPLEFT true TOPRIGHT")
+        eq("  with one point", GameTooltip:GetNumPoints(), 1)
     end
     local tip = Tip()
     check("  names the group", tip:find("Plugins", 1, true) ~= nil, tip)
