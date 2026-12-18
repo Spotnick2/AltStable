@@ -214,8 +214,11 @@ The tab's title switches to **Performance**: each character's **Warcraft Logs** 
 in their percentile colours. Click a raid for its bosses, or a score for that character's boss
 table; the menus choose the role (Automatic, Damage, Healing, Tank) and the metric (Best, Median,
 All Star Points). The rankings come from [AltStable Companion](#optional-character-portraits-and-the-companion)
-1.6.0 or later, which fetches them with your own free Warcraft Logs API client: AltStable itself
-makes no web request. Until the Companion has fetched them, the view says it has no data yet.
+1.6.0 or later, which fetches them with your own free Warcraft Logs API client
+([how to set it up](https://github.com/Spotnick2/AltStableCompanion/blob/v1.6.0/README.md#warcraft-logs-optional)):
+AltStable itself makes no web request. The Companion's first fetch adds a small addon,
+AltStableLogs, so quit the game and start it again once: a `/reload` doesn't load a new addon.
+Until then, the view says it has no data yet.
 
 ![The Raid Lockouts tab: Barrow Deeps, Hyjal Summit and Onyxia's Lair, a character saved to Barrow Deeps at 4/8, and its tooltip listing each boss as killed or not with the time to the reset](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/raids.jpg)
 
@@ -321,10 +324,10 @@ The **BiS** column, in Gear Progression, counts the slots where a character wear
 item, "3/16", and a green check marks each of those items in its slot. Hover the count for the
 slots still to get and their items. Hover a slot for what the guide calls the item worn there
 (Near BiS, Pre-raid BiS, in the budget set...) and the slot's BiS item. The lists come from
-[Wowhead](https://www.wowhead.com/forever)'s Forever class guides (Phase 1), and only a guide's
-raid BiS set counts as BiS. Six guides also have a pre-raid set (Feral cat, Restoration druid,
-Arcane, Fire and Frost mage, Shadow priest): a character counts against it until it wears a piece
-of the raid set. A raid set counts from level 60, a pre-raid set from about 56 or 57; below that
+[Wowhead](https://www.wowhead.com/forever)'s Forever class guides (Phase 1): a guide's raid BiS
+set, and for six guides a pre-raid set too (Feral cat, Restoration druid, Arcane, Fire and Frost
+mage, Shadow priest). A character on one of those counts against the pre-raid set until it wears a
+raid piece, one in the raid set and not in the pre-raid set (a trinket both share doesn't count). A raid set counts from level 60, a pre-raid set from about 56 or 57; below that
 the column shows a dim dash. Each character's talents pick its list, the tree with the most points,
 once AltStable has read them (log in on it with the Armory on). A Feral druid with points in Thick
 Hide gets the bear tank list, any other the cat list (also when its talents can't be read for

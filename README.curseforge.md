@@ -97,8 +97,8 @@ Playing both at once? They can stay in step as you play.
 
 ## New in 1.27
 
-**Make the window yours.** Drag its corner to any size, kept for each tab, and choose how much of
-the world shows through the tables. While AltStable shows off your character, the crowd's
+**Make the window yours.** Resize the tabs that support it by dragging the corner, each keeping
+its own size, and choose how much of the world shows through the tables. While AltStable shows off your character, the crowd's
 floating names step aside.
 
 **Just this ruleset.** One switch hides your characters on other rulesets everywhere, tooltips

@@ -24,10 +24,10 @@ AltStable.RELEASES = {
             {
                 title = "Changed",
                 items = {
-                    "• |cffffd100Best in slot: the pre-raid set first|r (#674). For the six guides with a pre-raid set (Feral cat, Restoration druid, Arcane, Fire and Frost mage, Shadow priest), a character counts against it until it wears a piece of the raid set. Right-click the name, Best-in-slot list..., to pick the raid or pre-raid set instead.",
+                    "• |cffffd100Best in slot: the pre-raid set first|r (#674). For the six guides with a pre-raid set (Feral cat, Restoration druid, Arcane, Fire and Frost mage, Shadow priest), a character counts against it until it wears a raid piece: one in the raid set and not in the pre-raid set (a trinket both sets share doesn't count). Right-click the name, Best-in-slot list..., to pick the raid or pre-raid set instead.",
                     "• |cffffd100Best in slot from the right level|r (#673). A raid set counts from level 60, a pre-raid set from about 56 or 57 (its items' usual level). Below that, the BiS column shows a dim dash, and its tooltip says from which level.",
                     "• |cffffd100The window keeps its top-left corner|r when a tab changes its size, so the sidebar stays under the pointer as you switch tabs (#534).",
-                    "• |cffffd100The Raids tab's Performance view|r (#661) fills with AltStable Companion 1.6.0: each alt's Warcraft Logs scores per raid. Until the Companion has fetched them, it says it has no data yet.",
+                    "• |cffffd100The Raids tab's Performance view|r (#661) fills with AltStable Companion 1.6.0: each alt's Warcraft Logs scores per raid. The Companion's first fetch adds a small addon, AltStableLogs: quit the game and start it again once (a |cffa8d8f0/reload|r doesn't load a new addon). Until then the view says it has no data yet.",
                 },
             },
             {
