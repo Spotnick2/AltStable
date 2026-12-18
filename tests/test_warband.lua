@@ -1358,6 +1358,40 @@ do
     main.GetHeight = function() return 800 end
     wb.Activate(main)
     check("the panel anchors beside the sidebar's edge (#150)", besideSidebar ~= nil)
+    -- #534: Single | Combined open the first row, across from the search; the
+    -- "Warband Inventory" heading there went. The filters keep the second.
+    if wb.tipCheck and wb.viewBtns and wb.viewBtns.single then
+local function TextsUnder(frame, out)
+            out = out or {}
+            for _, r in ipairs({ frame:GetRegions() }) do
+                if r.GetObjectType and r:GetObjectType() == "FontString" and r.GetText then
+                    out[#out + 1] = tostring(r:GetText())
+                end
+            end
+            for _, c in ipairs({ frame:GetChildren() }) do TextsUnder(c, out) end
+            return out
+        end
+        local function Shows(frame, text)
+            for _, t in ipairs(TextsUnder(frame)) do if t == text then return true end end
+            return false
+        end
+        local function PointOf(r)
+            local p, rel, rp, x, y = r:GetPoint(1)
+            return { p = p, rel = rel, rp = rp, x = x, y = y }
+        end
+        local wpanel = wb.tipCheck:GetParent()
+        check("no Warband Inventory heading", not Shows(wpanel, "Warband Inventory"))
+        local vp = PointOf(wb.viewBtns.single)
+        eq("  Single opens the first row",
+           table.concat({ vp.p, tostring(vp.rel == wpanel), vp.rp, tostring(vp.x), tostring(vp.y) }, " "),
+           "TOPLEFT true TOPLEFT 12 -9")
+        local tp = PointOf(wb.tipCheck)
+        eq("  the counts box opens the filters row",
+           table.concat({ tp.p, tostring(tp.rel == wpanel), tp.rp, tostring(tp.x), tostring(tp.y) }, " "),
+           "TOPLEFT true TOPLEFT 10 -44")
+    else
+        check("the Warband tab exposes its view buttons", false)
+    end
     -- #304: the tab's counts box follows a change made in Options meanwhile.
     if wb.tipCheck then
         local heldTips = AltStableConfig.warbandItemTooltips

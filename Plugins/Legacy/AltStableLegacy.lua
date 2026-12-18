@@ -64,7 +64,7 @@ local CHECK = "|TInterface\\RAIDFRAME\\ReadyCheck-Ready:14:14|t"
 local DASH  = "|cff666666\226\128\148|r"   -- an em dash
 local GOLD  = { 1, 0.82, 0 }
 
-local panel, scroll, content, titleFS, poolFS, emptyFS
+local panel, scroll, content, poolFS, emptyFS
 
 ------------------------------------------------------------
 -- Small helpers
@@ -1824,16 +1824,17 @@ function L.BuildPanel(mainFrame)
     end
     panel:Hide()
 
-    titleFS = FS(panel, "GameFontNormalLarge")
-    titleFS:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD + 4, -12)
-    titleFS:SetText("Legacy")
-    titleFS:SetTextColor(unpack(Color("TEXT_BRIGHT", { 1, 1, 1 })))
-
     -- The two views, with the sheet's gold underline under the one showing.
+    -- They open the row: the window's title bar already names the tab, so the
+    -- "Legacy" heading that stood before them went (#534).
     local function MakeTab(key, label, anchor, gap)
         local tab = CreateFrame("Button", nil, panel)
         tab:SetHeight(24)
-        tab:SetPoint("LEFT", anchor, "RIGHT", gap, 0)
+        if anchor then
+            tab:SetPoint("LEFT", anchor, "RIGHT", gap, 0)
+        else
+            tab:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD, -8)
+        end
         tab.text = FS(tab, "GameFontHighlight", "CENTER")
         tab.text:SetPoint("CENTER", tab, "CENTER", key == "bucket" and 8 or 0, 0)
         tab.text:SetText(label)
@@ -1846,7 +1847,7 @@ function L.BuildPanel(mainFrame)
         return tab
     end
     L.tabs = {}
-    L.tabs.challenges = MakeTab("challenges", "Challenges", titleFS, 28)
+    L.tabs.challenges = MakeTab("challenges", "Challenges")
     L.tabs.challenges:SetWidth(96)
     L.tabs.bucket = MakeTab("bucket", "Bucket List", L.tabs.challenges, 12)
     L.tabs.bucket.star = L.tabs.bucket:CreateTexture(nil, "OVERLAY")

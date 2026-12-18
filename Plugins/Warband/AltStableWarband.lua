@@ -1606,7 +1606,7 @@ local M = AltStableWarbandModel
 local PAD       = 12
 local ICON      = 34
 local STRIDE    = 40     -- icon + gutter
-local HEAD_H    = 70     -- title row + the controls row
+local HEAD_H    = 70     -- the view and search row + the filters row
 local TABTITLE_H = 28    -- a tab's name above its grid
 local FOOT_H    = 34     -- Personal / Warband and the status line
 local RAIL_W    = 58     -- the tab bar at the right
@@ -1622,7 +1622,7 @@ local ARROW_W   = 26    -- Combined's paging arrows get their own margin
 -- With the faction menu and the reset (#461) the closed row is ~714 wide: 740.
 local MIN_PANEL_W, MIN_PANEL_H = 740, 470
 
-local panel, titleFS, emptyFS, searchBox, statusFS
+local panel, emptyFS, searchBox, statusFS
 AT_WB.scrollRow = 0
 AT_WB.tabBtns, AT_WB.colHeads = {}, {}
 
@@ -2899,6 +2899,7 @@ end
 ------------------------------------------------------------
 
 local scopeBtns, viewBtns = {}, {}
+AT_WB.viewBtns = viewBtns   -- tests
 local prevBtn, nextBtn, backBtn
 
 local function UpdateControls()
@@ -3140,11 +3141,6 @@ local function BuildPanel(mainFrame)
         if AT_WB.isActive and AT_WB.dirty then AT_WB.Refresh() end
     end)
 
-    titleFS = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    titleFS:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD, -PAD + 2)
-    titleFS:SetText("Warband Inventory")
-    titleFS:SetTextColor(unpack(AltStable.C.TEXT_BRIGHT))
-
     searchBox = CreateFrame("EditBox", nil, panel, "SearchBoxTemplate")
     searchBox:SetSize(200, 20)
     searchBox:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD, -PAD + 2)
@@ -3153,12 +3149,15 @@ local function BuildPanel(mainFrame)
         ApplySearchDim()
     end)
 
-    -- The controls row: Single | Combined, the tooltip opt-in, the ruleset.
-    local rowY = -(PAD + 30)
+    -- The first row: Single | Combined, across from the search. It held a
+    -- "Warband Inventory" heading the title bar already says (#534).
     viewBtns.single = MakeButton(panel, 76, 22, "Single", function() AT_WB.SetView("single") end)
-    viewBtns.single:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD, rowY)
+    viewBtns.single:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD, -PAD + 3)
     viewBtns.combined = MakeButton(panel, 86, 22, "Combined", function() AT_WB.SetView("combined") end)
     viewBtns.combined:SetPoint("LEFT", viewBtns.single, "RIGHT", 2, 0)
+
+    -- The filters row: the tooltip opt-in, the ruleset, the faction.
+    local rowY = -(PAD + 30)
 
     -- The global item-tooltip enrichment: on by default unless another addon
     -- shows counts (#304). Also in Options; it shows the setting in effect,
@@ -3166,7 +3165,7 @@ local function BuildPanel(mainFrame)
     local tipCheck = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
     AT_WB.tipCheck = tipCheck
     tipCheck:SetSize(18, 18)
-    tipCheck:SetPoint("LEFT", viewBtns.combined, "RIGHT", 16, 0)
+    tipCheck:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD - 2, rowY - 2)
     tipCheck:SetChecked(AltStable.ItemTooltipCountsOn and AltStable.ItemTooltipCountsOn() or false)
     tipCheck:SetScript("OnClick", function(self)
         -- Through the config seam (Config.lua), like every other setting write.

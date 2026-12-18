@@ -784,6 +784,34 @@ check("the Bucket List draws", ok, tostring(err))
 eq("  the view is remembered", AltStableLegacyDB.view, "bucket")
 eq("  its tab counts the stars", L.tabs.bucket.text:GetText(), "Bucket List (2)")
 check("  its filter shows on it", L.thisCharCheck:IsShown())
+-- #534: the view tabs open the row; no "Legacy" heading before them.
+do
+local function TextsUnder(frame, out)
+        out = out or {}
+        for _, r in ipairs({ frame:GetRegions() }) do
+            if r.GetObjectType and r:GetObjectType() == "FontString" and r.GetText then
+                out[#out + 1] = tostring(r:GetText())
+            end
+        end
+        for _, c in ipairs({ frame:GetChildren() }) do TextsUnder(c, out) end
+        return out
+    end
+    local function Shows(frame, text)
+        for _, t in ipairs(TextsUnder(frame)) do if t == text then return true end end
+        return false
+    end
+    local function PointOf(r)
+        local p, rel, rp, x, y = r:GetPoint(1)
+        return { p = p, rel = rel, rp = rp, x = x, y = y }
+    end
+    local lpanel = L.tabs.challenges:GetParent()
+    check("no Legacy heading in the panel", not Shows(lpanel, "Legacy"))
+    local cp = PointOf(L.tabs.challenges)
+    eq("  Challenges opens the row",
+       table.concat({ cp.p, tostring(cp.rel == lpanel), cp.rp, tostring(cp.y) }, " "), "TOPLEFT true TOPLEFT -8")
+    local bp = PointOf(L.tabs.bucket)
+    check("  Bucket List after it", bp.rel == L.tabs.challenges and bp.p == "LEFT" and bp.rp == "RIGHT")
+end
 check("  the underline is under it", L.tabs.bucket.sel:IsShown() and not L.tabs.challenges.sel:IsShown())
 L.thisCharCheck:SetChecked(true)
 ok, err = pcall(L.thisCharCheck:GetScript("OnClick"), L.thisCharCheck)
