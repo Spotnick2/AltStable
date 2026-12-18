@@ -44,8 +44,8 @@ Hover any item to see who holds it.*
 
 Item tooltips everywhere in the game (your bags, merchants, links) show the same counts: the
 total, then who holds how many. It's on unless Bagnon, Baganator or Altoholic is installed, since
-they show their own counts. **Show who has this item and how many** in Options (**Show character
-counts in tooltips** in the Warband Bank tab) turns it on or off either way.
+they show their own counts. **Show who has this item and how many**, in **Options** > **General** >
+**Item tooltips**, turns it on or off either way.
 
 **Options, General, Item tooltips** decides how they look, with a live preview beside it:
 - **Tooltip layout:** *One list*, everyone together. *Separate groups*, the default: the characters

@@ -1606,7 +1606,7 @@ local M = AltStableWarbandModel
 local PAD       = 12
 local ICON      = 34
 local STRIDE    = 40     -- icon + gutter
-local HEAD_H    = 70     -- the view and search row + the filters row
+local HEAD_H    = 40     -- the toolbar: views, filters, search (#534)
 local TABTITLE_H = 28    -- a tab's name above its grid
 local FOOT_H    = 34     -- Personal / Warband and the status line
 local RAIL_W    = 58     -- the tab bar at the right
@@ -1620,6 +1620,9 @@ local ARROW_W   = 26    -- Combined's paging arrows get their own margin
 -- narrow or short section, the ruleset control ran off the window and the
 -- dialog's last icon rows past its own Save (Codex review of #154).
 -- With the faction menu and the reset (#461) the closed row is ~714 wide: 740.
+-- One toolbar row since #534: the views (164), the filters with the reset
+-- (364), the search (160), 16 and 12 between them and 12 each side make 740,
+-- so the floor (and the bank drawer's, in Drawers.lua) stays.
 local MIN_PANEL_W, MIN_PANEL_H = 740, 470
 
 local panel, emptyFS, searchBox, statusFS
@@ -3142,50 +3145,25 @@ local function BuildPanel(mainFrame)
     end)
 
     searchBox = CreateFrame("EditBox", nil, panel, "SearchBoxTemplate")
-    searchBox:SetSize(200, 20)
+    searchBox:SetSize(160, 20)
     searchBox:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD, -PAD + 2)
     searchBox:HookScript("OnTextChanged", function(self)
         AT_WB.search = (self:GetText() or ""):lower()
         ApplySearchDim()
     end)
 
-    -- The first row: Single | Combined, across from the search. It held a
-    -- "Warband Inventory" heading the title bar already says (#534).
+    -- One toolbar row (#534): Single | Combined, the ruleset and faction
+    -- filters together, the search at the right. It was two, under a
+    -- "Warband Inventory" heading the title bar already says, and held a
+    -- "Counts in tooltips" box too: that's a display preference, and it is
+    -- in Options (General, Item tooltips) with its preview.
     viewBtns.single = MakeButton(panel, 76, 22, "Single", function() AT_WB.SetView("single") end)
     viewBtns.single:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD, -PAD + 3)
     viewBtns.combined = MakeButton(panel, 86, 22, "Combined", function() AT_WB.SetView("combined") end)
     viewBtns.combined:SetPoint("LEFT", viewBtns.single, "RIGHT", 2, 0)
 
-    -- The filters row: the tooltip opt-in, the ruleset, the faction.
-    local rowY = -(PAD + 30)
-
-    -- The global item-tooltip enrichment: on by default unless another addon
-    -- shows counts (#304). Also in Options; it shows the setting in effect,
-    -- refreshed on every Activate, and a click makes it the player's own choice.
-    local tipCheck = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
-    AT_WB.tipCheck = tipCheck
-    tipCheck:SetSize(18, 18)
-    tipCheck:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD - 2, rowY - 2)
-    tipCheck:SetChecked(AltStable.ItemTooltipCountsOn and AltStable.ItemTooltipCountsOn() or false)
-    tipCheck:SetScript("OnClick", function(self)
-        -- Through the config seam (Config.lua), like every other setting write.
-        AltStable.SetConfigValue("warbandItemTooltips", self:GetChecked() and true or false)
-    end)
-    local tipLbl = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    tipLbl:SetPoint("LEFT", tipCheck, "RIGHT", 2, 0)
-    -- Short, to leave the row room for both filter menus (#461); the hover
-    -- help spells it out.
-    tipLbl:SetText("Counts in tooltips")
-    tipLbl:SetTextColor(unpack(AltStable.C.TEXT_NORM))
-    tipCheck:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-        AltStable.ItemTooltipCountsHelp(GameTooltip)
-        GameTooltip:Show()
-    end)
-    tipCheck:SetScript("OnLeave", function() GameTooltip:Hide() end)
-
     rulesetBtn = MakeButton(panel, 200, 22, "", OpenRulesetMenu)
-    rulesetBtn:SetPoint("LEFT", tipLbl, "RIGHT", 16, 0)
+    rulesetBtn:SetPoint("LEFT", viewBtns.combined, "RIGHT", 16, 0)
     rulesetBtn.chevron = rulesetBtn:CreateTexture(nil, "OVERLAY")
     rulesetBtn.chevron:SetSize(12, 12)
     rulesetBtn.chevron:SetPoint("RIGHT", -8, 0)
@@ -3353,10 +3331,6 @@ end
 function AT_WB.Activate(mainFrame)
     BuildPanel(mainFrame)
     HookRefresh()
-    -- Options may have changed the setting since the panel was built (#304).
-    if AT_WB.tipCheck and AltStable.ItemTooltipCountsOn then
-        AT_WB.tipCheck:SetChecked(AltStable.ItemTooltipCountsOn())
-    end
     AT_WB.isActive = true
     AT_WB.RequestPreferredSize()
     AT_WB.HoldMinSize()

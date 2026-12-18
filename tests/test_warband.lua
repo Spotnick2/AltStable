@@ -1360,7 +1360,7 @@ do
     check("the panel anchors beside the sidebar's edge (#150)", besideSidebar ~= nil)
     -- #534: Single | Combined open the first row, across from the search; the
     -- "Warband Inventory" heading there went. The filters keep the second.
-    if wb.tipCheck and wb.viewBtns and wb.viewBtns.single then
+    if wb.viewBtns and wb.viewBtns.single then
 local function TextsUnder(frame, out)
             out = out or {}
             for _, r in ipairs({ frame:GetRegions() }) do
@@ -1379,31 +1379,32 @@ local function TextsUnder(frame, out)
             local p, rel, rp, x, y = r:GetPoint(1)
             return { p = p, rel = rel, rp = rp, x = x, y = y }
         end
-        local wpanel = wb.tipCheck:GetParent()
+        local wpanel = wb.viewBtns.single:GetParent()
         check("no Warband Inventory heading", not Shows(wpanel, "Warband Inventory"))
         local vp = PointOf(wb.viewBtns.single)
         eq("  Single opens the first row",
            table.concat({ vp.p, tostring(vp.rel == wpanel), vp.rp, tostring(vp.x), tostring(vp.y) }, " "),
            "TOPLEFT true TOPLEFT 12 -9")
-        local tp = PointOf(wb.tipCheck)
-        eq("  the counts box opens the filters row",
-           table.concat({ tp.p, tostring(tp.rel == wpanel), tp.rp, tostring(tp.x), tostring(tp.y) }, " "),
-           "TOPLEFT true TOPLEFT 10 -44")
+        -- One row: the filters follow the views, and the counts box is
+        -- Options' alone (General, Item tooltips).
+        check("  no counts box in the toolbar", wb.tipCheck == nil and not Shows(wpanel, "Counts in tooltips"))
+        local rb, fb, xb = wb.FilterControls()
+        local rp = PointOf(rb)
+        check("  the ruleset menu follows Combined, on the same row",
+              rp.p == "LEFT" and rp.rel == wb.viewBtns.combined and rp.rp == "RIGHT", tostring(rp.p))
+        -- The row fits the panel at its narrowest: views, filters with the
+        -- reset showing, the search, 16 and 12 between them, 12 each side.
+        local search
+        for _, c in ipairs({ wpanel:GetChildren() }) do
+            local p = PointOf(c)
+            if p.p == "TOPRIGHT" and p.rel == wpanel and p.y == -10 then search = c end
+        end
+        local row = 12 + wb.viewBtns.single:GetWidth() + 2 + wb.viewBtns.combined:GetWidth()
+            + 16 + rb:GetWidth() + 6 + fb:GetWidth() + 6 + xb:GetWidth()
+            + 12 + (search and search:GetWidth() or 999) + 12
+        check("  and fits the narrowest panel (" .. row .. " of " .. wb.MIN_PANEL_W .. ")", row <= wb.MIN_PANEL_W)
     else
         check("the Warband tab exposes its view buttons", false)
-    end
-    -- #304: the tab's counts box follows a change made in Options meanwhile.
-    if wb.tipCheck then
-        local heldTips = AltStableConfig.warbandItemTooltips
-        AltStableConfig.warbandItemTooltips = false
-        wb.Activate(main)
-        eq("the counts box shows a change made elsewhere on the next open", wb.tipCheck:GetChecked() and true or false, false)
-        AltStableConfig.warbandItemTooltips = true
-        wb.Activate(main)
-        eq("  both ways", wb.tipCheck:GetChecked() and true or false, true)
-        AltStableConfig.warbandItemTooltips = heldTips
-    else
-        check("the Warband tab exposes its counts box", false)
     end
     check("  and re-lays out when the window changes size", type(plugin.OnResize) == "function")
     AltStable.AnchorBesideSidebar = nil
@@ -1867,7 +1868,9 @@ do
     -- The rail fits the panel.
     local wb = plugin._wb
     local step = wb.RailStep(10, 430)
-    check("ten rail buttons fit a short panel", step * 10 <= 430 - 70 - 34 - 12, tostring(step))
+    -- The toolbar is one row, 40 high, since #534 (70 with two).
+    check("ten rail buttons fit a short panel", step * 10 <= 430 - 40 - 34 - 12, tostring(step))
+    eq("  and take the room the one-row toolbar leaves", step, 34)
     eq("  and a tall one keeps the full size", wb.RailStep(5, 900), 48)
 
     -- Personal with no GUID yet shows nobody, never everybody.
