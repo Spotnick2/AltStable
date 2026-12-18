@@ -1358,18 +1358,85 @@ do
     main.GetHeight = function() return 800 end
     wb.Activate(main)
     check("the panel anchors beside the sidebar's edge (#150)", besideSidebar ~= nil)
-    -- #304: the tab's counts box follows a change made in Options meanwhile.
-    if wb.tipCheck then
-        local heldTips = AltStableConfig.warbandItemTooltips
-        AltStableConfig.warbandItemTooltips = false
-        wb.Activate(main)
-        eq("the counts box shows a change made elsewhere on the next open", wb.tipCheck:GetChecked() and true or false, false)
-        AltStableConfig.warbandItemTooltips = true
-        wb.Activate(main)
-        eq("  both ways", wb.tipCheck:GetChecked() and true or false, true)
-        AltStableConfig.warbandItemTooltips = heldTips
+    -- #534: Single | Combined open the first row, across from the search; the
+    -- "Warband Inventory" heading there went. The filters keep the second.
+    if wb.viewBtns and wb.viewBtns.single then
+local function TextsUnder(frame, out)
+            out = out or {}
+            for _, r in ipairs({ frame:GetRegions() }) do
+                if r.GetObjectType and r:GetObjectType() == "FontString" and r.GetText then
+                    out[#out + 1] = tostring(r:GetText())
+                end
+            end
+            for _, c in ipairs({ frame:GetChildren() }) do TextsUnder(c, out) end
+            return out
+        end
+        local function Shows(frame, text)
+            for _, t in ipairs(TextsUnder(frame)) do if t == text then return true end end
+            return false
+        end
+        local function PointOf(r)
+            local p, rel, rp, x, y = r:GetPoint(1)
+            return { p = p, rel = rel, rp = rp, x = x, y = y }
+        end
+        local wpanel = wb.viewBtns.single:GetParent()
+        check("no Warband Inventory heading", not Shows(wpanel, "Warband Inventory"))
+        local vp = PointOf(wb.viewBtns.single)
+        eq("  Single opens the first row",
+           table.concat({ vp.p, tostring(vp.rel == wpanel), vp.rp, tostring(vp.x), tostring(vp.y) }, " "),
+           "TOPLEFT true TOPLEFT 12 -9")
+        -- One row: the filters follow the views, and the counts box is
+        -- Options' alone (General, Item tooltips).
+        check("  no counts box in the toolbar", wb.tipCheck == nil and not Shows(wpanel, "Counts in tooltips"))
+        local rb, fb, xb = wb.FilterControls()
+        local rp = PointOf(rb)
+        check("  the ruleset menu follows Combined, on the same row",
+              rp.p == "LEFT" and rp.rel == wb.viewBtns.combined and rp.rp == "RIGHT", tostring(rp.p))
+        -- The row fits the panel at its narrowest: views, filters with the
+        -- reset showing, the search, 16 and 12 between them, 12 each side.
+        local search
+        for _, c in ipairs({ wpanel:GetChildren() }) do
+            local p = PointOf(c)
+            if p.p == "TOPRIGHT" and p.rel == wpanel and p.y == -10 then search = c end
+        end
+        local row = 12 + wb.viewBtns.single:GetWidth() + 2 + wb.viewBtns.combined:GetWidth()
+            + 16 + rb:GetWidth() + 6 + fb:GetWidth() + 6 + xb:GetWidth()
+            + 12 + (search and search:GetWidth() or 999) + 12
+        check("  and fits the narrowest panel (" .. row .. " of " .. wb.MIN_PANEL_W .. ")", row <= wb.MIN_PANEL_W)
+        -- Squeezed below the floor by the screen (Codex on #690: 700, then 610
+        -- in a 1.25-scale window), the whole row stays clear, the reset
+        -- showing: the search narrows first, then the ruleset menu, then the
+        -- faction menu.
+        if search then
+            local heldW = wpanel:GetWidth()
+            local function RowAt(w)
+                wpanel:SetWidth(w); wb.FitSearch()
+                return 12 + wb.viewBtns.single:GetWidth() + 2 + wb.viewBtns.combined:GetWidth()
+                    + 16 + rb:GetWidth() + 6 + fb:GetWidth() + 6 + xb:GetWidth()
+                    + 12 + search:GetWidth() + 12
+            end
+            local function Widths() return rb:GetWidth() .. "/" .. fb:GetWidth() .. "/" .. search:GetWidth() end
+            eq("  at 740, everything at full width", (RowAt(740) and Widths()), "200/130/160")
+            check("  at 700, the row clears the panel's edge", RowAt(700) <= 700, Widths())
+            eq("  the search narrowing first", Widths(), "200/130/120")
+            check("  at 610, still clear", RowAt(610) <= 610, Widths())
+            eq("  then the ruleset menu", Widths(), "170/130/60")
+            check("  at 550, still clear", RowAt(550) <= 550, Widths())
+            eq("  then the faction menu, each at its least", Widths(), "140/100/60")
+            RowAt(450)
+            eq("  and no less, however narrow", Widths(), "140/100/60")
+            eq("  at 1010, the search is 160", (RowAt(1010) and search:GetWidth()), 160)
+            -- A refresh fits it: OnResize refreshes after the window changes.
+            wpanel:SetWidth(610); search:SetWidth(160); rb:SetWidth(200)
+            wb.Refresh()
+            eq("  and a refresh fits it", Widths(), "170/130/60")
+            check("  the labels kept inside their menus",
+                  select(2, rb.label:GetPoint(2)) == rb.chevron and rb.label:GetNumPoints() == 2
+                  and select(2, fb.label:GetPoint(2)) == fb.chevron)
+            wpanel:SetWidth(heldW); wb.FitSearch()
+        end
     else
-        check("the Warband tab exposes its counts box", false)
+        check("the Warband tab exposes its view buttons", false)
     end
     check("  and re-lays out when the window changes size", type(plugin.OnResize) == "function")
     AltStable.AnchorBesideSidebar = nil
@@ -1833,7 +1900,9 @@ do
     -- The rail fits the panel.
     local wb = plugin._wb
     local step = wb.RailStep(10, 430)
-    check("ten rail buttons fit a short panel", step * 10 <= 430 - 70 - 34 - 12, tostring(step))
+    -- The toolbar is one row, 40 high, since #534 (70 with two).
+    check("ten rail buttons fit a short panel", step * 10 <= 430 - 40 - 34 - 12, tostring(step))
+    eq("  and take the room the one-row toolbar leaves", step, 34)
     eq("  and a tall one keeps the full size", wb.RailStep(5, 900), 48)
 
     -- Personal with no GUID yet shows nobody, never everybody.

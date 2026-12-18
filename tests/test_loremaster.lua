@@ -810,6 +810,67 @@ eq("  a zone with art shows itself", L.shownMap, 1429)
 -- The zoom (#398, the owner: "like if we actually zoomed the map", with the
 -- world map's open/close sounds): from the whole continent into the zone.
 local mf = L.mapFrame
+
+-- #534: no title row. The window's title bar names the tab; the map opens the
+-- panel, and "This character" is in the toolbar beside Hide map.
+do
+local function TextsUnder(frame, out)
+        out = out or {}
+        for _, r in ipairs({ frame:GetRegions() }) do
+            if r.GetObjectType and r:GetObjectType() == "FontString" and r.GetText then
+                out[#out + 1] = tostring(r:GetText())
+            end
+        end
+        for _, c in ipairs({ frame:GetChildren() }) do TextsUnder(c, out) end
+        return out
+    end
+    local function Shows(frame, text)
+        for _, t in ipairs(TextsUnder(frame)) do if t == text then return true end end
+        return false
+    end
+    local function PointOf(r)
+        local p, rel, rp, x, y = r:GetPoint(1)
+        return { p = p, rel = rel, rp = rp, x = x, y = y }
+    end
+    local lpanel = mf:GetParent()
+    check("no Loremaster heading in the panel", not Shows(lpanel, "Loremaster"))
+    M.DB().hideMap = nil
+    L.Layout()
+    local mp = PointOf(mf)
+    eq("  the map opens the panel, 8 from its top",
+       table.concat({ mp.p, tostring(mp.rel == lpanel), mp.rp, tostring(mp.y) }, " "), "TOPLEFT true TOPLEFT -8")
+    M.DB().hideMap = true
+    L.Layout()
+    eq("  with the map hidden, the toolbar does", PointOf(L.toolbar).y, -8)
+    M.DB().hideMap = nil
+    L.Layout()
+    check("  This character is in the toolbar", L.thisCheck and L.thisCheck:GetParent() == L.toolbar)
+    local lp = PointOf(L.thisCheck.label)
+    check("  beside Hide map", lp.p == "RIGHT" and lp.rel == L.toolbar.hide and lp.rp == "LEFT")
+    local sp = PointOf(L.toolbar.search)
+    check("  and the search beside it", sp.p == "RIGHT" and sp.rel == L.thisCheck and sp.rp == "LEFT")
+    -- Squeezed below the floor (Codex on #690: 490, by FitToScreen), the search
+    -- shrinks to the room left, clear of the filter; wide, it keeps its 200.
+    local tb = L.toolbar
+    local function SearchLeft(panelW)
+        lpanel:SetWidth(panelW)
+        L.Layout()
+        -- From the toolbar's right edge (panelW - 2 * 10) back to the search's left.
+        local right = (panelW - 20) - tb.hide:GetWidth() - 12
+            - (tonumber(L.thisCheck.label:GetStringWidth()) or 0) - 2 - L.thisCheck:GetWidth() - 12
+        return right - tb.search:GetWidth()
+    end
+    local heldW = lpanel:GetWidth()
+    check("  at 490, the search clears the filter", SearchLeft(490) >= tb.filter:GetWidth() + 12,
+          tostring(SearchLeft(490)) .. " " .. tb.search:GetWidth())
+    check("  and still has room to type", tb.search:GetWidth() >= 60, tostring(tb.search:GetWidth()))
+    SearchLeft(300)
+    eq("  never under 60, however narrow", tb.search:GetWidth(), 60)
+    SearchLeft(960)
+    eq("  at 960, the search is 200", tb.search:GetWidth(), 200)
+    lpanel:SetWidth(heldW)
+    L.Layout()
+end
 mf.clip:SetSize(600, 186)
 L.ResetMapCache()
 L.Select(1176)                                  -- Azeroth, still

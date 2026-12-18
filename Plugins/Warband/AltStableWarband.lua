@@ -1606,7 +1606,7 @@ local M = AltStableWarbandModel
 local PAD       = 12
 local ICON      = 34
 local STRIDE    = 40     -- icon + gutter
-local HEAD_H    = 70     -- title row + the controls row
+local HEAD_H    = 40     -- the toolbar: views, filters, search (#534)
 local TABTITLE_H = 28    -- a tab's name above its grid
 local FOOT_H    = 34     -- Personal / Warband and the status line
 local RAIL_W    = 58     -- the tab bar at the right
@@ -1620,9 +1620,12 @@ local ARROW_W   = 26    -- Combined's paging arrows get their own margin
 -- narrow or short section, the ruleset control ran off the window and the
 -- dialog's last icon rows past its own Save (Codex review of #154).
 -- With the faction menu and the reset (#461) the closed row is ~714 wide: 740.
+-- One toolbar row since #534: the views (164), the filters with the reset
+-- (364), the search (160), 16 and 12 between them and 12 each side make 740,
+-- so the floor (and the bank drawer's, in Drawers.lua) stays.
 local MIN_PANEL_W, MIN_PANEL_H = 740, 470
 
-local panel, titleFS, emptyFS, searchBox, statusFS
+local panel, emptyFS, searchBox, statusFS
 AT_WB.scrollRow = 0
 AT_WB.tabBtns, AT_WB.colHeads = {}, {}
 
@@ -2899,9 +2902,34 @@ end
 ------------------------------------------------------------
 
 local scopeBtns, viewBtns = {}, {}
+AT_WB.viewBtns = viewBtns   -- tests
 local prevBtn, nextBtn, backBtn
 
+-- The toolbar row fits the panel (Codex on #690). A window the screen squeezes
+-- below the 740 floor (FitToScreen; 610 in a 1.25-scale window) would lay the
+-- search over the reset and the faction menu. The search narrows first (160
+-- to 60), then the ruleset menu (200 to 140), then the faction's (130 to 100),
+-- their labels cut short (the menu spells them out): the row stays clear down
+-- to a 550 panel. The reset counts whether it shows
+-- or not, so nothing moves when a filter changes.
+-- On AT_WB, not locals: this chunk is at Lua 5.1's 200 locals.
+AT_WB.SEARCH_MAX, AT_WB.SEARCH_MIN = 160, 60
+AT_WB.RULESET_W, AT_WB.RULESET_MIN, AT_WB.FACTION_W, AT_WB.FACTION_MIN = 200, 140, 130, 100
+function AT_WB.FitSearch()
+    if not (panel and searchBox and resetBtn) then return end
+    local fixed = PAD + viewBtns.single:GetWidth() + 2 + viewBtns.combined:GetWidth()
+        + 16 + 6 + 6 + resetBtn:GetWidth() + 12 + PAD
+    local room = (tonumber(panel:GetWidth()) or MIN_PANEL_W) - fixed   -- the menus and the search
+    local short = math.max(0, AT_WB.RULESET_W + AT_WB.FACTION_W + AT_WB.SEARCH_MIN - room)
+    local rw = math.max(AT_WB.RULESET_MIN, AT_WB.RULESET_W - short)
+    local fw = math.max(AT_WB.FACTION_MIN, AT_WB.FACTION_W - (short - (AT_WB.RULESET_W - rw)))
+    rulesetBtn:SetWidth(rw)
+    factionBtn:SetWidth(fw)
+    searchBox:SetWidth(math.max(AT_WB.SEARCH_MIN, math.min(AT_WB.SEARCH_MAX, room - rw - fw)))
+end
+
 local function UpdateControls()
+    AT_WB.FitSearch()
     SetActive(viewBtns.single, View() ~= "combined")
     SetActive(viewBtns.combined, View() == "combined")
     SetActive(scopeBtns.personal, Scope() == "personal")
@@ -3140,65 +3168,46 @@ local function BuildPanel(mainFrame)
         if AT_WB.isActive and AT_WB.dirty then AT_WB.Refresh() end
     end)
 
-    titleFS = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    titleFS:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD, -PAD + 2)
-    titleFS:SetText("Warband Inventory")
-    titleFS:SetTextColor(unpack(AltStable.C.TEXT_BRIGHT))
-
     searchBox = CreateFrame("EditBox", nil, panel, "SearchBoxTemplate")
-    searchBox:SetSize(200, 20)
+    searchBox:SetSize(AT_WB.SEARCH_MAX, 20)   -- fitted to the room on every refresh (FitSearch)
     searchBox:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD, -PAD + 2)
     searchBox:HookScript("OnTextChanged", function(self)
         AT_WB.search = (self:GetText() or ""):lower()
         ApplySearchDim()
     end)
 
-    -- The controls row: Single | Combined, the tooltip opt-in, the ruleset.
-    local rowY = -(PAD + 30)
+    -- One toolbar row (#534): Single | Combined, the ruleset and faction
+    -- filters together, the search at the right. It was two, under a
+    -- "Warband Inventory" heading the title bar already says, and held a
+    -- "Counts in tooltips" box too: that's a display preference, and it is
+    -- in Options (General, Item tooltips) with its preview.
     viewBtns.single = MakeButton(panel, 76, 22, "Single", function() AT_WB.SetView("single") end)
-    viewBtns.single:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD, rowY)
+    viewBtns.single:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD, -PAD + 3)
     viewBtns.combined = MakeButton(panel, 86, 22, "Combined", function() AT_WB.SetView("combined") end)
     viewBtns.combined:SetPoint("LEFT", viewBtns.single, "RIGHT", 2, 0)
 
-    -- The global item-tooltip enrichment: on by default unless another addon
-    -- shows counts (#304). Also in Options; it shows the setting in effect,
-    -- refreshed on every Activate, and a click makes it the player's own choice.
-    local tipCheck = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
-    AT_WB.tipCheck = tipCheck
-    tipCheck:SetSize(18, 18)
-    tipCheck:SetPoint("LEFT", viewBtns.combined, "RIGHT", 16, 0)
-    tipCheck:SetChecked(AltStable.ItemTooltipCountsOn and AltStable.ItemTooltipCountsOn() or false)
-    tipCheck:SetScript("OnClick", function(self)
-        -- Through the config seam (Config.lua), like every other setting write.
-        AltStable.SetConfigValue("warbandItemTooltips", self:GetChecked() and true or false)
-    end)
-    local tipLbl = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    tipLbl:SetPoint("LEFT", tipCheck, "RIGHT", 2, 0)
-    -- Short, to leave the row room for both filter menus (#461); the hover
-    -- help spells it out.
-    tipLbl:SetText("Counts in tooltips")
-    tipLbl:SetTextColor(unpack(AltStable.C.TEXT_NORM))
-    tipCheck:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-        AltStable.ItemTooltipCountsHelp(GameTooltip)
-        GameTooltip:Show()
-    end)
-    tipCheck:SetScript("OnLeave", function() GameTooltip:Hide() end)
-
-    rulesetBtn = MakeButton(panel, 200, 22, "", OpenRulesetMenu)
-    rulesetBtn:SetPoint("LEFT", tipLbl, "RIGHT", 16, 0)
+    rulesetBtn = MakeButton(panel, AT_WB.RULESET_W, 22, "", OpenRulesetMenu)
+    rulesetBtn:SetPoint("LEFT", viewBtns.combined, "RIGHT", 16, 0)
     rulesetBtn.chevron = rulesetBtn:CreateTexture(nil, "OVERLAY")
     rulesetBtn.chevron:SetSize(12, 12)
     rulesetBtn.chevron:SetPoint("RIGHT", -8, 0)
     rulesetBtn.chevron:SetTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up")
 
     -- The faction filter (#461), then the reset for both.
-    factionBtn = MakeButton(panel, 130, 22, "", OpenFactionMenu)
+    factionBtn = MakeButton(panel, AT_WB.FACTION_W, 22, "", OpenFactionMenu)
     factionBtn:SetPoint("LEFT", rulesetBtn, "RIGHT", 6, 0)
     factionBtn.chevron = factionBtn:CreateTexture(nil, "OVERLAY")
     factionBtn.chevron:SetSize(12, 12)
     factionBtn.chevron:SetPoint("RIGHT", -8, 0)
     factionBtn.chevron:SetTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up")
+    -- Both labels held inside their button, clear of the chevron: a narrowed
+    -- menu (FitSearch) cuts its label short rather than spilling it.
+    for _, b in ipairs({ rulesetBtn, factionBtn }) do
+        b.label:ClearAllPoints()
+        b.label:SetPoint("LEFT", b, "LEFT", 8, 0)
+        b.label:SetPoint("RIGHT", b.chevron, "LEFT", -4, 0)
+        b.label:SetWordWrap(false)
+    end
 
     resetBtn = MakeButton(panel, 22, 22, "", ResetFilters)
     resetBtn:SetPoint("LEFT", factionBtn, "RIGHT", 6, 0)
@@ -3354,10 +3363,6 @@ end
 function AT_WB.Activate(mainFrame)
     BuildPanel(mainFrame)
     HookRefresh()
-    -- Options may have changed the setting since the panel was built (#304).
-    if AT_WB.tipCheck and AltStable.ItemTooltipCountsOn then
-        AT_WB.tipCheck:SetChecked(AltStable.ItemTooltipCountsOn())
-    end
     AT_WB.isActive = true
     AT_WB.RequestPreferredSize()
     AT_WB.HoldMinSize()

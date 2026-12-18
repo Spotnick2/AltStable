@@ -46,10 +46,14 @@ local L = { pools = {} }
 M.UI = L
 
 local PAD       = 10
-local HEADER_H  = 38      -- title row
+-- The top inset. There is no title row (#534): the window's title bar names
+-- the tab, and "This character" sits in the toolbar beside Hide map.
+local HEADER_H  = 8
 local MAP_H     = 190     -- the map panel and the card
 local CARD_W    = 270
 local TOOLBAR_H = 26
+local TOOL_GAP  = 12      -- between the toolbar's controls
+local SEARCH_MAX, SEARCH_MIN = 200, 60   -- the zone search, fitted to the room
 local COLHDR_H  = 24      -- the characters' names
 local ROW_H     = 20
 local GROUP_H   = 22
@@ -98,7 +102,7 @@ L.FILTERS = {
 local FILTER_BY_ID = {}
 for _, f in ipairs(L.FILTERS) do FILTER_BY_ID[f.id] = f end
 
-local panel, scroll, content, titleFS, emptyFS, vbar, hbar, thisCheck
+local panel, scroll, content, emptyFS, vbar, hbar, thisCheck
 local mapFrame, card, toolbar
 
 ------------------------------------------------------------
@@ -1289,6 +1293,7 @@ end
 
 function L.BuildToolbar()
     toolbar = CreateFrame("Frame", nil, panel)
+    L.toolbar = toolbar   -- tests
     toolbar:SetHeight(TOOLBAR_H)
     toolbar.filter = L.Button(toolbar, 140, 24)
     toolbar.filter:SetPoint("LEFT", toolbar, "LEFT", 0, 0)
@@ -1308,9 +1313,24 @@ function L.BuildToolbar()
         M.DB().hideMap = (not M.DB().hideMap) and true or nil
         L.Render()
     end)
+    -- "This character": only the one playing. In the toolbar since the title
+    -- row went (#534), between the search and Hide map.
+    thisCheck = CreateFrame("CheckButton", nil, toolbar, "UICheckButtonTemplate")
+    thisCheck:SetSize(18, 18)
+    thisCheck:SetScript("OnClick", function(self)
+        M.DB().thisChar = self:GetChecked() and true or nil
+        L.colOffset = 0
+        L.Render()
+    end)
+    thisCheck.label = FS(toolbar, "GameFontNormalSmall")
+    thisCheck.label:SetPoint("RIGHT", toolbar.hide, "LEFT", -TOOL_GAP, 0)
+    thisCheck.label:SetText("This character")
+    thisCheck.label:SetTextColor(unpack(Color("TEXT_DIM", { 0.7, 0.7, 0.7 })))
+    thisCheck:SetPoint("RIGHT", thisCheck.label, "LEFT", -2, 0)
+    L.thisCheck = thisCheck
     local box = CreateFrame("EditBox", nil, toolbar)
     box:SetSize(200, 20)
-    box:SetPoint("RIGHT", toolbar.hide, "LEFT", -10, 0)
+    box:SetPoint("RIGHT", thisCheck, "LEFT", -TOOL_GAP, 0)
     box:SetAutoFocus(false)
     box:SetFontObject("GameFontHighlightSmall")
     box:SetTextInsets(8, 8, 0, 0)
@@ -1346,6 +1366,19 @@ function L.VisibleColumns()
 end
 
 -- Where everything sits, given whether the map shows.
+-- The zone search takes the room between the filter and "This character",
+-- up to 200 (Codex on #690): a window the screen squeezes below the tab's
+-- floor (FitToScreen) would otherwise lay it over the filter. 60 at the least.
+function L.FitSearch()
+    if not (toolbar and toolbar.search and thisCheck) then return end
+    local width = (panel and panel:GetWidth() or PREFERRED_PANEL_W) - 2 * PAD
+    local used = toolbar.filter:GetWidth() + TOOL_GAP          -- the filter, then the search
+        + TOOL_GAP + thisCheck:GetWidth() + 2                    -- the box
+        + (tonumber(thisCheck.label:GetStringWidth()) or 0)      -- "This character"
+        + TOOL_GAP + toolbar.hide:GetWidth()                     -- Hide map
+    toolbar.search:SetWidth(math.max(SEARCH_MIN, math.min(SEARCH_MAX, width - used)))
+end
+
 function L.Layout()
     local showMap = not M.DB().hideMap
     local y = HEADER_H
@@ -1367,6 +1400,7 @@ function L.Layout()
         toolbar:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD, -y)
         toolbar:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD, -y)
         y = y + TOOLBAR_H + 4
+        L.FitSearch()
     end
     L.colHdrTop = y
     y = y + COLHDR_H + 2
@@ -1567,25 +1601,6 @@ function L.BuildPanel(mainFrame)
         AltStable.ApplyBGOnly(panel, bg[1], bg[2], bg[3], bg[4])
     end
     panel:Hide()
-
-    titleFS = FS(panel, "GameFontNormalLarge")
-    titleFS:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD + 4, -12)
-    titleFS:SetText("Loremaster")
-    titleFS:SetTextColor(unpack(Color("TEXT_BRIGHT", { 1, 1, 1 })))
-
-    -- "This character": only the one playing.
-    thisCheck = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
-    thisCheck:SetSize(18, 18)
-    thisCheck:SetScript("OnClick", function(self)
-        M.DB().thisChar = self:GetChecked() and true or nil
-        L.colOffset = 0
-        L.Render()
-    end)
-    thisCheck.label = FS(panel, "GameFontNormalSmall")
-    thisCheck.label:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD - 4, -16)
-    thisCheck.label:SetText("This character")
-    thisCheck.label:SetTextColor(unpack(Color("TEXT_DIM", { 0.7, 0.7, 0.7 })))
-    thisCheck:SetPoint("RIGHT", thisCheck.label, "LEFT", -2, 0)
 
     L.BuildMap()
     L.BuildCard()
