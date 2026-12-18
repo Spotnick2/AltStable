@@ -95,16 +95,17 @@ If your WoW accounts share a Battle.net account, they find each other and sync a
 whenever both are online with AltStable, even across factions and rulesets. Nothing to set up.
 Playing both at once? They can stay in step as you play.
 
-## New in 1.26
+## New in 1.27
 
-**How far from best in slot?** Gear Progression counts each alt's best-in-slot pieces, checks
-them off slot by slot, and names the item still to chase, from Wowhead's Forever class guides. It
-follows each alt's talents, even a bear's Thick Hide, or the list you pick for it.
+**Make the window yours.** Drag its corner to any size, kept for each tab, and choose how much of
+the world shows through the tables. While AltStable shows off your character, the crowd's
+floating names step aside.
 
-**Up-to-date recipes.** Blizzard's latest reagent changes are in, so the counts you see are the
-ones the game asks for.
+**Just this ruleset.** One switch hides your characters on other rulesets everywhere, tooltips
+and totals included.
 
-**Smoother sync** between your accounts on big rosters.
+**Your raid rankings.** With AltStable Companion 1.6.0, the Raids tab shows each alt's Warcraft
+Logs scores. And posting with TSM works again alongside the Warband Bank.
 
 ## Getting started
 
