@@ -355,6 +355,12 @@ local function EnsureDefaults()
     if AltStableConfig.enableWorldCameraSalute == nil then
         AltStableConfig.enableWorldCameraSalute = false
     end
+    -- The world's name text (players, pets, NPCs) off while presenting
+    -- (LibShowcase's hideWorldNames): it read through the window's tables
+    -- (owner, 2026-12-18). Put back as it was when the showcase ends.
+    if AltStableConfig.hideWorldNamesOnPresentation == nil then
+        AltStableConfig.hideWorldNamesOnPresentation = true
+    end
 
     -- Open-window UX defaults
     if AltStableConfig.enableOpenAnimation == nil then

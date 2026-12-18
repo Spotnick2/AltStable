@@ -2399,6 +2399,30 @@ do
 end
 
 ------------------------------------------------------------
+-- The world's names off while presenting (LibShowcase's hideWorldNames;
+-- owner, 2026-12-18): on by default, the box hands it to the showcase
+------------------------------------------------------------
+do
+    local opts = AltStable.Showcase and AltStable.Showcase.opts
+    if opts then
+        local held = AltStableConfig.hideWorldNamesOnPresentation
+        AltStableConfig.hideWorldNamesOnPresentation = nil
+        AltStable._test.SyncShowcaseOptions()
+        eq("on by default", AltStableConfig.hideWorldNamesOnPresentation, true)
+        eq("  handed to the showcase", opts.hideWorldNames, true)
+        AltStableConfig.hideWorldNamesOnPresentation = false
+        AltStable._test.SyncShowcaseOptions()
+        eq("unticked: the names stay", opts.hideWorldNames, false)
+        local cb = AltStable._test.OptCamera.names
+        cb:SetChecked(true); cb:GetScript("OnClick")(cb)
+        eq("the box saves it", AltStableConfig.hideWorldNamesOnPresentation, true)
+        AltStable._test.SyncShowcaseOptions()
+        eq("  and the next open hides them", opts.hideWorldNames, true)
+        AltStableConfig.hideWorldNamesOnPresentation = held
+    end
+end
+
+------------------------------------------------------------
 -- The showcase's callbacks (LibShowcase r3)
 ------------------------------------------------------------
 do
@@ -5503,7 +5527,7 @@ do
         local sl = ob.slider
         AltStableConfig.backingOpacity = nil
         sl:GetScript("OnShow")(sl)
-        check("  it shows the default", math.abs(sl:GetValue() - 0.9) < 1e-9, tostring(sl:GetValue()))
+        check("  it shows the default", math.abs(sl:GetValue() - 0.95) < 1e-9, tostring(sl:GetValue()))
         sl:SetValue(0.6)
         check("moved: saved at once", math.abs((AltStableConfig.backingOpacity or 0) - 0.6) < 1e-9)
         check("  the sheet's backing repainted", math.abs(AltStable._dataBG._colorTexture[4] - 0.6) < 1e-9)
@@ -5518,8 +5542,8 @@ do
         eq("  and showing it writes nothing", writes, 0)
         ob.reset:GetScript("OnClick")(ob.reset)
         eq("Reset: the default, saved as nothing", AltStableConfig.backingOpacity, nil)
-        check("  the slider back at it", math.abs(sl:GetValue() - 0.9) < 1e-9)
-        check("  the backing too", math.abs(AltStable._dataBG._colorTexture[4] - 0.9) < 1e-9)
+        check("  the slider back at it", math.abs(sl:GetValue() - 0.95) < 1e-9)
+        check("  the backing too", math.abs(AltStable._dataBG._colorTexture[4] - 0.95) < 1e-9)
         check("a glass skin: the slider can be used", sl._enabled ~= false)
         -- The footer's right-hand total clears the resize grip (#222).
         local tb = AltStable._test.frame.totalsBar
@@ -6253,6 +6277,7 @@ do
 
     check("orbit sits indented under the camera", X(cam.orbit) > X(cam.camera))
     check("  and the salute", X(cam.salute) > X(cam.camera))
+    check("  and hiding the world's names", cam.names and X(cam.names) > X(cam.camera))
     check("each profession sits indented under the toasts", X(profs.Tailoring) > X(toasts))
 
     AltStableConfig.enableWorldCameraPresentation = true
@@ -6268,8 +6293,10 @@ do
     check("  the salute too", not cam.salute:IsEnabled())
     eq("  orbit keeps its own setting", AltStableConfig.worldCameraContinuousOrbit, true)
     check("  and still shows it", cam.orbit:GetChecked() == true)
+    check("  hiding names too: it only applies while presenting", not cam.names:IsEnabled())
     cam.camera:SetChecked(true); cam.camera:GetScript("OnClick")(cam.camera)
     check("camera back on: orbit is live again", Live(cam.orbit) and Live(cam.salute))
+    check("  and hiding names", Live(cam.names))
 
     AltStableConfig.enableWorldCameraPresentation = false
     panel:GetScript("OnShow")(panel)
