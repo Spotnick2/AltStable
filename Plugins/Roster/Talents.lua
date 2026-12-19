@@ -366,11 +366,11 @@ end
 
 -- The button beside the "Talents" header.
 function T.MakeButton(parent)
-    local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-    b:SetSize(44, 16)
-    b:SetText("View")
+    local b = AltStable.MakeButton(parent, 44, 16, "View", "GameFontNormalSmall")
     b:SetScript("OnClick", function(self) T.View(self.guid) end)
+    -- The button's own OnLeave repaints it and hides the tooltip it owns.
     b:SetScript("OnEnter", function(self)
+        self:Paint(true)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText("Talents")
         GameTooltip:AddLine("Opens this character's talents in the game's talent frame, as they "
@@ -378,7 +378,6 @@ function T.MakeButton(parent)
         if InCombatLockdown() then GameTooltip:AddLine("Not in combat.", 1, 0.3, 0.3) end
         GameTooltip:Show()
     end)
-    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
     b:Hide()
     return b
 end

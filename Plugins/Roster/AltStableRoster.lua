@@ -1039,8 +1039,9 @@ local function BuildPanel(mainFrame)
 
     -- Grid <-> Scene, and the backdrop picker. The picker only appears in scene
     -- view, because fourteen arrows over an empty grid are just clutter.
-    viewBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    viewBtn:SetSize(VIEW_BTN_W, BAR_H)
+    -- The addon's own buttons (AltStable.MakeButton, #713), not the game's
+    -- red ones (#534).
+    viewBtn = AltStable.MakeButton(panel, VIEW_BTN_W, BAR_H)
     viewBtn:SetPoint("TOPRIGHT", -8, -BAR_TOP)
     viewBtn:SetText("Scene")
     viewBtn:SetScript("OnClick", function() Roster.ToggleView() end)
@@ -1050,10 +1051,10 @@ local function BuildPanel(mainFrame)
     campBar:SetPoint("TOPLEFT", 8, -BAR_TOP)
     campBar:SetSize(CAMP_BAR_W, BAR_H)
     campBar:Hide()
-    local campPrev = CreateFrame("Button", nil, campBar, "UIPanelButtonTemplate")
-    campPrev:SetSize(22, 20); campPrev:SetText("<"); campPrev:SetPoint("LEFT", 0, 0)
-    local campNext = CreateFrame("Button", nil, campBar, "UIPanelButtonTemplate")
-    campNext:SetSize(22, 20); campNext:SetText(">"); campNext:SetPoint("RIGHT", 0, 0)
+    local campPrev = AltStable.MakeButton(campBar, 22, 20, "<")
+    campPrev:SetPoint("LEFT", 0, 0)
+    local campNext = AltStable.MakeButton(campBar, 22, 20, ">")
+    campNext:SetPoint("RIGHT", 0, 0)
     campLabel = campBar:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     campLabel:SetPoint("LEFT", campPrev, "RIGHT", 6, 0)
     campLabel:SetPoint("RIGHT", campNext, "LEFT", -6, 0)
@@ -1078,10 +1079,10 @@ local function BuildPanel(mainFrame)
     sceneBar:SetSize(SCENE_BAR_W, BAR_H)
     sceneBar:Hide()
 
-    local prev = CreateFrame("Button", nil, sceneBar, "UIPanelButtonTemplate")
-    prev:SetSize(22, 20); prev:SetText("<"); prev:SetPoint("LEFT", 0, 0)
-    local next_ = CreateFrame("Button", nil, sceneBar, "UIPanelButtonTemplate")
-    next_:SetSize(22, 20); next_:SetText(">"); next_:SetPoint("LEFT", 200, 0)
+    local prev = AltStable.MakeButton(sceneBar, 22, 20, "<")
+    prev:SetPoint("LEFT", 0, 0)
+    local next_ = AltStable.MakeButton(sceneBar, 22, 20, ">")
+    next_:SetPoint("LEFT", 200, 0)
 
     sceneLabel = sceneBar:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     sceneLabel:SetPoint("LEFT", prev, "RIGHT", 6, 0)
@@ -2192,10 +2193,8 @@ local function BuildDetail()
     -- disagreement this whole phase exists to remove. Opaque, it could not
     -- have shown; that is why it was there.
 
-    local back = CreateFrame("Button", nil, detail, "UIPanelButtonTemplate")
-    back:SetSize(70, BAR_H)
+    local back = AltStable.MakeButton(detail, 70, BAR_H, "< Back")
     back:SetPoint("TOPLEFT", 8, -BAR_TOP)
-    back:SetText("< Back")
     back:SetScript("OnClick", function() Roster.Back() end)
     detail.back = back
 
@@ -2258,20 +2257,12 @@ local function BuildDetail()
     -- line each.
     detail.tabs = {}
     for _, def in ipairs(DETAIL_TABS) do
-        local b = CreateFrame("Button", nil, detail, "UIPanelButtonTemplate")
-        b:SetSize(DETAIL_TAB_W, BAR_H)
-        b:SetText(def.label)
+        local b = AltStable.MakeButton(detail, DETAIL_TAB_W, BAR_H, def.label)
         b.id = def.id
         b:SetScript("OnClick", function() Roster.SetDetailTab(def.id) end)
-        -- The active marker is a TEXTURE, not a text colour.
-        --
-        -- The active tab is disabled, and UIPanelButtonTemplate swaps in its
-        -- DISABLED font object when a button is disabled - which reapplies that
-        -- object's colour and throws away a SetTextColor set on the current font
-        -- string. So the accent tint below is a hint that the template is
-        -- entitled to overrule, and on a client where it does, the only signal
-        -- left was "greyed out", which reads as unavailable rather than "you are
-        -- here". A texture we own cannot be overruled.
+        -- The active tab is selected (the button's lit look, white label) AND
+        -- underlined in gold, the brief's "active gold underline" (#534): the
+        -- selected look follows the accent, the underline stays gold.
         b.activeMark = b:CreateTexture(nil, "OVERLAY")
         b.activeMark:SetColorTexture(unpack(AltStable.C.ACCENT))
         b.activeMark:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 4, 1)
@@ -3017,16 +3008,10 @@ local function RenderDetail(char)
         if b.id == "audit" then
             b:SetText(missing > 0 and ("Audit |cffffd100(%d)|r"):format(missing) or "Audit")
         end
+        -- Enabled first: SetSelected repaints with the enabled state it finds.
         b:SetEnabled(not active)
+        b:SetSelected(active)
         b.activeMark:SetShown(active)
-        -- Attempted as well, because when the template does NOT overrule it the
-        -- label reading in the accent colour is the clearer of the two signals.
-        -- Never the only one: see activeMark above.
-        local fs = b.GetFontString and b:GetFontString()
-        if fs then
-            if active then fs:SetTextColor(unpack(AltStable.C.ACCENT))
-            else fs:SetTextColor(unpack(AltStable.C.TEXT_NORM)) end
-        end
         b:Show()
     end
 
