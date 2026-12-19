@@ -1931,54 +1931,59 @@ local function SlotEnchant(char, slotKey)
     return "missing"
 end
 
--- The findings, worst first. Returns a list of { slot, label, issue, rank }
--- and a reason string when the character was not audited at all.
+-- The audit, in sections for the Audit tab (#534 step 3), each in the doll's
+-- slot order: `missing`, `cant` (the item can't be read or isn't loaded yet:
+-- neither missing nor enchanted) and `on` (every enchant that is there, the
+-- slots never flagged as missing included: an arcanum, a scope). Entries are
+-- { key, label, text }.
 --
--- Rank 4 is not a finding: it is an enchant that IS there, listed in words so
--- a cheap or wrong one can be seen (#94). Any occupied slot with words is
--- listed, so a Dire Maul arcanum or a scope shows even though those slots are
--- never flagged as missing one.
+-- x / y is the coverage the summary bar shows (Codex, step 3 plan): x counts
+-- the enchanted slots the audit would flag if bare, y adds the missing ones.
+-- An optional enchant is listed but counts in neither, and "can't check" is
+-- left out of both.
 --
--- An EMPTY slot is not a finding: it is already obvious on the paper doll.
+-- `reason` when the audit did not run (below the level, nothing equipped).
+-- An EMPTY slot is in no section: the doll already shows it.
 -- Counted, so a refresh that computes the audit and discards it is visible to
--- a test.
+-- a test. Not pure: SlotEnchant queues an item the client hasn't read.
 local auditCalls = 0
 
-local function AuditCharacter(char)
+local function AuditSections(char)
     auditCalls = auditCalls + 1
-    local out = {}
-    if type(char) ~= "table" then return out, "no character" end
+    local out = { missing = {}, cant = {}, on = {}, x = 0, y = 0 }
+    if type(char) ~= "table" then out.reason = "no character"; return out end
 
     local floor = AuditFloor()
     if (tonumber(char.level) or 0) < floor then
-        return out, ("Not audited below level %d - enchants on levelling gear are not a finding.")
+        out.reason = ("Not audited below level %d - enchants on levelling gear are not a finding.")
             :format(floor)
+        return out
     end
 
     local occupied = 0
     for _, slot in ipairs(GEAR_SLOTS) do
-        local id = tonumber(char["gearid_" .. slot.key]) or 0
-        if id > 0 then occupied = occupied + 1 end
+        if (tonumber(char["gearid_" .. slot.key]) or 0) > 0 then occupied = occupied + 1 end
         local state, words = SlotEnchant(char, slot.key)
-        local row = state and { slot = slot.key, label = slot.label }
-        if state == "on" then row.issue, row.rank = words, 4
-        elseif state == "missing" then row.issue, row.rank = "no enchant", 1
-        elseif state == "unread" then row.issue, row.rank = "cannot read the item", 2
-        elseif state == "unknown" then row.issue, row.rank = "cannot tell - no item data", 3 end
-        if row then out[#out + 1] = row end
+        local e = state and { key = slot.key, label = slot.label }
+        if state == "on" then
+            e.text = words
+            out.on[#out.on + 1] = e
+            if ENCHANTABLE_SLOTS[slot.key] then out.x = out.x + 1 end
+        elseif state == "missing" then
+            out.missing[#out.missing + 1] = e
+        elseif state == "unread" then
+            e.text = "cannot read the item"
+            out.cant[#out.cant + 1] = e
+        elseif state == "unknown" then
+            e.text = "item not loaded yet"
+            out.cant[#out.cant + 1] = e
+        end
     end
+    out.y = out.x + #out.missing
 
-    -- "Nothing to check" is not "all clear". A character wearing nothing has
-    -- no findings and no clean bill either, and collapsing the two is the same
-    -- mistake as letting "cannot tell" read as "fine".
-    if occupied == 0 then
-        return out, "Nothing equipped to check."
-    end
-
-    table.sort(out, function(a, b)
-        if a.rank ~= b.rank then return a.rank < b.rank end
-        return a.label < b.label
-    end)
+    -- "Nothing to check" is not "all clear": a character wearing nothing has
+    -- no findings and no clean bill either.
+    if occupied == 0 then out.reason = "Nothing equipped to check." end
     return out
 end
 
@@ -2018,6 +2023,7 @@ local SLOT_SIZE, SLOT_STEP = 34, 48
 -- Room for the longest slot label ("Trinket 1", "Main Hand") in an audit row;
 -- the value starts past it.
 local AUDIT_LABEL_W = 62
+local AUDIT_ROW_H, AUDIT_ICON = 22, 18   -- the Audit tab's rows (#534 step 3)
 
 -- A slot's item as every item view hands it over (ItemActions.lua, #584): the
 -- link this account stored, else the item string that syncs (gearstr_, #281):
@@ -2029,6 +2035,44 @@ local function SlotSpec(b)
     local str = (b.itemString and b.itemString ~= "" and b.itemString) or nil
     if not (link or str) then return nil end
     return { link = link, itemString = str, name = b.itemName }
+end
+
+-- One item's hover and clicks, shared by the doll's slots and the Audit
+-- tab's rows (#534 step 3), so the two can't drift. `owner` is the widget the
+-- tooltip anchors to; `rec` holds what a doll slot holds: link, itemString
+-- (already checked by GearStringMatches), itemName, slotLabel, enchWords,
+-- enchMissing. A doll slot is its own record; an audit row lends its slot's.
+local function ItemHover(owner, rec)
+    if not rec then return end
+    local spec = SlotSpec(rec)
+    -- With neither (data from before #281), the enchant in words: the
+    -- paper doll can cut long ones short, the weapons row especially (#94).
+    if not spec and not rec.enchWords and not rec.enchMissing then return end
+    -- The stored link rather than SetInventoryItem: the item belongs to a
+    -- character who is not logged in, so there is no inventory slot to
+    -- point at - only the link we stored when they were. The link carries
+    -- the enchant, so the tooltip it builds already names it. Every item's
+    -- hover (ItemActions.lua, #584), with what a click does under it.
+    -- Not cached yet: the name and the enchant in words, then the hint.
+    local words = { { rec.itemName or rec.slotLabel or "", 1, 1, 1 } }
+    if rec.enchWords then words[2] = { rec.enchWords, 0.1, 1, 0.1 } end
+    -- What the gold mark means: the item's own tooltip has no line for
+    -- an enchant it lacks. Under the item, through the shared hover's
+    -- post-call, so a rebuilt tooltip keeps it (Codex on #699).
+    local extra = rec.enchMissing and { { "Missing enchant", 1, 0.82, 0 } } or nil
+    if spec then
+        AltStable.Items.ShowTooltip(owner, spec, "ANCHOR_RIGHT", words, extra)
+        return
+    end
+    GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+    for _, l in ipairs(words) do GameTooltip:AddLine(l[1], l[2], l[3], l[4]) end
+    for _, l in ipairs(extra or {}) do GameTooltip:AddLine(l[1], l[2], l[3], l[4]) end
+    GameTooltip:Show()
+end
+
+local function ItemClick(owner, button, rec)
+    local spec = rec and SlotSpec(rec)
+    if spec then AltStable.Items.Click(owner, button, spec) end
 end
 
 local function BuildSlot(parent)
@@ -2100,40 +2144,12 @@ local function BuildSlot(parent)
     b.enchText:SetTextColor(0.1, 1, 0.1)
     b.enchText:Hide()
 
-    b:SetScript("OnEnter", function(self)
-        local spec = SlotSpec(self)
-        -- With neither (data from before #281), the enchant in words: the
-        -- paper doll can cut long ones short, the weapons row especially (#94).
-        if not spec and not self.enchWords and not self.enchMissing then return end
-        -- The stored link rather than SetInventoryItem: the item belongs to a
-        -- character who is not logged in, so there is no inventory slot to
-        -- point at - only the link we stored when they were. The link carries
-        -- the enchant, so the tooltip it builds already names it. Every item's
-        -- hover (ItemActions.lua, #584), with what a click does under it.
-        -- Not cached yet: the name and the enchant in words, then the hint.
-        local words = { { self.itemName or self.slotLabel or "", 1, 1, 1 } }
-        if self.enchWords then words[2] = { self.enchWords, 0.1, 1, 0.1 } end
-        -- What the gold mark means: the item's own tooltip has no line for
-        -- an enchant it lacks. Under the item, through the shared hover's
-        -- post-call, so a rebuilt tooltip keeps it (Codex on #699).
-        local extra = self.enchMissing and { { "Missing enchant", 1, 0.82, 0 } } or nil
-        if spec then
-            AltStable.Items.ShowTooltip(self, spec, "ANCHOR_RIGHT", words, extra)
-            return
-        end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        for _, l in ipairs(words) do GameTooltip:AddLine(l[1], l[2], l[3], l[4]) end
-        for _, l in ipairs(extra or {}) do GameTooltip:AddLine(l[1], l[2], l[3], l[4]) end
-        GameTooltip:Show()
-    end)
+    b:SetScript("OnEnter", function(self) ItemHover(self, self) end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
     -- Every item's clicks (#584): Shift links it, Ctrl the dressing room, the
     -- right button the menu. Nothing to link without a link or item string.
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    b:SetScript("OnClick", function(self, button)
-        local spec = SlotSpec(self)
-        if spec then AltStable.Items.Click(self, button, spec) end
-    end)
+    b:SetScript("OnClick", function(self, button) ItemClick(self, button, self) end)
     return b
 end
 
@@ -2246,8 +2262,7 @@ local function BuildDetail()
     -- Audit rows, one per gear slot: at most one row per slot, and since #94
     -- lists enchants that ARE there in words, any occupied slot can have one
     -- (an arcanum on the head, a scope on the ranged slot).
-    local maxFindings = #GEAR_SLOTS
-    detailAudit = { rows = {} }
+    detailAudit = { rows = {}, heads = {} }
     -- Said out loud when the stats column runs out of room. A row quietly not
     -- drawn is a stat the player has no way to know exists, which is the same
     -- class of dishonesty as a clean bill for a character wearing nothing.
@@ -2265,17 +2280,79 @@ local function BuildDetail()
     -- level 60 - enchants on levelling gear are not a finding." - ran straight
     -- off the right of the panel and out over the game world.
     if detailAudit.none.SetWordWrap then detailAudit.none:SetWordWrap(true) end
-    for _ = 1, maxFindings do
-        local row = {}
-        row.label = detail:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    -- The completed line's check, left of its words.
+    detailAudit.doneCheck = detail:CreateTexture(nil, "OVERLAY")
+    detailAudit.doneCheck:SetSize(14, 14)
+    detailAudit.doneCheck:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
+    detailAudit.doneCheck:Hide()
+
+    -- The summary (#534 step 3): "Enchantments", "x / y", and a slim bar.
+    detailAudit.title = detail:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    detailAudit.title:SetJustifyH("LEFT")
+    detailAudit.title:SetText("Enchantments")
+    detailAudit.count = detail:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    detailAudit.count:SetJustifyH("RIGHT")
+    detailAudit.track = detail:CreateTexture(nil, "ARTWORK", nil, 1)
+    detailAudit.track:SetColorTexture(AltStable.SkinWellEdgeColor())
+    detailAudit.fill = detail:CreateTexture(nil, "ARTWORK", nil, 2)
+    detailAudit.fill:SetColorTexture(0.1, 0.8, 0.1, 0.9)
+    for _, r in ipairs({ detailAudit.title, detailAudit.count, detailAudit.track, detailAudit.fill }) do
+        r:Hide()
+    end
+
+    -- A heading per section, its count in it: "Missing enchants (6)".
+    for key, rgb in pairs({ missing = { 1, 0.82, 0 }, cant = { 0.6, 0.6, 0.6 }, on = { 0.1, 1, 0.1 } }) do
+        local h = detail:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        h:SetJustifyH("LEFT")
+        h:SetTextColor(rgb[1], rgb[2], rgb[3])
+        h:Hide()
+        detailAudit.heads[key] = h
+    end
+
+    -- One row per slot at most: a Button, so it hovers and clicks as the
+    -- doll's slot does (ItemHover / ItemClick), with the item's icon in its
+    -- quality border, the slot, the enchant in one line (cut short; the
+    -- tooltip has it whole) and a gold ! or a green check. Every other row
+    -- banded. Unused rows hide whole, button and all: `detail` does not clip,
+    -- so a hidden label over a shown button would still take the mouse.
+    for i = 1, #GEAR_SLOTS do
+        local row = CreateFrame("Button", nil, detail)
+        row:SetHeight(AUDIT_ROW_H)
+        row.band = row:CreateTexture(nil, "BACKGROUND")
+        row.band:SetAllPoints(row)
+        row.band:SetColorTexture(1, 1, 1, 0.04)
+        row.band:SetShown(i % 2 == 0)
+        row.border = row:CreateTexture(nil, "BORDER")
+        row.border:SetSize(AUDIT_ICON + 2, AUDIT_ICON + 2)
+        row.border:SetPoint("LEFT", row, "LEFT", 1, 0)
+        row.icon = row:CreateTexture(nil, "ARTWORK")
+        row.icon:SetSize(AUDIT_ICON, AUDIT_ICON)
+        row.icon:SetPoint("CENTER", row.border, "CENTER", 0, 0)
+        row.label = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         row.label:SetJustifyH("LEFT")
-        row.label:SetTextColor(0.62, 0.62, 0.62)
-        row.value = detail:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        row.label:SetTextColor(0.85, 0.85, 0.85)
+        row.label:SetPoint("LEFT", row.border, "RIGHT", 6, 0)
+        row.label:SetWidth(AUDIT_LABEL_W)
+        row.label:SetWordWrap(false)
+        row.mark = row:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+        row.mark:SetPoint("RIGHT", row, "RIGHT", -4, 0)
+        row.mark:SetText("!")
+        row.mark:SetTextColor(1, 0.82, 0)
+        row.check = row:CreateTexture(nil, "OVERLAY")
+        row.check:SetSize(14, 14)
+        row.check:SetPoint("RIGHT", row, "RIGHT", -2, 0)
+        row.check:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
+        row.value = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         row.value:SetJustifyH("RIGHT")
-        -- One line, cut short with an ellipsis: enchant words are tooltip text
-        -- and can be longer than the room beside the slot label (#94).
-        if row.value.SetWordWrap then row.value:SetWordWrap(false) end
-        detailAudit.rows[#detailAudit.rows + 1] = row
+        row.value:SetWordWrap(false)
+        row.value:SetPoint("LEFT", row.label, "RIGHT", 4, 0)
+        row.value:SetPoint("RIGHT", row, "RIGHT", -20, 0)
+        row:SetScript("OnEnter", function(self) ItemHover(self, self.rec) end)
+        row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        row:SetScript("OnClick", function(self, button) ItemClick(self, button, self.rec) end)
+        row:Hide()
+        detailAudit.rows[i] = row
     end
 
     -- The stats column.
@@ -2537,6 +2614,146 @@ local function RenderDetailSlots(char, figureCx, topY, figureHalf, bottomY, size
     return missing
 end
 
+-- The Audit tab's panel (#534 step 3, plan agreed with Codex): a summary
+-- ("Enchantments  x / y" and a bar), then the sections Missing, Can't check
+-- and Enchanted, one row per slot with its item's icon, laid out top-down in
+-- that order, so a short panel cuts Enchanted first. Rows past the panel's
+-- foot are hidden whole and counted for the shared "+N more" notice, whose
+-- height is reserved first when the content can't all fit.
+--
+-- Returns the y below the last thing drawn and the number of rows hidden.
+local SLOT_INDEX = {}
+for i, slot in ipairs(GEAR_SLOTS) do SLOT_INDEX[slot.key] = i end
+
+local function RenderAuditPanel(char, x, y, colW, show)
+    local A = detailAudit
+    A.title:Hide(); A.count:Hide(); A.track:Hide(); A.fill:Hide()
+    A.none:Hide(); A.doneCheck:Hide()
+    for _, h in pairs(A.heads) do h:Hide() end
+    for _, row in ipairs(A.rows) do row:Hide(); row.rec = nil end
+    if not show then return y, 0 end
+
+    local secs = AuditSections(char)
+    -- Measured from a stat label, which always has its text: an empty
+    -- FontString can report no height (the notice's old bug).
+    local lineH = 9
+    if detailRows[1] and detailRows[1].rows[1] then
+        lineH = math.max(lineH, detailRows[1].rows[1].label:GetHeight() or 0)
+    end
+    local rowH = math.max(AUDIT_ROW_H, lineH + 8)
+    local headH = math.max(STAT_ROW_H, lineH) + 4
+    local GAP, BAR_H = 8, 4
+    local msgH = STAT_ROW_H * 3          -- a wrapped sentence, budgeted whole
+    local bottomY = -detail:GetHeight() + 4
+
+    -- A sentence across the column, wrapping inside it: TOPLEFT and TOPRIGHT
+    -- at the same y, never RIGHT (a zero-height request, the old bug).
+    local function Say(text, r, g, b, check)
+        A.none:ClearAllPoints()
+        A.none:SetPoint("TOPLEFT", detail, "TOPLEFT", x + 6 + (check and 18 or 0), y)
+        A.none:SetPoint("TOPRIGHT", detail, "TOPLEFT", x + colW, y)
+        A.none:SetHeight(msgH)
+        A.none:SetText(text)
+        A.none:SetTextColor(r, g, b)
+        A.none:Show()
+        if check then
+            A.doneCheck:ClearAllPoints()
+            A.doneCheck:SetPoint("TOPLEFT", detail, "TOPLEFT", x + 4, y + 1)
+            A.doneCheck:Show()
+        end
+        y = y - math.max(lineH, A.none:GetStringHeight() or 0) - GAP
+    end
+
+    -- A sentence cut for room counts in the notice like a row: nothing goes
+    -- silently.
+    if secs.reason then
+        if y - msgH >= bottomY then Say(secs.reason, 0.55, 0.55, 0.55); return y, 0 end
+        return y, 1
+    end
+
+    local completed = #secs.missing == 0 and #secs.cant == 0 and secs.y > 0
+    local neutral = secs.y == 0 and #secs.on == 0 and #secs.cant == 0
+
+    -- Everything at full size, to know whether the notice needs its room.
+    local need = (secs.y > 0 and (headH + BAR_H + GAP + 4) or 0)
+        + ((completed or neutral) and msgH or 0)
+    for _, list in ipairs({ secs.missing, secs.cant, secs.on }) do
+        if #list > 0 then need = need + headH + #list * rowH + GAP end
+    end
+    local floorY = bottomY + ((need > y - bottomY) and (lineH + 2) or 0)
+
+    -- The summary: what is done of what the audit expects.
+    if secs.y > 0 and y - headH - BAR_H >= floorY then
+        A.title:ClearAllPoints()
+        A.title:SetPoint("TOPLEFT", detail, "TOPLEFT", x + 2, y)
+        A.count:ClearAllPoints()
+        A.count:SetPoint("TOPRIGHT", detail, "TOPLEFT", x + colW, y)
+        A.count:SetText(("%d / %d"):format(secs.x, secs.y))
+        A.title:Show(); A.count:Show()
+        y = y - headH
+        A.track:ClearAllPoints()
+        A.track:SetPoint("TOPLEFT", detail, "TOPLEFT", x + 2, y)
+        A.track:SetSize(colW - 2, BAR_H)
+        A.track:Show()
+        A.fill:ClearAllPoints()
+        A.fill:SetPoint("TOPLEFT", A.track, "TOPLEFT", 0, 0)
+        A.fill:SetSize(math.max(1, (colW - 2) * secs.x / secs.y), BAR_H)
+        A.fill:SetShown(secs.x > 0)
+        y = y - BAR_H - GAP - 4
+    end
+
+    local hidden, used = 0, 0
+    local function Section(key, list, title)
+        if #list == 0 then return end
+        -- A heading needs room for itself and one row, or it introduces nothing.
+        if y - headH - rowH < floorY then hidden = hidden + #list; return end
+        local h = A.heads[key]
+        h:ClearAllPoints()
+        h:SetPoint("TOPLEFT", detail, "TOPLEFT", x + 2, y)
+        h:SetText(("%s (%d)"):format(title, #list))
+        h:Show()
+        y = y - headH
+        for n, e in ipairs(list) do
+            if y - rowH < floorY then hidden = hidden + (#list - n + 1); break end
+            used = used + 1
+            local row = A.rows[used]
+            row.rec = detailSlots[SLOT_INDEX[e.key]]
+            row:ClearAllPoints()
+            row:SetPoint("TOPLEFT", detail, "TOPLEFT", x, y)
+            row:SetSize(colW, rowH)
+            row.band:SetShown(n % 2 == 0)
+            local id = tonumber(char["gearid_" .. e.key]) or 0
+            row.icon:SetTexture(GetItemIconByID and GetItemIconByID(id) or "Interface\\Icons\\INV_Misc_QuestionMark")
+            row.border:SetColorTexture(QualityRGB(char["gearq_" .. e.key]))
+            row.label:SetText(e.label)
+            row.value:SetText(e.text or "")
+            if key == "on" then row.value:SetTextColor(0.1, 1, 0.1)
+            else row.value:SetTextColor(0.55, 0.55, 0.55) end
+            row.mark:SetShown(key == "missing")
+            row.check:SetShown(key == "on")
+            row:Show()
+            y = y - rowH
+        end
+        y = y - GAP
+    end
+
+    Section("missing", secs.missing, "Missing enchants")
+    -- The clean bill only when nothing is missing AND nothing went unchecked
+    -- (Codex, step 3 plan: an unreadable chest is not "all enchanted").
+    if completed or neutral then
+        if y - msgH < floorY then
+            hidden = hidden + 1
+        elseif completed then
+            Say("Every enchantable slot is enchanted.", 0.45, 0.8, 0.45, true)
+        else
+            Say("No enchantable slots equipped.", 0.55, 0.55, 0.55)
+        end
+    end
+    Section("cant", secs.cant, "Can't check")
+    Section("on", secs.on, "Enchanted")
+    return y, hidden
+end
+
 local function RenderDetail(char)
     if not char then return end
     BuildDetail()
@@ -2767,88 +2984,11 @@ local function RenderDetail(char)
     local onChar = Roster.detailTab ~= "audit"
 
     ----------------------------------------------------------
-    -- Audit
+    -- Audit (#534 step 3: RenderAuditPanel). Only computed when it is shown:
+    -- Refresh runs on every sync and Character is the tab you land on.
     ----------------------------------------------------------
-    -- Only computed when it is being shown. Refresh runs on every sync, and
-    -- Char is the tab you always land on - walking every slot, allocating a
-    -- table and sorting it to throw the result away was work done on a timer.
-    local findings, reason = {}, nil
-    if not onChar then findings, reason = AuditCharacter(char) end
-    local issues = 0
-    for _, f in ipairs(findings) do
-        if f.rank < 4 then issues = issues + 1 end
-    end
-    -- CLAMPED to the panel, like the Char column below: one row per slot since
-    -- #94, and `detail` does not clip, so a short inherited frame would draw the
-    -- list over the game world. The findings sort first, so what is cut is the
-    -- listed enchants, and the "+N more" notice below says how many.
-    --
-    -- The summary is budgeted at its FULL box, not one row: it word-wraps in a
-    -- column that can narrow to the tab row, so one row's budget let a wrapped
-    -- clean bill hang below the panel (Codex review of #214).
-    local SUMMARY_H = STAT_ROW_H * 3
-    local auditBottom = -detail:GetHeight() + 4
-    local auditNeed = #findings * STAT_ROW_H
-        + ((not onChar and issues == 0) and SUMMARY_H or 0)
-    local auditFloor = auditBottom
-        + ((not onChar and auditNeed > (y - auditBottom)) and STAT_ROW_H or 0)
-    local auditHidden = 0
-    for i, row in ipairs(detailAudit.rows) do
-        local f = findings[i]
-        if f and not onChar and (y - STAT_ROW_H) < auditFloor then
-            auditHidden = auditHidden + 1
-            row.label:Hide(); row.value:Hide()
-        elseif f and not onChar then
-            row.label:ClearAllPoints()
-            row.label:SetPoint("TOPLEFT", detail, "TOPLEFT", x + 6, y)
-            row.label:SetText(f.label)
-            row.value:ClearAllPoints()
-            -- Bounded on the LEFT too, past the longest slot label, so long
-            -- words are cut short instead of drawn over the label.
-            row.value:SetPoint("TOPLEFT", detail, "TOPLEFT", x + 6 + AUDIT_LABEL_W, y)
-            row.value:SetPoint("TOPRIGHT", detail, "TOPLEFT", x + COLUMN_W, y)
-            row.value:SetText(f.issue)
-            -- Amber for a finding, grey for "cannot read the item", green for an enchant
-            -- that is there. Not red: a missing enchant is a thing to do, not a
-            -- fault.
-            if f.rank == 1 then row.value:SetTextColor(1, 0.82, 0)
-            elseif f.rank == 4 then row.value:SetTextColor(0.45, 0.8, 0.45)
-            else row.value:SetTextColor(0.55, 0.55, 0.55) end
-            row.label:Show(); row.value:Show()
-            y = y - STAT_ROW_H
-        else
-            row.label:Hide(); row.value:Hide()
-        end
-    end
-    -- The summary line goes under the rows whenever nothing is wrong, so the
-    -- clean bill still reads as one now that the enchants are listed above it.
-    if not onChar and issues == 0 and (y - SUMMARY_H) < auditFloor then
-        auditHidden = auditHidden + 1
-        detailAudit.none:Hide()
-    elseif not onChar and issues == 0 then
-        detailAudit.none:ClearAllPoints()
-        detailAudit.none:SetPoint("TOPLEFT", detail, "TOPLEFT", x + 6, y)
-        -- The right edge, so it wraps inside the column instead of running out
-        -- of the panel. Set here rather than at build time because the column
-        -- moves with the frame width.
-        --
-        -- TOPRIGHT, not RIGHT: RIGHT pins the vertical CENTRE to the same y the
-        -- TOPLEFT above pins the TOP to, which is a request for a height of
-        -- zero. The line went invisible and the SetHeight below could not save
-        -- it, because two conflicting anchors beat an explicit size.
-        detailAudit.none:SetPoint("TOPRIGHT", detail, "TOPLEFT", x + COLUMN_W, y)
-        detailAudit.none:SetHeight(SUMMARY_H)
-        -- A reason means the audit did not RUN - nothing equipped, or the
-        -- character is still levelling. That is not a clean bill, and saying
-        -- "every enchantable slot is enchanted" to somebody wearing nothing is
-        -- the same conflation this file refuses everywhere else.
-        detailAudit.none:SetText(reason or "Every enchantable slot is enchanted.")
-        if reason then detailAudit.none:SetTextColor(0.55, 0.55, 0.55)
-        else detailAudit.none:SetTextColor(0.45, 0.8, 0.45) end
-        detailAudit.none:Show()
-    else
-        detailAudit.none:Hide()
-    end
+    local auditHidden
+    y, auditHidden = RenderAuditPanel(char, x, y, COLUMN_W, not onChar)
 
     ----------------------------------------------------------
     -- Char
@@ -2997,6 +3137,18 @@ local function RenderDetail(char)
     detail.statsMore:SetText(hidden > 0
         and ("|cff888888+%d more - the window is too short|r"):format(hidden) or "")
     detail.statsMore:SetShown(hidden > 0)
+
+    -- On the Audit tab the backing ends 8px below what is drawn, the notice
+    -- included, instead of a tall empty box (#534 step 3). Never past the
+    -- panel's foot. The Character tab keeps the full column.
+    if not onChar then
+        local bottom = y
+        if hidden > 0 then bottom = math.min(bottom, math.max(y, bottomY + noticeH) - noticeH) end
+        bottom = math.max(bottom - 8, -detail:GetHeight() + 4)
+        local h = math.max(1, colTop - bottom)
+        detail.colEdge:SetSize(COLUMN_W + 2 * COL_PAD + 2, h + 2)
+        detail.col:SetSize(COLUMN_W + 2 * COL_PAD, h)
+    end
 end
 
 function Roster.Select(guid)
@@ -3514,7 +3666,7 @@ local DETAIL_TEST = {
     -- late binding: they are file-scope locals already defined above, unlike
     -- the entries around them, which have to reach `detail` or `Roster.*` as
     -- they are at call time.
-    AuditCharacter = AuditCharacter,
+    AuditSections = AuditSections,
     EnchantFromMod = EnchantFromMod,
     EnchantableHere = EnchantableHere,
     AuditFloor = AuditFloor,
@@ -3652,10 +3804,25 @@ local DETAIL_TEST = {
         if detailAudit and detailAudit.none:IsShown() then
             out[#out + 1] = detailAudit.none:GetText()
         end
+        -- A row as "Slot=words", a missing one as "Slot=!" (its mark).
         for _, r in ipairs((detailAudit and detailAudit.rows) or {}) do
-            if r.value:IsShown() then
-        out[#out + 1] = (r.label:GetText() or "") .. "=" .. (r.value:GetText() or "")
+            if r:IsShown() then
+                out[#out + 1] = (r.label:GetText() or "") .. "="
+                    .. (r.mark:IsShown() and "!" or (r.value:GetText() or ""))
             end
+        end
+        return out
+    end,
+    DetailAuditSummary = function()
+        if not (detailAudit and detailAudit.count:IsShown()) then return nil end
+        return detailAudit.count:GetText(), detailAudit.fill:IsShown() and detailAudit.fill:GetWidth() or 0,
+               detailAudit.track:GetWidth()
+    end,
+    DetailAuditHeads = function()
+        local out = {}
+        for _, key in ipairs({ "missing", "cant", "on" }) do
+            local h = detailAudit and detailAudit.heads[key]
+            if h and h:IsShown() then out[#out + 1] = h:GetText() end
         end
         return out
     end,

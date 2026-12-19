@@ -531,8 +531,10 @@ With room, the paper doll spreads out as on Blizzard's Armory: each item's name 
 beside its slot, its enchant in green under it, the trinkets in the right column and the weapons below.
 On a narrower window it closes back to the icons alone. A gold **!** beside a slot means it takes an enchant and has none, Forever's necklace and off-hand
 enchants included; the **Audit** tab counts them, "Audit (6)", and puts a green check beside each enchanted
-slot. Hover a slot to see its enchant. The marks start at the level cap; to see them on levelling
-characters, lower **Enchants** in Options.
+slot. Hover a slot to see its enchant. The Audit tab sums it up as "Enchantments 7 / 9" with a bar, then
+lists the slots under **Missing enchants**, **Can't check** (an item the game hasn't loaded or can't
+read) and **Enchanted**, each with its item; hover or click a row as you would the slot. The marks start
+at the level cap; to see them on levelling characters, lower **Enchants** in Options.
 
 ![A camp in the Armory: four characters around a campfire at Karazhan under a full moon, from portraits made by AltStable Companion, with the camp list beside it and the sidebar collapsed](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/roster.jpg)
 
