@@ -698,6 +698,26 @@ function AltStable.SkinButtonIdle(btn)
     AltStable.SkinButtonFill(btn, unpack(AltStable.C.BG_BTN_IDLE))
 end
 
+-- The addon's slim scrollbar, over a list that has more to show: a Slider with
+-- a faint track and a light thumb. The caller places it, sets its range and
+-- shows it only when there is something to scroll.
+function AltStable.MakeScrollBar(parent, width)
+    local bar = CreateFrame("Slider", nil, parent)
+    width = width or 10
+    bar:SetWidth(width)
+    bar:SetOrientation("VERTICAL")
+    bar:SetValueStep(1)
+    local track = bar:CreateTexture(nil, "BACKGROUND")
+    track:SetAllPoints()
+    track:SetColorTexture(1, 1, 1, 0.05)
+    local thumb = bar:CreateTexture(nil, "OVERLAY")
+    thumb:SetColorTexture(1, 1, 1, 0.28)
+    thumb:SetSize(width, 32)
+    bar:SetThumbTexture(thumb)
+    bar:Hide()
+    return bar
+end
+
 -- An INACTIVE navigation label.
 --
 -- TEXT_DIM is 0.50, chosen against a near-black panel. On glass, with the world

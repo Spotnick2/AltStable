@@ -250,10 +250,8 @@ local function Build()
     if AltStable.SkinText then AltStable.SkinText(label) end
     f.dontShow, f.dontShowLabel = box, label
 
-    local close = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    close:SetSize(110, 22)
+    local close = AltStable.MakeButton(f, 110, 22, "Close")
     close:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -16, 16)
-    close:SetText("Close")
     close:SetScript("OnClick", function() f:Hide() end)
     f.close = close
 

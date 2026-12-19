@@ -32,6 +32,7 @@ AltStableConfig = {}
 -- would discard AltStable.API. Config.lua owns the config write seam
 -- (SetConfigValue / OnConfigChanged) that the merge path calls.
 dofile("Compat.lua")
+dofile("Theme.lua")    -- the prompts' buttons (MakeButton)
 dofile("Prompt.lua")   -- our prompts, before Core (TOC order)
 assert(loadfile("Core.lua"))()
 dofile("Config.lua")
