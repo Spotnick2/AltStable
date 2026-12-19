@@ -1104,14 +1104,15 @@ function AltStable.ShowSearch(query)
     -- With the game UI hidden (the showcase), a child of UIParent is invisible
     -- whatever its strata: lifted out first, as Export does (#434).
     if AltStable.LiftAboveHiddenUI and AltStable.IsGameUIHidden then
-        -- To DIALOG, its strata with the UI shown and the lifted sheet's: the
-        -- menus it opens are FULLSCREEN_DIALOG, and lifted there too it drew
-        -- over them (seen in game, 2026-11-28).
+        -- To DIALOG, its strata with the UI shown, above the lifted sheet's
+        -- (WINDOW_STRATA, #702): the menus it opens are FULLSCREEN_DIALOG, and
+        -- lifted there too it drew over them (seen in game, 2026-11-28).
         AltStable.LiftAboveHiddenUI(frame, AltStable.IsGameUIHidden(), "DIALOG")
     end
     local wasShown = frame:IsShown()
     frame:Show()
-    -- Above the sheet: both are DIALOG and toplevel, the last raised wins.
+    -- Above our other DIALOG windows (What's new): the last raised wins. The
+    -- sheet is below them all, whatever is clicked (WINDOW_STRATA).
     if frame.Raise then frame:Raise() end
     if not wasShown then
         frame.events:RegisterEvent("ITEM_DATA_LOAD_RESULT")

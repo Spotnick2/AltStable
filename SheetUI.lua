@@ -307,6 +307,15 @@ end
 local AltStableCameraPresentation = {}
 AltStable.AltStableCameraPresentation = AltStableCameraPresentation
 
+-- The window's strata (#658): Blizzard's own windows' (wow-ui-source, forever,
+-- Mainline: the merchant, profession, bag and auction house windows are MEDIUM
+-- and toplevel). Among them, whichever is clicked comes to the front. It was
+-- DIALOG, above all of them whatever was clicked, and a player with a
+-- profession window, a vendor and bags open kept moving it out of the way.
+-- The character window (HIGH) stays above it, as above the merchant. Its own
+-- popups, menus and windows keep their higher strata, so they open over it.
+AltStable.WINDOW_STRATA = "MEDIUM"
+
 -- In a block: SheetUI.lua's main chunk is close to Lua 5.1's 200-local limit.
 do
     local function CameraDebug(msg)
@@ -337,6 +346,10 @@ do
             -- at the lift. While lifted it sets its scale in lifted terms
             -- (AltStable.RestingScale, #593), which this expects (#595).
             keepLiftedScale = true,
+            -- Lifted, the sheet keeps its own strata. The library's default is
+            -- DIALOG, the item search's: both toplevel, so a click on the sheet
+            -- raised it over the results still open behind it (#702).
+            anchorStrata = AltStable.WINDOW_STRATA,
             -- The library has already restored everything: the camera, the UI.
             -- Close the sheet too, whatever the reason - Escape or Alt+Z
             -- ("ui-shown") so one Escape does the whole thing, and combat,
@@ -457,7 +470,7 @@ do
 
     -- `strata`: where it goes, FULLSCREEN_DIALOG unless said. The menus and
     -- prompts are there; a window they open over (the item search, #503) asks
-    -- for DIALOG, the sheet's, or its menus come up under it.
+    -- for DIALOG, between the sheet and them, or its menus come up under it.
     function AltStable.LiftAboveHiddenUI(frame, state, strata)
         if not (frame and Showcase) then return end
         if state then Showcase:Lift(frame, strata or "FULLSCREEN_DIALOG") else Showcase:Drop(frame) end
@@ -2633,14 +2646,6 @@ end
 -- SizeFor as everything else does, and the tab's own floor still applies after.
 AltStable.PLUGIN_WINDOW_H = 660
 
--- The window's strata (#658): Blizzard's own windows' (wow-ui-source, forever,
--- Mainline: the merchant, profession, bag and auction house windows are MEDIUM
--- and toplevel). Among them, whichever is clicked comes to the front. It was
--- DIALOG, above all of them whatever was clicked, and a player with a
--- profession window, a vendor and bags open kept moving it out of the way.
--- The character window (HIGH) stays above it, as above the merchant. Its own
--- popups, menus and windows keep their higher strata, so they open over it.
-AltStable.WINDOW_STRATA = "MEDIUM"
 -- `windowH`, when given, is the tab's own height instead of the shared one: the
 -- Armory's compact cards ask for as tall as their rows (#657).
 function AltStable.RequestPluginSize(panelW, windowH)
