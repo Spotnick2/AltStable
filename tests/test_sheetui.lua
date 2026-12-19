@@ -8770,10 +8770,14 @@ do
 
     AltStableConfig.enableOpenAnimation = false
     AltStable.SetSidebarCompact(not AltStableConfig.sidebarCompact)
-    small.Open(); WoW.flushTimers()
     local n = #big.seen
+    small.Open(); WoW.flushTimers()
     big.Open(); WoW.flushTimers()
-    eq("the sidebar's width changed since: laid out again", #big.seen, n + 1)
+    eq("the sidebar toggled on the tab itself: already laid out for it", #big.seen, n)
+    small.Open(); WoW.flushTimers()
+    AltStable.SetSidebarCompact(not AltStableConfig.sidebarCompact)
+    big.Open(); WoW.flushTimers()
+    eq("  toggled on another tab: laid out again", #big.seen, n + 1)
     AltStable.SetSidebarCompact(not AltStableConfig.sidebarCompact)
 
     local still = Plugin("test702off", 720, 1540)
@@ -8790,9 +8794,12 @@ do
     eq("  and is laid out again all the same", #same.seen, 1)
 
     local left = Plugin("test702left", 860, 1560)
+    small.Open(); Tick(1); WoW.flushTimers()
+    local smalls = #small.seen
     left.Open(); Tick(1)
     small.Open(); Tick(1); WoW.flushTimers()
     eq("left before the next frame: not laid out", #left.seen, 0)
+    eq("  nor the tab opened instead, laid out at its size before", #small.seen, smalls)
     left.Open(); Tick(1); WoW.flushTimers()
     eq("  and its next open asks again", #left.seen, 1)
 
@@ -8842,6 +8849,11 @@ do
     eq("  at the dragged size", left.seen[#left.seen], "940x1580")
     WoW.flushTimers()
     eq("  and no more", #left.seen, n0 + 2)
+    Grab(); Release(); WoW.flushTimers()
+    eq("  nor by a plain click on the grip after it (Codex on #717)", #left.seen, n0 + 2)
+    small.Open(); Tick(1); WoW.flushTimers()
+    left.Open(); Tick(1); WoW.flushTimers()
+    eq("  nor by opening it again at that size", #left.seen, n0 + 2)
     f.StartSizing, f.StopMovingOrSizing = nil, nil
     AltStableConfig.windowSizes = savedSizes
 

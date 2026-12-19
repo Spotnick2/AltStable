@@ -2471,9 +2471,10 @@ local dock = { on = false }
 -- The window's size by hand (#222) and its corner held (#534). One table, as
 -- above. `natural[id]`: what the tab asked for itself, to go back to;
 -- `floors[id]`: the tab's floor (EnsureWindowMinSize), the grip's minimum.
+-- `laidOut[id]`: the window a plugin tab was last laid out for (CheckLayout).
 -- A dragged size is AltStableConfig.windowSizes[id] = { w, h }, in the
 -- window's own units, on this computer (not in the settings sync).
-local winSize = { natural = {}, floors = {} }
+local winSize = { natural = {}, floors = {}, laidOut = {} }
 
 -- The geometry animation's state (see AnimateWindowChange), declared here so
 -- every sizing path below can end it first.
@@ -2701,7 +2702,13 @@ end
 local function RelayoutWindow()
     if not frame then return end
     if activeSection and activeSection._isPlugin then
-        if activeSection.OnResize then activeSection.OnResize(frame) end
+        local tab = activeSection
+        if tab.OnResize then
+            tab.OnResize(frame)
+            -- After it: a tab's layout may size the window.
+            winSize.laidOut[tab.id] = { frame:GetWidth(), frame:GetHeight(),
+                                        frame.sidebar and frame.sidebar:GetWidth() or 0 }
+        end
     elseif AltStable.RefreshSheet then
         AltStable.RefreshSheet()
     end
@@ -2716,7 +2723,6 @@ end
 -- cards that fit a small Warband window, in a big one, until something resized
 -- it. Building the panel before sizing the window didn't help (tried in game).
 -- Not on every open: the Armory rebuilds its scene for a layout (#164).
-winSize.laidOut = {}
 function winSize.CheckLayout()
     local tab = activeSection
     if not (frame and tab and tab._isPlugin and tab.OnResize and C_Timer and C_Timer.After) then return end
@@ -2732,7 +2738,6 @@ function winSize.CheckLayout()
         -- The grip is held: a tab's layout may size the window under it. Its
         -- release lays the tab out, or asks again (Codex on #717).
         if winSize.from then return end
-        winSize.laidOut[tab.id] = { w, h, s }
         RelayoutWindow()
     end)
 end
