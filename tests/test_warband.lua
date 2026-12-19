@@ -1646,6 +1646,7 @@ local function TextsUnder(frame, out)
         end
     end
     check("a tab on screen is marked shown", railShown ~= nil)
+    check("the panel draws nothing past its edge (#702)", railShown and railShown:GetParent()._clipsChildren == true)
     check("  and one off screen is not", railHidden ~= nil)
     AltStable.SetConfigValue("warbandRuleset", "current")
     AltStable.SetConfigValue("warbandView", "single"); wb.Refresh()

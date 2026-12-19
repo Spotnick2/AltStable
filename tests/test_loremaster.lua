@@ -1034,6 +1034,7 @@ btn:Disable()
 btn:Paint(false)
 local r = btn.label:GetTextColor()
 check("  dimmed when disabled", r < 0.5)
+check("the panel draws nothing past its edge (#702)", L.Card():GetParent()._clipsChildren == true)
 check("the Zone header is there", L.zoneHdr ~= nil and L.zoneHdr:GetText() == "Zone")
 
 -- A snapshot counted with these rules keeps its quest list (Codex on #399:
