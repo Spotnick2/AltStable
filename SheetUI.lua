@@ -5379,10 +5379,8 @@ local function CreateFrameIfNeeded()
     -- click.
     Y = Y - 24
 
-    local optSkinReloadBtn = CreateFrame("Button", nil, optionsFrame, "UIPanelButtonTemplate")
-    optSkinReloadBtn:SetSize(80, 20)
+    local optSkinReloadBtn = AltStable.MakeButton(optionsFrame, 80, 20, "Reload")
     optSkinReloadBtn:SetPoint("TOPRIGHT", optionsFrame, "TOPRIGHT", -P, Y)
-    optSkinReloadBtn:SetText("Reload")
 
     local optSkinReload = optionsFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     -- LEFT/RIGHT, not TOPLEFT/RIGHT: two corners at one y give a font string
@@ -6979,10 +6977,8 @@ local function CreateFrameIfNeeded()
                 if AltStable.WhatsNew then AltStable.WhatsNew.SetEnabled(checked) end
             end)
         OptDesc(news, "A window with the release notes, once, the first time you log in after updating.")
-        local open = CreateFrame("Button", nil, optionsFrame, "UIPanelButtonTemplate")
-        open:SetSize(120, 22)
+        local open = AltStable.MakeButton(optionsFrame, 120, 22, "What's new")
         open:SetPoint("TOPRIGHT", -P, Y + 4)
-        open:SetText("What's new")
         open:SetScript("OnClick", function() if AltStable.WhatsNew then AltStable.WhatsNew.Open() end end)
         AltStable._test.OptWhatsNew, AltStable._test.OptWhatsNewOpen = news, open
     end
@@ -8546,6 +8542,8 @@ local function BuildReloadPrompt()
     reload:RegisterForClicks("AnyUp", "AnyDown")
     f.reload = reload
 
+    -- The game's button too, not ours (AltStable.MakeButton): the secure one
+    -- beside it has to stay the game's, and they are a pair.
     local later = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
     later:SetSize(110, 22)
     later:SetPoint("BOTTOMLEFT", f, "BOTTOM", 6, 14)

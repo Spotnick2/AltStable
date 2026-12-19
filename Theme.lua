@@ -127,6 +127,108 @@ function AltStable.GetAccent2RGB()
 end
 
 ------------------------------------------------------------
+-- The addon's button (#702): a dark well, a thin edge in the accent, gold
+-- text. The look is the owner's mock-up for Loremaster, which built it first;
+-- the game's red panel button stood out of every skin.
+--
+--   local b = AltStable.MakeButton(parent, w, h, "Close")
+--   b:SetText / SetEnabled / SetScript("OnClick")   as on any Button
+--   b:SetSelected(on)       lit, for a tab or a choice; a selected one can
+--                           stay enabled or be disabled (a tab you are on)
+--   b.textColor = { r, g, b }, then b:Paint()       other than gold
+--   b:Paint(hover)          for a caller with its own OnEnter: it calls
+--                           self:Paint(true) first. OnLeave is ours; hook it.
+--
+-- The label is the button's own font string, with no font objects set: the
+-- client then never swaps its colour, and a |cff...|r run in the text keeps its
+-- own in every state.
+--
+-- NOT for a secure button: these scripts are ours, and would taint its click.
+------------------------------------------------------------
+local madeButtons = setmetatable({}, { __mode = "k" })
+local themeHooked = false
+
+local function PaintButton(self, hover)
+    if hover ~= nil then self._hover = hover and true or false end
+    local on = self:IsEnabled()
+    local lit = self._selected
+    local r, g, b, a = 0.03, 0.03, 0.04, 1
+    if AltStable.SkinWellColor then r, g, b, a = AltStable.SkinWellColor() end
+    local ar, ag, ab = AltStable.GetAccentRGB()
+    if lit then
+        -- The accent through the well, as the sidebar's selected button.
+        local k = 0.18
+        r, g, b = r + (ar - r) * k, g + (ag - g) * k, b + (ab - b) * k
+    end
+    if on and self._down then
+        r, g, b = r * 0.5, g * 0.5, b * 0.5
+    elseif on and self._hover then
+        r, g, b = r + 0.08, g + 0.08, b + 0.08
+    end
+    self.bg:SetColorTexture(r, g, b, a)
+    local edge = lit and 1 or (on and 0.55 or 0.2)
+    for _, e in ipairs(self.edges) do e:SetColorTexture(ar, ag, ab, edge) end
+    local t = self.textColor or AltStable.C.ACCENT
+    if lit then
+        self.label:SetTextColor(1, 1, 1)
+    elseif on then
+        self.label:SetTextColor(t[1], t[2], t[3])
+    else
+        self.label:SetTextColor(0.45, 0.45, 0.45)
+    end
+end
+
+function AltStable.MakeButton(parent, w, h, text, font)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(w, h)
+    b.bg = b:CreateTexture(nil, "BACKGROUND")
+    b.bg:SetAllPoints()
+    b.edges = {}
+    for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
+        local e = b:CreateTexture(nil, "BORDER")
+        if side == "TOP" or side == "BOTTOM" then
+            e:SetHeight(1)
+            e:SetPoint(side .. "LEFT", b, side .. "LEFT", 0, 0)
+            e:SetPoint(side .. "RIGHT", b, side .. "RIGHT", 0, 0)
+        else
+            e:SetWidth(1)
+            e:SetPoint("TOP" .. side, b, "TOP" .. side, 0, 0)
+            e:SetPoint("BOTTOM" .. side, b, "BOTTOM" .. side, 0, 0)
+        end
+        b.edges[#b.edges + 1] = e
+    end
+    local fs = b:CreateFontString(nil, "OVERLAY", font or "GameFontNormal")
+    fs:SetJustifyH("CENTER")
+    fs:SetPoint("CENTER", b, "CENTER", 0, 0)
+    b:SetFontString(fs)
+    b.label = fs
+    b.Paint = PaintButton
+    function b:SetSelected(on)
+        self._selected = on and true or nil
+        self:Paint()
+    end
+    b:SetScript("OnEnter", function(self) self:Paint(true) end)
+    b:SetScript("OnLeave", function(self)
+        self:Paint(false)
+        if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+    end)
+    b:SetScript("OnMouseDown", function(self) self._down = true; self:Paint() end)
+    b:SetScript("OnMouseUp", function(self) self._down = nil; self:Paint() end)
+    -- Hidden under the mouse or while pressed, it hears neither of the two.
+    b:SetScript("OnHide", function(self) self._down = nil; self:Paint(false) end)
+    b:SetScript("OnEnable", function(self) self:Paint() end)
+    b:SetScript("OnDisable", function(self) self._down = nil; self:Paint() end)
+    if text then b:SetText(text) end
+    b:Paint(false)
+    madeButtons[b] = true
+    if not themeHooked then
+        themeHooked = true
+        AltStable.RegisterThemeCallback(function() for btn in pairs(madeButtons) do btn:Paint() end end)
+    end
+    return b
+end
+
+------------------------------------------------------------
 -- Backdrop helper — 1px solid black border (ElvUI/MRT pattern)
 ------------------------------------------------------------
 

@@ -405,7 +405,7 @@ check("  in /alts help", core:find("/alts whatsnew|r", 1, true) ~= nil)
 local ui = io.open("SheetUI.lua"):read("*a")
 check("Options: the box and the button", ui:find('MakeOptCheckRow("whatsNew", "Show what\'s new after an update"', 1, true) ~= nil
       and ui:find("AltStable.WhatsNew.SetEnabled(checked)", 1, true) ~= nil
-      and ui:find('open:SetText("What\'s new")', 1, true) ~= nil)
+      and ui:find('AltStable.MakeButton(optionsFrame, 120, 22, "What\'s new")', 1, true) ~= nil)
 local toc = io.open("AltStable.toc"):read("*a")
 check("the TOC loads Releases.lua, then WhatsNew.lua", toc:find("Releases.lua\r?\nWhatsNew.lua") ~= nil)
 

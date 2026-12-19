@@ -1267,6 +1267,30 @@ do
        .. fb.type.label:GetText() .. "|" .. fb.char.label:GetText() .. "|" .. fb.sort.label:GetText(),
        "Quality: Any|Slot: Any|Type: Any|All characters|Sort: Total")
     check("  Clear greyed", not fb.clear:IsEnabled())
+    check("  none the game's red button (#702)", fb.quality.Left == nil and fb.clear.Left == nil and fb.quality.edges ~= nil)
+
+    -- The bar beside the results: how much there is, and the same offset as
+    -- the wheel's (#702).
+    do
+        local f, bar = Window(), Window().scrollBar
+        local heldRows, heldOffset = S.rows, S.offset
+        local one = { id = 101, total = 1, holders = {} }
+        S.rows = {}
+        for i = 1, #f.rows + 4 do S.rows[i] = one end
+        S.offset = 0
+        f:GetScript("OnMouseWheel")(f, -1)
+        check("more results than rows: a bar", bar:IsShown())
+        eq("  as long as what is out of view", select(2, bar:GetMinMaxValues()), 4)
+        eq("  it follows the wheel", bar:GetValue(), 1)
+        bar:SetValue(3)
+        eq("  dragged, it scrolls the list", S.offset, 3)
+        eq("    and the rows with it", f.rows[1].index, 4)
+        S.rows = { one }
+        f:GetScript("OnMouseWheel")(f, 0)
+        check("  they all fit: no bar", not bar:IsShown())
+        S.rows, S.offset = heldRows, heldOffset
+        f:GetScript("OnMouseWheel")(f, 0)
+    end
 
     -- Quality, with no text.
     S.OpenFilterMenu("quality")

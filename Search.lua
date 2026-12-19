@@ -829,7 +829,7 @@ local function MakeRow(i)
     local row = CreateFrame("Button", nil, frame)
     row:SetHeight(ROW_H)
     row:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, -ROWS_TOP - (i - 1) * ROW_H)
-    row:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -12, -ROWS_TOP - (i - 1) * ROW_H)
+    row:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -24, -ROWS_TOP - (i - 1) * ROW_H)   -- the bar's room
     row.sel = row:CreateTexture(nil, "BACKGROUND")
     row.sel:SetAllPoints()
     row.sel:SetColorTexture(1, 1, 1, 0.08)
@@ -845,7 +845,8 @@ local function MakeRow(i)
     row.name:SetWordWrap(false)
     row.total = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     row.total:SetPoint("TOPRIGHT", row, "TOPRIGHT", -4, -3)
-    row.who = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    -- White, not the small gold: it is what the row is for, and read as dim.
+    row.who = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     row.who:SetPoint("BOTTOMLEFT", row.icon, "BOTTOMRIGHT", 8, 1)
     row.who:SetPoint("RIGHT", row, "RIGHT", -4, 0)
     row.who:SetJustifyH("LEFT")
@@ -874,6 +875,12 @@ function Paint()
     if not frame then return end
     local maxOffset = math.max(0, #S.rows - ROWS)
     S.offset = math.max(0, math.min(S.offset or 0, maxOffset))
+    local bar = frame.scrollBar
+    bar._syncing = true
+    bar:SetMinMaxValues(0, maxOffset)
+    bar:SetValue(S.offset)
+    bar._syncing = false
+    bar:SetShown(maxOffset > 0)
     for i = 1, ROWS do
         local row = frame.rows[i]
         local idx = S.offset + i
@@ -977,9 +984,10 @@ local function BuildWindow()
     -- first: quality, slot, type, character; the second: the level range,
     -- the sort, Clear.
     local function FilterButton(kind, w)
-        local b = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-        b:SetSize(w, 22)
-        b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        local b = AltStable.MakeButton(frame, w, 22, nil, "GameFontHighlightSmall")
+        b.textColor = { 1, 1, 1 }
+        b:Paint()
+        b.label:ClearAllPoints()
         b.label:SetPoint("LEFT", b, "LEFT", 6, 0)
         b.label:SetPoint("RIGHT", b, "RIGHT", -6, 0)
         b.label:SetWordWrap(false)
@@ -1033,6 +1041,15 @@ local function BuildWindow()
 
     frame.rows = {}
     for i = 1, ROWS do frame.rows[i] = MakeRow(i) end
+    local bar = AltStable.MakeScrollBar(frame, 8)
+    bar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -11, -ROWS_TOP)
+    bar:SetHeight(ROWS * ROW_H)
+    bar:SetScript("OnValueChanged", function(self, value)
+        if self._syncing then return end
+        S.offset = math.floor((value or 0) + 0.5)
+        Paint()
+    end)
+    frame.scrollBar = bar
     frame:EnableMouseWheel(true)
     frame:SetScript("OnMouseWheel", function(_, delta)
         S.offset = (S.offset or 0) - delta

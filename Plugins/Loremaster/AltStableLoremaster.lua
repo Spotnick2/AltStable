@@ -150,51 +150,8 @@ local function Arrow(parent, dir, size)
     return t
 end
 
--- The owner's mockup's buttons: a dark well, a thin accent edge, gold text,
--- lighter on hover, dim when disabled. Not the game's red panel button.
-function L.Button(parent, w, h, text)
-    local b = CreateFrame("Button", nil, parent)
-    b:SetSize(w, h)
-    b.bg = b:CreateTexture(nil, "BACKGROUND")
-    b.bg:SetAllPoints()
-    b.edges = {}
-    for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
-        local e = b:CreateTexture(nil, "BORDER")
-        if side == "TOP" or side == "BOTTOM" then
-            e:SetHeight(1)
-            e:SetPoint(side .. "LEFT", b, side .. "LEFT", 0, 0)
-            e:SetPoint(side .. "RIGHT", b, side .. "RIGHT", 0, 0)
-        else
-            e:SetWidth(1)
-            e:SetPoint("TOP" .. side, b, "TOP" .. side, 0, 0)
-            e:SetPoint("BOTTOM" .. side, b, "BOTTOM" .. side, 0, 0)
-        end
-        b.edges[#b.edges + 1] = e
-    end
-    local fs = FS(b, "GameFontNormal", "CENTER")
-    fs:SetPoint("CENTER", b, "CENTER", 0, 0)
-    b:SetFontString(fs)
-    b.label = fs
-    local function paint(self, hover)
-        local r, g, bl, a = 0.03, 0.03, 0.04, 1
-        if AltStable.SkinWellColor then r, g, bl, a = AltStable.SkinWellColor() end
-        if hover and self:IsEnabled() then r, g, bl = r + 0.08, g + 0.08, bl + 0.08 end
-        self.bg:SetColorTexture(r, g, bl, a)
-        local ar, ag, ab = GOLD[1], GOLD[2], GOLD[3]
-        if AltStable.GetAccentRGB then ar, ag, ab = AltStable.GetAccentRGB() end
-        for _, e in ipairs(self.edges) do e:SetColorTexture(ar, ag, ab, self:IsEnabled() and 0.55 or 0.2) end
-        if self:IsEnabled() then self.label:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
-        else self.label:SetTextColor(0.45, 0.45, 0.45) end
-    end
-    b.Paint = paint
-    b:SetScript("OnEnter", function(self) paint(self, true) end)
-    b:SetScript("OnLeave", function(self) paint(self, false); GameTooltip:Hide() end)
-    b:SetScript("OnEnable", function(self) paint(self, false) end)
-    b:SetScript("OnDisable", function(self) paint(self, false) end)
-    if text then b:SetText(text) end
-    paint(b, false)
-    return b
-end
+-- The owner's mockup's buttons: the addon's own since #702 (Theme.lua).
+L.Button = AltStable.MakeButton
 
 local function Pct(done, total)
     if total <= 0 then return 0 end

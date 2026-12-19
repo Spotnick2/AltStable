@@ -1660,4 +1660,66 @@ do
     AltStable.SkinName()
 end
 
+------------------------------------------------------------
+-- The addon's button (#702): the game's red one stood out of every skin
+------------------------------------------------------------
+for _, skin in ipairs({ "clear", "flat" }) do
+    useSkin(skin)
+    local b = AltStable.MakeButton(UIParent, 110, 22, "Close")
+    local function Fill() return b.bg._colorTexture end
+    local function Run(script, ...) local fn = b:GetScript(script); if fn then fn(b, ...) end end
+    local idle = Fill()[1]
+    eq(skin .. ": a button says what it was given", b:GetText(), "Close")
+    local r, g = b.label:GetTextColor()
+    check("  in gold", r == 1 and g > 0.7 and g < 0.9)
+    check("  with a thin edge in the accent", #b.edges == 4 and b.edges[1]._colorTexture[2] == select(2, AltStable.GetAccentRGB()))
+    Run("OnEnter")
+    local hover = Fill()[1]
+    check("  hovered: lighter", hover > idle)
+    Run("OnMouseDown")
+    check("  pressed: darker than either", Fill()[1] < idle)
+    Run("OnMouseUp")
+    eq("  let go: hovered again", Fill()[1], hover)
+    Run("OnMouseDown"); Run("OnHide")
+    eq("  hidden while pressed: idle when it shows again", Fill()[1], idle)
+
+    local edge = b.edges[1]._colorTexture[4]
+    b:SetEnabled(false); Run("OnDisable")
+    r = b.label:GetTextColor()
+    check("  disabled: grey words, a fainter edge", r < 0.5 and b.edges[1]._colorTexture[4] < edge)
+    Run("OnEnter")
+    eq("    and no lighter under the mouse", Fill()[1], idle)
+    Run("OnLeave")
+    b:SetEnabled(true); Run("OnEnable")
+
+    b:SetSelected(true)
+    r, g = b.label:GetTextColor()
+    check("  selected: white words, the accent in the well", r == 1 and g == 1 and Fill()[1] > idle)
+    eq("    its edge whole", b.edges[1]._colorTexture[4], 1)
+    b:SetEnabled(false); Run("OnDisable")
+    r, g = b.label:GetTextColor()
+    check("    also while disabled, as the tab you are on is", r == 1 and g == 1)
+    b:SetEnabled(true); Run("OnEnable")
+    b:SetSelected(false)
+    eq("    and back", Fill()[1], idle)
+
+    -- A coloured run in the label stays as it was given.
+    b:SetText("Audit |cffffd100(6)|r")
+    Run("OnEnter"); b:SetSelected(true)
+    eq("  a colour in the words is kept", b:GetText(), "Audit |cffffd100(6)|r")
+    b:SetSelected(false); Run("OnLeave")
+    b.textColor = { 1, 1, 1 }; b:Paint()
+    r, g = b.label:GetTextColor()
+    check("  other words' colour than gold", r == 1 and g == 1)
+end
+-- The accent changed in Options: every button made follows.
+do
+    local heldAccent = AltStable.GetAccentRGB
+    local b = AltStable.MakeButton(UIParent, 110, 22, "Close")
+    AltStable.GetAccentRGB = function() return 0.2, 0.3, 0.4 end
+    AltStable.ApplyTheme()
+    eq("another accent: the edge follows", b.edges[1]._colorTexture[1], 0.2)
+    AltStable.GetAccentRGB = heldAccent
+end
+
 WoW.finish("test_glass", passed, failed)
