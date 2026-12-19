@@ -3047,6 +3047,48 @@ do
         eq("  lowered in Options, it is", (mark("chest")), "-")
         AltStableConfig.auditMinLevel = heldAudit
         AltStableDB.messy.level = FLOOR
+        -- An off-hand the client hasn't read yet: no mark, and queued for the
+        -- item-cache event as the Audit tab queues it, so the Character tab
+        -- gets its mark when the item arrives (Codex on #699).
+        AltStable.PendingAuditItems = nil
+        AltStableDB.messy.gearid_offhand, AltStableDB.messy.gearmod_offhand = 999998, "0:0:0:0:0"
+        T.Refresh()
+        eq("an off-hand not read yet is not marked", (mark("offhand")), nil)
+        check("  but queued from the Character tab",
+              AltStable.PendingAuditItems and AltStable.PendingAuditItems[999998] == true)
+        WoW.items[999998] = { name = "Late Shield", equipLoc = "INVTYPE_SHIELD", icon = 1 }
+        T.Refresh()   -- what GET_ITEM_INFO_RECEIVED's RefreshSheet does (Core, test_comm)
+        eq("  read, it is", (mark("offhand")), "-")
+        WoW.items[999998] = nil
+        AltStableDB.messy.gearid_offhand, AltStableDB.messy.gearmod_offhand = nil, nil
+        AltStable.PendingAuditItems = nil
+        -- With the item's own tooltip, "No enchant" comes through the shared
+        -- hover's post-call, so the client's rebuild keeps it (Codex on #699).
+        do
+            local realSet = GameTooltip.SetHyperlink
+            local function Build(tt)
+                tt:ClearLines()
+                tt:AddLine("Robe")
+                for _, fn in ipairs(WoW.tooltipPostCalls[Enum.TooltipDataType.Item] or {}) do
+                    fn(tt, { id = 10 })
+                end
+            end
+            GameTooltip.SetHyperlink = function(self) Build(self) end
+            AltStableDB.messy.gearlink_chest = "|cffffffff|Hitem:10::::|h[Robe]|h|r"
+            T.Refresh()
+            local b = T.DetailSlotFrame("chest")
+            b:GetScript("OnEnter")(b)
+            eq("a linked bare slot: the item, No enchant, the hint",
+               table.concat(WoW.tooltipLines, " / "), "Robe / No enchant / " .. AltStable.Items.HINT)
+            Build(GameTooltip)
+            eq("  rebuilt by the client: still there, once",
+               table.concat(WoW.tooltipLines, " / "), "Robe / No enchant / " .. AltStable.Items.HINT)
+            b:GetScript("OnLeave")(b)
+            GameTooltip.SetHyperlink = realSet
+            AltStableDB.messy.gearlink_chest = nil
+            T.Refresh()
+        end
+        AltStableDB.messy.level = FLOOR
         AltStableDB.messy.gearid_neck, AltStableDB.messy.gearmod_neck = nil, nil
         T.Refresh()
         -- An id with no words is "enchanted" here as in the audit: one
@@ -3873,6 +3915,29 @@ do
     -- One portrait, and the ordinary count comes back.
     AltStableCutoutManifest = { ["empty-2"] =
         { file = "x.tga", w = 100, h = 512, texw = 128, texh = 512 } }
+    -- First the grid: full-height cards, two of them saying how to capture
+    -- one. Then the scene reuses those cards for the portrait: none may keep
+    -- the grid's capture lines (Codex on #699).
+    do
+        local p0 = T.Panel()
+        local hw, hh = p0.GetWidth, p0.GetHeight
+        p0.GetWidth, p0.GetHeight = function() return 1200 end, function() return 760 end
+        AltStableConfig.rosterView = "grid"
+        T.Refresh()
+        local saying = 0
+        for _, c in ipairs(T.Cards()) do
+            if c:IsShown() and c.capture:IsShown() then saying = saying + 1 end
+        end
+        eq("the grid: the two cards without a portrait say how", saying, 2)
+        AltStableConfig.rosterView = "scene"
+        T.Refresh()
+        local stray = 0
+        for _, c in ipairs(T.Cards()) do
+            if c:IsShown() and c.capture:IsShown() then stray = stray + 1 end
+        end
+        eq("  the scene's cards keep none of it", stray, 0)
+        p0.GetWidth, p0.GetHeight = hw, hh
+    end
     T.Refresh()
     local one = T.HintText() or ""
     check("with one portrait the scene counts again",

@@ -575,12 +575,18 @@ end
 -- (Codex review of #586). Only on GameTooltip while `hintFor` owns it: not
 -- the comparison tooltips, not another view's hover. Warband draws its own,
 -- under its counts (CellBreakdown).
-local hintFor, hintDrawn
+-- `hintExtra`: a view's lines under the item, above the hint, redrawn with
+-- it (the Armory's "No enchant", #534).
+local hintFor, hintDrawn, hintExtra
 local Draw
+local function AddExtra(tt)
+    for _, l in ipairs(hintExtra or {}) do tt:AddLine(l[1], l[2] or 1, l[3] or 1, l[4] or 1) end
+end
 local function HookHint()
     if I._hintHooked ~= nil then return end
     I._hintHooked = AltStable.HookItemTooltip and AltStable.HookItemTooltip(function(tt)
         if hintFor and tt == GameTooltip and tt:IsOwned(hintFor) then
+            AddExtra(tt)
             I.AddHint(tt)
             hintDrawn = true
         end
@@ -620,13 +626,14 @@ end
 
 -- The whole hover in one call, for a view with nothing to add: the item, or
 -- when it drew nothing (not cached yet) the view's fallback lines ({ text, r,
--- g, b }), else its name in its quality's colour; then the hint (by the
--- post-call when the item drew, so a rebuild keeps it).
-function I.ShowTooltip(owner, spec, anchor, fallback)
+-- g, b }), else its name in its quality's colour; then `extra` lines, if any,
+-- and the hint (both by the post-call when the item drew, so a rebuild keeps
+-- them).
+function I.ShowTooltip(owner, spec, anchor, fallback, extra)
     if not spec then return false end
     HookHint()
     I.Tooltip(owner, nil, anchor)
-    hintFor, hintDrawn = owner, false
+    hintFor, hintDrawn, hintExtra = owner, false, extra
     local drew = Draw(spec)
     if not drew then
         if not (fallback and #fallback > 0) then
@@ -635,7 +642,10 @@ function I.ShowTooltip(owner, spec, anchor, fallback)
         end
         for _, l in ipairs(fallback) do GameTooltip:AddLine(l[1], l[2] or 1, l[3] or 1, l[4] or 1) end
     end
-    if not hintDrawn then I.AddHint() end
+    if not hintDrawn then
+        AddExtra(GameTooltip)
+        I.AddHint()
+    end
     GameTooltip:Show()
     return true
 end

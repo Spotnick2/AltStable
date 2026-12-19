@@ -1680,6 +1680,7 @@ local function RenderScene(camp)
 
             card.plate:Hide()
             card.icon:Hide()
+            card.capture:Hide()   -- a pooled card the grid drew without a portrait (#534)
             card.figure:SetTexture(cut.file)
             card.figure:SetTexCoord(TexCoordsFor(cut))
             card.figure:SetSize(w, h)
@@ -2085,15 +2086,17 @@ local function BuildSlot(parent)
         -- Not cached yet: the name and the enchant in words, then the hint.
         local words = { { self.itemName or self.slotLabel or "", 1, 1, 1 } }
         if self.enchWords then words[2] = { self.enchWords, 0.1, 1, 0.1 } end
-        if spec then
-            AltStable.Items.ShowTooltip(self, spec, "ANCHOR_RIGHT", words)
-        else
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            for _, l in ipairs(words) do GameTooltip:AddLine(l[1], l[2], l[3], l[4]) end
-        end
         -- What the gold mark means: the item's own tooltip has no line for
-        -- an enchant it lacks.
-        if self.enchMissing then GameTooltip:AddLine("No enchant", 1, 0.82, 0) end
+        -- an enchant it lacks. Under the item, through the shared hover's
+        -- post-call, so a rebuilt tooltip keeps it (Codex on #699).
+        local extra = self.enchMissing and { { "No enchant", 1, 0.82, 0 } } or nil
+        if spec then
+            AltStable.Items.ShowTooltip(self, spec, "ANCHOR_RIGHT", words, extra)
+            return
+        end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        for _, l in ipairs(words) do GameTooltip:AddLine(l[1], l[2], l[3], l[4]) end
+        for _, l in ipairs(extra or {}) do GameTooltip:AddLine(l[1], l[2], l[3], l[4]) end
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -2371,9 +2374,19 @@ local function RenderDetailSlots(char, figureCx, topY, figureHalf, bottomY, size
         -- The mark in the corner (#534): what the Audit tab says of the slot.
         -- An item the client can't read yet ("cannot tell") gets none.
         b.enchWords = id > 0 and EnchantLabel(char, slot.key) or nil
-        b.enchMissing = id > 0 and not b.enchWords and auditing
-            and EnchantableHere(char, slot.key) == true
-            and EnchantFromMod(char["gearmod_" .. slot.key]) == nil
+        b.enchMissing = false
+        if id > 0 and not b.enchWords and auditing then
+            local can = EnchantableHere(char, slot.key)
+            if can == nil then
+                -- An off-hand the client hasn't read yet: queued as the Audit
+                -- tab queues it, so its GET_ITEM_INFO_RECEIVED repaints this
+                -- tab too (Core; Codex on #699).
+                AltStable.PendingAuditItems = AltStable.PendingAuditItems or {}
+                AltStable.PendingAuditItems[id] = true
+            elseif can then
+                b.enchMissing = EnchantFromMod(char["gearmod_" .. slot.key]) == nil
+            end
+        end
         if b.enchWords then
             b.enchMark:SetText("+")
             b.enchMark:SetTextColor(0.1, 1, 0.1)
