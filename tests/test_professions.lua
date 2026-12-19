@@ -2255,6 +2255,10 @@ do
         WoW.tooltipLines = {}
         drawn[2332]:GetScript("OnEnter")(drawn[2332])
         local text = (table.concat(WoW.tooltipLines, " / "):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+        -- By the name and skill, not at the far end of a wide row (#702).
+        local pt, rel, relPt = GameTooltip:GetPoint(1)
+        check("the row's tooltip opens beside its skill", pt == "TOPLEFT" and rel == drawn[2332].skill
+              and relPt == "TOPRIGHT", tostring(pt) .. " " .. tostring(relPt))
         check("the row's tooltip says who wants it", text:find("Wanted by|Alder", 1, true), text)
     end
     -- Codex on #695: under Unknown to all, a recipe only a hidden alt knows
