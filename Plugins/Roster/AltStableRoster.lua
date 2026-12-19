@@ -1794,14 +1794,14 @@ end
 -- If a finding appears on a slot you did not expect, THIS TABLE is the single
 -- thing to correct.
 local ENCHANTABLE_SLOTS = {
-    neck     = true,   -- Forever's Enchant Necklace
+    neck     = true,   -- Forever's Enchant Necklace, on armour (EnchantableHere)
     chest    = true,
     back     = true,
     wrist    = true,
     hands    = true,
     feet     = true,
     mainhand = true,
-    offhand  = true,   -- weapons, shields, and Forever's frills (Enchant Off-Hand)
+    offhand  = true,   -- weapons, shields, and Forever's armour frills (EnchantableHere)
 }
 
 -- Below this, a bare slot is not a finding.
@@ -1880,34 +1880,68 @@ local function EnchantLabel(char, slotKey)
     return nil
 end
 
--- Whether THIS character's slot can take one: an occupied slot in the table.
+-- Whether THIS character's slot can take one: true, false, or nil when the
+-- client hasn't read the item yet (a wait, not a verdict: queued below).
 --
--- The off-hand used to be resolved from the item (a held-in-off-hand frill
--- took none), with "cannot tell" for an item the client hadn't read. Forever
--- added Enchant Off-Hand (#534; "Requires Armor": the frills), so every
--- off-hand item takes one now - weapon, shield or frill - and the slot needs
--- no lookup.
+-- Most slots take one whatever is in them. The neck and the off-hand depend
+-- on the item (#534, Codex on #700): Forever's Enchant Necklace and Enchant
+-- Off-Hand both require ARMOR, so a quest medallion or a held fish takes
+-- none. A weapon or a shield in the off-hand takes its own enchants.
+--
+-- By the item's class number and equip-location token, both locale-free, and
+-- from the item id, which is synced, so a peer's character answers as a local
+-- one does. GetItemInfoInstant needs no item cache, only an id the client
+-- knows.
+local ITEM_CLASS_WEAPON, ITEM_CLASS_ARMOR = 2, 4
 local function EnchantableHere(char, slotKey)
     if not ENCHANTABLE_SLOTS[slotKey] then return false end
-    return (tonumber(char["gearid_" .. slotKey]) or 0) > 0
+    local id = tonumber(char["gearid_" .. slotKey]) or 0
+    if id <= 0 then return false end
+    if slotKey ~= "neck" and slotKey ~= "offhand" then return true end
+    if not GetItemInfoInstant then return nil end
+    local ok, _, _, _, loc, _, classID = pcall(GetItemInfoInstant, id)
+    if not ok or type(loc) ~= "string" or loc == "" then return nil end
+    if slotKey == "neck" then return classID == ITEM_CLASS_ARMOR end
+    if classID == ITEM_CLASS_WEAPON or loc == "INVTYPE_SHIELD" then return true end
+    return loc == "INVTYPE_HOLDABLE" and classID == ITEM_CLASS_ARMOR
+end
+
+-- One slot's enchant, for the marks, the Audit tab and its count, so the
+-- three can't disagree (#534). Returns:
+--   "on", label   an enchant is there (its words, or "enchanted")
+--   "missing"     it takes one and has none
+--   "unread"      it takes one, and the packed field can't be read
+--   "unknown"     the client hasn't read the item: queued for
+--                 GET_ITEM_INFO_RECEIVED (Core), which repaints the sheet
+--   nil           empty, or a slot that takes none
+-- "unread" and "unknown" are never counted as missing.
+local function SlotEnchant(char, slotKey)
+    local id = tonumber(char["gearid_" .. slotKey]) or 0
+    if id <= 0 then return nil end
+    local label = EnchantLabel(char, slotKey)
+    if label then return "on", label end
+    local can = EnchantableHere(char, slotKey)
+    if can == nil then
+        AltStable.PendingAuditItems = AltStable.PendingAuditItems or {}
+        AltStable.PendingAuditItems[id] = true
+        return "unknown"
+    end
+    if not can then return nil end
+    if EnchantFromMod(char["gearmod_" .. slotKey]) == false then return "unread" end
+    return "missing"
 end
 
 -- The findings, worst first. Returns a list of { slot, label, issue, rank }
 -- and a reason string when the character was not audited at all.
 --
 -- Rank 4 is not a finding: it is an enchant that IS there, listed in words so
--- a cheap or wrong one can be seen (#94). There is no judgement of which are
--- "weak" - the owner's call was the words only. Any occupied slot with words
--- is listed, so a Dire Maul arcanum or a scope shows even though those slots
--- are never flagged as missing one.
+-- a cheap or wrong one can be seen (#94). Any occupied slot with words is
+-- listed, so a Dire Maul arcanum or a scope shows even though those slots are
+-- never flagged as missing one.
 --
--- An EMPTY slot is not a finding: it is already obvious on the paper doll
--- beside this, and "no enchant" for a slot with nothing in it would bury the
--- real ones.
+-- An EMPTY slot is not a finding: it is already obvious on the paper doll.
 -- Counted, so a refresh that computes the audit and discards it is visible to
--- a test. Refresh runs on every sync and Char is the tab you always land on,
--- so the wasted pass was work on a timer - and "it was computed pointlessly"
--- is otherwise indistinguishable from "it was not".
+-- a test.
 local auditCalls = 0
 
 local function AuditCharacter(char)
@@ -1925,21 +1959,13 @@ local function AuditCharacter(char)
     for _, slot in ipairs(GEAR_SLOTS) do
         local id = tonumber(char["gearid_" .. slot.key]) or 0
         if id > 0 then occupied = occupied + 1 end
-        local present = id > 0 and EnchantLabel(char, slot.key)
-        if present then
-            out[#out + 1] = { slot = slot.key, label = slot.label, issue = present, rank = 4 }
-        elseif id > 0 then
-            if EnchantableHere(char, slot.key) then
-                local ench = EnchantFromMod(char["gearmod_" .. slot.key])
-                if ench == nil then
-                    out[#out + 1] = { slot = slot.key, label = slot.label,
-                                      issue = "no enchant", rank = 1 }
-                elseif ench == false then
-                    out[#out + 1] = { slot = slot.key, label = slot.label,
-                                      issue = "cannot read the item", rank = 2 }
-                end
-            end
-        end
+        local state, words = SlotEnchant(char, slot.key)
+        local row = state and { slot = slot.key, label = slot.label }
+        if state == "on" then row.issue, row.rank = words, 4
+        elseif state == "missing" then row.issue, row.rank = "no enchant", 1
+        elseif state == "unread" then row.issue, row.rank = "cannot read the item", 2
+        elseif state == "unknown" then row.issue, row.rank = "cannot tell - no item data", 3 end
+        if row then out[#out + 1] = row end
     end
 
     -- "Nothing to check" is not "all clear". A character wearing nothing has
@@ -2019,28 +2045,34 @@ local function BuildSlot(parent)
     b.ilvl:SetPoint("TOP", b, "BOTTOM", 0, 1)
     b.ilvl:SetJustifyH("CENTER")
 
-    -- The enchant at a glance (#534), in the icon's corner: a green "+" on an
-    -- enchanted slot, a gold "-" on one that takes an enchant and has none.
-    -- Which enchant is the tooltip's to say (the game's own line), as Parse
-    -- Partout's Armory drawer does. It replaced the words beside each slot
-    -- (#94), which ran over the figure.
-    -- On a dark badge of its own: a bare "+" over the icon's art and the
-    -- quality border was too thin to see (owner's screenshot, 2026-12-19).
-    b.enchBadge = b:CreateTexture(nil, "OVERLAY", nil, 1)
-    b.enchBadge:SetSize(14, 14)
-    b.enchBadge:SetPoint("TOPRIGHT", b, "TOPRIGHT", 0, 0)
-    b.enchBadge:SetColorTexture(0, 0, 0, 0.8)
-    b.enchBadge:Hide()
-    b.enchMark = b:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
-    b.enchMark:SetPoint("CENTER", b.enchBadge, "CENTER", 0, 0)
-    b.enchMark:Hide()
-    -- The "-" is a drawn bar, not the font's hyphen: that was a thin dash,
-    -- much harder to see than the "+" (owner's screenshot, 2026-12-19).
-    b.enchDash = b:CreateTexture(nil, "OVERLAY", nil, 2)
-    b.enchDash:SetSize(8, 3)
-    b.enchDash:SetPoint("CENTER", b.enchBadge, "CENTER", 0, 0)
-    b.enchDash:SetColorTexture(1, 0.82, 0, 1)   -- the Audit tab's "no enchant"
-    b.enchDash:Hide()
+    -- The enchant at a glance (#534): a gold "!" BESIDE the icon when the
+    -- slot takes an enchant and has none, and on the Audit tab a green check
+    -- when it has one. Beside, not over: a mark in the corner hid part of the
+    -- art and read as an upgrade arrow (owner and GPT's review, 2026-12-19).
+    -- Placed by RenderDetailSlots, on the side away from the figure.
+    b.flag = CreateFrame("Frame", nil, b)
+    b.flag:SetSize(12, 20)
+    b.flag:EnableMouse(true)
+    b.flag.bang = b.flag:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    b.flag.bang:SetPoint("CENTER", 0, 0)
+    b.flag.bang:SetText("!")
+    b.flag.bang:SetTextColor(1, 0.82, 0)   -- the Audit tab's "no enchant"
+    b.flag.check = b.flag:CreateTexture(nil, "OVERLAY")
+    b.flag.check:SetSize(14, 14)
+    b.flag.check:SetPoint("CENTER", 0, 0)
+    b.flag.check:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
+    b.flag:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        if b.enchMissing then
+            GameTooltip:AddLine("Missing enchant", 1, 0.82, 0)
+        else
+            GameTooltip:AddLine("Enchanted", 0.1, 1, 0.1)
+            if b.enchWords then GameTooltip:AddLine(b.enchWords, 1, 1, 1) end
+        end
+        GameTooltip:Show()
+    end)
+    b.flag:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    b.flag:Hide()
 
     b:SetScript("OnEnter", function(self)
         local spec = SlotSpec(self)
@@ -2058,7 +2090,7 @@ local function BuildSlot(parent)
         -- What the gold mark means: the item's own tooltip has no line for
         -- an enchant it lacks. Under the item, through the shared hover's
         -- post-call, so a rebuilt tooltip keeps it (Codex on #699).
-        local extra = self.enchMissing and { { "No enchant", 1, 0.82, 0 } } or nil
+        local extra = self.enchMissing and { { "Missing enchant", 1, 0.82, 0 } } or nil
         if spec then
             AltStable.Items.ShowTooltip(self, spec, "ANCHOR_RIGHT", words, extra)
             return
@@ -2321,9 +2353,12 @@ local function RenderDetailSlots(char, figureCx, topY, figureHalf, bottomY, size
     end
     local bottomX = figureCx - (bottomN * step - (step - size)) / 2
 
-    -- Missing enchants are marked from the audit's level on (Options), as the
-    -- Audit tab lists them: on levelling gear a bare slot is not a finding.
+    -- Marked from the audit's level on (Options), as the Audit tab lists
+    -- them: on levelling gear a bare slot is not a finding. The checks only
+    -- on the Audit tab; the Character tab shows what is left to do.
     local auditing = (tonumber(char.level) or 0) >= AuditFloor()
+    local onAudit = Roster.detailTab == "audit"
+    local missing = 0
 
     local li, ri, bi = 0, 0, 0
     for i, slot in ipairs(GEAR_SLOTS) do
@@ -2340,21 +2375,23 @@ local function RenderDetailSlots(char, figureCx, topY, figureHalf, bottomY, size
                         and AltStable.GearStringMatches(str, id, char["gearmod_" .. slot.key])) and str or nil
         b.itemName = char["gearname_" .. slot.key]
 
-        -- The mark in the corner (#534): what the Audit tab says of the slot.
+        -- The mark beside it (#534): what the Audit tab says of the slot.
+        local state, words = nil, nil
+        if auditing then state, words = SlotEnchant(char, slot.key) end
         b.enchWords = id > 0 and EnchantLabel(char, slot.key) or nil
-        b.enchMissing = id > 0 and not b.enchWords and auditing
-            and EnchantableHere(char, slot.key)
-            and EnchantFromMod(char["gearmod_" .. slot.key]) == nil or false
-        if b.enchWords then
-            b.enchMark:SetText("+")
-            b.enchMark:SetTextColor(0.1, 1, 0.1)
-            b.enchMark:Show()
+        b.enchMissing = state == "missing"
+        if b.enchMissing then missing = missing + 1 end
+        b.flag.bang:SetShown(b.enchMissing)
+        b.flag.check:SetShown(state == "on")
+        b.flag:SetShown(b.enchMissing or (onAudit and state == "on"))
+        b.flag:ClearAllPoints()
+        if slot.side == "left" then
+            b.flag:SetPoint("RIGHT", b, "LEFT", -2, 0)
+        elseif slot.side == "right" then
+            b.flag:SetPoint("LEFT", b, "RIGHT", 2, 0)
         else
-            b.enchMark:SetText("")
-            b.enchMark:Hide()
+            b.flag:SetPoint("BOTTOMLEFT", b, "BOTTOMRIGHT", 1, -2)
         end
-        b.enchDash:SetShown(b.enchMissing)
-        b.enchBadge:SetShown(b.enchMark:IsShown() or b.enchDash:IsShown())
 
         b:ClearAllPoints()
         b:SetSize(size, size)
@@ -2408,6 +2445,7 @@ local function RenderDetailSlots(char, figureCx, topY, figureHalf, bottomY, size
         end
         b:Show()
     end
+    return missing
 end
 
 local function RenderDetail(char)
@@ -2564,7 +2602,7 @@ local function RenderDetail(char)
         end
     end
 
-    RenderDetailSlots(char, figureL + DETAIL_FIGURE_W / 2, figureTop, DETAIL_FIGURE_W / 2,
+    local missing = RenderDetailSlots(char, figureL + DETAIL_FIGURE_W / 2, figureTop, DETAIL_FIGURE_W / 2,
                       figureBottom, slotSize, slotStep)
 
     -- The stats column starts a fixed gap past the paper doll's right-hand
@@ -2598,6 +2636,10 @@ local function RenderDetail(char)
         -- are on looked greyed out while the other one looked like the
         -- selected one. The label carries the state as well.
         local active = b.id == Roster.detailTab
+        -- What is left to do, on the tab that lists it (#534): "Audit (6)".
+        if b.id == "audit" then
+            b:SetText(missing > 0 and ("Audit |cffffd100(%d)|r"):format(missing) or "Audit")
+        end
         b:SetEnabled(not active)
         b.activeMark:SetShown(active)
         -- Attempted as well, because when the template does NOT overrule it the
@@ -3483,7 +3525,10 @@ local DETAIL_TEST = {
             -- in game, so a seam that fires its handler anyway proves
             -- something the player cannot do - and the active tab is
             -- deliberately the disabled one.
-            if b:IsShown() and b:IsEnabled() and b:GetText() == label then
+            -- By id, or by the label without its count ("Audit (6)", #534).
+            local plain = (b:GetText() or ""):gsub("|c%x%x%x%x%x%x%x%x", "")
+                :gsub("|r", ""):gsub(" %(%d+%)$", "")
+            if b:IsShown() and b:IsEnabled() and (b.id == label or plain == label) then
                 local fn = b:GetScript("OnClick")
                 if fn then fn(b) end
                 return true
