@@ -8709,4 +8709,161 @@ do
     Open("summary")
 end
 
+------------------------------------------------------------
+-- A plugin tab opened at a size it wasn't laid out for (#702)
+------------------------------------------------------------
+
+-- In game a panel built as its tab opens still measured the LAST tab's window,
+-- and the first open was laid out for that. `seen` is what the tab would
+-- measure when it is laid out again: it must be the window's own end size.
+do
+    local T = AltStable._test
+    AltStable.EnsureSheetVisible()
+    local f = T.frame
+    -- Room for heights over the sidebar's floor, which each plugin here raises.
+    local savedH = UIParent:GetHeight()
+    UIParent:SetHeight(4000)
+    local function Tick(dt)
+        local r = T.WindowAnimRunner()
+        local fn = r and r:GetScript("OnUpdate")
+        if fn then fn(r, dt) end
+    end
+    local function Gliding()
+        local r = T.WindowAnimRunner()
+        return r ~= nil and r:GetScript("OnUpdate") ~= nil
+    end
+    local function Plugin(id, w, h)
+        local p = { id = id, label = id, _isPlugin = true, w = w, h = h, seen = {} }
+        p.OnActivate = function() AltStable.RequestWindowSize(p.w, p.h) end
+        p.OnResize = function() p.seen[#p.seen + 1] = f:GetWidth() .. "x" .. f:GetHeight() end
+        p.OnDeactivate = function() end
+        AltStable.RegisterPlugin(p)
+        p.btn = T.sidebarBtns[#T.sidebarBtns]
+        p.Open = function() p.btn:GetScript("OnClick")(p.btn) end
+        return p
+    end
+    local small, big = Plugin("test702small", 700, 1500), Plugin("test702big", 900, 1600)
+
+    AltStableConfig.enableOpenAnimation = true
+    small.Open(); Tick(1); WoW.flushTimers()
+    big.Open()
+    check("a first open glides to its size", Gliding())
+    WoW.flushTimers()
+    eq("  and isn't laid out again on the way", #big.seen, 0)
+    Tick(1)
+    eq("  nor in the frame the window arrives", #big.seen, 0)
+    WoW.flushTimers()
+    eq("  but once on the next one, at the window's end size", table.concat(big.seen, " "), "900x1600")
+
+    small.Open(); Tick(1); WoW.flushTimers()
+    big.Open(); Tick(1); WoW.flushTimers()
+    eq("opened again at that size: not laid out again", #big.seen, 1)
+
+    small.Open(); Tick(1); WoW.flushTimers()
+    big.w = 950
+    big.Open(); Tick(1); WoW.flushTimers()
+    eq("opened at another width: laid out for it", big.seen[2], "950x1600")
+    small.Open(); Tick(1); WoW.flushTimers()
+    big.h = 1640
+    big.Open(); Tick(1); WoW.flushTimers()
+    eq("  at another height too", big.seen[3], "950x1640")
+
+    AltStableConfig.enableOpenAnimation = false
+    AltStable.SetSidebarCompact(not AltStableConfig.sidebarCompact)
+    local n = #big.seen
+    small.Open(); WoW.flushTimers()
+    big.Open(); WoW.flushTimers()
+    eq("the sidebar toggled on the tab itself: already laid out for it", #big.seen, n)
+    small.Open(); WoW.flushTimers()
+    AltStable.SetSidebarCompact(not AltStableConfig.sidebarCompact)
+    big.Open(); WoW.flushTimers()
+    eq("  toggled on another tab: laid out again", #big.seen, n + 1)
+    AltStable.SetSidebarCompact(not AltStableConfig.sidebarCompact)
+
+    local still = Plugin("test702off", 720, 1540)
+    still.Open()
+    eq("with the animation off, not in the call that opens it", #still.seen, 0)
+    WoW.flushTimers()
+    eq("  but on the next frame", table.concat(still.seen, " "), "720x1540")
+
+    AltStableConfig.enableOpenAnimation = true
+    local same = Plugin("test702same", 720, 1540)
+    same.Open()
+    check("a first open at the size the window has makes no trip", not Gliding())
+    WoW.flushTimers()
+    eq("  and is laid out again all the same", #same.seen, 1)
+
+    local left = Plugin("test702left", 860, 1560)
+    small.Open(); Tick(1); WoW.flushTimers()
+    local smalls = #small.seen
+    left.Open(); Tick(1)
+    small.Open(); Tick(1); WoW.flushTimers()
+    eq("left before the next frame: not laid out", #left.seen, 0)
+    eq("  nor the tab opened instead, laid out at its size before", #small.seen, smalls)
+    left.Open(); Tick(1); WoW.flushTimers()
+    eq("  and its next open asks again", #left.seen, 1)
+
+    -- The sidebar toggled in that one frame: its glide lays the tab out
+    -- itself, so the pending layout doesn't run in the middle of it.
+    small.Open(); Tick(1); WoW.flushTimers()
+    left.w = 880
+    left.Open(); Tick(1)
+    AltStable.SetSidebarCompact(not AltStableConfig.sidebarCompact)
+    check("the sidebar toggled in that frame glides", Gliding())
+    local before = #left.seen
+    WoW.flushTimers()
+    eq("  and the tab isn't laid out again on the way", #left.seen, before)
+    Tick(1)
+    AltStable.SetSidebarCompact(not AltStableConfig.sidebarCompact); Tick(1); WoW.flushTimers()
+
+    -- The grip grabbed during the glide (Codex on #717): the layout waits for
+    -- its release, since a tab's may size the window.
+    local savedSizes = AltStableConfig.windowSizes
+    f.StartSizing, f.StopMovingOrSizing = function() end, function() end
+    local grip = f.resizeGrip
+    local function Grab() grip:GetScript("OnMouseDown")(grip, "LeftButton") end
+    local function Release() grip:GetScript("OnMouseUp")(grip, "LeftButton") end
+    small.Open(); Tick(1); WoW.flushTimers()
+    left.w = 900
+    left.Open(); Tick(0.05)
+    check("grabbed while it glides", Gliding())
+    local n0 = #left.seen
+    Grab()
+    WoW.flushTimers()
+    eq("the grip held: not laid out under it", #left.seen, n0)
+    Release()
+    WoW.flushTimers()
+    eq("  let go without a drag: laid out then", #left.seen, n0 + 1)
+    eq("  at the window's size", left.seen[#left.seen], "900x1560")
+    Grab(); Release(); WoW.flushTimers()
+    eq("  a plain click on the grip: not again", #left.seen, n0 + 1)
+
+    small.Open(); Tick(1); WoW.flushTimers()
+    left.w = 910
+    left.Open(); Tick(0.05)
+    Grab()
+    WoW.flushTimers()
+    f:SetSize(940, 1580)
+    Release()
+    eq("dragged to another size: laid out once, by the release", #left.seen, n0 + 2)
+    eq("  at the dragged size", left.seen[#left.seen], "940x1580")
+    WoW.flushTimers()
+    eq("  and no more", #left.seen, n0 + 2)
+    Grab(); Release(); WoW.flushTimers()
+    eq("  nor by a plain click on the grip after it (Codex on #717)", #left.seen, n0 + 2)
+    small.Open(); Tick(1); WoW.flushTimers()
+    left.Open(); Tick(1); WoW.flushTimers()
+    eq("  nor by opening it again at that size", #left.seen, n0 + 2)
+    f.StartSizing, f.StopMovingOrSizing = nil, nil
+    AltStableConfig.windowSizes = savedSizes
+
+    AltStableConfig.enableOpenAnimation = false
+    local summary
+    for _, b in ipairs(T.sidebarBtns) do if b.sectionId == "summary" then summary = b end end
+    summary:GetScript("OnClick")(summary)
+    WoW.flushTimers()
+    AltStableConfig.enableOpenAnimation = true
+    UIParent:SetHeight(savedH)
+end
+
 WoW.finish("test_sheetui", passed, failed)

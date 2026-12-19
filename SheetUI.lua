@@ -2471,9 +2471,10 @@ local dock = { on = false }
 -- The window's size by hand (#222) and its corner held (#534). One table, as
 -- above. `natural[id]`: what the tab asked for itself, to go back to;
 -- `floors[id]`: the tab's floor (EnsureWindowMinSize), the grip's minimum.
+-- `laidOut[id]`: the window a plugin tab was last laid out for (CheckLayout).
 -- A dragged size is AltStableConfig.windowSizes[id] = { w, h }, in the
 -- window's own units, on this computer (not in the settings sync).
-local winSize = { natural = {}, floors = {} }
+local winSize = { natural = {}, floors = {}, laidOut = {} }
 
 -- The geometry animation's state (see AnimateWindowChange), declared here so
 -- every sizing path below can end it first.
@@ -2701,10 +2702,44 @@ end
 local function RelayoutWindow()
     if not frame then return end
     if activeSection and activeSection._isPlugin then
-        if activeSection.OnResize then activeSection.OnResize(frame) end
+        local tab = activeSection
+        if tab.OnResize then
+            tab.OnResize(frame)
+            -- After it: a tab's layout may size the window.
+            winSize.laidOut[tab.id] = { frame:GetWidth(), frame:GetHeight(),
+                                        frame.sidebar and frame.sidebar:GetWidth() or 0 }
+        end
     elseif AltStable.RefreshSheet then
         AltStable.RefreshSheet()
     end
+end
+
+-- A plugin tab just opened: laid out again on the next frame, once the window
+-- has settled, unless it already was at this size (#702).
+--
+-- A tab lays itself out as it opens, in the same call that sizes the window.
+-- In game a panel built in that call still measured the window the last tab
+-- left: the Recipe Book's first open after a /reload showed the rows and alt
+-- cards that fit a small Warband window, in a big one, until something resized
+-- it. Building the panel before sizing the window didn't help (tried in game).
+-- Not on every open: the Armory rebuilds its scene for a layout (#164).
+function winSize.CheckLayout()
+    local tab = activeSection
+    if not (frame and tab and tab._isPlugin and tab.OnResize and C_Timer and C_Timer.After) then return end
+    local w, h = frame:GetWidth(), frame:GetHeight()
+    local s = frame.sidebar and frame.sidebar:GetWidth() or 0
+    local last = winSize.laidOut[tab.id]
+    if last and math.abs(last[1] - w) < 1 and math.abs(last[2] - h) < 1 and math.abs(last[3] - s) < 1 then return end
+    C_Timer.After(0, function()
+        -- Left meanwhile: its next open asks again.
+        if activeSection ~= tab then return end
+        -- Another change is under way: it lays the tab out itself.
+        if windowAnim.runner and windowAnim.runner:GetScript("OnUpdate") then return end
+        -- The grip is held: a tab's layout may size the window under it. Its
+        -- release lays the tab out, or asks again (Codex on #717).
+        if winSize.from then return end
+        RelayoutWindow()
+    end)
 end
 
 -- Re-apply the screen limit to the size the window already has. Called after a
@@ -2791,8 +2826,9 @@ end
 
 -- `laidOut`: applyGeometry lays the tab out itself - a tab switch (#159): the
 -- new tab sizes the window, then lays itself out at that size. It is not laid
--- out again, before the trip or after it, and a running trip is settled
--- without the layout it deferred - that was for the tab that is leaving.
+-- out again for the trip, and a running trip is settled without the layout it
+-- deferred - that was for the tab that is leaving. A plugin tab new to the size
+-- it ends at is, once, when the window is there (winSize.CheckLayout).
 -- `rows`: `labels` animates something of its own (the sidebar's groups, #633),
 -- so its clock runs even when the window doesn't move - and then only it runs:
 -- the window's anchors and size are left alone, so a drag started mid-way or
@@ -2801,7 +2837,7 @@ local function AnimateWindowChange(applyGeometry, labels, laidOut, rows)
     if not WindowAnimEnabled() then
         FinishWindowAnimation(laidOut)
         applyGeometry()
-        if not laidOut then RelayoutWindow() end
+        if laidOut then winSize.CheckLayout() else RelayoutWindow() end
         if labels then labels(1, true) end
         return
     end
@@ -2846,6 +2882,7 @@ local function AnimateWindowChange(applyGeometry, labels, laidOut, rows)
     if still and not (rows and labels) then
         if labels then labels(1, true) end
         if relayoutAtEnd then RelayoutWindow() end
+        if laidOut then winSize.CheckLayout() end
         return
     end
 
@@ -2867,6 +2904,7 @@ local function AnimateWindowChange(applyGeometry, labels, laidOut, rows)
         end
         if labels then labels(1, true) end
         if relayoutAtEnd and not skipRelayout then RelayoutWindow() end
+        if laidOut then winSize.CheckLayout() end
     end
 
     Place(0)
@@ -3028,7 +3066,10 @@ function winSize.Stop()
     frame:StopMovingOrSizing()
     winSize.PinTopLeft()
     local w, h = frame:GetWidth(), frame:GetHeight()
-    if math.abs(w - from[1]) < 1 and math.abs(h - from[2]) < 1 then return end
+    if math.abs(w - from[1]) < 1 and math.abs(h - from[2]) < 1 then
+        winSize.CheckLayout()   -- a first layout the held grip put off
+        return
+    end
     w, h = math.floor(w + 0.5), math.floor(h + 0.5)   -- as saved
     winSize.Remember(w, h)
     wantW, wantH = w, h
