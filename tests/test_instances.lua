@@ -788,6 +788,85 @@ do
     end
 end
 
+-- #703: a window the screen clamped shows the columns that fit and scrolls
+-- the rest, instead of leaving them past its edge (Raid Performance's rule).
+do
+    local p = T.Panel()
+    check("#703: the Raids panel was built", p ~= nil)
+    if p then
+        local held = AltStableDB
+        local function chars(n)
+            local db = {}
+            for i = 1, n do
+                local g = "Player-Room-" .. i
+                db[g] = { guid = g, name = "Room " .. i, class = "MAGE", level = 60 }
+            end
+            return db
+        end
+        local asked
+        local realReq = AltStable.RequestWindowSize
+        AltStable.RequestWindowSize = function(w, h) asked[#asked + 1] = { w, h } end
+        local FROZEN = 12 + 190 + 92          -- PAD_X + raid name + reset
+        local function room(cols) return FROZEN + cols * 58 + 12 end
+
+        AltStableDB = chars(12)
+        asked = {}
+        T.Refresh()
+        eq("room for all twelve: twelve columns", T.ColScroll():GetWidth(), 12 * 58)
+        eq("  no sideways bar", T.HBar():IsShown(), false)
+        eq("  one request", #asked, 1)
+        local want = asked[1]
+
+        p._GetWidth = room(5)
+        asked = {}
+        T.Refresh()
+        eq("a clamped window: the five that fit", T.ColScroll():GetWidth(), 5 * 58)
+        check("  inside the panel", FROZEN + T.ColScroll():GetWidth() <= p._GetWidth - 12)
+        check("  the rest sideways", T.HBar():IsShown())
+        local _, max = T.HBar():GetMinMaxValues()
+        eq("  the bar reaches the twelfth column", max, 7 * 58)
+        eq("  the same width asked for", asked[1] and asked[1][1], want[1])
+        eq("  then again with room for the bar", #asked, 2)
+        eq("    at the same width", asked[2] and asked[2][1], want[1])
+        eq("    and the bar's height more", asked[2] and asked[2][2], want[2] + 14)
+        p._GetWidth = room(5) - 1
+        T.Refresh()
+        eq("one unit less: four", T.ColScroll():GetWidth(), 4 * 58)
+
+        -- Codex on the plan: scrolled to the end, then room again - the first
+        -- columns come back into view.
+        -- (The stub's GetHorizontalScroll is always 0: record what is set.)
+        local cs, setH = T.ColScroll(), nil
+        local realSet = cs.SetHorizontalScroll
+        cs.SetHorizontalScroll = function(self, v) setH = v; return realSet(self, v) end
+        T.HBar():SetValue(max)
+        T.Refresh()
+        eq("scrolled to the end", setH, max)
+        p._GetWidth = nil
+        T.Refresh()
+        eq("room again: twelve columns", T.ColScroll():GetWidth(), 12 * 58)
+        eq("  no bar", T.HBar():IsShown(), false)
+        eq("  scrolled back to the first", setH, 0)
+        eq("  and the bar with it", T.HBar():GetValue(), 0)
+        cs.SetHorizontalScroll = realSet
+
+        -- Past twelve, the request already has the bar: no second one.
+        AltStableDB = chars(14)
+        p._GetWidth = room(5)
+        asked = {}
+        T.Refresh()
+        eq("fourteen in room for five: five", T.ColScroll():GetWidth(), 5 * 58)
+        eq("  one request, the bar already in it", #asked, 1)
+        local _, max14 = T.HBar():GetMinMaxValues()
+        eq("  the bar reaches the fourteenth", max14, 9 * 58)
+
+        p._GetWidth = nil
+        AltStable.RequestWindowSize = realReq
+        AltStableDB = held
+        T.Refresh()
+    end
+end
+
 -- #435: redraws asked for by data are coalesced, and none while the sheet is
 -- closed (the window hidden, the tab still active); one when it shows again.
 do

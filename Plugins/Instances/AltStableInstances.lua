@@ -910,9 +910,62 @@ function AT_SI.Refresh()
     local contentH = 0
     for _, drow in ipairs(display) do contentH = contentH + (drow.isGroup and GROUP_H or ROW_H) end
 
-    -- Horizontal viewport: at most MAX_VIEW_COLS character columns before scrolling.
+    local activeSaves, sumProg, sumTotal = footerTotals(lookup)
+
+    -- Stats bar.
+    local pct = (sumTotal > 0) and (" (" .. math.floor(100 * sumProg / sumTotal + 0.5) .. "%)") or ""
+    local defeated = (sumTotal > 0) and (sumProg .. "/" .. sumTotal .. pct) or "—"
+    -- #allChars is what "tracked" means. Fewer columns than that is the rule
+    -- (level 60, or a lockout held), not a fault: "eligible", and the rule on
+    -- hover (#702). "Shown" only for columns the cap left out.
+    local shownNote = (eligible < #allChars or nCols < eligible)
+        and (" (%d eligible%s)"):format(eligible, nCols < eligible and (", " .. nCols .. " shown") or "") or ""
+    AT_SI.footerRule = shownNote ~= "" and (("A column for each character at level %d, and for any with a raid lockout.")
+        :format(COL_LEVEL_MIN)) or nil
+    -- Under a resting mouse: the rule changed, went, or came back (Codex on
+    -- #712). A tooltip something else put up meanwhile stays (on #722).
+    local tip = AT_SI.footerTip
+    if tip.over and AT_SI.footerRule and (GameTooltip:IsOwned(tip) or not GameTooltip:IsShown()) then
+        tip:Draw()
+    else
+        AltStable.RefreshHover(tip, tip.Draw, AT_SI.footerRule)
+    end
+    -- Nobody saved anywhere: say so in words rather than "0" and "-" (#534).
+    if activeSaves == 0 then
+        statsFS:SetText(("No active raid lockouts.       |cffffd100Characters tracked:|r %d%s")
+            :format(#allChars, shownNote))
+    else
+        statsFS:SetText(("|cffffd100Active saves:|r %d       |cffffd100Bosses defeated:|r %s       |cffffd100Characters tracked:|r %d%s")
+            :format(activeSaves, defeated, #allChars, shownNote))
+    end
+    statsBar:Show()
+
+    -- Size the shared window to our content, BEFORE laying it out: width for
+    -- the frozen columns + up to MAX_VIEW_COLS character columns, the rest
+    -- scrolling sideways. With no columns, the word where they will go needs
+    -- its room too (review of #223: it ran past the window's edge).
+    local wantCols = math.min(nCols, MAX_VIEW_COLS)
+    local emptyW = emptyFS:IsShown() and ((emptyFS:GetStringWidth() or 0) + 20) or 0
+    local gridW = NAME_COL_W + RESET_COL_W + math.max(wantCols * COL_W, emptyW)
+    SizeWindow(gridW, contentH + (nCols > wantCols and HBAR_H or 0))
+
+    -- ...then lay out in the room the window really got (#703). The screen
+    -- clamps the request (a small display, a large UI or addon scale) and the
+    -- tab has no grip, so columns that don't fit scroll sideways instead of
+    -- sitting past the window's edge - Raid Performance's rule (Codex on #663).
+    -- A panel not laid out yet: no limit.
+    local pw = panel:GetWidth() or 0
+    local roomW = (pw > colX0 + COL_W) and (pw - PAD_X - 12) or math.huge
+    local fit = math.max(1, math.floor((roomW - NAME_COL_W - RESET_COL_W) / COL_W))
+    local viewCols = math.min(wantCols, fit)
+    -- A bar the room forced that the request left no height for: ask again
+    -- with it, at the same width.
+    if nCols > viewCols and nCols <= wantCols then
+        SizeWindow(gridW, contentH + HBAR_H)
+    end
+    -- Horizontal viewport: the columns that fit, the rest scrolling.
     local fullColsW = nCols * COL_W
-    local viewportW = math.min(nCols, MAX_VIEW_COLS) * COL_W
+    local viewportW = viewCols * COL_W
     local visibleR  = colX0 + viewportW
     local maxScroll = math.max(0, fullColsW - viewportW)
 
@@ -952,7 +1005,6 @@ function AT_SI.Refresh()
     end
     hideFrom(AT_SI.headers, nCols + 1)
 
-    local activeSaves, sumProg, sumTotal = footerTotals(lookup)
     local rr, gg, hl = 0, 0, 0        -- raid-row, group, h-line counters
     local yOff = rowTop               -- running offset from panel top (positive)
 
@@ -1135,42 +1187,6 @@ function AT_SI.Refresh()
     for j = rr + 1, #AT_SI.bands do hideBand(AT_SI.bands[j]) end
     hideFrom(AT_SI.groups, gg + 1)
     hideFrom(AT_SI.hlines, hl + 1)
-
-    -- Stats bar.
-    local pct = (sumTotal > 0) and (" (" .. math.floor(100 * sumProg / sumTotal + 0.5) .. "%)") or ""
-    local defeated = (sumTotal > 0) and (sumProg .. "/" .. sumTotal .. pct) or "—"
-    -- #allChars is what "tracked" means. Fewer columns than that is the rule
-    -- (level 60, or a lockout held), not a fault: "eligible", and the rule on
-    -- hover (#702). "Shown" only for columns the cap left out.
-    local shownNote = (eligible < #allChars or nCols < eligible)
-        and (" (%d eligible%s)"):format(eligible, nCols < eligible and (", " .. nCols .. " shown") or "") or ""
-    AT_SI.footerRule = shownNote ~= "" and (("A column for each character at level %d, and for any with a raid lockout.")
-        :format(COL_LEVEL_MIN)) or nil
-    -- Under a resting mouse: the rule changed, went, or came back (Codex on
-    -- #712). A tooltip something else put up meanwhile stays (on #722).
-    local tip = AT_SI.footerTip
-    if tip.over and AT_SI.footerRule and (GameTooltip:IsOwned(tip) or not GameTooltip:IsShown()) then
-        tip:Draw()
-    else
-        AltStable.RefreshHover(tip, tip.Draw, AT_SI.footerRule)
-    end
-    -- Nobody saved anywhere: say so in words rather than "0" and "-" (#534).
-    if activeSaves == 0 then
-        statsFS:SetText(("No active raid lockouts.       |cffffd100Characters tracked:|r %d%s")
-            :format(#allChars, shownNote))
-    else
-        statsFS:SetText(("|cffffd100Active saves:|r %d       |cffffd100Bosses defeated:|r %s       |cffffd100Characters tracked:|r %d%s")
-            :format(activeSaves, defeated, #allChars, shownNote))
-    end
-    statsBar:Show()
-
-    -- Size the shared window to our content. Width fits the frozen columns +
-    -- the (capped) character viewport; extra alts scroll. With no columns, the
-    -- word where they will go needs its room too (review of #223: it ran past
-    -- the window's edge).
-    local emptyW = emptyFS:IsShown() and ((emptyFS:GetStringWidth() or 0) + 20) or 0
-    SizeWindow(NAME_COL_W + RESET_COL_W + math.max(viewportW, emptyW),
-               contentH + (maxScroll > 0 and HBAR_H or 0))
 end
 
 ------------------------------------------------------------
@@ -1427,6 +1443,8 @@ function AT_SI._Bootstrap()
             Refresh  = function() AT_SI.Refresh() end,
             SI       = AT_SI,
             Panel    = function() return panel end,
+            HBar      = function() return hbar end,
+            ColScroll = function() return colScroll end,
             StatsText = function() return statsFS and statsFS:GetText() or nil end,
             footerTotals = footerTotals,
             raidBossList = raidBossList, bossNames = bossNames,
