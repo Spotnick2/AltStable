@@ -8854,6 +8854,34 @@ do
     small.Open(); Tick(1); WoW.flushTimers()
     left.Open(); Tick(1); WoW.flushTimers()
     eq("  nor by opening it again at that size", #left.seen, n0 + 2)
+
+    -- The title bar grabbed during the glide: the same wait (Codex on #720).
+    local savedPos = AltStableConfig.windowPosition
+    f.StartMoving = function() end
+    local title = AltStable._test.titleBar
+    local function Drag() title:GetScript("OnDragStart")(title) end
+    local function Drop() title:GetScript("OnDragStop")(title) end
+    small.Open(); Tick(1); WoW.flushTimers()
+    left.w = 925; AltStableConfig.windowSizes = nil
+    left.Open(); Tick(0.05)
+    check("the title bar grabbed while it glides", Gliding())
+    local d0 = #left.seen
+    Drag()
+    WoW.flushTimers()
+    eq("  not laid out under the drag", #left.seen, d0)
+    Drop(); WoW.flushTimers()
+    eq("  dropped: laid out then, once", #left.seen, d0 + 1)
+    Drag(); Drop(); WoW.flushTimers()
+    eq("  a drag after that: not again", #left.seen, d0 + 1)
+    small.Open(); Tick(1); WoW.flushTimers()
+    left.w = 935
+    left.Open(); Tick(0.05)
+    Drag()
+    f:Hide(); f:Show()
+    left.Open(); Tick(1); WoW.flushTimers()
+    eq("  closed in the middle of a drag: its next open is laid out", left.seen[#left.seen], "935x1560")
+    f.StartMoving = nil
+    AltStableConfig.windowPosition = savedPos
     f.StartSizing, f.StopMovingOrSizing = nil, nil
     AltStableConfig.windowSizes = savedSizes
 
