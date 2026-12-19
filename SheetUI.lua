@@ -1999,6 +1999,17 @@ local function UpdateScroll()
     end
 end
 
+-- Put the grid back at a horizontal offset after UpdateScroll reset it,
+-- clamped to the room the new layout has. The slider's OnValueChanged moves
+-- the header and body with it. A sort or a refresh keeps the faction the
+-- player scrolled to in view (Codex on #694: Reputations' text columns
+-- scroll sooner since #534).
+local function RestoreHorizontal(h)
+    if not hScrollBar then return end
+    local _, maxH = hScrollBar:GetMinMaxValues()
+    hScrollBar:SetValue(math.max(0, math.min(tonumber(h) or 0, tonumber(maxH) or 0)))
+end
+
 ------------------------------------------------------------
 -- Header construction
 ------------------------------------------------------------
@@ -2192,7 +2203,9 @@ local function SortByHeader(btn)
     if sortColumn == field then sortAsc = not sortAsc
     else sortColumn = field; sortAsc = FirstClickAsc(btn.col) end
     SaveSort(activeSection)
-    UpdateSortArrows(); BuildDisplayList(); UpdateScroll(); UpdateRows(); UpdateTotalsBar()
+    local keepH = hScrollBar and hScrollBar:GetValue() or 0
+    UpdateSortArrows(); BuildDisplayList(); UpdateScroll(); RestoreHorizontal(keepH)
+    UpdateRows(); UpdateTotalsBar()
     -- The tooltip under the mouse described the order before the click.
     if GameTooltip:IsOwned(btn) then ShowHeaderTooltip(btn) end
 end
@@ -8317,12 +8330,14 @@ local function RebuildDataDrivenColumns()
 end
 
 local function Refresh()
-    -- Reputations by faction keeps its place through a refresh (a scan, a
-    -- sync): the offsets read now, put back after the last layout pass below,
-    -- clamped to what is left (#566). Every other tab starts over, as before.
+    -- A refresh (a scan, a sync) keeps the grid's place: the offsets read
+    -- now, put back after the last layout pass below, clamped to what is left.
+    -- Reputations by faction did first (#566); every grid tab does since a
+    -- sort or a sync sent a scrolled Reputations back to its corner (Codex on
+    -- #694). A tab switch starts at the corner: it resets before any refresh.
     local keepH, keepV
-    if activeSection and activeSection.transposed and bodyScroll then
-        keepH, keepV = hScrollBar and hScrollBar:GetValue() or 0, bodyScroll:GetVerticalScroll() or 0
+    if bodyScroll and hScrollBar then
+        keepH, keepV = hScrollBar:GetValue() or 0, bodyScroll:GetVerticalScroll() or 0
     end
     RebuildDataDrivenColumns()
     -- An open column chooser, listed again on every refresh: what it lists
@@ -8342,12 +8357,9 @@ local function Refresh()
     -- than leaving leftover dead space below the last row.
     ResizeFrameToContent()
     if keepH then
-        local _, maxH = hScrollBar:GetMinMaxValues()
+        RestoreHorizontal(keepH)
         local maxV = math.max(0, #displayList * ROW_HEIGHT - (bodyScroll:GetHeight() or 0))
-        local h = math.max(0, math.min(keepH, tonumber(maxH) or 0))
         local v = math.max(0, math.min(keepV, maxV))
-        hScrollBar:SetValue(h)
-        bodyScroll:SetHorizontalScroll(h); headerScroll:SetHorizontalScroll(h)
         bodyScroll:SetVerticalScroll(v); frozenScroll:SetVerticalScroll(v)
         UpdateRows()
     end
