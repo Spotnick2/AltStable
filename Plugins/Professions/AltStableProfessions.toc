@@ -8,5 +8,6 @@
 ## LoadOnDemand: 1
 ## SavedVariables: AltStableProfessionsDB, AltStableProfessionsReagents
 
-RecipeData.lua
+Libs\LibForeverRecipes-1.0\LibForeverRecipes-1.0.xml
+RecipeNames.lua
 AltStableProfessions.lua

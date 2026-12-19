@@ -17,6 +17,7 @@
 
 dofile("tests/wow_stubs.lua")
 dofile("Libs/LibStub/LibStub.lua")
+dofile("tests/fakerecipes.lua")   -- the recipes, as LibForeverRecipes-1.0 serves them (#697)
 dofile("Libs/LibDeflate/LibDeflate.lua")
 
 local passed, failed = 0, 0
@@ -57,6 +58,8 @@ AltStableRecipeData = { source = "test", recipes = {
     [3101] = { skill = { 164 }, learn = 30,  makes = 2863 },     -- source unknown
     [7000] = { skill = { 165, 197 }, learn = 40, makes = 5000, src = { 4 } },
 } }
+-- The station and tool names the generator writes (RecipeNames.lua): none here.
+AltStableRecipeNames = { stations = {}, tools = {} }
 
 AltStable.plugins = {}
 dofile("ItemActions.lua")
@@ -1158,6 +1161,7 @@ do
         profs = { [164] = { rank = 40, max = 75, full = 1, known = { [3100] = true } } } }
     local heldNames, heldRecipe = WoW.spellNames, AltStableRecipeData.recipes[3100].reagents
     AltStableRecipeData.recipes[3100].reagents = { 2449, 1 }
+    RecipesChanged()
     WoW.spellNames = { [2329] = "Copper Tonic", [2331] = "Copper Elixir", [3100] = "Copper Bracers",
                        [3101] = "Rough Copper Vest" }
     for k in pairs(T.names) do T.names[k] = nil end
@@ -1181,6 +1185,7 @@ do
     eq("  a two-line recipe she knows shows once, on her own line", table.concat(where, ","), "197")
     AltStableProfessionsDB[B].profs[197] = nil
     WoW.spellNames, AltStableRecipeData.recipes[3100].reagents = heldNames, heldRecipe
+    RecipesChanged()
     for k in pairs(T.names) do T.names[k] = nil end
     AltStableDB[SMITH], AltStableProfessionsDB[SMITH] = nil, nil
 end
@@ -1579,6 +1584,7 @@ AltStableRecipeData = { source = "tooltip test", recipes = {
     [2335] = { skill = { 171 }, learn = 5, makes = 118 },
     [3100] = { skill = { 164 }, learn = 1, makes = 2862, items = { 5555 } }, -- nobody has Blacksmithing
 } }
+RecipesChanged()
 T.ResetState()
 local C1, H = "Player-C", "Player-H"
 AltStableDB = {
@@ -1635,24 +1641,26 @@ check("  and a recipe item keeps its lines", next(tipFor(5555)) ~= nil)
 AltStable.SetConfigValue("professionsCraftersTooltip", nil)
 eq("back on, the line is back", tipFor(118)["Can craft"], "Alder, Birch")
 
--- A recipe on two lines: an alt who knows it through the second is "Known",
--- whatever the first line's skill (it was judged by the first line only).
+-- A recipe on two lines was judged on each of them (an alt knowing it through
+-- the second was "Known"). LibForeverRecipes keeps one line per recipe, and no
+-- recipe had two (Codex checked all 2191 for #697): the plugin reads the one.
 AltStableRecipeData.recipes[7000] = { skill = { 165, 197 }, learn = 40, makes = 5000, items = { 7777 } }
+RecipesChanged()
 T.ResetState()
+eq("a recipe is on the library's one line", table.concat(T.RD.Recipe(7000).skill, ","), "165")
 local ASH = "Player-Ash"
 AltStableDB[ASH] = { guid = ASH, name = "Ash", class = "WARRIOR" }
 AltStableProfessionsDB[ASH] = { stamp = 1, profs = {
-    [165] = { rank = 10, max = 75, full = 1, known = {} },
-    [197] = { rank = 60, max = 75, full = 1, known = { [7000] = true } } } }
+    [165] = { rank = 60, max = 75, full = 1, known = { [7000] = true } } } }
 tip = tipFor(7777)
-eq("known through a second line is known", tip["Known by"], "Ash")
-eq("  and not 'too low' on the first", tip["Skill too low"], nil)
+eq("  known on it is known", tip["Known by"], "Ash")
 AltStableDB[ASH], AltStableProfessionsDB[ASH] = nil, nil
 
 -- Two patterns teach one recipe at different ranks (Guardian Cloak: 125 and 160;
 -- Codex review of #634): each pattern's tooltip judges by its own rank.
 AltStableRecipeData.recipes[7153] = { skill = { 171 }, learn = 50, makes = 5966, items = { 4295, 5974 },
                                       ilearn = { 5974, 100 } }
+RecipesChanged()
 T.ResetState()
 tip = tipFor(5974)
 eq("the pattern that asks more: an alt under its rank is too low", tip["Skill too low"], "Birch (60, needs 100), Cedar (20, needs 100)")
@@ -1661,6 +1669,7 @@ tip = tipFor(4295)
 eq("the other pattern: the recipe's own requirement", tip["Meets skill"], "Alder (120), Birch (60)")
 eq("  and its 'needs'", tip["Skill too low"], "Cedar (20, needs 50)")
 AltStableRecipeData.recipes[7153] = nil
+RecipesChanged()
 T.ResetState()
 
 -- Name lists stop at four: a tooltip line does not wrap.
@@ -1747,6 +1756,7 @@ end
 
 AltStable.IsCharacterHidden = realHidden2
 AltStableRecipeData = savedData
+RecipesChanged()
 T.ResetState()
 
 ------------------------------------------------------------
@@ -2138,6 +2148,7 @@ do
     AltStableRecipeData = { source = "wish tooltip test", recipes = {
         [2331] = { skill = { 171 }, learn = 50, makes = 2455, items = { 3396 } },
     } }
+    RecipesChanged()
     T.ResetState()
     wishState()
     AltStableProfessionsDB[A].profs[171].known[2331] = nil
@@ -2163,6 +2174,7 @@ do
     check("  and the rest stays", labels():find("Known by=Birch", 1, true), labels())
     AltStable.SetConfigValue("professionsWishTooltip", nil)
     AltStableRecipeData = savedData2
+    RecipesChanged()
     T.ResetState()
 end
 
@@ -2317,6 +2329,7 @@ do
     local savedRecipe = AltStableRecipeData.recipes[2331]
     AltStableRecipeData.recipes[2331] = { skill = { 171 }, learn = 50, colors = { 50, 80, 100, 120 }, makes = 2455,
                                           src = { 2 }, items = { 3396 }, reagents = { 785, 2, 3371, 1 } }
+    RecipesChanged()
     WoW.items[2455] = { name = "Elixir of Lesser Agility", quality = 2, minLevel = 15, icon = 134830 }
     WoW.items[3396] = { name = "Recipe: Elixir of Lesser Agility", quality = 2 }
     WoW.spellNames = { [2331] = "Elixir of Lesser Agility" }
@@ -2433,19 +2446,22 @@ do
     -- The station, tools and description (#642).
     do
         local rec = AltStableRecipeData.recipes[2331]
-        local heldStations, heldTools = AltStableRecipeData.stations, AltStableRecipeData.tools
+        local heldStations, heldTools = AltStableRecipeNames.stations, AltStableRecipeNames.tools
         eq("a recipe with no station or tools: no lines", field(detail(B), "Station") or field(detail(B), "Tools"), nil)
-        AltStableRecipeData.stations = { [1] = "Anvil", [3] = "Forge" }
-        AltStableRecipeData.tools = { [14] = "Arclight Spanner", [162] = "Blacksmith Hammer" }
+        AltStableRecipeNames.stations = { [1] = "Anvil", [3] = "Forge" }
+        AltStableRecipeNames.tools = { [14] = "Arclight Spanner", [162] = "Blacksmith Hammer" }
         rec.station, rec.tools, rec.toolitems = 1, { 162, 14 }, { 4471 }
+        RecipesChanged()
         WoW.items[4471] = { name = "Flint and Tinder", quality = 1 }
         d = detail(B)
         eq("the pane names the station", field(d, "Station"), "Anvil")
         eq("  and the tools, in the client's order, the tool item last", field(d, "Tools"),
            "Blacksmith Hammer, Arclight Spanner, Flint and Tinder")
         rec.station = 2
+        RecipesChanged()
         eq("a station with no name says its id, not nothing", field(detail(B), "Station"), "station 2")
         rec.station = 1
+        RecipesChanged()
         eq("no description: no line before the level", field(detail(B), "Use"), "level 15  (Birch is 10)")
         check("  the level still first", plain(detail(B).lines[1][1]) == "Use")
         WoW.spellDescriptions = { [2331] = "Makes an elixir that raises Agility." }
@@ -2516,7 +2532,8 @@ do
         eq("back on by default", field(detail(B), "Station"), "Anvil")
 
         rec.station, rec.tools, rec.toolitems = nil, nil, nil
-        AltStableRecipeData.stations, AltStableRecipeData.tools = heldStations, heldTools
+        RecipesChanged()
+        AltStableRecipeNames.stations, AltStableRecipeNames.tools = heldStations, heldTools
         WoW.spellDescriptions = nil
         AT.Refresh()
     end
@@ -2648,6 +2665,7 @@ do
     plugin.OnDeactivate(main)
     AltStable.RequestPluginSize, AltStable.EnsureWindowMinSize = heldReq, heldMin
     AltStableRecipeData.recipes[2331] = savedRecipe
+    RecipesChanged()
     WoW.items[2455], WoW.items[3396] = nil, nil
     for k in pairs(T.names) do T.names[k] = nil end
 end
@@ -2679,6 +2697,7 @@ do
         [18560] = { skill = { 197 }, learn = 250, src = { 5 }, cd = "Mooncloth" },
     }
     for id, r in pairs(added) do R[id] = r end
+    RecipesChanged()
     T.names[17187], T.names[17559], T.names[25146] = "Transmute: Arcanite", "Transmute: Air to Fire", "Transmute: Elemental Fire"
     T.names[1317279], T.names[11479] = "Transmute: Legionite", "Transmute: Iron to Gold"
 
@@ -2807,6 +2826,8 @@ do
     eq("too low: the lowest, what it needs, where", Lines(low, TR), "Transmute: Arcanite=needs 275, Vendor")
     eq("an item: no recipe lines", Lines(tan, SH), "")
     eq("no profession: none", Lines(none, TR), "")
+    -- An entry kept from before a newer library dropped its recipe (Codex on #721).
+    check("a recipe the library no longer has: no error", (pcall(Lines, low, { line = TR.line, label = TR.label, spells = { 999999 } })))
 
     for id in pairs(added) do R[id] = nil end
     T.ResetState()
@@ -2830,5 +2851,71 @@ end
 -- A filter button is as wide as its words, 58 at least (#534: "Unknown to all").
 eq("a filter button fits its words", AT.FilterButtonWidth(77), 89)
 eq("  58 at least", AT.FilterButtonWidth(40), 58)
+
+------------------------------------------------------------
+-- The recipes come from LibForeverRecipes-1.0 (#697)
+------------------------------------------------------------
+do
+    local RD = T.RD
+    local itg = RD.Adapt({ line = 171, learn = 225, orange = 225, yellow = 250, green = 262, grey = 275,
+                           makes = 3577, src = "tv", cd = "Iron to Gold", items = { 1 }, ilearn = { 1, 230 } })
+    eq("the library's record: its one line", table.concat(itg.skill, ","), "171")
+    eq("  the colours as one list", table.concat(itg.colors, ","), "225,250,262,275")
+    eq("  the sources in code order, as the generated table had them (Codex on #697)", table.concat(itg.src, ","), "5,6")
+    eq("  so Iron to Gold still says Vendor first", T.SourceText(itg), "Vendor, Trainer")
+    eq("  cd, items and ilearn as they are", itg.cd .. "|" .. itg.items[1] .. "|" .. table.concat(itg.ilearn, ","),
+       "Iron to Gold|1|1,230")
+    local bare = RD.Adapt({ line = 164 })
+    check("  no colours and no sources stay nil", bare.colors == nil and bare.src == nil)
+    eq("a letter the plugin doesn't know reads Other", T.SourceText(RD.Adapt({ line = 164, src = "zt" })), "Other, Trainer")
+    check("  and isn't a trainer", T.HasNonTrainerSource(RD.Adapt({ line = 164, src = "z" })))
+
+    T.ResetState()
+    local asked = FakeRecipeLib.asked
+    local r1 = RD.Recipe(2329)
+    check("a recipe is adapted once, then kept", r1 ~= nil and RD.Recipe(2329) == r1 and FakeRecipeLib.asked == asked + 1)
+    check("  one the library lacks is nil, and asked once", RD.Recipe(999999) == nil and RD.Recipe(999999) == nil
+          and FakeRecipeLib.asked == asked + 2)
+    AltStable.CooldownCatalogue()
+    check("  (the cooldown catalogue is built)", AT.cdCatalogue ~= nil)
+    RecipesChanged()
+    local r2 = RD.Recipe(2329)
+    check("a newer library (Revision moved) drops what was built from the old",
+          r2 ~= nil and r2 ~= r1 and AT.cdCatalogue == nil)
+    -- The catalogue itself asks first, so a kept one never outlives its library.
+    local cat1 = AltStable.CooldownCatalogue()
+    RecipesChanged()
+    check("the cooldown catalogue is rebuilt after a newer library (Codex on #721)", AltStable.CooldownCatalogue() ~= cat1)
+
+    -- The cache is bounded: past CAP it starts over (Codex on #721).
+    T.ResetState()
+    local cap = RD.CAP
+    RD.CAP = 2
+    RD.Recipe(2329); RD.Recipe(2331)
+    local r3 = RD.Recipe(2332)
+    local held = 0
+    for _ in pairs(RD.cache) do held = held + 1 end
+    check("the cache holds at most CAP recipes", held <= 2 and RD.count <= 2, tostring(held))
+    check("  and the one past it is still served", r3 ~= nil and RD.Recipe(2332) == r3)
+    RD.CAP = cap
+
+    -- A search adapts the recipes whose name matches, not every one it passes.
+    T.ResetState()
+    local heldNames = WoW.spellNames
+    WoW.spellNames = { [2331] = "Elixir of Lesser Agility" }
+    asked = FakeRecipeLib.asked
+    T.BuildRows({ search = "agility" })
+    eq("a search adapts only what its name matches", FakeRecipeLib.asked - asked, 1)
+    WoW.spellNames = heldNames
+
+    -- No library at all (it failed to load): nothing, and no error.
+    local held = LibStub.libs["LibForeverRecipes-1.0"]
+    LibStub.libs["LibForeverRecipes-1.0"] = nil
+    T.ResetState()
+    check("no library: no recipe", RD.Recipe(2329) == nil)
+    eq("  and an empty catalogue", count(T.Catalogue(171, {})), 0)
+    LibStub.libs["LibForeverRecipes-1.0"] = held
+    T.ResetState()
+end
 
 WoW.finish("test_professions", passed, failed)

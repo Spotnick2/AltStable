@@ -792,7 +792,7 @@ finally:
 
 # The shipped file: the four SoD recipes looked up on Wowhead for #267 are gone,
 # Forever's own are there.
-shipped = gen.recipes_in_lua(open(os.path.join(HERE, "..", "Plugins", "Professions", "RecipeData.lua"),
+shipped = gen.recipes_in_lua(open(os.path.join(HERE, "..", "Tools", "RecipeData", "RecipeData.lua"),
                                   encoding="utf-8").read())
 check("the shipped data has no SoD samples (#267)",
       not ({429348, 430397, 1213481, 1213490} & set(shipped)), repr({429348, 430397, 1213481, 1213490} & set(shipped)))
@@ -863,11 +863,17 @@ try:
     quiet = open(os.devnull, "w")
     old_stdout, sys.stdout = sys.stdout, quiet
     try:
-        rc_check = gen.main(["--check", "--out", out, "--reference", tmp, "--client-db", cdb])
+        # RecipeNames.lua (#697) is new beside this fixture: --check counts it, so
+        # the first run writes it, and the check then sees nothing to do.
+        rc_first = gen.main(["--check", "--out", out, "--reference", tmp, "--client-db", cdb])
         gen.main(["--out", out, "--reference", tmp, "--client-db", cdb])
+        rc_check = gen.main(["--check", "--out", out, "--reference", tmp, "--client-db", cdb])
     finally:
         sys.stdout = old_stdout
+    check("--check counts a missing RecipeNames.lua as a change", rc_first == 1, str(rc_first))
     check("--check passes on unchanged content", rc_check == 0, str(rc_check))
+    check("  the names are written beside --out, never into the plugin's from a test",
+          os.path.exists(os.path.join(tmp, "RecipeNames.lua")))
     check("an unchanged rerun keeps the old source date",
           gen.source_line(open(out, encoding="utf-8").read()) == "wowhead forever 2026-01-01")
 
@@ -1169,6 +1175,12 @@ check("the names are tables of their own",
       lua)
 check("  which --check never reads as recipes", sorted(gen.recipes_in_lua(lua)) == sorted(needs))
 check("no names still renders both tables", "stations = {}," in gen.render_lua({}, "t") and "tools = {}," in gen.render_lua({}, "t"))
+# RecipeNames.lua (#697): the plugin's names, the library giving ids only.
+names = gen.render_names(stations, tools)
+check("RecipeNames.lua holds both name tables",
+      'AltStableRecipeNames = {\nstations = {[1]="Anvil",[3]="Forge"},\ntools = {[14]="Arclight Spanner",[162]="Blacksmith Hammer"},\n}\n' in names, names)
+check("  and empty ones when there are none", "stations = {},\ntools = {}," in gen.render_names({}, {}))
+check("the default --names-out is the plugin's", os.path.normpath(gen.NAMES_OUT).endswith(os.path.join("Plugins", "Professions", "RecipeNames.lua")))
 check("the output still loads: the closing brace after the names", lua.endswith("tools = {[14]=\"Arclight Spanner\",[162]=\"Blacksmith Hammer\"},\n}\n"))
 
 # The TSV LibForeverRecipes reads (its #7): the three headers always, digits and

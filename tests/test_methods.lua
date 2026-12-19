@@ -17,6 +17,9 @@ local function try(fn, ...) pcall(fn, ...) end
 dofile("tests/libglass.lua"); LoadGlass("AltStable")
 dofile("tests/libshowcase.lua"); LoadShowcase("AltStable")
 dofile("tests/libaccountsync.lua"); LoadAccountSync("AltStable")
+-- The Professions plugin's recipes (#697): without them its recipe tooltips
+-- and rows are never drawn, and their methods go unchecked.
+dofile("tests/libforeverrecipes.lua"); LoadForeverRecipes("AltStableProfessions")
 dofile("Libs/LibStub/LibStub.lua")
 dofile("Libs/LibDeflate/LibDeflate.lua")
 dofile("Libs/ChatThrottleLib/ChatThrottleLib.lua")
