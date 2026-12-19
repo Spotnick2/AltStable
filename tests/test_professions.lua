@@ -3341,15 +3341,63 @@ do
     bx = select(4, AT.scrollBar:GetPoint(1))
     eq("  and the bar goes back to the edge", bx, -4)
 
-    -- The toolbar at 600: the search box clear of the profession strip, the
-    -- profession's name gone for want of room (Codex on #724).
+    -- The header's places (#728), at the widths Codex worked out: 802 and 975
+    -- narrow, 976 and 1400 wide.
+    do
+        local HF = AT.HeaderFit
+        local f = HF(802, false, 562, 100, 60)
+        check("802 narrow: strip 10-382, search 498-698", f.stripLeft == 10 and f.stripEnd == 382
+              and f.searchLeft == 498 and f.searchW == 200, f.stripEnd .. " " .. f.searchLeft)
+        eq("  name and count against the right edge", f.nameLeft .. " " .. f.statusLeft, (792 - 174) .. " " .. (792 - 60))
+        f = HF(975, false, 562, 100, 60)
+        check("975 narrow: search 671", f.stripLeft == 10 and f.searchLeft == 671)
+        f = HF(976, true, 562, 100, 60)
+        check("976 wide: strip 242-614, search 672", f.stripLeft == 242 and f.stripEnd == 614 and f.searchLeft == 672
+              and f.searchW == 200, f.stripLeft .. " " .. f.searchLeft)
+        check("  name over the characters pane, row 1", f.row == 1 and f.nameLeft == 10 and f.statusLeft == 10 + 100 + 14)
+        f = HF(1400, true, 562, 100, 60)
+        check("1400 wide: strip 454-826, search 1096", f.stripLeft == 454 and f.searchLeft == 1096)
+        f = HF(802, false, 562, 200, 60)
+        eq("  a long name is cut to the room", f.nameW, 222 - 60 - 14)
+        f = HF(802, false, 562, 100, 300)
+        check("  a long count: the name goes, the count is cut", f.nameW == 0 and f.statusW == 222
+              and f.statusLeft == 570, f.nameW .. " " .. f.statusW)
+        f = HF(802, false, 562, 40, 160)
+        eq("  a short name that fits whole stays", f.nameW, 40)
+        f = HF(802, false, 562, 100, 160)
+        eq("  a cut one under 60 goes", f.nameW, 0)
+    end
+
+    -- The header at 600: the search box clear of the profession strip, the
+    -- profession's name gone for want of room (Codex on #724, #728).
     local tb = AT.toolbar
     check("at 600 the search box starts after the strip", tb and tb.searchLeft >= tb.stripEnd + 8
           and AT.profLabel and not AT.profLabel:IsShown(), tb and (tb.searchLeft .. " " .. tb.stripEnd))
-    eq("  and is as wide as the room left", AT.searchBox:GetWidth(), 600 - 10 - 84 - 10 - 370 - 8)
+    eq("  and is as wide as the room left", AT.searchBox:GetWidth(), 600 - 10 - 84 - 10 - 382 - 8)
+    check("  the count stays, cut to the room after the menu", AT.countFS:IsShown()
+          and AT.countFS:GetWidth() == 600 - 10 - (AT.charSelRight + 8))
     panel._GetWidth = 1060
     AT.Refresh()
     check("at 1060 it is 200 and the name shows", AT.toolbar.searchW == 200 and AT.profLabel:IsShown())
+    -- Wide (#728): the name over the characters pane, in the strip's row; the
+    -- strip over the table's column.
+    local _, _, _, nx, ny = AT.profLabel:GetPoint(1)
+    check("  over the characters pane, in the strip's row", nx == 10 and ny == -(8 + 13), nx .. " " .. ny)
+    local _, _, _, stx = AT.strip:GetPoint(1)
+    eq("  the strip centred over the table's column", stx, 238 + math.floor((1060 - 10 - 330 - 18 - 238 - 372) / 2))
+    AT.selected = { id = AT.rows[1].id, line = AT.rows[1].line }
+    AT.Refresh()
+    eq("  and stays put when a recipe opens", select(4, AT.strip:GetPoint(1)), stx)
+    AT.selected = nil
+    -- Narrow again by Layout alone (a resize): the strip back at the left, the
+    -- name in the tab row.
+    panel._GetWidth = 900
+    AT.Layout()
+    eq("narrow by a resize: the strip from the left", select(4, AT.strip:GetPoint(1)), 10)
+    eq("  the name in the tab row", select(5, AT.profLabel:GetPoint(1)), -(8 + 26 + 8 + 9))
+    panel._GetWidth = 1060
+    AT.Layout()
+    eq("  wide again: the name back over the pane", select(5, AT.profLabel:GetPoint(1)), -(8 + 13))
     panel._GetWidth = 600
     AT.Refresh()
 
@@ -3436,6 +3484,49 @@ do
     AT.line = held
     AT.sort = nil
     AT.Refresh()
+
+    -- The strip (#728): no counts, a gold frame on the selected one, a
+    -- divider before Cooking, the unowned dimmed in their icon alone.
+    do
+        local selIdx, unowned
+        for i, p in ipairs(T.PROFESSIONS) do
+            if p.line == AT.line then selIdx = i end
+            if #AT._owners[p.line].list == 0 then unowned = unowned or i end
+        end
+        check("no counts on the icons", AT.pick[1].count == nil)
+        check("the selected profession framed, the others not", AT.pick[selIdx].sel:IsShown()
+              and not AT.pick[selIdx == 1 and 2 or 1].sel:IsShown())
+        check("  in gold", AT.pick[selIdx].sel._backdropBorder and AT.pick[selIdx].sel._backdropBorder[2] == 0.82)
+        eq("Cooking after the divider", select(4, AT.pick[10]:GetPoint(1)), 4 + 9 * 30 + 8)
+        check("  the divider there", AT.strip.div ~= nil)
+        check("an unowned profession: its icon dimmed, the button not", unowned
+              and AT.pick[unowned].icon:GetAlpha() == 0.45 and AT.pick[unowned]:GetAlpha() == 1)
+
+        -- A click: saved, the search and the selected alt cleared.
+        AT.search, AT.focus = "elixir", AT.cardData[1] and AT.cardData[1].owner.guid
+        AT.pick[unowned]:GetScript("OnClick")(AT.pick[unowned])
+        local ul = T.PROFESSIONS[unowned].line
+        check("a click saves the profession", AltStableConfig.professionsLine == ul)
+        check("  and clears the search and the selected alt", AT.search == "" and AT.focus == nil)
+        check("  nobody has it, Known: nothing, the empty text says why", #AT.rows == 0 and AT.emptyFS:IsShown())
+        local heldFilter = AT.filter
+        AT.filter = "all"
+        AT.Refresh()
+        check("  All recipes: its catalogue, without the empty text over it",
+              #AT.rows > 0 and not AT.emptyFS:IsShown(), #AT.rows)
+        AT.filter = heldFilter
+        -- Reopened: the saved one, owned or not.
+        AT.line = nil
+        AT.Refresh()
+        eq("reopened: the saved profession, though nobody has it", AT.line, ul)
+        AltStableConfig.professionsLine = 99999
+        AT.line = nil
+        AT.Refresh()
+        eq("  one the game doesn't have: the most-alts default", AT.line, held)
+        AltStableConfig.professionsLine = nil
+        AT.line = held
+        AT.Refresh()
+    end
 
     -- The menu keeps a running cooldown (Codex on #724).
     AT.cardData[1].cooldown = { label = "Transmute", left = 3 * 3600 + 20 * 60 }
