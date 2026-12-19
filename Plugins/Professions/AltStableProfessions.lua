@@ -2746,9 +2746,27 @@ function AT.PickFromMenu(id)
     end
 end
 
+-- The search box takes what the profession strip leaves, 200 at most, and
+-- the profession's name shows only where it fits between them: a screen too
+-- small for the 802 floor put the box over First Aid and Fishing (Codex on
+-- #724). x from the panel's left.
+function AT.ToolbarFit(width)
+    local stripEnd = PAD + #PROFESSIONS * (PICK + 4)
+    local searchRight = width - PAD - LAY.FILTERS_W - 10
+    local searchW = math.max(60, math.min(200, searchRight - stripEnd - 8))
+    local labelW = searchRight - searchW - 12 - (stripEnd + 8)
+    return { searchW = searchW, searchLeft = searchRight - searchW, stripEnd = stripEnd, label = labelW >= 60 }
+end
+
 function AT.Layout()
     if not panel or not panel:IsShown() then return end
     AT.ApplyStage()
+    if searchBox then
+        local fit = AT.ToolbarFit(PanelWidth())
+        searchBox:SetWidth(fit.searchW)
+        if AT.profLabel then AT.profLabel:SetShown(fit.label) end
+        AT.toolbar = fit
+    end
     LayoutChars()
     local rows = AT.rows or {}
     local visible = VisibleRows()
@@ -3076,6 +3094,7 @@ local function BuildPanel(mainFrame)
     searchBox:SetPoint("RIGHT", filters, "LEFT", -10, 0)
     -- It spans every profession: its hint says so (#723).
     if searchBox.Instructions then searchBox.Instructions:SetText("Search all professions") end
+    AT.searchBox = searchBox
     searchBox:HookScript("OnTextChanged", function(self)
         AT.search = self:GetText() or ""
         AT.scrollRow = 0

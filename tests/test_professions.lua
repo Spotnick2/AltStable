@@ -2980,6 +2980,18 @@ do
     for _, r in ipairs(AT.rowsPool) do if r:IsShown() then w = r; break end end
     check("  closed, they come back", not AT.cols.compact and w.source:IsShown() and w.known:IsShown())
 
+    -- The toolbar at 600: the search box clear of the profession strip, the
+    -- profession's name gone for want of room (Codex on #724).
+    local tb = AT.toolbar
+    check("at 600 the search box starts after the strip", tb and tb.searchLeft >= tb.stripEnd + 8
+          and AT.profLabel and not AT.profLabel:IsShown(), tb and (tb.searchLeft .. " " .. tb.stripEnd))
+    eq("  and is as wide as the room left", AT.searchBox:GetWidth(), 600 - 10 - 84 - 10 - 370 - 8)
+    panel._GetWidth = 1060
+    AT.Refresh()
+    check("at 1060 it is 200 and the name shows", AT.toolbar.searchW == 200 and AT.profLabel:IsShown())
+    panel._GetWidth = 600
+    AT.Refresh()
+
     -- The menu keeps a running cooldown (Codex on #724).
     AT.cardData[1].cooldown = { label = "Transmute", left = 3 * 3600 + 20 * 60 }
     local entries = AT.CharMenuEntries()
