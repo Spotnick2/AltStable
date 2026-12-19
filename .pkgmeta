@@ -139,3 +139,12 @@ ignore:
   - Libs/LibTaxiTime-1.0/AGENTS.md
   - Libs/LibTaxiTime-1.0/CLAUDE.md
   - Libs/LibTaxiTime-1.0/README.md
+  # The same for LibForeverRecipes-1.0, in the Professions plugin (#697): its
+  # LICENSE ships, and so does its LibStub/ (its XML loads it). Its docs/ held
+  # FOREVER-PROBE.md, which the first package of #721 shipped.
+  - Plugins/Professions/Libs/LibForeverRecipes-1.0/tests
+  - Plugins/Professions/Libs/LibForeverRecipes-1.0/docs
+  - Plugins/Professions/Libs/LibForeverRecipes-1.0/Tools
+  - Plugins/Professions/Libs/LibForeverRecipes-1.0/AGENTS.md
+  - Plugins/Professions/Libs/LibForeverRecipes-1.0/CLAUDE.md
+  - Plugins/Professions/Libs/LibForeverRecipes-1.0/README.md

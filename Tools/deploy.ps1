@@ -280,6 +280,10 @@ if (Test-Path $pluginRoot) {
         robocopy @pluginArgs | Out-Null
         if ($LASTEXITCODE -ge 8) { throw "robocopy failed for $name (code $LASTEXITCODE)" }
         Remove-DevLeftovers $pluginDest
+        # /E copies and never removes: the table the plugin shipped before it
+        # read LibForeverRecipes (#697) would stay in the folder, unloaded.
+        $stale = Join-Path $pluginDest "RecipeData.lua"
+        if ($name -eq "AltStableProfessions" -and (Test-Path -LiteralPath $stale)) { Remove-Item -LiteralPath $stale -Force }
         $deployedTocs += (Join-Path $pluginDest $toc.Name)
         Write-Host "  plugin -> $name" -ForegroundColor DarkGray
     }
