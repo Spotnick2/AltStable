@@ -2377,40 +2377,24 @@ do
     check("chest does", T.ENCHANTABLE_SLOTS.chest)
     check("  and weapons", T.ENCHANTABLE_SLOTS.mainhand)
     check("rings do not", not T.ENCHANTABLE_SLOTS.ring1 and not T.ENCHANTABLE_SLOTS.ring2)
-    check("  nor the neck", not T.ENCHANTABLE_SLOTS.neck)
+    -- Forever adds Enchant Necklace and Enchant Off-Hand (#534).
+    check("  but the neck does on Forever", T.ENCHANTABLE_SLOTS.neck)
+    check("shoulders do not", not T.ENCHANTABLE_SLOTS.shoulder)
 
-    -- Offhand by EQUIP LOCATION, a locale-independent token. The item SUBTYPE
-    -- is the localised display string - "Shields" on enUS, "Schilde" on deDE -
-    -- so comparing against it would never fire outside English.
-    --
-    -- Resolved from gearid_offhand, which IS SYNCED, rather than read from a
-    -- stored token which was not: an earlier version stored the token for all
-    -- seventeen slots and then had to exclude it from sync, so every
-    -- peer-synced character reported "cannot tell" for its off-hand for ever.
-    -- GetItemInfoInstant needs no item cache, so there is nothing to store.
-    WoW.items[6001] = { name = "A Shield",   equipLoc = "INVTYPE_SHIELD",         icon = 1 }
-    WoW.items[6002] = { name = "An Off-hand", equipLoc = "INVTYPE_WEAPONOFFHAND", icon = 2 }
-    WoW.items[6003] = { name = "A Tome",     equipLoc = "INVTYPE_HOLDABLE",       icon = 3 }
-
-    eq("a shield takes an enchant",
-       T.EnchantableHere({ gearid_offhand = 6001 }, "offhand"), true)
-    -- The case a shields-only whitelist dropped: an off-hand WEAPON, one of
-    -- the most commonly forgotten enchants there is.
-    eq("so does an off-hand weapon",
-       T.EnchantableHere({ gearid_offhand = 6002 }, "offhand"), true)
-    eq("a held-in-hand frill does not",
-       T.EnchantableHere({ gearid_offhand = 6003 }, "offhand"), false)
-    -- The id is what rides the wire, so a remote character resolves the same
-    -- way a local one does - the case the stored token could never answer.
-    eq("  and a synced id resolves identically",
-       T.EnchantableHere({ gearid_offhand = "6003" }, "offhand"), false)
-    -- An id the client has no data for at all: still "cannot tell", never
-    -- "fine", and never a false "no enchant" finding.
-    eq("an id with no item data is 'cannot tell'",
-       T.EnchantableHere({ gearid_offhand = 999999 }, "offhand"), nil)
-    -- Nothing equipped is not "cannot tell": there is nothing to enchant.
-    eq("an empty off-hand is simply not enchantable",
-       T.EnchantableHere({}, "offhand"), false)
+    -- Every off-hand item takes one: a shield, a weapon, and since Forever's
+    -- Enchant Off-Hand a held-in-hand frill too. No lookup, so no "cannot
+    -- tell" for an item the client hasn't read.
+    WoW.items[6003] = { name = "A Tome", equipLoc = "INVTYPE_HOLDABLE", icon = 3 }
+    eq("a held-in-hand frill takes one on Forever",
+       T.EnchantableHere({ gearid_offhand = 6003 }, "offhand"), true)
+    eq("  and so does an item the client has no data for",
+       T.EnchantableHere({ gearid_offhand = 999999 }, "offhand"), true)
+    eq("  a synced id as a string too", T.EnchantableHere({ gearid_offhand = "6003" }, "offhand"), true)
+    -- Nothing equipped: nothing to enchant.
+    eq("an empty off-hand is not enchantable", T.EnchantableHere({}, "offhand"), false)
+    eq("  nor an empty neck", T.EnchantableHere({}, "neck"), false)
+    eq("  an occupied neck is", T.EnchantableHere({ gearid_neck = 10 }, "neck"), true)
+    eq("  a shoulder never is", T.EnchantableHere({ gearid_shoulder = 10 }, "shoulder"), false)
 
     ----------------------------------------------------------
     -- What gets reported
@@ -2459,30 +2443,20 @@ do
     -- An occupied off-hand whose kind is unknown is REPORTED as unknown, not
     -- dropped. A slot silently vanishing from the audit is the same thing as
     -- calling it clean.
-    eq("an off-hand of unknown kind is reported, not dropped",
-       findings({ gearid_offhand = 999999, gearmod_offhand = "0:0:0:0:0" }),
-       "offhand:cannot tell - no item data")
-    -- And the id is QUEUED, so "cannot tell" is a wait and not a verdict. Core
-    -- has watched this queue since the gem audit; with the gems gone nothing
-    -- filled it, so the branch there was dead code AND a remote character's
-    -- unknown off-hand stayed unreadable for the whole session. The id the
-    -- client cannot resolve arrives later as GET_ITEM_INFO_RECEIVED.
-    check("  and the unresolved id is queued for a retry",
-          AltStable.PendingAuditItems and AltStable.PendingAuditItems[999999] == true,
-          tostring(AltStable.PendingAuditItems))
-    -- An id that DID resolve is not queued: the queue is a list of things to
-    -- wait for, and everything-in-it is the same as nothing-in-it.
-    AltStable.PendingAuditItems = nil
-    findings({ gearid_offhand = 6001, gearmod_offhand = "2504:0:0:0:0" })
-    check("  while a resolvable one is not",
-          AltStable.PendingAuditItems == nil
-          or AltStable.PendingAuditItems[6001] == nil)
-    AltStable.PendingAuditItems = nil
-    eq("  while a known frill is simply not audited",
-       findings({ gearid_offhand = 6003, gearmod_offhand = "0:0:0:0:0" }), "")
-    eq("  and an unenchanted shield IS a finding",
+    -- Every off-hand item is checked (#534): an unread one and a frill alike.
+    WoW.items[6001] = { name = "A Shield", equipLoc = "INVTYPE_SHIELD", icon = 1 }
+    eq("an off-hand the client hasn't read is checked, not 'cannot tell'",
+       findings({ gearid_offhand = 999999, gearmod_offhand = "0:0:0:0:0" }), "offhand:no enchant")
+    eq("  a bare frill is a finding on Forever",
+       findings({ gearid_offhand = 6003, gearmod_offhand = "0:0:0:0:0" }), "offhand:no enchant")
+    eq("  and an unenchanted shield too",
        findings({ gearid_offhand = 6001, gearmod_offhand = "0:0:0:0:0" }),
        "offhand:no enchant")
+    eq("a bare necklace is a finding on Forever",
+       findings({ gearid_neck = 10, gearmod_neck = "0:0:0:0:0" }), "neck:no enchant")
+    eq("  bare shoulders are not",
+       findings({ gearid_shoulder = 10, gearmod_shoulder = "0:0:0:0:0" }), "")
+    check("nothing is queued for the item cache any more", AltStable.PendingAuditItems == nil)
 
     -- Worst first, then alphabetical. The slots are chosen so the sorted order
     -- differs from the order GEAR_SLOTS is WALKED in - wrist, hands, feet -
@@ -2526,13 +2500,9 @@ do
     -- DeserializeChar coerces a number-looking value; it is still the words.
     eq("  a number-looking value reads as text",
        listed({ gearid_wrist = 10, gearmod_wrist = "41:0:0:0:0", gearench_wrist = 5 }), "wrist:5")
-    -- An off-hand with words is listed even when its kind cannot be resolved,
-    -- and is not queued: the enchant answers whether it takes one.
-    AltStable.PendingAuditItems = nil
-    eq("  an off-hand of unknown kind with words is listed",
+    eq("  an off-hand with words is listed",
        listed({ gearid_offhand = 999999, gearmod_offhand = "41:0:0:0:0", gearench_offhand = "Spirit +3" }),
        "offhand:Spirit +3")
-    check("    and not queued", AltStable.PendingAuditItems == nil)
     -- After the findings, which keep their order.
     do
         local mixed = T.AuditCharacter({
@@ -2966,6 +2936,13 @@ do
                   ("%s vs %s"):format(top - col:GetHeight(), -d:GetHeight()))
             check("  as wide as the rows", right >= d.columnRight and left < d.columnRight - 100,
                   ("%s..%s, rows end %s"):format(left, right, d.columnRight))
+            -- A margin round the text: the headings start 6 left of the rows,
+            -- and touched the edge (owner's screenshot, 2026-12-19).
+            local _, _, _, labelX = T.DetailStatFirstLabel():GetPoint(1)
+            check("  with a margin left of the headings", left <= labelX - 12,
+                  ("%s vs row label at %s"):format(left, labelX))
+            check("  and right of the values", right >= d.columnRight + 6,
+                  ("%s vs %s"):format(right, d.columnRight))
             check("  right of the figure box", left > fig.left + fig.width,
                   ("%s vs %s"):format(left, fig.left + fig.width))
             local c, s = col._colorTexture or {}, tx.stage._colorTexture or {}
@@ -2984,8 +2961,8 @@ do
         AltStableDB.messy.gearid_wrist, AltStableDB.messy.gearench_wrist = 10, "Stamina +2"
         AltStableDB.messy.gearid_hands, AltStableDB.messy.gearench_hands = 10, "Agility +5"
         AltStableDB.messy.gearid_mainhand, AltStableDB.messy.gearench_mainhand = 10, "Crusader"
-        -- A neck takes no enchant: read, empty, and still not a missing one.
-        AltStableDB.messy.gearid_neck, AltStableDB.messy.gearmod_neck = 10, "0:0:0:0:0"
+        -- Shoulders take no enchant: read, empty, and still not a missing one.
+        AltStableDB.messy.gearid_shoulder, AltStableDB.messy.gearmod_shoulder = 10, "0:0:0:0:0"
         AltStableDB.messy.gearench_feet = "Left over"           -- an empty slot
         T.Refresh()
         local function mark(key)
@@ -3003,12 +2980,19 @@ do
         eq("a bare chest at the audit's level is marked -", t, "-")
         eq("  in the Audit tab's gold", c, "gold")
         eq("an empty slot is not marked", (mark("feet")), nil)
-        eq("nor a slot that takes no enchant", (mark("neck")), nil)
+        eq("nor a slot that takes no enchant", (mark("shoulder")), nil)
         check("no words beside the slots any more", T.DetailSlotFrame("wrist").ench == nil)
         do
-            local p, rel = T.DetailSlotFrame("wrist").enchMark:GetPoint(1)
-            eq("  the mark sits in the slot's corner", p, "TOPRIGHT")
-            check("    of the slot itself", rel == T.DetailSlotFrame("wrist"))
+            local slotF = T.DetailSlotFrame("wrist")
+            local p, rel = slotF.enchBadge:GetPoint(1)
+            eq("  the mark sits on a badge in the slot's corner", p, "TOPRIGHT")
+            check("    of the slot itself", rel == slotF)
+            local _, mrel = slotF.enchMark:GetPoint(1)
+            check("    centred on that badge", mrel == slotF.enchBadge)
+            check("  the badge shows with the mark", slotF.enchBadge:IsShown())
+            check("    and is dark, to read over any icon", (slotF.enchBadge._colorTexture or {})[1] == 0
+                  and ((slotF.enchBadge._colorTexture or {})[4] or 0) >= 0.7)
+            check("  an empty slot has no badge", not T.DetailSlotFrame("feet").enchBadge:IsShown())
         end
         -- The gold mark's meaning, on hover: the item's own tooltip has no
         -- line for an enchant it lacks.
@@ -3047,21 +3031,15 @@ do
         eq("  lowered in Options, it is", (mark("chest")), "-")
         AltStableConfig.auditMinLevel = heldAudit
         AltStableDB.messy.level = FLOOR
-        -- An off-hand the client hasn't read yet: no mark, and queued for the
-        -- item-cache event as the Audit tab queues it, so the Character tab
-        -- gets its mark when the item arrives (Codex on #699).
-        AltStable.PendingAuditItems = nil
+        -- Forever's two (#534): a bare necklace, and a bare off-hand whatever
+        -- it is, unread by the client included, are marked.
+        AltStableDB.messy.gearid_neck, AltStableDB.messy.gearmod_neck = 10, "0:0:0:0:0"
         AltStableDB.messy.gearid_offhand, AltStableDB.messy.gearmod_offhand = 999998, "0:0:0:0:0"
         T.Refresh()
-        eq("an off-hand not read yet is not marked", (mark("offhand")), nil)
-        check("  but queued from the Character tab",
-              AltStable.PendingAuditItems and AltStable.PendingAuditItems[999998] == true)
-        WoW.items[999998] = { name = "Late Shield", equipLoc = "INVTYPE_SHIELD", icon = 1 }
-        T.Refresh()   -- what GET_ITEM_INFO_RECEIVED's RefreshSheet does (Core, test_comm)
-        eq("  read, it is", (mark("offhand")), "-")
-        WoW.items[999998] = nil
+        eq("a bare necklace is marked -", (mark("neck")), "-")
+        eq("  and a bare off-hand the client hasn't read", (mark("offhand")), "-")
+        AltStableDB.messy.gearid_neck, AltStableDB.messy.gearmod_neck = nil, nil
         AltStableDB.messy.gearid_offhand, AltStableDB.messy.gearmod_offhand = nil, nil
-        AltStable.PendingAuditItems = nil
         -- With the item's own tooltip, "No enchant" comes through the shared
         -- hover's post-call, so the client's rebuild keeps it (Codex on #699).
         do
@@ -3089,7 +3067,7 @@ do
             T.Refresh()
         end
         AltStableDB.messy.level = FLOOR
-        AltStableDB.messy.gearid_neck, AltStableDB.messy.gearmod_neck = nil, nil
+        AltStableDB.messy.gearid_shoulder, AltStableDB.messy.gearmod_shoulder = nil, nil
         T.Refresh()
         -- An id with no words is "enchanted" here as in the audit: one
         -- record, one answer.

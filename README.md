@@ -528,7 +528,7 @@ the larger window.
 
 A worn-down slot's border on the paper doll turns orange below 50 % durability and red below 25 %.
 A green **+** in a slot's corner means it's enchanted; hover it to see the enchant. A gold **-** marks
-a slot that takes an enchant and has none. Gold marks start at the level cap; to see them on
+a slot that takes an enchant and has none, Forever's necklace and off-hand enchants included. Gold marks start at the level cap; to see them on
 levelling characters, lower **Enchants** in Options.
 
 ![A camp in the Armory: four characters around a campfire at Karazhan under a full moon, from portraits made by AltStable Companion, with the camp list beside it and the sidebar collapsed](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/roster.jpg)

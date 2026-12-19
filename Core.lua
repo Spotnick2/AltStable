@@ -5066,20 +5066,8 @@ frame:SetScript("OnEvent", function(self, event, ...)
         local itemID, success = ...
         if not success then return end
 
-        -- Item lookups the Roster audit could not resolve - an id the client has
-        -- never seen, which is what a peer syncs from a character whose gear we
-        -- have never met. Checked BEFORE the gear-slot queue below, which is
-        -- local-equipment-only and is nil entirely when nothing local is pending
-        -- -- the early return on it used to drop these events on the floor, so a
-        -- slot the audit could not read stayed unread until something else
-        -- repainted the tab.
-        -- RefreshSheet is enough: the Roster plugin hooks it and already
-        -- coalesces bursts into one deferred repaint.
-        local pendingAudit = AltStable.PendingAuditItems
-        if pendingAudit and itemID and pendingAudit[itemID] then
-            pendingAudit[itemID] = nil
-            if AltStable.RefreshSheet then AltStable.RefreshSheet() end
-        end
+        -- (The Roster audit's PendingAuditItems queue went with its off-hand
+        -- lookup, #534: every off-hand takes an enchant on Forever.)
 
         if not AltStable.PendingGearSlots then return end
 

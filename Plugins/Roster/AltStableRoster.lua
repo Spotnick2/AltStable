@@ -1786,18 +1786,22 @@ end
 -- them would report a finding on nearly every character for something most
 -- players never intend to do. A false finding is the failure mode here.
 --
--- Shoulders, rings, neck and trinkets genuinely take none.
+-- Forever adds two (#534, its recipe list, 2026-12-19): Enchant Necklace (5
+-- recipes, skill 210) and Enchant Off-Hand (3, skill 300, "Requires Armor":
+-- the held-in-off-hand frills that used to take none). Shoulders, rings and
+-- trinkets take none.
 --
 -- If a finding appears on a slot you did not expect, THIS TABLE is the single
 -- thing to correct.
 local ENCHANTABLE_SLOTS = {
+    neck     = true,   -- Forever's Enchant Necklace
     chest    = true,
     back     = true,
     wrist    = true,
     hands    = true,
     feet     = true,
     mainhand = true,
-    offhand  = true,   -- weapons and shields, but not frills; see EnchantableHere
+    offhand  = true,   -- weapons, shields, and Forever's frills (Enchant Off-Hand)
 }
 
 -- Below this, a bare slot is not a finding.
@@ -1876,44 +1880,16 @@ local function EnchantLabel(char, slotKey)
     return nil
 end
 
--- Whether THIS character's slot can take one.
+-- Whether THIS character's slot can take one: an occupied slot in the table.
 --
--- Offhand is the awkward case, and the discriminator is EXCLUSION rather than
--- a whitelist: a shield takes an enchant and so does an off-hand WEAPON, while
--- a held-in-off-hand frill takes none. Whitelisting shields dropped every
--- dual-wielder's off-hand silently - one of the most commonly forgotten
--- enchants there is, so it dropped the highest-value case this exists for.
---
--- Compared against the equip-location TOKEN, which is locale-independent. The
--- item subtype is the localised display string - "Shields" on enUS, "Schilde"
--- on deDE - so a comparison against it would never fire outside English.
---
--- The token is RESOLVED from the item id rather than stored, so it answers for
--- a peer-synced character exactly as it does for a local one. "Cannot tell" is
--- reserved for an id the client genuinely has no data for, which is a wait
--- rather than a verdict: AuditCharacter queues it for GET_ITEM_INFO_RECEIVED.
+-- The off-hand used to be resolved from the item (a held-in-off-hand frill
+-- took none), with "cannot tell" for an item the client hadn't read. Forever
+-- added Enchant Off-Hand (#534; "Requires Armor": the frills), so every
+-- off-hand item takes one now - weapon, shield or frill - and the slot needs
+-- no lookup.
 local function EnchantableHere(char, slotKey)
     if not ENCHANTABLE_SLOTS[slotKey] then return false end
-    if slotKey ~= "offhand" then return true end
-
-    -- Resolved from the item ID, which IS synced, rather than from a stored
-    -- token that is not.
-    --
-    -- A stored gearloc_ field meant every peer-synced character reported
-    -- "cannot tell" for its off-hand for ever - the same always-on remote
-    -- noise that moving off gearlink_ was supposed to end. And it was stored
-    -- for all seventeen slots when one is read, which is seventeen keys per
-    -- character plus two sync-boundary special cases, for a fact already on
-    -- the wire.
-    --
-    -- GetItemInfoInstant needs no item cache and takes a bare id, so this
-    -- works for local and remote characters alike.
-    local id = tonumber(char["gearid_offhand"]) or 0
-    if id <= 0 then return false end
-    if not GetItemInfoInstant then return nil end               -- cannot tell
-    local ok, _, _, _, loc = pcall(GetItemInfoInstant, id)
-    if not ok or type(loc) ~= "string" or loc == "" then return nil end
-    return loc ~= "INVTYPE_HOLDABLE"
+    return (tonumber(char["gearid_" .. slotKey]) or 0) > 0
 end
 
 -- The findings, worst first. Returns a list of { slot, label, issue, rank }
@@ -1953,28 +1929,7 @@ local function AuditCharacter(char)
         if present then
             out[#out + 1] = { slot = slot.key, label = slot.label, issue = present, rank = 4 }
         elseif id > 0 then
-            local can = EnchantableHere(char, slot.key)
-            if can == nil then
-                -- Cannot tell whether it takes one. Reported, not dropped: an
-                -- occupied slot silently vanishing from the audit is the same
-                -- thing as calling it clean.
-                out[#out + 1] = { slot = slot.key, label = slot.label,
-                                  issue = "cannot tell - no item data", rank = 3 }
-                -- And QUEUED, so the row is temporary rather than permanent.
-                -- GetItemInfoInstant needs no cache for an item the client
-                -- knows, but an id it has never seen - which a peer can sync
-                -- from a character whose gear we have never met - resolves only
-                -- after the server answers, and that arrives as
-                -- GET_ITEM_INFO_RECEIVED. Core's handler repaints the sheet when
-                -- an id in this queue lands.
-                --
-                -- Core has read this queue since the gem audit and nothing has
-                -- filled it since the gems went, which made that branch dead
-                -- code - and, less obviously, made "cannot tell" a permanent
-                -- verdict for exactly the remote characters this tab is for.
-                AltStable.PendingAuditItems = AltStable.PendingAuditItems or {}
-                AltStable.PendingAuditItems[tonumber(char["gearid_" .. slot.key])] = true
-            elseif can then
+            if EnchantableHere(char, slot.key) then
                 local ench = EnchantFromMod(char["gearmod_" .. slot.key])
                 if ench == nil then
                     out[#out + 1] = { slot = slot.key, label = slot.label,
@@ -2069,8 +2024,15 @@ local function BuildSlot(parent)
     -- Which enchant is the tooltip's to say (the game's own line), as Parse
     -- Partout's Armory drawer does. It replaced the words beside each slot
     -- (#94), which ran over the figure.
+    -- On a dark badge of its own: a bare "+" over the icon's art and the
+    -- quality border was too thin to see (owner's screenshot, 2026-12-19).
+    b.enchBadge = b:CreateTexture(nil, "OVERLAY", nil, 1)
+    b.enchBadge:SetSize(14, 14)
+    b.enchBadge:SetPoint("TOPRIGHT", b, "TOPRIGHT", 0, 0)
+    b.enchBadge:SetColorTexture(0, 0, 0, 0.8)
+    b.enchBadge:Hide()
     b.enchMark = b:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
-    b.enchMark:SetPoint("TOPRIGHT", b, "TOPRIGHT", 2, 3)
+    b.enchMark:SetPoint("CENTER", b.enchBadge, "CENTER", 0, 0)
     b.enchMark:Hide()
 
     b:SetScript("OnEnter", function(self)
@@ -2372,21 +2334,10 @@ local function RenderDetailSlots(char, figureCx, topY, figureHalf, bottomY, size
         b.itemName = char["gearname_" .. slot.key]
 
         -- The mark in the corner (#534): what the Audit tab says of the slot.
-        -- An item the client can't read yet ("cannot tell") gets none.
         b.enchWords = id > 0 and EnchantLabel(char, slot.key) or nil
-        b.enchMissing = false
-        if id > 0 and not b.enchWords and auditing then
-            local can = EnchantableHere(char, slot.key)
-            if can == nil then
-                -- An off-hand the client hasn't read yet: queued as the Audit
-                -- tab queues it, so its GET_ITEM_INFO_RECEIVED repaints this
-                -- tab too (Core; Codex on #699).
-                AltStable.PendingAuditItems = AltStable.PendingAuditItems or {}
-                AltStable.PendingAuditItems[id] = true
-            elseif can then
-                b.enchMissing = EnchantFromMod(char["gearmod_" .. slot.key]) == nil
-            end
-        end
+        b.enchMissing = id > 0 and not b.enchWords and auditing
+            and EnchantableHere(char, slot.key)
+            and EnchantFromMod(char["gearmod_" .. slot.key]) == nil or false
         if b.enchWords then
             b.enchMark:SetText("+")
             b.enchMark:SetTextColor(0.1, 1, 0.1)
@@ -2399,6 +2350,7 @@ local function RenderDetailSlots(char, figureCx, topY, figureHalf, bottomY, size
             b.enchMark:SetText("")
             b.enchMark:Hide()
         end
+        b.enchBadge:SetShown(b.enchMark:IsShown())
 
         b:ClearAllPoints()
         b:SetSize(size, size)
@@ -2620,16 +2572,18 @@ local function RenderDetail(char)
     detail.columnRight = x + COLUMN_W
     local y = figureTop
 
-    -- Its backing, from the figure box's top to the panel's foot, a little
-    -- wider than the rows (they start at x + 6).
+    -- Its backing, from the figure box's top to the panel's foot, with a
+    -- margin round the text: the headings start at x and touched its edge
+    -- (owner's screenshot, 2026-12-19).
+    local COL_PAD = 8
     local colTop, colBottom = figureTop + 2, -detail:GetHeight() + 4
     local colH = math.max(1, colTop - colBottom)
     detail.colEdge:ClearAllPoints()
-    detail.colEdge:SetPoint("TOPLEFT", detail, "TOPLEFT", x - 1, colTop + 1)
-    detail.colEdge:SetSize(COLUMN_W + 8, colH + 2)
+    detail.colEdge:SetPoint("TOPLEFT", detail, "TOPLEFT", x - COL_PAD - 1, colTop + 1)
+    detail.colEdge:SetSize(COLUMN_W + 2 * COL_PAD + 2, colH + 2)
     detail.col:ClearAllPoints()
-    detail.col:SetPoint("TOPLEFT", detail, "TOPLEFT", x, colTop)
-    detail.col:SetSize(COLUMN_W + 6, colH)
+    detail.col:SetPoint("TOPLEFT", detail, "TOPLEFT", x - COL_PAD, colTop)
+    detail.col:SetSize(COLUMN_W + 2 * COL_PAD, colH)
 
     for i, b in ipairs(detail.tabs) do
         b:ClearAllPoints()
@@ -2697,7 +2651,7 @@ local function RenderDetail(char)
             row.value:SetPoint("TOPLEFT", detail, "TOPLEFT", x + 6 + AUDIT_LABEL_W, y)
             row.value:SetPoint("TOPRIGHT", detail, "TOPLEFT", x + COLUMN_W, y)
             row.value:SetText(f.issue)
-            -- Amber for a finding, grey for "cannot tell", green for an enchant
+            -- Amber for a finding, grey for "cannot read the item", green for an enchant
             -- that is there. Not red: a missing enchant is a thing to do, not a
             -- fault.
             if f.rank == 1 then row.value:SetTextColor(1, 0.82, 0)
