@@ -192,6 +192,7 @@ do
     -- lines never wrapping into the next row.
     local surface = Window().surface
     check("(the glass skin is on)", AltStable.SkinIsGlass())
+    check("its title on a dark patch (#702)", S.titleFS and S.titleFS._scrim and S.titleFS._scrim.mid:IsShown())
     check("the list sits on a reading surface", surface ~= nil)
     eq("  opaque", surface and surface._colorTexture and surface._colorTexture[4], 1)
     eq("  the sheet's own", surface and surface._colorTexture and surface._colorTexture[1],
@@ -1267,6 +1268,30 @@ do
        .. fb.type.label:GetText() .. "|" .. fb.char.label:GetText() .. "|" .. fb.sort.label:GetText(),
        "Quality: Any|Slot: Any|Type: Any|All characters|Sort: Total")
     check("  Clear greyed", not fb.clear:IsEnabled())
+    check("  none the game's red button (#702)", fb.quality.Left == nil and fb.clear.Left == nil and fb.quality.edges ~= nil)
+
+    -- The bar beside the results: how much there is, and the same offset as
+    -- the wheel's (#702).
+    do
+        local f, bar = Window(), Window().scrollBar
+        local heldRows, heldOffset = S.rows, S.offset
+        local one = { id = 101, total = 1, holders = {} }
+        S.rows = {}
+        for i = 1, #f.rows + 4 do S.rows[i] = one end
+        S.offset = 0
+        f:GetScript("OnMouseWheel")(f, -1)
+        check("more results than rows: a bar", bar:IsShown())
+        eq("  as long as what is out of view", select(2, bar:GetMinMaxValues()), 4)
+        eq("  it follows the wheel", bar:GetValue(), 1)
+        bar:SetValue(3)
+        eq("  dragged, it scrolls the list", S.offset, 3)
+        eq("    and the rows with it", f.rows[1].index, 4)
+        S.rows = { one }
+        f:GetScript("OnMouseWheel")(f, 0)
+        check("  they all fit: no bar", not bar:IsShown())
+        S.rows, S.offset = heldRows, heldOffset
+        f:GetScript("OnMouseWheel")(f, 0)
+    end
 
     -- Quality, with no text.
     S.OpenFilterMenu("quality")
@@ -1456,6 +1481,39 @@ do
     local row = Window().rows[1]
     row:GetScript("OnEnter")(row)
     check("hovering a row shows who holds it", GameTooltip:IsOwned(row))
+    -- The list scrolls under a resting mouse: no OnEnter comes, and the
+    -- tooltip kept the old item's name (#702).
+    do
+        local heldRows, heldOffset = S.rows, S.offset
+        local long = {}
+        for i = 1, #Window().rows + 1 do
+            local e = {}
+            for k, v in pairs(heldRows[1]) do e[k] = v end
+            e.id = 900000 + i
+            long[i] = e
+            S.names[e.id] = "Made Cloth " .. i
+        end
+        local said
+        local setText = GameTooltip.SetText
+        GameTooltip.SetText = function(self, t, ...) said = t; return setText(self, t, ...) end
+        -- Painted by the wheel, as a player scrolls it.
+        local wheel = Window():GetScript("OnMouseWheel")
+        S.rows, S.offset = long, 0
+        wheel(Window(), 0)
+        eq("  another item in the row: its name now", said, "Made Cloth 1")
+        wheel(Window(), -1)
+        eq("  scrolled: the next one's", said, "Made Cloth 2")
+        check("    still the row's tooltip", GameTooltip:IsOwned(row))
+        said = nil
+        S.rows = {}
+        wheel(Window(), 0)
+        check("  no item left in the row: no tooltip", not GameTooltip:IsOwned(row) and said == nil)
+        S.rows, S.offset = heldRows, heldOffset
+        wheel(Window(), 0)
+        check("  a row not hovered raises none", not GameTooltip:IsOwned(row) and said == nil)
+        GameTooltip.SetText = setText
+        row:GetScript("OnEnter")(row)
+    end
     row:GetScript("OnLeave")(row)
     box:GetScript("OnEscapePressed")(box)
     check("Escape in the box closes the search", not Window():IsShown())

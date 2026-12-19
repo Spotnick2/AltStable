@@ -162,6 +162,35 @@ local function SuiteBody(tint)
              wash = skin.wash / AltStable.SKINS.clear.wash }
 end
 
+-- Our options, from the Settings button on Glass UI's page. That page is in
+-- Blizzard's Settings window (HIGH) and its Reload button is on DIALOG, so the
+-- sheet (MEDIUM) opened under both (#702). Settings closes first; closing it
+-- hides that button too.
+--
+-- `true`: not back to the Game Menu, whose reopening from our click the client
+-- blocks (measured: PORTING-TBC-TO-FOREVER.md, "Closing the Settings window").
+-- With unapplied settings Close() would raise Blizzard's discard prompt, a
+-- StaticPopup, from our click: asked for beforehand, and nothing opens.
+function AltStable.OpenConfigFromSuite()
+    local panel = rawget(_G, "SettingsPanel")
+    if panel and panel:IsShown() then
+        local why
+        if InCombatLockdown() then
+            why = "close Game Options first: it can't be closed for you in combat."
+        elseif panel:HasUnappliedSettings() then
+            why = "Game Options has changes you haven't applied. Apply or undo them, then try again."
+        else
+            panel:Close(true)
+            if panel:IsShown() then why = "close Game Options first." end
+        end
+        if why then
+            if AltStable.Print then AltStable.Print(why) end
+            return
+        end
+    end
+    AltStable.OpenConfig()
+end
+
 function AltStable.SuiteStart()
     if suiteStarted then return end
     suiteStarted = true
@@ -169,7 +198,7 @@ function AltStable.SuiteStart()
     if not suite then return end
 
     local state = { api = 1, live = false, minor = AltStable.GlassMinor and AltStable.GlassMinor(),
-                    options = AltStable.OpenConfig }
+                    options = AltStable.OpenConfigFromSuite }
     local ok, answer = pcall(suite.Theme, SUITE_ADDON)
     if ok and type(answer) == "table" and type(answer.preset) == "string" then
         local built, why = false, "build-failed"
@@ -710,6 +739,26 @@ function AltStable.SkinButtonIdle(btn)
     AltStable.SkinButtonFill(btn, unpack(AltStable.C.BG_BTN_IDLE))
 end
 
+-- The addon's slim scrollbar, over a list that has more to show: a Slider with
+-- a faint track and a light thumb. The caller places it, sets its range and
+-- shows it only when there is something to scroll.
+function AltStable.MakeScrollBar(parent, width)
+    local bar = CreateFrame("Slider", nil, parent)
+    width = width or 10
+    bar:SetWidth(width)
+    bar:SetOrientation("VERTICAL")
+    bar:SetValueStep(1)
+    local track = bar:CreateTexture(nil, "BACKGROUND")
+    track:SetAllPoints()
+    track:SetColorTexture(1, 1, 1, 0.05)
+    local thumb = bar:CreateTexture(nil, "OVERLAY")
+    thumb:SetColorTexture(1, 1, 1, 0.28)
+    thumb:SetSize(width, 32)
+    bar:SetThumbTexture(thumb)
+    bar:Hide()
+    return bar
+end
+
 -- An INACTIVE navigation label.
 --
 -- TEXT_DIM is 0.50, chosen against a near-black panel. On glass, with the world
@@ -800,12 +849,11 @@ end
 -- skin, and the rows are overlays on it rather than twenty-one opaque bands
 -- each repainting the whole width in a colour from another palette.
 --
--- AND NO TEXT SHADOWS ON THE TABLE, which is the other half of the same
--- decision. Shadows exist here because text over a translucent surface is read
--- against whatever is moving behind it; over an opaque one they are invisible
--- and cost a second draw on every cell of a twenty-one row grid. Lower the
--- alpha above and the shadows have to come with it - see AltStable.SkinText,
--- which the popups and toasts use for exactly that reason.
+-- AND NO SHADOWS OF OURS ON THE TABLE. The cells' font (GameFontHighlightSmall)
+-- already carries the client's own 1-pixel shadow. A heavier one (SkinText, for
+-- the popups and toasts) doesn't keep small text readable against a scene that
+-- moves behind it: the surface does. A low Backing costs that, and its hint in
+-- Options says so (#702).
 --
 -- The lifts are white at low alpha, which is not the same arithmetic as the
 -- absolute greys they replace: a white overlay at `s` over a surface at `C`
@@ -835,7 +883,7 @@ end
 -- appearance group sent by an older build would stamp it back.
 --
 -- The floor is 50%: below that the rows' small text is read against the world
--- more than against the surface, and the cells carry no shadows (see above).
+-- more than against the surface, and a shadow doesn't make up for it (above).
 -- Flat is untouched, as everywhere in this file.
 AltStable.BACKING = { default = 0.95, min = 0.5, max = 1.0, step = 0.05 }
 
@@ -1310,4 +1358,40 @@ function AltStable.SkinText(fs)
     if not fs or not fs.SetShadowOffset then return end
     fs:SetShadowOffset(1, -1)
     fs:SetShadowColor(0, 0, 0, 0.9)
+end
+
+-- A soft dark patch under a title's words: a bright scene or the glass's own
+-- glare runs straight through the title band, and a shadow alone left the words
+-- hard to read (#702). Only as wide as the words, fading out at both ends, so
+-- the rest of the band stays the light glass it is. `fs` has its LEFT edge where
+-- its words start. Called again whenever the words change.
+--   height  the patch's, centred on the words
+--   layer   the texture's { layer, sublevel } on `parent`
+--   clip    called once with each texture, to mask it to the window's corners
+local SCRIM = { alpha = 0.5, fadeL = 10, fadeR = 28 }
+AltStable.SCRIM = SCRIM
+function AltStable.SkinTextScrim(fs, parent, height, layer, clip)
+    if not AltStable.SkinIsGlass() then return end
+    local s = fs._scrim
+    if not s then
+        s = {}
+        for i, key in ipairs({ "left", "mid", "right" }) do
+            local t = parent:CreateTexture(nil, layer[1], nil, layer[2])
+            t:SetHeight(height)
+            t:SetColorTexture(1, 1, 1, 1)   -- the canvas the gradient multiplies
+            local from, to = i == 1 and 0 or SCRIM.alpha, i == 3 and 0 or SCRIM.alpha
+            t:SetGradient("HORIZONTAL", CreateColor(0, 0, 0, from), CreateColor(0, 0, 0, to))
+            if clip then clip(t) end
+            s[key] = t
+        end
+        s.left:SetWidth(SCRIM.fadeL)
+        s.right:SetWidth(SCRIM.fadeR)
+        s.mid:SetPoint("LEFT", fs, "LEFT", 0, 0)
+        s.left:SetPoint("RIGHT", s.mid, "LEFT", 0, 0)
+        s.right:SetPoint("LEFT", s.mid, "RIGHT", 0, 0)
+        fs._scrim = s
+    end
+    local w = (fs:GetText() or "") ~= "" and tonumber(fs:GetStringWidth()) or 0
+    s.mid:SetWidth(math.max(1, w))
+    for _, t in pairs(s) do t:SetShown(w > 0) end
 end

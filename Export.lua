@@ -319,10 +319,8 @@ local function CreateExportFrame()
     end)
     exportFrame.editBox = editBox
 
-    local again = CreateFrame("Button",nil,exportFrame,"UIPanelButtonTemplate")
-    again:SetSize(140,24)
+    local again = AltStable.MakeButton(exportFrame, 140, 24, "Select again")
     again:SetPoint("BOTTOM",0,20)
-    again:SetText("Select again")
     again:SetScript("OnClick",function()
         editBox:SetFocus()
         editBox:HighlightText()

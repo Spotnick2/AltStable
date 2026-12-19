@@ -307,6 +307,15 @@ end
 local AltStableCameraPresentation = {}
 AltStable.AltStableCameraPresentation = AltStableCameraPresentation
 
+-- The window's strata (#658): Blizzard's own windows' (wow-ui-source, forever,
+-- Mainline: the merchant, profession, bag and auction house windows are MEDIUM
+-- and toplevel). Among them, whichever is clicked comes to the front. It was
+-- DIALOG, above all of them whatever was clicked, and a player with a
+-- profession window, a vendor and bags open kept moving it out of the way.
+-- The character window (HIGH) stays above it, as above the merchant. Its own
+-- popups, menus and windows keep their higher strata, so they open over it.
+AltStable.WINDOW_STRATA = "MEDIUM"
+
 -- In a block: SheetUI.lua's main chunk is close to Lua 5.1's 200-local limit.
 do
     local function CameraDebug(msg)
@@ -337,6 +346,10 @@ do
             -- at the lift. While lifted it sets its scale in lifted terms
             -- (AltStable.RestingScale, #593), which this expects (#595).
             keepLiftedScale = true,
+            -- Lifted, the sheet keeps its own strata. The library's default is
+            -- DIALOG, the item search's: both toplevel, so a click on the sheet
+            -- raised it over the results still open behind it (#702).
+            anchorStrata = AltStable.WINDOW_STRATA,
             -- The library has already restored everything: the camera, the UI.
             -- Close the sheet too, whatever the reason - Escape or Alt+Z
             -- ("ui-shown") so one Escape does the whole thing, and combat,
@@ -457,7 +470,7 @@ do
 
     -- `strata`: where it goes, FULLSCREEN_DIALOG unless said. The menus and
     -- prompts are there; a window they open over (the item search, #503) asks
-    -- for DIALOG, the sheet's, or its menus come up under it.
+    -- for DIALOG, between the sheet and them, or its menus come up under it.
     function AltStable.LiftAboveHiddenUI(frame, state, strata)
         if not (frame and Showcase) then return end
         if state then Showcase:Lift(frame, strata or "FULLSCREEN_DIALOG") else Showcase:Drop(frame) end
@@ -2638,14 +2651,6 @@ end
 -- SizeFor as everything else does, and the tab's own floor still applies after.
 AltStable.PLUGIN_WINDOW_H = 660
 
--- The window's strata (#658): Blizzard's own windows' (wow-ui-source, forever,
--- Mainline: the merchant, profession, bag and auction house windows are MEDIUM
--- and toplevel). Among them, whichever is clicked comes to the front. It was
--- DIALOG, above all of them whatever was clicked, and a player with a
--- profession window, a vendor and bags open kept moving it out of the way.
--- The character window (HIGH) stays above it, as above the merchant. Its own
--- popups, menus and windows keep their higher strata, so they open over it.
-AltStable.WINDOW_STRATA = "MEDIUM"
 -- `windowH`, when given, is the tab's own height instead of the shared one: the
 -- Armory's compact cards ask for as tall as their rows (#657).
 function AltStable.RequestPluginSize(panelW, windowH)
@@ -3130,16 +3135,23 @@ function AltStable.BuildBackingOption(page, P, Y)
     if slider.High then slider.High:SetText(("%d%%"):format(B.max * 100 + 0.5)) end
 
     local function Pct(v) return ("Backing opacity: %d%%"):format(v * 100 + 0.5) end
+    -- The value beside it, always: it was on hover alone.
+    local value = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    value:SetPoint("LEFT", slider, "RIGHT", 10, 0)
+    value:SetWidth(42); value:SetJustifyH("LEFT")
+    local function ShowValue() value:SetText(("%d%%"):format(AltStable.BackingOpacity() * 100 + 0.5)) end
     local updating = false
     local function Show(self)
         updating = true
         self:SetValue(AltStable.BackingOpacity())
         updating = false
+        ShowValue()
     end
     slider:SetScript("OnShow", Show)
-    slider:SetScript("OnValueChanged", function(self, value)
+    slider:SetScript("OnValueChanged", function(self, to)
         if updating then return end
-        local v = AltStable.SetBackingOpacity(value)
+        local v = AltStable.SetBackingOpacity(to)
+        ShowValue()
         if GameTooltip:IsOwned(self) then GameTooltip:SetText(Pct(v), 1, 1, 1) end
     end)
     slider:SetScript("OnEnter", function(self)
@@ -3154,7 +3166,7 @@ function AltStable.BuildBackingOption(page, P, Y)
 
     local reset = CreateFrame("Button", nil, page, "BackdropTemplate")
     reset:SetSize(58, 20)
-    reset:SetPoint("LEFT", slider, "RIGHT", 16, 0)
+    reset:SetPoint("LEFT", value, "RIGHT", 6, 0)
     AltStable.ApplyBackdrop(reset, 0.12, 0.12, 0.12, 1)
     local resetLbl = reset:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     resetLbl:SetAllPoints(); resetLbl:SetJustifyH("CENTER"); resetLbl:SetText("Reset")
@@ -3169,16 +3181,18 @@ function AltStable.BuildBackingOption(page, P, Y)
     hint:SetJustifyH("LEFT"); hint:SetWordWrap(true)
     hint:SetTextColor(unpack(AltStable.C.TEXT_HELP))
     if AltStable.SkinIsGlass() then
-        hint:SetText("How much of the scene shows through the tables.")
+        hint:SetText("How much of the scene shows through the tables. The lower it is, the harder "
+            .. "small text is to read over bright scenery.")
     else
         hint:SetText("For the glass skins: the flat skin has nothing to see through.")
         slider:Disable()
         slider:SetAlpha(0.5)
         reset:Disable()
         reset:SetAlpha(0.5)
+        value:SetAlpha(0.5)
     end
 
-    AltStable._test.OptBacking = { slider = slider, reset = reset, hint = hint }
+    AltStable._test.OptBacking = { slider = slider, reset = reset, hint = hint, value = value }
     return Y - 48
 end
 
@@ -4467,6 +4481,11 @@ local function CreateFrameIfNeeded()
                 for _, s in ipairs(SECTIONS) do if s.id == shown.parent then shown = s end end
             end
             sectionText:SetText(shown and shown.label or "")
+            -- Both words' own dark patch, inside the window's rounded corners.
+            local function Clip(t) AltStable.SkinClipTexture(titleBar, t, frame) end
+            for _, fs in ipairs({ titleText, sectionText }) do
+                AltStable.SkinTextScrim(fs, titleBar, TITLE_H, { "BORDER", 0 }, Clip)
+            end
         end
         function AltStable.GetTitleBarRequiredWidth()
             local left = Full() and SIDEBAR_WIDTH or (TITLE_PAD + TextWidth(titleText) + TITLE_PAD)
@@ -5384,10 +5403,8 @@ local function CreateFrameIfNeeded()
     -- click.
     Y = Y - 24
 
-    local optSkinReloadBtn = CreateFrame("Button", nil, optionsFrame, "UIPanelButtonTemplate")
-    optSkinReloadBtn:SetSize(80, 20)
+    local optSkinReloadBtn = AltStable.MakeButton(optionsFrame, 80, 20, "Reload")
     optSkinReloadBtn:SetPoint("TOPRIGHT", optionsFrame, "TOPRIGHT", -P, Y)
-    optSkinReloadBtn:SetText("Reload")
 
     local optSkinReload = optionsFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     -- LEFT/RIGHT, not TOPLEFT/RIGHT: two corners at one y give a font string
@@ -6990,10 +7007,8 @@ local function CreateFrameIfNeeded()
                 if AltStable.WhatsNew then AltStable.WhatsNew.SetEnabled(checked) end
             end)
         OptDesc(news, "A window with the release notes, once, the first time you log in after updating.")
-        local open = CreateFrame("Button", nil, optionsFrame, "UIPanelButtonTemplate")
-        open:SetSize(120, 22)
+        local open = AltStable.MakeButton(optionsFrame, 120, 22, "What's new")
         open:SetPoint("TOPRIGHT", -P, Y + 4)
-        open:SetText("What's new")
         open:SetScript("OnClick", function() if AltStable.WhatsNew then AltStable.WhatsNew.Open() end end)
         AltStable._test.OptWhatsNew, AltStable._test.OptWhatsNewOpen = news, open
     end
@@ -8557,6 +8572,8 @@ local function BuildReloadPrompt()
     reload:RegisterForClicks("AnyUp", "AnyDown")
     f.reload = reload
 
+    -- The game's button too, not ours (AltStable.MakeButton): the secure one
+    -- beside it has to stay the game's, and they are a pair.
     local later = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
     later:SetSize(110, 22)
     later:SetPoint("BOTTOMLEFT", f, "BOTTOM", 6, 14)

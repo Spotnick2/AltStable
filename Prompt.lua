@@ -155,8 +155,7 @@ local function Build(kind, count, withCopy)
     local w = math.min(110, (WIDTH - 2 * PAD - (count - 1) * GAP) / count)
     local x = -(count * w + (count - 1) * GAP) / 2
     for i = 1, count do
-        local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-        b:SetSize(w, BUTTON_H)
+        local b = AltStable.MakeButton(f, w, BUTTON_H)
         b:SetPoint("BOTTOMLEFT", f, "BOTTOM", x + (i - 1) * (w + GAP), 14)
         b:SetScript("OnClick", function() f._choice = i; f:Hide() end)
         f.buttons[i] = b

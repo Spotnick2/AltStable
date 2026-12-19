@@ -757,6 +757,80 @@ check("the card's quest list for the character playing", lines ~= nil and #lines
 local hasDone = false
 for _, line in ipairs(lines or {}) do if line.text:find("^Done") then hasDone = true end end
 check("  with a Done section (1361, 1362, 1365 ... are done)", hasDone)
+-- The list drawn: whole lines under a pinned section (#702).
+do
+    local card = L.Card()
+    local real = L.ListLines
+    local made = {}
+    local function add(t, head) made[#made + 1] = { text = t, r = 1, g = 1, b = 1, head = head } end
+    add("Still to do (6)", true); for i = 1, 6 do add("Open " .. i) end
+    add("Done (4)", true);        for i = 1, 4 do add("Done " .. i) end
+    L.ListLines = function() return made end
+    local height = 98   -- six lines and a piece of one: the heading and five
+    card.list.GetHeight = function() return height end
+    local function drawn()
+        local t = {}
+        for _, fs in ipairs(card.lines) do if fs:IsShown() then t[#t + 1] = fs:GetText() end end
+        return card.head:GetText() .. ": " .. table.concat(t, ", ")
+    end
+    local wheel = card.list:GetScript("OnMouseWheel")
+
+    card.view:GetScript("OnClick")(card.view)
+    eq("the list opens at its top, its section pinned", drawn(),
+       "Still to do (6): Open 1, Open 2, Open 3, Open 4, Open 5")
+    check("  under the character's name, not at a fixed height", select(2, card.list:GetPoint(1)) == card.sub)
+    check("  the bar says there is more", card.listBar:IsShown())
+    local _, top = card.listBar:GetMinMaxValues()
+    eq("    by as many steps as reach the last line", top, 6)
+    wheel(card.list, 1)
+    eq("the wheel up at the top stays there", L.listScroll, 0)
+    wheel(card.list, -1)
+    eq("a notch is three lines, the section still named", drawn(),
+       "Still to do (6): Open 4, Open 5, Open 6, Done (4), Done 1")
+    eq("  and the bar follows", card.listBar:GetValue(), 3)
+    for _ = 1, 5 do wheel(card.list, -1) end
+    eq("the end: the last line whole, its own section pinned once", drawn(),
+       "Done (4): Done 1, Done 2, Done 3, Done 4")
+    eq("  and no further", L.listScroll, 6)
+    card.listBar:SetValue(1)
+    eq("the bar dragged moves the same index", L.listScroll, 1)
+    eq("  and the lines", drawn(), "Still to do (6): Open 2, Open 3, Open 4, Open 5, Open 6")
+    -- A pinned heading is not a line to scroll past (Codex on #710).
+    local before, still = nil, 0
+    for at = 0, top do
+        card.listBar:SetValue(at)
+        if drawn() == before then still = still + 1 end
+        before = drawn()
+    end
+    eq("  every step moves the list, across a section too", still, 0)
+    local all = made
+    made = {}
+    for i = 1, 6 do made[i] = all[i] end   -- the heading and five: exactly the room
+    L.RenderCard()
+    eq("exactly what fits is all shown", drawn(), "Still to do (6): Open 1, Open 2, Open 3, Open 4, Open 5")
+    check("  with no bar and nothing to scroll", not card.listBar:IsShown() and L.listScroll == 0)
+    made[7] = all[7]
+    L.RenderCard()
+    check("  one more line: a bar", card.listBar:IsShown())
+    eq("    of one step", select(2, card.listBar:GetMinMaxValues()), 1)
+    made = all
+    L.RenderCard()
+    card.listBar:SetValue(top)
+    made = { made[1], made[2], made[3] }
+    L.RenderCard()
+    eq("a shorter list starts over at what it has", drawn(), "Still to do (6): Open 1, Open 2")
+    check("  with no bar", not card.listBar:IsShown())
+    made = { { text = "No quest list", r = 1, g = 1, b = 1 } }
+    L.RenderCard()
+    eq("a list with no section has none pinned", drawn(), ": No quest list")
+
+    L.ListLines, card.list.GetHeight = real, nil
+    card.back:GetScript("OnClick")(card.back)
+    check("Back: the summary", not card.list:IsShown() and card.count:IsShown())
+end
+local heads = {}
+for _, line in ipairs(lines or {}) do if line.head then heads[#heads + 1] = line.text:match("^%a+") end end
+check("each section's line is a heading", #heads > 0 and lines[1].head == true, table.concat(heads, ","))
 check("another account's character has no list", L.ListLines({ guid = OTHER, snap = { stamp = 1, c = {} } }, 405) == nil)
 
 -- The map (#398, the owner: zoom to the zone): a zone shows its own map; an
@@ -1144,6 +1218,7 @@ do
     eq("  the local one: 2 of 16", att and L.AttuneText(att), "Attunement 2/16")
     local lines = L.ListLines(colA, ony) or {}
     eq("its quest list opens with the attunement", lines[1] and lines[1].text, "Attunement (2/16)")
+    check("  as a heading, its steps not", lines[1] and lines[1].head and lines[4] and not lines[4].head)
     check("  the next step marked", lines[4] and lines[4].text:sub(1, 2) == "> ", lines[4] and lines[4].text)
     check("  with the zone it is counted in", lines[2] and lines[2].text:find("Burning Steppes", 1, true) ~= nil,
           lines[2] and lines[2].text)

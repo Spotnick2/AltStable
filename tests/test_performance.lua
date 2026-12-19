@@ -482,6 +482,30 @@ end
 SI.footerRule = "left over"
 SI.Refresh()
 eq("the footer has no rule of Raid Lockouts'", SI.footerRule, nil)
+-- A raid's name clicked: its tooltip says what the next click does (#702).
+do
+    local hit
+    for _, r in ipairs(P._test.Rows()) do
+        if r.hit:IsShown() and r.hit.raidName == "Hyjal Summit" then hit = r.hit end
+    end
+    check("Hyjal's name is on screen", hit ~= nil)
+    if hit then
+        local function tip() return table.concat(WoW.tooltipLines, " | ") end
+        WoW.tooltipLines = {}
+        hit:GetScript("OnEnter")(hit)
+        check("  closed: a click shows its bosses", tip():find("Click to show every boss", 1, true) ~= nil, tip())
+        WoW.tooltipLines = {}
+        hit:GetScript("OnClick")(hit)
+        check("  clicked: now it hides them", tip():find("Click to hide its bosses", 1, true) ~= nil, tip())
+        WoW.tooltipLines = {}
+        hit:GetScript("OnClick")(hit)
+        check("  and back", tip():find("Click to show every boss", 1, true) ~= nil, tip())
+        hit:GetScript("OnLeave")(hit)
+        WoW.tooltipLines = {}
+        P.ToggleRaid("Hyjal Summit"); P.ToggleRaid("Hyjal Summit")
+        eq("  not hovered: no tooltip raised", tip(), "")
+    end
+end
 
 -- A boss score: the pane opens with that boss marked.
 P.ToggleRaid("Hyjal Summit")

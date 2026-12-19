@@ -829,7 +829,7 @@ local function MakeRow(i)
     local row = CreateFrame("Button", nil, frame)
     row:SetHeight(ROW_H)
     row:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, -ROWS_TOP - (i - 1) * ROW_H)
-    row:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -12, -ROWS_TOP - (i - 1) * ROW_H)
+    row:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -24, -ROWS_TOP - (i - 1) * ROW_H)   -- the bar's room
     row.sel = row:CreateTexture(nil, "BACKGROUND")
     row.sel:SetAllPoints()
     row.sel:SetColorTexture(1, 1, 1, 0.08)
@@ -845,7 +845,8 @@ local function MakeRow(i)
     row.name:SetWordWrap(false)
     row.total = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     row.total:SetPoint("TOPRIGHT", row, "TOPRIGHT", -4, -3)
-    row.who = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    -- White, not the small gold: it is what the row is for, and read as dim.
+    row.who = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     row.who:SetPoint("BOTTOMLEFT", row.icon, "BOTTOMRIGHT", 8, 1)
     row.who:SetPoint("RIGHT", row, "RIGHT", -4, 0)
     row.who:SetJustifyH("LEFT")
@@ -874,6 +875,12 @@ function Paint()
     if not frame then return end
     local maxOffset = math.max(0, #S.rows - ROWS)
     S.offset = math.max(0, math.min(S.offset or 0, maxOffset))
+    local bar = frame.scrollBar
+    bar._syncing = true
+    bar:SetMinMaxValues(0, maxOffset)
+    bar:SetValue(S.offset)
+    bar._syncing = false
+    bar:SetShown(maxOffset > 0)
     for i = 1, ROWS do
         local row = frame.rows[i]
         local idx = S.offset + i
@@ -894,6 +901,7 @@ function Paint()
         else
             row:Hide()
         end
+        AltStable.RefreshHover(row, RowTooltip, e)
     end
     SetStatus(S.message or DefaultStatus())
     -- The filter buttons say what they are set to.
@@ -941,6 +949,14 @@ local function BuildWindow()
     title:SetPoint("TOPLEFT", 14, -12)
     title:SetText("Find an item")
     if AltStable.SkinText then AltStable.SkinText(title) end
+    if AltStable.SkinTextScrim then
+        -- Over the glass (its wash is at -4), under the list's surface below it.
+        AltStable.SkinTextScrim(title, frame, 40, { "BACKGROUND", -4 }, function(t)
+            local g = frame._glass
+            if g and g.mask and t.AddMaskTexture then t:AddMaskTexture(g.mask) end
+        end)
+    end
+    S.titleFS = title   -- tests
 
     local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
     close:SetPoint("TOPRIGHT", -4, -4)
@@ -977,9 +993,10 @@ local function BuildWindow()
     -- first: quality, slot, type, character; the second: the level range,
     -- the sort, Clear.
     local function FilterButton(kind, w)
-        local b = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-        b:SetSize(w, 22)
-        b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        local b = AltStable.MakeButton(frame, w, 22, nil, "GameFontHighlightSmall")
+        b.textColor = { 1, 1, 1 }
+        b:Paint()
+        b.label:ClearAllPoints()
         b.label:SetPoint("LEFT", b, "LEFT", 6, 0)
         b.label:SetPoint("RIGHT", b, "RIGHT", -6, 0)
         b.label:SetWordWrap(false)
@@ -1033,6 +1050,15 @@ local function BuildWindow()
 
     frame.rows = {}
     for i = 1, ROWS do frame.rows[i] = MakeRow(i) end
+    local bar = AltStable.MakeScrollBar(frame, 8)
+    bar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -11, -ROWS_TOP)
+    bar:SetHeight(ROWS * ROW_H)
+    bar:SetScript("OnValueChanged", function(self, value)
+        if self._syncing then return end
+        S.offset = math.floor((value or 0) + 0.5)
+        Paint()
+    end)
+    frame.scrollBar = bar
     frame:EnableMouseWheel(true)
     frame:SetScript("OnMouseWheel", function(_, delta)
         S.offset = (S.offset or 0) - delta
@@ -1087,14 +1113,15 @@ function AltStable.ShowSearch(query)
     -- With the game UI hidden (the showcase), a child of UIParent is invisible
     -- whatever its strata: lifted out first, as Export does (#434).
     if AltStable.LiftAboveHiddenUI and AltStable.IsGameUIHidden then
-        -- To DIALOG, its strata with the UI shown and the lifted sheet's: the
-        -- menus it opens are FULLSCREEN_DIALOG, and lifted there too it drew
-        -- over them (seen in game, 2026-11-28).
+        -- To DIALOG, its strata with the UI shown, above the lifted sheet's
+        -- (WINDOW_STRATA, #702): the menus it opens are FULLSCREEN_DIALOG, and
+        -- lifted there too it drew over them (seen in game, 2026-11-28).
         AltStable.LiftAboveHiddenUI(frame, AltStable.IsGameUIHidden(), "DIALOG")
     end
     local wasShown = frame:IsShown()
     frame:Show()
-    -- Above the sheet: both are DIALOG and toplevel, the last raised wins.
+    -- Above our other DIALOG windows (What's new): the last raised wins. The
+    -- sheet is below them all, whatever is clicked (WINDOW_STRATA).
     if frame.Raise then frame:Raise() end
     if not wasShown then
         frame.events:RegisterEvent("ITEM_DATA_LOAD_RESULT")

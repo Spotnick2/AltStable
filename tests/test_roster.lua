@@ -2409,22 +2409,19 @@ do
     -- What gets reported
     ----------------------------------------------------------
 
-    -- Findings only: rank 4 is an enchant that IS there, listed in words (#94).
+    -- The findings: the Missing section ("no enchant"), then Can't check
+    -- (its reason). The enchants that ARE there are the On section (#94).
     local function findings(char)
         char.level = char.level or FLOOR
-        local out = {}
-        for _, f in ipairs(T.AuditCharacter(char)) do
-            if f.rank < 4 then out[#out + 1] = f.slot .. ":" .. f.issue end
-        end
+        local s, out = T.AuditSections(char), {}
+        for _, e in ipairs(s.missing) do out[#out + 1] = e.key .. ":no enchant" end
+        for _, e in ipairs(s.cant) do out[#out + 1] = e.key .. ":" .. e.text end
         return table.concat(out, " | ")
     end
-    -- And the listed ones, separately.
     local function listed(char)
         char.level = char.level or FLOOR
         local out = {}
-        for _, f in ipairs(T.AuditCharacter(char)) do
-            if f.rank == 4 then out[#out + 1] = f.slot .. ":" .. f.issue end
-        end
+        for _, e in ipairs(T.AuditSections(char).on) do out[#out + 1] = e.key .. ":" .. e.text end
         return table.concat(out, " | ")
     end
 
@@ -2455,7 +2452,7 @@ do
     AltStable.PendingAuditItems = nil
     eq("an off-hand the client hasn't read is 'cannot tell', not missing",
        findings({ gearid_offhand = 999999, gearmod_offhand = "0:0:0:0:0" }),
-       "offhand:cannot tell - no item data")
+       "offhand:item not loaded yet")
     check("  and the id is queued for a retry",
           AltStable.PendingAuditItems and AltStable.PendingAuditItems[999999] == true)
     AltStable.PendingAuditItems = nil
@@ -2475,20 +2472,14 @@ do
        findings({ gearid_shoulder = 10, gearmod_shoulder = "0:0:0:0:0" }), "")
     AltStable.PendingAuditItems = nil
 
-    -- Worst first, then alphabetical. The slots are chosen so the sorted order
-    -- differs from the order GEAR_SLOTS is WALKED in - wrist, hands, feet -
-    -- or deleting the sort would change nothing.
-    local both = T.AuditCharacter({
-        level = FLOOR,
-        gearid_wrist = 10, gearmod_wrist = "",
-        gearid_hands = 10, gearmod_hands = "0:0:0:0:0",
-        gearid_feet  = 10, gearmod_feet  = "0:0:0:0:0",
-    })
-    eq("three findings", #both, 3)
-    eq("findings are ordered worst first", both[1].issue, "no enchant")
-    eq("  alphabetically within that", both[1].label, "Feet")
-    eq("  and not in the order the slots are walked", both[2].label, "Hands")
-    eq("  with the unreadable one last", both[3].issue, "cannot read the item")
+    -- In sections, each in the doll's slot order (#534 step 3): the list
+    -- reads as the paper doll beside it does. Feet before Hands
+    -- alphabetically; the doll has Hands first.
+    eq("missing first, in the doll's order, then can't check",
+       findings({ gearid_wrist = 10, gearmod_wrist = "",
+                  gearid_feet  = 10, gearmod_feet  = "0:0:0:0:0",
+                  gearid_hands = 10, gearmod_hands = "0:0:0:0:0" }),
+       "hands:no enchant | feet:no enchant | wrist:cannot read the item")
 
     ----------------------------------------------------------
     -- The enchants that ARE there, in words (#94)
@@ -2520,16 +2511,23 @@ do
     eq("  an off-hand with words is listed",
        listed({ gearid_offhand = 999999, gearmod_offhand = "41:0:0:0:0", gearench_offhand = "Spirit +3" }),
        "offhand:Spirit +3")
-    -- After the findings, which keep their order.
+    eq("the enchants in the doll's order",
+       listed({ gearid_wrist = 10, gearmod_wrist = "41:0:0:0:0", gearench_wrist = "Stamina +2",
+                gearid_chest = 10, gearmod_chest = "41:0:0:0:0", gearench_chest = "Stamina +3" }),
+       "chest:Stamina +3 | wrist:Stamina +2")
+    -- Coverage, x / y: the enchanted slots the audit would flag if bare, of
+    -- those plus the missing ones. An optional enchant (a head arcanum) is
+    -- listed but counts in neither; can't-check is in neither (Codex, plan).
     do
-        local mixed = T.AuditCharacter({
-            level = FLOOR,
+        local s = T.AuditSections({ level = FLOOR,
             gearid_wrist = 10, gearmod_wrist = "41:0:0:0:0", gearench_wrist = "Stamina +2",
             gearid_feet  = 10, gearmod_feet  = "0:0:0:0:0",
-            gearid_chest = 10, gearmod_chest = "41:0:0:0:0", gearench_chest = "Stamina +2",
-        })
-        eq("a finding comes before the listed enchants", mixed[1].issue, "no enchant")
-        eq("  which are alphabetical after it", mixed[2].label .. "," .. mixed[3].label, "Chest,Wrist")
+            gearid_head  = 10, gearmod_head  = "2583:0:0:0:0", gearench_head = "Arcanum of Focus",
+            gearid_chest = 10, gearmod_chest = "" })
+        eq("coverage counts the expected enchant that is there", s.x, 1)
+        eq("  of it and the missing one", s.y, 2)
+        eq("  the arcanum still listed", #s.on, 2)
+        eq("  the unreadable chest in can't check", #s.cant, 1)
     end
     -- Not audited below the floor: no words either.
     eq("  a levelling alt lists nothing",
@@ -2544,15 +2542,17 @@ do
     -- dropped along with the GEM settings by mistake: that argument was about
     -- a quality threshold and this is a different setting. A levelling alt in
     -- quest greens would otherwise get a screenful of non-actionable rows.
-    local lowFindings, lowReason = T.AuditCharacter({
+    local low = T.AuditSections({
         level = 14, gearid_chest = 10, gearmod_chest = "0:0:0:0:0" })
-    eq("a levelling alt produces no findings", #lowFindings, 0)
+    local lowReason = low.reason
+    eq("a levelling alt produces no findings", #low.missing + #low.cant + #low.on, 0)
     check("  and is told why rather than called clean",
           (lowReason or ""):find("Not audited below level", 1, true) ~= nil, tostring(lowReason))
 
     -- "Nothing to check" is not "all clear" either.
-    local bareFindings, bareReason = T.AuditCharacter({ level = FLOOR })
-    eq("a character wearing nothing produces no findings", #bareFindings, 0)
+    local bare = T.AuditSections({ level = FLOOR })
+    local bareReason = bare.reason
+    eq("a character wearing nothing produces no findings", #bare.missing + #bare.cant, 0)
     check("  and is not told everything is enchanted",
           (bareReason or ""):find("Nothing equipped", 1, true) ~= nil, tostring(bareReason))
 
@@ -2621,7 +2621,7 @@ do
     end
 
     local rows = table.concat(T.DetailAudit(), " | ")
-    check("  showing the finding", rows:find("Chest=no enchant", 1, true) ~= nil, rows)
+    check("  showing the finding, marked !", rows:find("Chest=!", 1, true) ~= nil, rows)
     do
         local before = T.AuditCalls()
         T.Refresh()
@@ -2643,15 +2643,17 @@ do
     do
         local shown
         for _, r in ipairs(T.DetailAuditRows()) do
-            if r.value:IsShown() and r.value:GetText() == "Stamina +2" then shown = r end
+            if r:IsShown() and r.value:GetText() == "Stamina +2" then shown = r end
         end
         local c = shown and shown.value._textColor or {}
         eq("  in green", ("%.2f,%.2f,%.2f"):format(c[1] or -1, c[2] or -1, c[3] or -1),
-           "0.45,0.80,0.45")
-        -- The clean bill goes BELOW the listed enchants, not on top of them.
+           "0.10,1.00,0.10")
+        check("  with its check", shown and shown.check:IsShown() and not shown.mark:IsShown())
+        -- The clean bill takes the Missing section's place, ABOVE the
+        -- enchants (#534 step 3).
         local _, _, _, _, lineY = T.DetailAuditLine():GetPoint(1)
-        local rowY = shown and select(5, shown.label:GetPoint(1))
-        check("  with the clean bill under the list", (lineY or 0) < (rowY or 0),
+        local rowY = shown and select(5, shown:GetPoint(1))
+        check("  with the clean bill above the list", (lineY or 0) > (rowY or 0),
               tostring(lineY) .. " vs " .. tostring(rowY))
     end
     -- Every slot can list one, so the rows are pooled per GEAR slot: an
@@ -2689,24 +2691,25 @@ do
         T.Refresh()
         local shown = count()
         check("  a short panel cuts the list", shown < n, tostring(shown))
+        -- Each row's BOTTOM inside the panel, the whole button: it takes the
+        -- mouse, and `detail` does not clip.
         local lowest = 0
         for _, r in ipairs(T.DetailAuditRows()) do
-            if r.label:IsShown() then
-                local by = select(5, r.label:GetPoint(1)) or 0
+            if r:IsShown() then
+                local by = (select(5, r:GetPoint(1)) or 0) - r:GetHeight()
                 if by < lowest then lowest = by end
             end
         end
-        check("  and no row starts below the panel",
-              lowest - 15 >= -260, tostring(lowest))
+        check("  and no row reaches below the panel", lowest >= -260 + 4, tostring(lowest))
         -- Room is RESERVED for the notice, so it sits under the last row
         -- rather than on top of it.
         local noticeY = select(5, T.DetailFrame().statsMore:GetPoint(1)) or 0
         check("  the notice sits under the last row, not on it",
-              noticeY <= lowest - 15, ("notice %s, last row %s"):format(noticeY, lowest))
+              noticeY <= lowest, ("notice %s, last row %s"):format(noticeY, lowest))
         local more = T.DetailStatsMore() or ""
-        -- +1 for the clean-bill line, which is cut too.
+        local lineCut = T.DetailAuditLine():IsShown() and 0 or 1
         check("  and the notice counts what was cut",
-              more:find("+" .. (n - shown + 1) .. " more", 1, true) ~= nil, more)
+              more:find("+" .. (n - shown + lineCut) .. " more", 1, true) ~= nil, more)
         d:SetHeight(wasH)
         T.Refresh()
 
@@ -2715,7 +2718,8 @@ do
         local row = T.DetailAuditRows()[1]
         local pts = {}
         for i = 1, row.value:GetNumPoints() do pts[(row.value:GetPoint(i))] = true end
-        check("  an audit value is bounded on both sides", pts.TOPLEFT and pts.TOPRIGHT)
+        check("  an audit value is bounded on both sides", pts.LEFT and pts.RIGHT)
+        check("  in one line, cut short (the tooltip has it whole)", row.value:CanWordWrap() == false)
         AltStableDB.decked = nil
     end
     -- The clean bill WRAPS, so it is budgeted at its whole box: at no panel
@@ -2744,8 +2748,8 @@ do
                 -- And the notice has its room: under the last row, not on it.
                 local noticeY = select(5, T.DetailFrame().statsMore:GetPoint(1)) or 0
                 for _, r in ipairs(T.DetailAuditRows()) do
-                    if r.label:IsShown()
-                        and noticeY > (select(5, r.label:GetPoint(1)) or 0) - 15 then
+                    if r:IsShown()
+                        and noticeY > (select(5, r:GetPoint(1)) or 0) - r:GetHeight() then
                         bad[#bad + 1] = "overlap@" .. h
                     end
                 end
@@ -2763,6 +2767,185 @@ do
     local messy = table.concat(T.DetailAudit(), " | ")
     check("a character with a finding gets no clean bill",
           messy:find("Every enchantable slot", 1, true) == nil, messy)
+
+    -- The panel (#534 step 3): a summary, then Missing, Can't check and
+    -- Enchanted, each headed with its count, rows with the item's icon.
+    do
+        local d = T.DetailFrame()
+        local wasW, wasH = d:GetWidth(), d:GetHeight()
+        d:SetWidth(900); d:SetHeight(800)
+        AltStableDB.panel = { guid = "panel", name = "Panel One", class = "MAGE", realm = "R",
+            level = FLOOR, race = "Human", raceName = "Human", ilvl = 50, money = 100, stat_int = 400,
+            gearid_chest = 10, gearmod_chest = "0:0:0:0:0", gearq_chest = 4,
+            gearid_wrist = 10, gearmod_wrist = "",
+            gearid_hands = 10, gearmod_hands = "41:0:0:0:0", gearench_hands = "Agility +5",
+            gearid_back  = 10, gearmod_back  = "41:0:0:0:0", gearench_back  = "+3 All Resistances",
+            gearid_head  = 10, gearmod_head  = "2583:0:0:0:0", gearench_head = "Arcanum of Focus" }
+        T.DrillDown("panel")
+        T.TabClick("Audit")
+        local count, fillW, trackW = T.DetailAuditSummary()
+        eq("the summary counts the expected enchants that are there", count, "2 / 3")
+        check("  its bar filled two thirds", math.abs(fillW - trackW * 2 / 3) < 0.5,
+              ("%s of %s"):format(tostring(fillW), tostring(trackW)))
+        eq("the sections, headed with their counts, in order",
+           table.concat(T.DetailAuditHeads(), " | "),
+           "Missing enchants (1) | Can't check (1) | Enchanted (3)")
+        do
+            local wrist = T.DetailAuditRows()[2]
+            local c = wrist.value._textColor or {}
+            check("  a can't-check row's reason in grey, not green", (c[2] or 1) < 0.7,
+                  tostring(c[2]))
+        end
+        eq("  their rows in the doll's order, a missing one marked !",
+           table.concat(T.DetailAudit(), " | "),
+           "Chest=! | Wrist=cannot read the item | Head=Arcanum of Focus | Back=+3 All Resistances | Hands=Agility +5")
+        do
+            local rows = T.DetailAuditRows()
+            local _, _, _, _, y1 = rows[1]:GetPoint(1)
+            local _, _, _, _, y2 = rows[2]:GetPoint(1)
+            local _, _, _, _, y3 = rows[3]:GetPoint(1)
+            check("  laid out top-down in that order", y1 > y2 and y2 > y3)
+            check("  every other row banded, within a section",
+                  not rows[3].band:IsShown() and rows[4].band:IsShown())
+            local qr = T.QualityRGB(4)
+            local c = rows[1].border._colorTexture or {}
+            check("  the item's icon in its quality border", c[1] == qr and rows[1].icon:GetTexture() ~= nil)
+            -- A row is the doll slot's item: same record, same hover, same clicks.
+            eq("  a row lends its slot's record", rows[1].rec, T.DetailSlotFrame("chest"))
+            GameTooltip:ClearLines()
+            rows[1]:GetScript("OnEnter")(rows[1])
+            local text = table.concat(WoW.tooltipLines or {}, "|")
+            check("  hovering a missing row says Missing enchant", text:find("Missing enchant", 1, true) ~= nil, text)
+            rows[1]:GetScript("OnLeave")(rows[1])
+            local clicked
+            local realClick = AltStable.Items.Click
+            AltStable.Items.Click = function(owner, button, spec) clicked = { owner, button, spec } end
+            T.DetailSlotFrame("chest").link = "|cffffffff|Hitem:10::::|h[Robe]|h|r"
+            rows[1]:GetScript("OnClick")(rows[1], "RightButton")
+            AltStable.Items.Click = realClick
+            check("  and clicking it acts on the item, the row its owner",
+                  clicked and clicked[1] == rows[1] and clicked[2] == "RightButton"
+                  and clicked[3].link ~= nil)
+        end
+        -- F1 (Codex, plan): nothing missing but something unread is no clean bill.
+        AltStableDB.panel.gearmod_chest = "41:0:0:0:0"
+        T.Refresh()
+        local text = table.concat(T.DetailAudit(), " | ")
+        check("nothing missing but an unread slot: no clean bill",
+              text:find("Every enchantable slot", 1, true) == nil, text)
+        eq("  and no Missing heading", T.DetailAuditHeads()[1], "Can't check (1)")
+        AltStableDB.panel.gearmod_wrist = "41:0:0:0:0"
+        T.Refresh()
+        text = table.concat(T.DetailAudit(), " | ")
+        check("all checked and enchanted: the clean bill", text:find("Every enchantable slot", 1, true) ~= nil, text)
+        eq("  the bar full", select(1, T.DetailAuditSummary()), "4 / 4")
+        -- Optional enchants only: nothing expected, so no summary or bar.
+        AltStableDB.optional = { guid = "optional", name = "Optional One", class = "MAGE", realm = "R",
+            level = FLOOR, race = "Human", raceName = "Human", ilvl = 50, money = 100, stat_int = 400,
+            gearid_head = 10, gearmod_head = "2583:0:0:0:0", gearench_head = "Arcanum of Focus",
+            gearid_ring1 = 10, gearmod_ring1 = "0:0:0:0:0" }
+        T.DrillDown("optional"); T.TabClick("Audit")
+        eq("optional enchants only: no summary", T.DetailAuditSummary(), nil)
+        text = table.concat(T.DetailAudit(), " | ")
+        check("  no clean bill either", text:find("Every enchantable slot", 1, true) == nil, text)
+        check("  the arcanum listed", text:find("Head=Arcanum of Focus", 1, true) ~= nil, text)
+        -- Nothing the audit covers and nothing enchanted: said, neutrally.
+        AltStableDB.optional.gearid_head = nil
+        T.Refresh()
+        text = table.concat(T.DetailAudit(), " | ")
+        check("only rings and such: no enchantable slots equipped",
+              text:find("No enchantable slots equipped", 1, true) ~= nil, text)
+        -- No fill at 0 / n.
+        AltStableDB.optional.gearid_chest, AltStableDB.optional.gearmod_chest = 10, "0:0:0:0:0"
+        T.Refresh()
+        local c0, f0 = T.DetailAuditSummary()
+        eq("0 / 1 has no fill", c0 .. ":" .. tostring(f0), "0 / 1:0")
+
+        -- The backing ends under the content on this tab; the Character tab
+        -- keeps the full column.
+        local tx = T.DetailColumnTextures()
+        local auditH = tx.col:GetHeight()
+        local rows = T.DetailAuditRows()
+        local lastBottom = 0
+        for _, r in ipairs(rows) do
+            if r:IsShown() then lastBottom = math.min(lastBottom, select(5, r:GetPoint(1)) - r:GetHeight()) end
+        end
+        local _, _, _, _, colTop = tx.col:GetPoint(1)
+        -- Exactly 8 below it, once: not a section gap on top (Codex on #709).
+        eq("on Audit the backing ends 8 below the last row", colTop - auditH, lastBottom - 8)
+        T.TabClick("Character")
+        check("  the Character tab keeps the full column", tx.col:GetHeight() > auditH + 100,
+              ("%s vs %s"):format(tx.col:GetHeight(), auditH))
+        local anyRow = false
+        for _, r in ipairs(rows) do anyRow = anyRow or r:IsShown() end
+        check("  and the audit rows are hidden whole there", not anyRow)
+        AltStableDB.panel, AltStableDB.optional = nil, nil
+
+        -- A panel just tall enough for every row shows them all, with no
+        -- notice: the fit counts gaps between sections only, not one after
+        -- the last (Codex on #709).
+        AltStableDB.fit = { guid = "fit", name = "Fit One", class = "MAGE", realm = "R",
+            level = FLOOR, race = "Human", raceName = "Human", ilvl = 50, money = 100, stat_int = 400,
+            gearid_chest = 10, gearmod_chest = "0:0:0:0:0",
+            gearid_wrist = 10, gearmod_wrist = "",
+            gearid_back  = 10, gearmod_back  = "41:0:0:0:0", gearench_back = "Stamina +3" }
+        T.DrillDown("fit"); T.TabClick("Audit")
+        local function lowestRow()
+            local low, n = 0, 0
+            for _, r in ipairs(T.DetailAuditRows()) do
+                if r:IsShown() then
+                    n = n + 1
+                    low = math.min(low, select(5, r:GetPoint(1)) - r:GetHeight())
+                end
+            end
+            return low, n
+        end
+        local low, n = lowestRow()
+        eq("three rows at full height", n, 3)
+        d:SetHeight(-low + 4)          -- the panel's foot exactly at the last row
+        T.Refresh()
+        local _, fitN = lowestRow()
+        eq("  and all three when the panel ends at the last row", fitN, 3)
+        eq("  with no notice", T.DetailStatsMore(), nil)
+        d:SetHeight(-low + 3)
+        T.Refresh()
+        local _, cutN = lowestRow()
+        check("  one unit shorter cuts one, said", cutN < 3 and (T.DetailStatsMore() or ""):find("more", 1, true) ~= nil,
+              tostring(cutN))
+        d:SetHeight(800)
+
+        -- The compact column (820 wide, no portrait): a can't-check reason
+        -- has the row's whole width, and the tooltip says it in full, also
+        -- for an item with no link (Codex on #709).
+        d:SetWidth(820)
+        AltStableDB.fit.gearid_neck = 999998     -- not in the item cache: "item not loaded yet"
+        T.Refresh()
+        local wrist, neck
+        for _, r in ipairs(T.DetailAuditRows()) do
+            if r:IsShown() and r.label:GetText() == "Wrist" then wrist = r end
+            if r:IsShown() and r.label:GetText() == "Neck" then neck = r end
+        end
+        check("a can't-check row for each reason", wrist and neck)
+        local right
+        for i = 1, wrist.value:GetNumPoints() do
+            local p, _, _, ox = wrist.value:GetPoint(i)
+            if p == "RIGHT" then right = ox end
+        end
+        eq("  its reason keeps no room for a mark it lacks", right, -4)
+        for _, r in ipairs({ wrist, neck }) do
+            GameTooltip:ClearLines()
+            r:GetScript("OnEnter")(r)
+            local text = table.concat(WoW.tooltipLines or {}, "|")
+            check(("  hovering %s says %s"):format(r.label:GetText(), r.value:GetText()),
+                  text:find(r.value:GetText(), 1, true) ~= nil, text)
+            r:GetScript("OnLeave")(r)
+        end
+        check("  the wrist has no link to show", T.DetailSlotFrame("wrist").link == nil)
+        AltStable.PendingAuditItems = nil
+        AltStableDB.fit = nil
+        d:SetWidth(wasW); d:SetHeight(wasH)
+        T.DrillDown("messy")
+    end
 
     -- The reason line has to be BOUNDED. With only a TOPLEFT anchor a
     -- FontString is as wide as its text, and the longest of these sentences
@@ -3696,13 +3879,23 @@ do
             check("  the row centred under the figure",
                   math.abs((mx + gx + (ox - mx)) / 2 - (box.centre or 0)) <= 2,
                   tostring(mx) .. ".." .. tostring(gx))
-            -- Each item level clear of the next icon down, at the full stride.
+            -- Each item level clear of the next icon down, at the full stride:
+            -- with a level and an item in every slot, so the labels are drawn
+            -- (an empty one measures 0 and proves nothing: Codex on #701).
             do
+                local keys = { "hands", "waist", "legs", "feet", "ring1", "ring2", "trinket1" }
+                for _, key in ipairs(keys) do
+                    m["gearid_" .. key] = m["gearid_" .. key] or 10
+                    m["gear_" .. key] = 60
+                end
+                T.Refresh()
                 local prev
-                for _, key in ipairs({ "hands", "waist", "legs", "feet", "ring1", "ring2", "trinket1" }) do
+                for _, key in ipairs(keys) do
                     local b = T.DetailSlotFrame(key)
                     local _, _, _, _, y = b:GetPoint(1)
                     if prev then
+                        check(("  %s's item level is drawn"):format(key), (prev.ilvl:GetText() or "") ~= ""
+                              and prev.ilvl:GetHeight() > 0)
                         local _, _, _, _, ily = prev.ilvl:GetPoint(1)
                         local _, py = select(4, prev:GetPoint(1))
                         local labelBottom = py - prev:GetHeight() + (ily or 0) - (prev.ilvl:GetHeight() or 0)

@@ -471,6 +471,12 @@ local tip = L.RowTooltipLines(earnedEx)
 check("an earned Explorer's tooltip says when", tipHas(tip, "Earned on 2026-11-19"))
 check("  and still why a character is named", tipHas(tip, "furthest along"))
 check("  and each one seen", tipHas(tip, "Karuzo") and tipHas(tip, "13 / 43"))
+-- What a click does follows the list: open, it hides it (#702).
+check("  a folded list: a click lists its parts", tipHas(tip, "Click to list its parts."))
+AltStableLegacyDB.expanded = { [earnedEx.id] = true }
+tip = L.RowTooltipLines(earnedEx)
+check("  an open one: it hides them", tipHas(tip, "Click to hide its parts.") and not tipHas(tip, "Click to list"))
+AltStableLegacyDB.expanded = nil
 
 -- Seen, but nobody has explored anything: no name beside 0 (it would look
 -- like a choice).
@@ -922,6 +928,47 @@ do
     check("  wrapped across the panel", f and f.text._wordWrap ~= false and f.text:GetPoint(2) == "TOPRIGHT")
 end
 AltStableLegacyDB.thisChar = heldThis
+-- A row clicked open under the mouse: its tooltip says what the next click
+-- does, in the checklist and in the Bucket List (#702).
+do
+    local function tip() return table.concat(WoW.tooltipLines, " | ") end
+    local function hovered(kind, get, label)
+        local f
+        local p = L.pools[kind]
+        for i = 1, p and p.used or 0 do
+            local d = get(p.list[i])
+            if d and d.parts and #d.parts > 0 then f = p.list[i]; break end
+        end
+        check(label .. ": a row with parts is drawn", f ~= nil)
+        if not f then return end
+        -- The client fires OnLeave and OnEnter around a hidden and shown row;
+        -- the stub's Hide fires neither, the case the refresh covers.
+        WoW.tooltipLines = {}
+        f:GetScript("OnEnter")(f)
+        check("  folded: a click lists its parts", tip():find("Click to list its parts.", 1, true) ~= nil, tip())
+        WoW.tooltipLines = {}
+        f:GetScript("OnClick")(f, "LeftButton")
+        check("  opened: it hides them", tip():find("Click to hide its parts.", 1, true) ~= nil, tip())
+        WoW.tooltipLines = {}
+        f:GetScript("OnClick")(f, "LeftButton")
+        check("  folded again", tip():find("Click to list its parts.", 1, true) ~= nil, tip())
+        f:GetScript("OnLeave")(f)
+    end
+    AltStableLegacyDB.expanded = {}
+    L.SetView("challenges")
+    L.Render()
+    hovered("challengeRow", function(f) return f.r end, "the checklist")
+    local withParts
+    for i = 1, L.pools.challengeRow.used do
+        local r = L.pools.challengeRow.list[i].r
+        if r and #r.parts > 0 then withParts = r.id; break end
+    end
+    AltStableLegacyDB.stars = { A = { [withParts or 0] = true } }
+    L.SetView("bucket")
+    L.Render()
+    hovered("bucketRow", function(f) return f.it end, "the Bucket List")
+    AltStableLegacyDB.expanded = {}
+end
 
 -- A Bucket List row listens for the right button too.
 L.SetView("bucket")

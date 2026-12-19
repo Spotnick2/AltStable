@@ -779,17 +779,16 @@ local TOOLTIP_W_PX = 320
 -- and, for rows near the top, across the column headers and the title bar.
 -- Readable, and covering the thing you were reading.
 --
--- Beside the window instead. The fallback is the old behaviour, for when there
--- is no sheet to hang off: the Roster raises this same tooltip from a card.
+-- Beside the window instead, level with its row: at the window's top, a row far
+-- down a maximized sheet had its tooltip a screen away (#702). The fallback is
+-- the old behaviour, for when there is no sheet to hang off (the Roster raises
+-- this same tooltip from a card) and when neither side of the window has room.
 local function AnchorRowTooltip(owner)
     local sheet = _G["AltStableSheet"]
     if not (sheet and GameTooltip.SetPoint) then
         GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
         return
     end
-    GameTooltip:SetOwner(owner, "ANCHOR_NONE")
-    GameTooltip:ClearAllPoints()
-
     -- WHICH SIDE is decided from the room beside the window, before the tooltip
     -- is populated - not by measuring it afterwards and flipping.
     --
@@ -812,10 +811,24 @@ local function AnchorRowTooltip(owner)
     -- to remove.
     local ts = (GameTooltip.GetEffectiveScale and GameTooltip:GetEffectiveScale()) or 1
     local needed = TOOLTIP_W_PX * ts
-    if roomR >= needed or roomR >= roomL then
-        GameTooltip:SetPoint("TOPLEFT", sheet, "TOPRIGHT", 8, 0)
+    if roomR < needed and roomL < needed then
+        GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+        return
+    end
+    GameTooltip:SetOwner(owner, "ANCHOR_NONE")
+    GameTooltip:ClearAllPoints()
+    -- Down from the window's top to the row's, through the same physical
+    -- pixels, in the tooltip's units: an offset is in those. The client keeps
+    -- the tooltip on the screen, so a row near the bottom raises it.
+    local y = 0
+    local rowTop, sheetTop = owner:GetTop(), sheet:GetTop()
+    if rowTop and sheetTop then
+        y = (rowTop * owner:GetEffectiveScale() - sheetTop * sheet:GetEffectiveScale()) / ts
+    end
+    if roomR >= needed then
+        GameTooltip:SetPoint("TOPLEFT", sheet, "TOPRIGHT", 8, y)
     else
-        GameTooltip:SetPoint("TOPRIGHT", sheet, "TOPLEFT", -8, 0)
+        GameTooltip:SetPoint("TOPRIGHT", sheet, "TOPLEFT", -8, y)
     end
 end
 
@@ -838,6 +851,7 @@ local MARK_HOVER, MARK_MENU = 0.05, 0.12
 local function PaintMark(row)
     if not row or not row.mark then return end
     local guid = row.markGuid
+    if row.menuDots then row.menuDots:SetShown(guid ~= nil and guid == hoveredGuid) end
     if guid and guid == markedGuid then
         row.mark:SetColorTexture(1, 1, 1, MARK_MENU)
         row.mark:Show()
@@ -1808,6 +1822,26 @@ function AltStable.CreateFrozenRow(parent, height, nameColWidth)
     -- Invisible tooltip button for character rows
     local tipBtn = CreateFrame("Button", nil, row)
     tipBtn:SetAllPoints()
+
+    -- Three dots at the hovered name's end: the character menu was on the right
+    -- button alone, and nothing on the row said so (#702). Only drawn, with no
+    -- mouse of its own: a button here would take the hover from the name's,
+    -- which answers its click too. Shown by PaintMark.
+    local dots = CreateFrame("Frame", nil, tipBtn)
+    dots:SetPoint("TOPRIGHT", tipBtn, "TOPRIGHT", -2, -1)
+    dots:SetPoint("BOTTOMRIGHT", tipBtn, "BOTTOMRIGHT", -2, 1)
+    dots:SetWidth(20)
+    local dotsBG = dots:CreateTexture(nil, "BACKGROUND")
+    dotsBG:SetAllPoints()
+    dotsBG:SetColorTexture(0, 0, 0, 0.55)   -- a long name runs under it
+    for i = -1, 1 do
+        local dot = dots:CreateTexture(nil, "OVERLAY")
+        dot:SetSize(2, 2)
+        dot:SetPoint("CENTER", dots, "CENTER", i * 5, 0)
+        dot:SetColorTexture(1, 1, 1, 0.9)
+    end
+    dots:Hide()
+    row.menuDots = dots
     tipBtn:SetScript("OnEnter", function()
         -- A faction's row in Reputations by faction (#566): its full name and
         -- the standing key.
@@ -1853,7 +1887,7 @@ function AltStable.CreateFrozenRow(parent, height, nameColWidth)
         end
         local where = AltStable.LocationText and AltStable.LocationText(c)
         if where then GameTooltip:AddLine("Left in: " .. where, 0.7,0.7,0.7) end
-        GameTooltip:AddLine("Right-click for favourite, hide, forget", 0.5,0.5,0.5)
+        GameTooltip:AddLine("Right-click, or click the dots, for favourite, hide, forget", 0.5,0.5,0.5)
         if c.lastUpdate then
             -- The shared rule, not a second copy of it. This one used to stop
             -- at "d ago" where the column already counted weeks, so the same
@@ -1879,7 +1913,7 @@ function AltStable.CreateFrozenRow(parent, height, nameColWidth)
     -- and recycled rows, so those right-clicks do nothing.
     tipBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     tipBtn:SetScript("OnClick", function(_, button)
-        if button ~= "RightButton" then return end
+        if button ~= "RightButton" and not (dots:IsShown() and dots:IsMouseOver()) then return end
         local c = tipBtn.charData
         if c and AltStable.ShowCharacterMenu then
             AltStable.ShowCharacterMenu(c)

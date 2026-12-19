@@ -146,6 +146,44 @@ do
     eq("  not live: a suite change waits for a reload", st.live, false)
     check("  the look it built", st.look and st.look.tint == "smoked" and st.look.accent == "ice")
     eq("  a way to our options", type(st.options), "function")
+
+    -- From Glass UI's page, which sits in Blizzard's Settings window: that
+    -- closes first, or the sheet opens under it (#702).
+    do
+        local realOpen, realPrint = AltStable.OpenConfig, AltStable.Print
+        local realPanel, realCombat = rawget(_G, "SettingsPanel"), InCombatLockdown
+        local log, said, combat = {}, nil, false
+        local unapplied, sticks = false, false
+        AltStable.OpenConfig = function() log[#log + 1] = "open" end
+        AltStable.Print = function(m) said = m end
+        InCombatLockdown = function() return combat end
+        local shown = true
+        SettingsPanel = {
+            IsShown = function() return shown end,
+            HasUnappliedSettings = function() return unapplied end,
+            Close = function(_, skip)
+                log[#log + 1] = "close " .. tostring(skip)
+                if not sticks then shown = false end
+            end,
+        }
+        local function go() log, said = {}, nil; st.options(); return table.concat(log, ", ") end
+
+        eq("  Settings closes first, not back to the Game Menu", go(), "close true, open")
+        eq("    nothing to say", said, nil)
+        eq("  Settings not open: just ours", go(), "open")
+        shown, unapplied = true, true
+        eq("  unapplied settings: nothing closes or opens", go(), "")
+        check("    and a line says why", said ~= nil and said:find("applied", 1, true) ~= nil, said)
+        unapplied, combat = false, true
+        eq("  in combat: nothing closes or opens", go(), "")
+        check("    and a line says why", said ~= nil and said:find("combat", 1, true) ~= nil, said)
+        combat, sticks = false, true
+        eq("  a Settings window that stays: not opened under it", go(), "close true")
+        check("    and a line says why", said ~= nil, said)
+
+        AltStable.OpenConfig, AltStable.Print = realOpen, realPrint
+        SettingsPanel, InCombatLockdown = realPanel, realCombat
+    end
     check("  its own backing, and no look key of its own",
           st.own and st.own.backing == true and st.own.tint == nil and st.own.accent == nil)
     eq("  the MINOR it ran on", st.minor, AltStable.GlassMinor())
