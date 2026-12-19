@@ -1981,11 +1981,16 @@ local HEAD_H = 16
 local TOP_ROWS = TOP_HEAD + HEAD_H
 -- The layout's measures (#723, agreed with Codex), in one table: the file is
 -- near Lua 5.1's 200 locals. The table's columns at their least: the star and
--- icon (LEAD, 38), Recipe 150, Skill 34, Source 90, Known by 50 and three gaps
--- of 6: 380. WIDE_W (set beside PANE_W) is the least panel width that holds
--- the characters pane, that table and an open recipe side by side.
-local LAY = { CHARS_W = 220, CHAR_H = 34, CHARS_HEAD = 24, GAP = 8, SCROLL_W = 12,
-              LEAD = STAR + 2 + ICON + 6, SKILL_W = 34, KNOWN_W = 50, COL_GAP = 6,
+-- icon (LEAD, 38), Recipe 150, Skill 34, Source 84, Known by 50, and the gaps:
+-- 6, 12 after Skill (it read as one heading with Source), 6: 380. WIDE_W (set
+-- beside PANE_W) is the least panel width that holds the characters pane,
+-- that table, the list's scroll bar (BAR_ROOM) and an open recipe side by side.
+-- EDGE: the side panes' border, Pearl silver; gold is for what is selected.
+-- DIM2: secondary text, lighter than the game's disabled grey (GPT on #724).
+local LAY = { CHARS_W = 220, CHAR_H = 34, CHARS_HEAD = 24, GAP = 8, SCROLL_W = 12, BAR_ROOM = 18,
+              LEAD = STAR + 2 + ICON + 6, SKILL_W = 34, KNOWN_W = 50, COL_GAP = 6, SKILL_GAP = 12,
+              EDGE = { 0.78, 0.80, 0.85, 0.28 }, DIM2 = { 0.74, 0.74, 0.74 },
+              ALL_ATLAS = "socialqueuing-icon-group",
               RECIPE_MIN = 150, SOURCE_MAX = 200, TABLE_MIN = 380, FILTERS_W = 84, SEL_W = 170,
               ALL_ICON = "Interface\\AddOns\\AltStable\\Media\\Icons\\roster.tga",
               ARROW = " |TInterface\\Buttons\\Arrow-Down-Up:12:12:0:-3|t",
@@ -2160,8 +2165,8 @@ end
 -- The table keeps its four columns beside it: it narrows (#723).
 ------------------------------------------------------------
 
-local PANE_W, PANE_LABEL_W, PANE_HEAD = 300, 84, 8 + 28 + 10
-LAY.WIDE_W = 2 * PAD + LAY.SCROLL_W + LAY.CHARS_W + LAY.GAP + PANE_W + LAY.GAP + LAY.TABLE_MIN
+local PANE_W, PANE_LABEL_W, PANE_HEAD = 330, 84, 8 + 28 + 10
+LAY.WIDE_W = 2 * PAD + LAY.CHARS_W + LAY.GAP + LAY.TABLE_MIN + LAY.BAR_ROOM + PANE_W
 local QUALITY_HEX = { [0] = "9d9d9d", [1] = "ffffff", [2] = "1eff00", [3] = "0070dd", [4] = "a335ee",
                       [5] = "ff8000", [6] = "e6cc80", [7] = "00ccff" }
 
@@ -2288,11 +2293,12 @@ local function PaneOnLeave() GameTooltip:Hide() end
 local function BuildPane()
     pane = CreateFrame("Frame", nil, panel, "BackdropTemplate")
     pane:SetWidth(PANE_W)
-    pane:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD - LAY.SCROLL_W, -TOP_HEAD)
-    pane:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -PAD - 12, PAD)
+    -- At the panel's edge: the list's scroll bar is on its left, by the list (#723).
+    pane:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD, -TOP_HEAD)
+    pane:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -PAD, PAD)
     pane:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
     pane:SetBackdropColor(1, 1, 1, 0.04)
-    pane:SetBackdropBorderColor(1, 0.82, 0, 0.25)
+    pane:SetBackdropBorderColor(unpack(LAY.EDGE))
     if pane.SetClipsChildren then pane:SetClipsChildren(true) end
 
     -- Icon and name: hover for the item, shift-click to link it.
@@ -2461,6 +2467,9 @@ local function GetRow(i)
     if row then return row end
     row = CreateFrame("Button", nil, panel)
     row:SetHeight(ROW_H)
+    -- The alternating band of the sheet's rows (Skin.lua), under the selection.
+    row.stripe = row:CreateTexture(nil, "BACKGROUND", nil, -1)
+    row.stripe:SetAllPoints()
     row.sel = row:CreateTexture(nil, "BACKGROUND")
     row.sel:SetAllPoints()
     row.sel:SetColorTexture(1, 0.82, 0, 0.12)
@@ -2484,7 +2493,8 @@ local function GetRow(i)
     row.skill = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     row.skill:SetWidth(LAY.SKILL_W)
     row.skill:SetJustifyH("RIGHT")
-    row.source = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    row.source = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    row.source:SetTextColor(unpack(LAY.DIM2))
     row.source:SetJustifyH("LEFT")
     row.source:SetWordWrap(false)
     row.known = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -2541,11 +2551,11 @@ function AT.Columns(tw)
         return { compact = true, recipeW = recipeW, skillX = LAY.LEAD + recipeW + LAY.COL_GAP,
                  sourceX = 0, sourceW = 0, knownX = 0 }
     end
-    local rest = math.max(0, tw - LAY.LEAD - LAY.SKILL_W - LAY.KNOWN_W - 3 * LAY.COL_GAP)
+    local rest = math.max(0, tw - LAY.LEAD - LAY.SKILL_W - LAY.KNOWN_W - 2 * LAY.COL_GAP - LAY.SKILL_GAP)
     local recipeW = math.max(LAY.RECIPE_MIN, rest - LAY.SOURCE_MAX)
     local sourceW = math.max(0, rest - recipeW)
     local skillX = LAY.LEAD + recipeW + LAY.COL_GAP
-    local sourceX = skillX + LAY.SKILL_W + LAY.COL_GAP
+    local sourceX = skillX + LAY.SKILL_W + LAY.SKILL_GAP
     return { recipeW = recipeW, skillX = skillX, sourceX = sourceX, sourceW = sourceW,
              knownX = sourceX + sourceW + LAY.COL_GAP }
 end
@@ -2663,7 +2673,8 @@ local function CharRow(slot)
     b.icon = b:CreateTexture(nil, "ARTWORK")
     b.icon:SetSize(24, 24)
     b.icon:SetPoint("LEFT", b, "LEFT", 4, 0)
-    b.cd = b:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    b.cd = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    b.cd:SetTextColor(unpack(LAY.DIM2))
     b.cd:SetPoint("TOPRIGHT", b, "TOPRIGHT", -4, -4)
     b.cd:SetJustifyH("RIGHT")
     b.name = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -2671,7 +2682,8 @@ local function CharRow(slot)
     b.name:SetPoint("RIGHT", b.cd, "LEFT", -4, 0)
     b.name:SetJustifyH("LEFT")
     b.name:SetWordWrap(false)
-    b.sub = b:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    b.sub = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    b.sub:SetTextColor(unpack(LAY.DIM2))
     b.sub:SetPoint("BOTTOMLEFT", b.icon, "BOTTOMRIGHT", 6, 1)
     b.sub:SetPoint("RIGHT", b, "RIGHT", -4, 0)
     b.sub:SetJustifyH("LEFT")
@@ -2698,8 +2710,13 @@ local function LayoutChars()
         local b = CharRow(slot)
         b.data = data
         if data.all then
-            b.icon:SetTexture(LAY.ALL_ICON)
+            local ct = rawget(_G, "C_Texture")
             b.icon:SetTexCoord(0, 1, 0, 1)
+            if type(ct) == "table" and ct.GetAtlasInfo and ct.GetAtlasInfo(LAY.ALL_ATLAS) then
+                b.icon:SetAtlas(LAY.ALL_ATLAS)
+            else
+                b.icon:SetTexture(LAY.ALL_ICON)
+            end
             b.name:SetText("All characters")
             b.sub:SetText(n == 1 and "1 character" or (n .. " characters"))
             b.cd:SetText("")
@@ -2787,8 +2804,17 @@ function AT.Layout()
     local open = pane and pane:IsShown() and AT.selected
     -- The table: from its left edge to the pane, or to the scroll bar's room.
     local left = AT.TableLeft()
-    local col = AT.Columns(PanelWidth() - left - PAD - LAY.SCROLL_W - (open and (PANE_W + LAY.GAP) or 0))
+    local width = PanelWidth()
+    local col = AT.Columns(open and (width - left - PAD - PANE_W - LAY.BAR_ROOM) or (width - left - PAD - LAY.SCROLL_W))
     AT.cols = col
+    -- The list's scroll bar beside the list: between it and an open recipe,
+    -- not past the recipe, where it read as the details' own (GPT on #724).
+    if AT.scrollBar then
+        local right = open and -(PAD + PANE_W + 4) or -4
+        AT.scrollBar:ClearAllPoints()
+        AT.scrollBar:SetPoint("TOPRIGHT", panel, "TOPRIGHT", right, -TOP_ROWS)
+        AT.scrollBar:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", right, PAD)
+    end
     for slot = 1, visible do
         local r = rows[AT.scrollRow + slot]
         if not r then break end
@@ -2797,7 +2823,7 @@ function AT.Layout()
         w:ClearAllPoints()
         w:SetPoint("TOPLEFT", panel, "TOPLEFT", left, -(TOP_ROWS + (slot - 1) * ROW_H))
         if open then
-            w:SetPoint("RIGHT", pane, "LEFT", -LAY.GAP, 0)
+            w:SetPoint("RIGHT", pane, "LEFT", -LAY.BAR_ROOM, 0)
         else
             w:SetPoint("RIGHT", panel, "RIGHT", -PAD - LAY.SCROLL_W, 0)
         end
@@ -2811,6 +2837,9 @@ function AT.Layout()
         w.known:SetPoint("LEFT", w, "LEFT", col.knownX, 0)
         w.source:SetShown(not col.compact)
         w.known:SetShown(not col.compact)
+        local sr, sg, sb, sa = 1, 1, 1, ((AT.scrollRow + slot) % 2 == 0) and 0.035 or 0
+        if AltStable.SkinRowStripe then sr, sg, sb, sa = AltStable.SkinRowStripe(AT.scrollRow + slot) end
+        w.stripe:SetColorTexture(sr, sg, sb, sa or 1)
         w.row = r
         -- With no star, the button stays to hover: its tooltip says how to star.
         DrawStar(w.star.tex, r)
@@ -3185,7 +3214,7 @@ local function BuildPanel(mainFrame)
     chars:SetWidth(LAY.CHARS_W)
     chars:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
     chars:SetBackdropColor(1, 1, 1, 0.04)
-    chars:SetBackdropBorderColor(1, 0.82, 0, 0.25)
+    chars:SetBackdropBorderColor(unpack(LAY.EDGE))
     if chars.SetClipsChildren then chars:SetClipsChildren(true) end
     chars.title = chars:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     chars.title:SetPoint("TOPLEFT", chars, "TOPLEFT", 8, -6)
@@ -3245,9 +3274,9 @@ local GRID_PARTS = { "bodyScroll", "frozenScroll", "headerScroll", "frozenHeader
 -- text on its right would overlap below that. Wishlist made it six (#271),
 -- 62 more.
 -- Below the floor's height there is no room for rows under the cards.
--- #723: the three panes need WIDE_W (948) side by side, so the tab opens at
--- 1060; under 948 the characters are a menu, and at the 802 floor the table
--- beside an open recipe still has 462 of its 380.
+-- #723: the three panes need WIDE_W (976) side by side, so the tab opens at
+-- 1060; under 976 the characters are a menu, and at the 802 floor the table
+-- beside an open recipe still has 434 of its 380.
 local PREFERRED_PANEL_W = 1060
 local MIN_PANEL_W, MIN_PANEL_H = 802, 400
 AT.PREFERRED_PANEL_W, AT.MIN_PANEL_W, AT.MIN_PANEL_H = PREFERRED_PANEL_W, MIN_PANEL_W, MIN_PANEL_H

@@ -2867,17 +2867,18 @@ do
     local function plain(t) return ((t or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "")) end
     local L = AT.LAY
     -- The measures agreed with Codex: the least table is 380, the three panes 948.
-    eq("the three panes need 948", L.WIDE_W, 948)
-    check("  under it, the menu; from it, the pane", not AT.Wide(947) and AT.Wide(948))
+    eq("the three panes need 976", L.WIDE_W, 976)
+    check("  under it, the menu; from it, the pane", not AT.Wide(975) and AT.Wide(976))
     check("  the tab opens wide", AT.PREFERRED_PANEL_W >= L.WIDE_W)
     local c = AT.Columns(L.TABLE_MIN)
-    eq("at its least the table's columns fit it: Recipe 150, Source 90",
-       c.recipeW .. "," .. c.sourceW .. "," .. (c.knownX + L.KNOWN_W), "150,90,380")
+    eq("at its least the table's columns fit it: Recipe 150, Source 84",
+       c.recipeW .. "," .. c.sourceW .. "," .. (c.knownX + L.KNOWN_W), "150,84,380")
+    eq("  12 between Skill and Source, 6 elsewhere", (c.sourceX - c.skillX - L.SKILL_W) .. "," .. (c.knownX - c.sourceX - c.sourceW), "12,6")
     local mid = AT.Columns(450)
-    eq("  a little wider, Source grows first", mid.recipeW .. "," .. mid.sourceW, "150,160")
+    eq("  a little wider, Source grows first", mid.recipeW .. "," .. mid.sourceW, "150,154")
     local wide = AT.Columns(700)
     check("  wider still, Source stops at 200 and Recipe takes the rest (seen in game)",
-          wide.sourceW == 200 and wide.recipeW == 700 - 38 - 34 - 50 - 18 - 200 and wide.knownX + L.KNOWN_W == 700,
+          wide.sourceW == 200 and wide.recipeW == 700 - 38 - 34 - 50 - 24 - 200 and wide.knownX + L.KNOWN_W == 700,
           wide.recipeW .. "," .. wide.sourceW)
 
     readModelState()
@@ -2933,9 +2934,9 @@ do
     -- Under 948: the same list as a menu after the tabs, the table at the panel's edge.
     AT.focus, AT.filter, AT.selected, AT.scrollRow = B, "known", { id = 2329, line = 171 }, 0
     AT.Refresh()
-    panel._GetWidth = 947
+    panel._GetWidth = 975
     AT.Refresh()
-    check("at 947: the menu, no pane", AT.charSel:IsShown() and not AT.charsPane:IsShown())
+    check("at 975: the menu, no pane", AT.charSel:IsShown() and not AT.charsPane:IsShown())
     eq("  the table from the panel's edge", AT.TableLeft(), 10)
     check("  what was picked is kept: the character, the tab, the open recipe",
           AT.focus == B and AT.filter == "known" and AT.selected and AT.selected.id == 2329)
@@ -2962,11 +2963,11 @@ do
     panel._GetWidth = 802
     AT.Refresh()
     check("at 802 with a recipe open the table keeps its least",
-          AT.cols.sourceW >= 90 and AT.cols.knownX + L.KNOWN_W <= 802 - 10 - 22 - 308,
+          AT.cols.sourceW >= 84 and AT.cols.knownX + L.KNOWN_W <= 802 - 10 - 10 - 330 - 18,
           AT.cols.sourceW .. " " .. AT.cols.knownX)
 
     -- A screen too small for the floor (Codex on #724): at 600 with a recipe
-    -- open the table has 260, under its least: Recipe and Skill alone.
+    -- open the table has 232, under its least: Recipe and Skill alone.
     panel._GetWidth = 600
     AT.Refresh()
     local w
@@ -2974,11 +2975,15 @@ do
     check("under the least: Source and Known by step aside, their headings too",
           AT.cols.compact and w and not w.source:IsShown() and not w.known:IsShown()
           and not AT.heads.source:IsShown() and not AT.heads.known:IsShown() and AT.heads.skill:IsShown())
-    check("  Recipe and Skill within the table", AT.cols.skillX + L.SKILL_W <= 600 - 10 - 22 - 308, AT.cols.skillX)
+    check("  Recipe and Skill within the table", AT.cols.skillX + L.SKILL_W <= 600 - 10 - 10 - 330 - 18, AT.cols.skillX)
+    local _, _, _, bx = AT.scrollBar:GetPoint(1)
+    eq("  the list's scroll bar between it and the open recipe", bx, -(10 + 330 + 4))
     AT.selected = nil
     AT.Refresh()
     for _, r in ipairs(AT.rowsPool) do if r:IsShown() then w = r; break end end
     check("  closed, they come back", not AT.cols.compact and w.source:IsShown() and w.known:IsShown())
+    bx = select(4, AT.scrollBar:GetPoint(1))
+    eq("  and the bar goes back to the edge", bx, -4)
 
     -- The toolbar at 600: the search box clear of the profession strip, the
     -- profession's name gone for want of room (Codex on #724).
@@ -2991,6 +2996,15 @@ do
     check("at 1060 it is 200 and the name shows", AT.toolbar.searchW == 200 and AT.profLabel:IsShown())
     panel._GetWidth = 600
     AT.Refresh()
+
+    -- GPT on #724: banded rows, silver pane borders.
+    local shown = {}
+    for _, r in ipairs(AT.rowsPool) do if r:IsShown() then shown[#shown + 1] = r end end
+    local a1, a2 = shown[1].stripe._colorTexture[4], shown[2].stripe._colorTexture[4]
+    check("the rows alternate their band", a1 ~= a2, tostring(a1) .. " " .. tostring(a2))
+    local edge = AT.charsPane._backdropBorder
+    check("  the side panes' border is silver, not gold", edge and edge[3] > edge[2] - 0.1 and edge[2] > 0.7 and edge[1] < 0.9,
+          edge and table.concat(edge, ","))
 
     -- The menu keeps a running cooldown (Codex on #724).
     AT.cardData[1].cooldown = { label = "Transmute", left = 3 * 3600 + 20 * 60 }
