@@ -540,9 +540,9 @@ end
 function L.AttuneLines(col, key, a)
     local out = {}
     if a.attuned then
-        out[1] = { text = ("Attunement: done (%d/%d)"):format(a.done, a.total), r = 0.55, g = 0.8, b = 0.55 }
+        out[1] = { text = ("Attunement: done (%d/%d)"):format(a.done, a.total), r = 0.55, g = 0.8, b = 0.55, head = true }
     else
-        out[1] = { text = ("Attunement (%d/%d)"):format(a.done, a.total), r = GOLD[1], g = GOLD[2], b = GOLD[3] }
+        out[1] = { text = ("Attunement (%d/%d)"):format(a.done, a.total), r = GOLD[1], g = GOLD[2], b = GOLD[3], head = true }
     end
     local p = ProfileOf(col.snap)
     for i, s in ipairs(a.steps) do
@@ -1187,17 +1187,28 @@ function L.BuildCard()
     end)
 
     -- The list mode: the zone's quests for the selected character.
-    card.list = CreateFrame("ScrollFrame", nil, card)
-    card.list:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -38)
+    -- Under the character's name, whatever the fonts' heights: at a fixed place
+    -- its first line ran into the name (#702).
+    card.list = CreateFrame("Frame", nil, card)
+    card.list:SetPoint("TOPLEFT", card.sub, "BOTTOMLEFT", 0, -5)
     card.list:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -10, 40)
-    card.list.child = CreateFrame("Frame", nil, card.list)
-    card.list.child:SetSize(1, 1)
-    card.list:SetScrollChild(card.list.child)
     card.list:EnableMouseWheel(true)
-    card.list:SetScript("OnMouseWheel", function(self, delta)
-        local max = math.max(0, (card.list.child:GetHeight() or 0) - (self:GetHeight() or 0))
-        L.listScroll = math.max(0, math.min(max, (L.listScroll or 0) - delta * 3 * LIST_LINE))
-        self:SetVerticalScroll(L.listScroll)
+    card.list:SetScript("OnMouseWheel", function(_, delta)
+        L.listScroll = (L.listScroll or 0) - delta * 3
+        L.RenderList()
+    end)
+    -- The section the lines under it are in, kept in view as they scroll.
+    card.head = FS(card.list, "GameFontHighlightSmall")
+    card.head:SetPoint("TOPLEFT", card.list, "TOPLEFT", 0, 0)
+    card.head:SetPoint("RIGHT", card.list, "RIGHT", 0, 0)
+    card.head:SetWordWrap(false)
+    card.listBar = AltStable.MakeScrollBar(card.list, 6)
+    card.listBar:SetPoint("TOPRIGHT", card.list, "TOPRIGHT", 2, -LIST_LINE)
+    card.listBar:SetPoint("BOTTOMRIGHT", card.list, "BOTTOMRIGHT", 2, 0)
+    card.listBar:SetScript("OnValueChanged", function(self, value)
+        if self._syncing then return end
+        L.listScroll = math.floor((value or 0) + 0.5)
+        L.RenderList()
     end)
     card.lines = {}
     card.back = L.Button(card, 80, 24, "Back")
@@ -1205,7 +1216,7 @@ function L.BuildCard()
     card.back:SetScript("OnClick", function() L.cardMode = "summary"; L.RenderCard() end)
 end
 
--- The card's lines in list mode: { text, r, g, b } each.
+-- The card's lines in list mode: { text, r, g, b } each, `head` on a section's.
 function L.ListLines(col, key)
     local lists = L.ListsFor(col)
     local l = lists and lists[key]
@@ -1215,7 +1226,7 @@ function L.ListLines(col, key)
     l = l or { open = {}, done = {}, missed = {} }
     local function section(title, ids, r, g, b, dimHigh)
         if #ids == 0 then return end
-        out[#out + 1] = { text = ("%s (%d)"):format(title, #ids), r = GOLD[1], g = GOLD[2], b = GOLD[3] }
+        out[#out + 1] = { text = ("%s (%d)"):format(title, #ids), r = GOLD[1], g = GOLD[2], b = GOLD[3], head = true }
         for _, id in ipairs(ids) do
             local text, high = QuestLine(id, col.level)
             if dimHigh and high then out[#out + 1] = { text = text, r = 0.5, g = 0.5, b = 0.5 }
@@ -1240,6 +1251,49 @@ local function ClassIcon(tex, class)
     end
 end
 
+-- The quest list, by whole lines: as many as fit under the pinned heading,
+-- from line L.listScroll + 1. That index is the only scroll there is; the wheel
+-- and the bar both set it, and it is clamped here.
+function L.RenderList()
+    local lines = card.listLines or {}
+    local fit = math.max(1, math.floor((card.list:GetHeight() or 0) / LIST_LINE) - 1)
+    local max = math.max(0, #lines - fit)
+    L.listScroll = math.max(0, math.min(max, L.listScroll or 0))
+    local first = L.listScroll + 1
+    local head
+    for i = first, 1, -1 do
+        if lines[i] and lines[i].head then head = lines[i]; break end
+    end
+    -- A section's own line at the top is the pinned one, not shown twice.
+    if head and head == lines[first] then first = first + 1 end
+    card.head:SetText(head and head.text or "")
+    if head then card.head:SetTextColor(head.r, head.g, head.b) end
+
+    for i = 1, math.max(fit, #card.lines) do
+        local line = i <= fit and lines[first + i - 1] or nil
+        local fs = card.lines[i]
+        if line and not fs then
+            fs = FS(card.list, "GameFontHighlightSmall")
+            fs:SetWordWrap(false)
+            fs:SetPoint("TOPLEFT", card.list, "TOPLEFT", 0, -i * LIST_LINE)
+            fs:SetPoint("RIGHT", card.list, "RIGHT", -10, 0)
+            card.lines[i] = fs
+        end
+        if line then
+            fs:SetText(line.text)
+            fs:SetTextColor(line.r, line.g, line.b)
+        end
+        if fs then fs:SetShown(line ~= nil) end
+    end
+
+    local bar = card.listBar
+    bar._syncing = true
+    bar:SetMinMaxValues(0, max)
+    bar:SetValue(L.listScroll)
+    bar._syncing = false
+    bar:SetShown(max > 0)
+end
+
 function L.RenderCard()
     if not card then return end
     local col = L.SelectedColumn()
@@ -1262,26 +1316,9 @@ function L.RenderCard()
     card.back:SetShown(listing)
     if listing then
         card.sub:SetText(ClassHex(col.class) .. col.name .. "|r")
-        local lines = L.ListLines(col, key) or { { text = "No quest list for this character here.", r = 0.6, g = 0.6, b = 0.6 } }
-        local child = card.list.child
-        child:SetWidth(card.list:GetWidth() or 200)
-        for i, line in ipairs(lines) do
-            local fs = card.lines[i]
-            if not fs then
-                fs = FS(child, "GameFontHighlightSmall")
-                fs:SetWordWrap(false)
-                card.lines[i] = fs
-            end
-            fs:ClearAllPoints()
-            fs:SetPoint("TOPLEFT", child, "TOPLEFT", 0, -(i - 1) * LIST_LINE)
-            fs:SetPoint("RIGHT", child, "RIGHT", 0, 0)
-            fs:SetText(line.text)
-            fs:SetTextColor(line.r, line.g, line.b)
-            fs:Show()
-        end
-        for i = #lines + 1, #card.lines do card.lines[i]:Hide() end
-        child:SetHeight(math.max(1, #lines * LIST_LINE))
-        card.list:SetVerticalScroll(L.listScroll or 0)
+        card.listLines = L.ListLines(col, key)
+            or { { text = "No quest list for this character here.", r = 0.6, g = 0.6, b = 0.6 } }
+        L.RenderList()
         return
     end
     ClassIcon(card.icon, col.class)
@@ -1659,19 +1696,8 @@ function L.BuildPanel(mainFrame)
     L.zoneHdr:SetText("Zone")
     L.zoneHdr:SetTextColor(unpack(Color("TEXT_BRIGHT", { 1, 1, 1 })))
 
-    vbar = CreateFrame("Slider", nil, panel)
-    vbar:SetWidth(10)
-    vbar:SetOrientation("VERTICAL")
-    vbar:SetValueStep(1)
-    local track = vbar:CreateTexture(nil, "BACKGROUND")
-    track:SetAllPoints()
-    track:SetColorTexture(1, 1, 1, 0.05)
-    local thumb = vbar:CreateTexture(nil, "OVERLAY")
-    thumb:SetColorTexture(1, 1, 1, 0.28)
-    thumb:SetSize(10, 32)
-    vbar:SetThumbTexture(thumb)
+    vbar = AltStable.MakeScrollBar(panel, 10)
     vbar:SetScript("OnValueChanged", function(_, value) scroll:SetVerticalScroll(value or 0) end)
-    vbar:Hide()
 
     hbar = CreateFrame("Slider", nil, panel)
     hbar:SetHeight(HBAR_H)
