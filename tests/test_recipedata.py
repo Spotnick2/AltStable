@@ -1182,6 +1182,17 @@ head, row = bare.splitlines()
 check("the headers are there with every cell empty",
       head.split("\t")[9:12] == ["station", "tools", "toolitems"], head)
 check("  and the cells are empty, not 0", row.split("\t")[9:12] == ["", "", ""], repr(row))
+# ilearn and cd (AltStable#697, LibForeverRecipes#20): before `name`, which stays last.
+check("ilearn and cd come before the name", head.split("\t")[12:] == ["ilearn", "cd", "name"], head)
+check("  empty for none", row.split("\t")[12:14] == ["", ""], repr(row))
+lrows = {r["id"]: r for r in gen.reference_rows({
+    7: {"skill": [171], "learn": 275, "ilearn": [[13477, 280], [13478, 290]], "cd": "Iron to Gold"},
+    8: {"skill": [197], "cd": "Mooncloth"}}, {})}
+check("  ilearn as item:rank pairs, the generator's order", lrows[7]["ilearn"] == "13477:280 13478:290", lrows[7]["ilearn"])
+check("  cd as its label, spaces kept", lrows[7]["cd"] == "Iron to Gold" and lrows[8]["cd"] == "Mooncloth")
+check("  a cooldown with no ilearn", lrows[8]["ilearn"] == "")
+lhead, *lbody = gen.render_reference_tsv(list(lrows.values())).splitlines()
+check("  and the row keeps one cell per header", all(len(b.split("\t")) == len(lhead.split("\t")) for b in lbody))
 
 # Server hotfixes (#668): the shared tool's answer picks each table's file. On
 # 1.60.1.71346 a hotfix cut 217 recipes' reagent counts with no new build; here the
