@@ -109,6 +109,9 @@ the Audit tab counts the enchants still missing.
 **A cleaner window all round:** our own buttons, tooltips beside what they describe, and nothing
 spilling past the edge while you resize.
 
+**1.28.1:** Raid Lockouts fits a smaller screen, the characters that don't fit scrolling sideways,
+and the Recipe Book lists Basic Campfire once.
+
 ## Getting started
 
 Install, then log into each alt once. Open its bank, its mailbox and its profession windows once

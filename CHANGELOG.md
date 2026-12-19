@@ -1,5 +1,37 @@
 # Changelog
 
+## v1.28.1 - 2026-12-19
+
+Raid Lockouts on a smaller screen, and a cleaner recipe list. Built for client 1.60.1.71542, the
+live build. v1.28.1 syncs with everything v1.28.0 does.
+
+### AltStable Companion
+
+The Armory's character portraits come from **AltStable Companion**, a free Windows app that turns
+your `/alts portrait` captures into the transparent cutouts the scene draws (and can enhance them).
+It can also keep your characters in a Google Sheet in your own Google Drive, and fetch your
+characters' Warcraft Logs rankings for the Raids tab's Performance view. Get it from
+[AltStable Companion releases](https://github.com/Spotnick2/AltStableCompanion/releases).
+**Companion v1.6.0** is still the current version: nothing in this release needs a newer one.
+
+### Fixed
+
+- **Raid Lockouts on a smaller screen** ([#703](https://github.com/Spotnick2/AltStable/issues/703)).
+  With many level-60 characters, the tab asks for a window wider than a small display or a large
+  UI scale allows, and the last characters sat past the window's edge, out of reach. The columns
+  that fit now show, and the rest scroll sideways on the bar under them, in the Character
+  window's drawer too.
+- **Basic Campfire was listed twice** in Cooking
+  ([#725](https://github.com/Spotnick2/AltStable/issues/725)): an old copy of the spell, which the
+  game's profession window never lists, sat beside the one trainers teach. Six more entries that
+  aren't recipes left the Recipe Book with it: Disenchant, Find Fish, Herb Gathering, Mining,
+  Engineering and Smelt Obsidian-Infused Thorium Bar. The recipe library is now
+  LibForeverRecipes r11, without the same seven.
+
+### Changed
+
+- **The release notes' examples** use made-up character names.
+
 ## v1.28.0 - 2026-12-19
 
 The **Recipe Book** is rebuilt in three panes: your characters, the recipes, and the open recipe

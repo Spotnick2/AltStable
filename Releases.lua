@@ -5,6 +5,28 @@
 AltStable = AltStable or {}
 AltStable.RELEASES = {
     {
+        version = "1.28.1",
+        date = "2026-12-19",
+        summary = {
+            "Raid Lockouts on a smaller screen, and a cleaner recipe list.",
+        },
+        sections = {
+            {
+                title = "Fixed",
+                items = {
+                    "• |cffffd100Raid Lockouts on a smaller screen|r (#703). With many level-60 characters, the tab asks for a window wider than a small display or a large UI scale allows, and the last characters sat past the window's edge, out of reach. The columns that fit now show, and the rest scroll sideways on the bar under them, in the Character window's drawer too.",
+                    "• |cffffd100Basic Campfire was listed twice|r in Cooking (#725): an old copy of the spell, which the game's profession window never lists, sat beside the one trainers teach. Six more entries that aren't recipes left the Recipe Book with it: Disenchant, Find Fish, Herb Gathering, Mining, Engineering and Smelt Obsidian-Infused Thorium Bar. The recipe library is now LibForeverRecipes r11, without the same seven.",
+                },
+            },
+            {
+                title = "Changed",
+                items = {
+                    "• |cffffd100The release notes' examples|r use made-up character names.",
+                },
+            },
+        },
+    },
+    {
         version = "1.28.0",
         date = "2026-12-19",
         summary = {
@@ -285,34 +307,6 @@ AltStable.RELEASES = {
                 title = "Changed",
                 items = {
                     "• |cffffd100Recipe data at client 1.60.1.71309|r: four recipes' reagents changed in this build.",
-                },
-            },
-        },
-    },
-    {
-        version = "1.20.0",
-        date = "2026-12-02",
-        summary = {
-            "Two accounts online at once stay in step: a change on one usually reaches the other within a minute or two, not at its next login. Also a chart of your gold over the last 30 days (or the last year) in the gold tooltip, an option to turn the gold history off, and a fix for EllesmereUI's character window tabs.",
-        },
-        sections = {
-            {
-                title = "New",
-                items = {
-                    "• |cffffd100Keep your online accounts in step|r (#603): with two of your accounts online at once, mail gold from one to the other, level up or loot, and the other usually sees it within a minute or two. Before, it waited for its next login, |cffa8d8f0/reload|r or |cffa8d8f0/alts sync|r.",
-                    "    – Options > Accounts & sync > Keep your online accounts in step during play. Off until you tick it, on each account, and only with Battle.net sync on.",
-                    "    – It waits while either character is in combat, and catches up once the fight is over.",
-                    "    – Gold received by mail counts once it's collected from the mailbox.",
-                    "• |cffffd100Sync stays out of your chat|r (#603): the routine lines (an account found, a request, data received, sync complete) go to a log that |cffa8d8f0/alts synclog|r lists, with their times. Questions for you, and the answers to a sync you typed, still show in chat. Options > Accounts & sync > Show sync activity in chat brings them all back.",
-                    "• |cffffd100A chart of your gold|r (#507): the gold tooltip adds a line of the total across your characters at the end of each day, for the last 30 days, with the lowest and highest totals under it. Hold Shift for the last year, a point a week. It also shows when you hover the gold total at the bottom of AltStable's window. The 30-day chart starts once AltStable has two days of history, and the year chart once it has two weeks.",
-                    "• |cffffd100Turn the gold history off|r: Options > General > Gold > Show how your gold moves hides the session, today and week lines and the chart. The history is still kept, so turning it back on loses nothing.",
-                },
-            },
-            {
-                title = "Fixed",
-                items = {
-                    "• |cffffd100EllesmereUI's character window tabs|r (#607): with its tabs along the bottom of the character window, AltStable dragged the whole row to the window's top right, even with AltStable's tab turned off. AltStable now leaves a UI's own tab layout alone, and moves the game's side tabs only while its drawer is out.",
-                    "• |cffffd100Gold earned since a character's last full scan|r could be left out of a sync. Any change to your gold now counts as a change.",
                 },
             },
         },
