@@ -733,8 +733,22 @@ do
             check("    nor from a refresh while it is hidden", not GameTooltip:IsOwned(tip))
             local other = CreateFrame("Frame")
             GameTooltip:SetOwner(other, "ANCHOR_TOP")
+            GameTooltip:Show()
             low(0)
             check("  another frame's tooltip is left alone", GameTooltip:IsOwned(other))
+            GameTooltip:Hide()
+            -- A link's tooltip put up while the mouse rests here (Codex on #722).
+            low(1)
+            tip:GetScript("OnEnter")(tip)
+            GameTooltip:SetOwner(other, "ANCHOR_TOP")
+            GameTooltip:Show()
+            low(2)
+            check("  also with the mouse here and a rule to show", GameTooltip:IsOwned(other))
+            GameTooltip:Hide()
+            low(1)
+            check("    once that one is gone: the rule again", GameTooltip:IsOwned(tip))
+            check("      with its words", low(2):find("at level 60", 1, true) ~= nil)
+            low(0)
             GameTooltip:Hide()
             -- Past the 40-column cap: eligible is counted before it.
             local lots = {}

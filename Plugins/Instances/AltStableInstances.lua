@@ -1146,9 +1146,14 @@ function AT_SI.Refresh()
         and (" (%d eligible%s)"):format(eligible, nCols < eligible and (", " .. nCols .. " shown") or "") or ""
     AT_SI.footerRule = shownNote ~= "" and (("A column for each character at level %d, and for any with a raid lockout.")
         :format(COL_LEVEL_MIN)) or nil
-    -- Under a resting mouse: the rule changed, went, or came back (Codex on #712).
+    -- Under a resting mouse: the rule changed, went, or came back (Codex on
+    -- #712). A tooltip something else put up meanwhile stays (on #722).
     local tip = AT_SI.footerTip
-    if tip.over and AT_SI.footerRule then tip.Draw(tip) else AltStable.RefreshHover(tip) end
+    if tip.over and AT_SI.footerRule and (GameTooltip:IsOwned(tip) or not GameTooltip:IsShown()) then
+        tip:Draw()
+    else
+        AltStable.RefreshHover(tip, tip.Draw, AT_SI.footerRule)
+    end
     -- Nobody saved anywhere: say so in words rather than "0" and "-" (#534).
     if activeSaves == 0 then
         statsFS:SetText(("No active raid lockouts.       |cffffd100Characters tracked:|r %d%s")
