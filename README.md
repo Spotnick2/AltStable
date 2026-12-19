@@ -534,7 +534,8 @@ enchants included; the **Audit** tab counts them, "Audit (6)", and puts a green 
 slot. Hover a slot to see its enchant. The Audit tab sums it up as "Enchantments 7 / 9" with a bar, then
 lists the slots under **Missing enchants**, **Can't check** (an item the game hasn't loaded or can't
 read) and **Enchanted**, each with its item; hover or click a row as you would the slot. The marks start
-at the level cap; to see them on levelling characters, lower **Enchants** in Options.
+at the level cap; to see them on levelling characters, lower **Enchants** in Options. On the Character
+tab, rested XP shows in blue and Legacy points left to spend in gold.
 
 ![A camp in the Armory: four characters around a campfire at Karazhan under a full moon, from portraits made by AltStable Companion, with the camp list beside it and the sidebar collapsed](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/roster.jpg)
 

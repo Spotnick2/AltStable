@@ -4027,6 +4027,10 @@ do
                 stat_crit = 12.5, stat_hitpct = 3 }
             T.Refresh()
 
+            -- Every height from 180 to 800, one check each: nothing drawn
+            -- outside the panel, the notice included. The heights listed in
+            -- the loop below are kept for their own messages.
+            --
             -- 321, 333 and 345 are not decoration. They are the heights where
             -- the last row that fits is the last row of a SECTION, so the loop
             -- takes a section gap off y before the notice is placed - and the
@@ -4034,6 +4038,18 @@ do
             -- height from 180 to 800 with the notice's own clamp removed puts it
             -- outside the panel at exactly these three and nowhere else, so
             -- without them the clamp is a line no test can justify.
+            do
+                local bad = {}
+                for h = 180, 800 do
+                    d:SetHeight(h)
+                    T.DrillDown("loaded")
+                    for _, r in ipairs(T.DetailStatRowYs()) do
+                        if (r[1] or 0) - (r.h or 0) < -h then bad[#bad + 1] = h; break end
+                    end
+                end
+                eq("nothing in the stats column is drawn outside the panel, 180-800px",
+                   table.concat(bad, ","), "")
+            end
             for _, h in ipairs({ 800, 500, 345, 333, 321, 310, 240 }) do
                 d:SetHeight(h)
                 T.DrillDown("loaded")
@@ -4071,6 +4087,89 @@ do
             local tall = #T.DetailStatRowYs()
             check("  and draws every section", tall >= 21, tostring(tall))
 
+            -- The hierarchy (#534 step 4): headings brighter than the labels,
+            -- each over a hairline inside its own stride; every second drawn
+            -- row of a section banded.
+            do
+                local function rgb(c) return ("%.2f,%.2f,%.2f"):format(c[1] or -1, c[2] or -1, c[3] or -1) end
+                local tabX = T.DetailColumn().x
+                local shownHeads, bad = 0, {}
+                for _, g in ipairs(T.DetailStatGroups()) do
+                    if g.header:IsShown() then
+                        shownHeads = shownHeads + 1
+                        local _, _, _, hx, hy = g.header:GetPoint(1)
+                        if hx ~= tabX + 2 then bad[#bad + 1] = "x:" .. g.header:GetText() end
+                        if rgb(g.header._textColor or {}) ~= rgb(AltStable.C.TEXT_NORM) then
+                            bad[#bad + 1] = "colour:" .. g.header:GetText()
+                        end
+                        local _, _, _, _, ry = g.rule:GetPoint(1)
+                        local first
+                        for _, r in ipairs(g.rows) do
+                            if r.label:IsShown() then first = select(5, r.label:GetPoint(1)); break end
+                        end
+                        -- 5px of air under the heading's text, and the
+                        -- line clear of the first row.
+                        if not (g.rule:IsShown() and ry <= hy - g.header:GetHeight() - 5
+                                and first and ry - g.rule:GetHeight() >= first) then
+                            bad[#bad + 1] = "rule:" .. g.header:GetText()
+                        end
+                    elseif g.rule:IsShown() then
+                        bad[#bad + 1] = "rule without heading"
+                    end
+                end
+                check("headings shown", shownHeads >= 4, tostring(shownHeads))
+                eq("  brighter, at the Audit headings' x, a hairline between heading and rows",
+                   table.concat(bad, " "), "")
+                -- Bands on the 2nd and 4th DRAWN rows; a stat the character
+                -- lacks neither takes a band nor breaks the alternation.
+                AltStableDB.loaded.stat_mana = nil
+                T.DrillDown("loaded")
+                local res
+                for _, g in ipairs(T.DetailStatGroups()) do
+                    if g.header:GetText() == "Resources" then res = g end
+                end
+                local hp, mana, armor = res.rows[1], res.rows[2], res.rows[3]
+                check("Resources: the first drawn row unbanded", hp.label:IsShown() and not hp.band:IsShown())
+                check("  the missing Mana row hidden, no band", not mana.label:IsShown() and not mana.band:IsShown())
+                check("  Armor, the second drawn, banded", armor.label:IsShown() and armor.band:IsShown())
+                eq("  the band at its row's y", select(5, armor.band:GetPoint(1)), select(5, armor.label:GetPoint(1)))
+                AltStableDB.loaded.stat_mana = 4870
+                -- Colours that say something: rested in blue, and back to the
+                -- plain value colour when it is 0 (the font string is reused).
+                local function valueOf(label)
+                    for _, g in ipairs(T.DetailStatGroups()) do
+                        for _, r in ipairs(g.rows) do
+                            if r.def.label == label then return r.value end
+                        end
+                    end
+                end
+                T.DrillDown("loaded")
+                eq("rested XP in the rested bar's blue", rgb(valueOf("Rested XP")._textColor), "0.25,0.50,1.00")
+                eq("  XP Progress plain", rgb(valueOf("XP Progress")._textColor), rgb(AltStable.C.TEXT_VALUE))
+                AltStableDB.loaded.restPercent = 0
+                T.DrillDown("loaded")
+                eq("  0% rested plain", rgb(valueOf("Rested XP")._textColor), rgb(AltStable.C.TEXT_VALUE))
+                AltStableDB.loaded.restPercent = 42
+                -- The Audit tab hides them all.
+                T.TabClick("Audit")
+                local left = 0
+                for _, g in ipairs(T.DetailStatGroups()) do
+                    if g.rule:IsShown() then left = left + 1 end
+                    for _, r in ipairs(g.rows) do if r.band:IsShown() then left = left + 1 end end
+                end
+                eq("  no hairline or band left on the Audit tab", left, 0)
+                T.TabClick("Character")
+                T.DrillDown("loaded")
+            end
+
+            -- The compact roster's 400px panel (CompactPanelH's floor) still
+            -- holds every stat: the hairlines' room comes out of the squeezed
+            -- gaps (Codex, step 4 plan).
+            d:SetHeight(400)
+            T.DrillDown("loaded")
+            eq("a 400px panel drops no stat", T.DetailStatsMore(), nil)
+            eq("  keeping every row", #T.DetailStatRowYs(), tall)
+
             -- Snug rather than short: the rows COMPRESS and everything survives.
             -- Without this, "nothing draws outside" is satisfied by hiding rows
             -- the moment the panel is anything less than generous.
@@ -4088,16 +4187,19 @@ do
             eq("  keeping every row", #T.DetailStatRowYs(), tall)
 
             -- The reserve for the notice is taken only when truncation is
-            -- POSSIBLE, not always. 425 is the height where the column fits
-            -- exactly: an unconditional reserve would take 14px it does not
-            -- need, drop the last row and then announce the drop it caused. The
-            -- same sweep says 425-428 is the whole band where that shows, so
-            -- this is the assertion that keeps the condition on the reserve.
-            d:SetHeight(425)
-            T.DrillDown("loaded")
-            eq("a column that fits exactly reserves nothing and drops nothing",
-               T.DetailStatsMore(), nil)
-            eq("  keeping every row at the boundary", #T.DetailStatRowYs(), tall)
+            -- POSSIBLE, not always. The column fits exactly twice: at 437 with
+            -- the hairlines' taller headings, and at 425 in the plain stride a
+            -- column takes when the taller one does not fit (#534 step 4). An
+            -- unconditional reserve would take 14px it does not need, drop the
+            -- last row and then announce the drop it caused; a sweep says
+            -- 425-428 and 437-440 are the whole bands where that shows.
+            for _, h in ipairs({ 425, 437 }) do
+                d:SetHeight(h)
+                T.DrillDown("loaded")
+                eq(("a column that fits exactly at %dpx reserves nothing and drops nothing"):format(h),
+                   T.DetailStatsMore(), nil)
+                eq("  keeping every row at the boundary", #T.DetailStatRowYs(), tall)
+            end
 
             -- And when it genuinely cannot fit, it SAYS how many went. A row
             -- quietly not drawn is a stat the player has no way to know exists.
@@ -6614,8 +6716,74 @@ do
     local stats = table.concat(T.DetailStats(), " | ")
     check("the pane has a Legacy section", stats:find("Legacy", 1, true) ~= nil, stats)
     check("  its points", stats:find("Points=4/4", 1, true) ~= nil, stats)
+    do
+        -- Gold when points are left to spend (#534 step 4), plain when not.
+        local function pointsColour()
+            for _, g in ipairs(T.DetailStatGroups()) do
+                for _, r in ipairs(g.rows) do
+                    if r.def.legacyPoints then
+                        local c = r.value._textColor or {}
+                        return ("%.2f,%.2f,%.2f"):format(c[1] or -1, c[2] or -1, c[3] or -1)
+                    end
+                end
+            end
+        end
+        local plain = ("%.2f,%.2f,%.2f"):format(unpack(AltStable.C.TEXT_VALUE))
+        eq("  all spent: plain", pointsColour(), plain)
+        check("  no unspent points at 4/4", not LV.Unspent(me))
+        local was = me.legacyTalents
+        me.legacyTalents = was:gsub("^v1;c4;", "v1;c6;")
+        T.DrillDown(guid)
+        check("  4 of 6 spent: unspent", LV.Unspent(me))
+        eq("  in gold", pointsColour(), ("%.2f,%.2f,%.2f"):format(unpack(AltStable.C.ACCENT)))
+        check("  none without a reading", not LV.Unspent(none))
+        me.legacyTalents = was
+        T.DrillDown(guid)
+        eq("  and plain again", pointsColour(), plain)
+    end
     check("  and each tree's", stats:find("Professions=3", 1, true) and stats:find("Adventure=1", 1, true)
           and stats:find("Resourcefulness=0", 1, true), stats)
+    -- Codex on #715: at the compact roster's 400px panel, a level-60 warrior
+    -- with Talents, Legacy, Health, Armor, five attributes, Attack Power, Melee
+    -- Crit and Defense. A squeezed column keeps the plain heading stride, so
+    -- it shows exactly what it did before the hairlines: every row from 428px,
+    -- and at 400 the Combat section with Attack Power, "+2 more" (the taller
+    -- headings had cost the section: "+3 more").
+    do
+        local capped = { guid = "capped", name = "Capped", class = "WARRIOR", realm = "R", level = 60,
+            race = "Human", raceName = "Human", ilvl = 61.5, money = 573920, lastUpdate = time() - 3600,
+            legacyTalents = TEXT, stat_hp = 3210, stat_armor = 812,
+            stat_str = 42, stat_agi = 53, stat_sta = 290, stat_int = 493, stat_spi = 446,
+            stat_ap = 32, stat_defense = 300, stat_crit = 12.5 }
+        AltStableDB.capped = capped
+        local savedTalents = AltStableRosterDB.talents.capped
+        AltStableRosterDB.talents.capped = { stamp = 3, active = 1,
+            trees = { { name = "Arms" }, { name = "Fury" }, { name = "Protection" } },
+            specs = { { pts = { 31, 20, 0 } } } }
+        T.DrillDown("capped")
+        local full = #T.DetailStatRowYs()
+        local function heads()
+            local t = {}
+            for _, g in ipairs(T.DetailStatGroups()) do
+                if g.header:IsShown() then t[#t + 1] = g.header:GetText() end
+            end
+            return table.concat(t, ",")
+        end
+        check("  the fixture has Talents and Legacy", heads():find("Talents,Legacy", 1, true) ~= nil, heads())
+        T.DetailFrame():SetHeight(428)
+        T.DrillDown("capped")
+        eq("a 428px panel holds a capped character's talents, Legacy and stats", T.DetailStatsMore(), nil)
+        eq("  every row of them", #T.DetailStatRowYs(), full)
+        T.DetailFrame():SetHeight(400)
+        T.DrillDown("capped")
+        eq("at 400px the Combat section stays", heads(), "Status,Talents,Legacy,Resources,Attributes,Combat")
+        check("  two rows cut, said", (T.DetailStatsMore() or ""):find("+2 more", 1, true) ~= nil,
+              tostring(T.DetailStatsMore()))
+        AltStableRosterDB.talents.capped = savedTalents
+        T.DetailFrame():SetHeight(900)
+        AltStableDB.capped = nil
+        T.DrillDown(guid)
+    end
     local function LegacyButton()
         local found
         for _, child in ipairs({ T.DetailFrame():GetChildren() }) do

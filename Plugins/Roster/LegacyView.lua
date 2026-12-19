@@ -91,6 +91,16 @@ function LV.HasRow(char, def)
     return LT() ~= nil and LT().Get(char) ~= nil
 end
 
+-- Points left to spend at the last reading: spent below what the character
+-- had (LegacyTalents: the cap is its budget then, not a later maximum). The
+-- Character tab shows the Points value in gold for it (#534 step 4).
+function LV.Unspent(char)
+    local r = LT() and LT().Get(char)
+    if not r then return false end
+    local spent, cap = LT().Points(r)
+    return (tonumber(cap) or 0) > (tonumber(spent) or 0)
+end
+
 function LV.Label(char, def)
     if def.legacyTree then return LT().TreeName(LT().TREES[def.legacyTree]) end
     return def.label or ""
