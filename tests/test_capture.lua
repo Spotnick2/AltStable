@@ -476,7 +476,7 @@ eq("  and abandoning still takes it down", T.stage():IsShown(), false)
 -- The client names screenshots to the second - WoWScrnShot_MMDDYY_HHMMSS.tga -
 -- so two shots inside one second are ONE filename and the second overwrites the
 -- first. At the original 0.9s gap that happened whenever the clock ticked
--- unkindly: Morphisto Ruskador recorded both shots at 02:14:44.
+-- unkindly: Morvellan Redwater recorded both shots at 02:14:44.
 
 local shutterGap = T.SHOT_DELAY + T.SWAP_DELAY
 check("the gap between shutters exceeds one second", shutterGap > 1.0,

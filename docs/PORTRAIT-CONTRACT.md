@@ -51,7 +51,7 @@ AltStablePortraits = {
                                 --   store from before v0.7: read it as 20.
     ["renders"] = {
         {
-            ["name"] = "Karuzo Elegia",       -- full name, surname included
+            ["name"] = "Karvel Eldwyn",       -- full name, surname included
             ["guid"] = "Player-4395-0A1B2C3D", -- the identity
             ["race"] = "Scourge",              -- race token
             ["raceLoc"] = "Undead",            -- localised race
@@ -206,14 +206,14 @@ question mark in the addon list.
 AltStableCutoutManifest = {
     ["Player-4395-0A1B2C3D"] = {
         guid = "Player-4395-0A1B2C3D",
-        file = [[Interface\AddOns\AltStableCutouts\Cutouts\karuzo-elegia.tga]],
+        file = [[Interface\AddOns\AltStableCutouts\Cutouts\karvel-eldwyn.tga]],
         w = 146, h = 512,          -- content size in pixels
         texw = 256, texh = 512,    -- the power-of-two canvas it sits in, top-left
         nativeW = 0.08333, nativeH = 0.58333,  -- optional: fraction of screen height
         epoch = 1790740285,        -- optional (#128): the capture it was made from
     },
     -- legacy entries, keyed by name slug (written before entries carried a guid):
-    ['karuzo-elegia'] = { file = [[...]], w = 146, h = 512, texw = 256, texh = 512 },
+    ['karvel-eldwyn'] = { file = [[...]], w = 146, h = 512, texw = 256, texh = 512 },
 }
 ```
 
@@ -223,8 +223,8 @@ contract. A slug-keyed entry that carries a `guid` field is only used for that
 GUID. Two characters that share a name never show each other's portrait.
 
 **The slug** (file names, legacy keys): lowercase the name, turn every run of
-characters outside `a-z0-9` into `-`, trim `-` from both ends. `"Karuzo Elegia"`
-becomes `karuzo-elegia`. It must match `Slug()` in
+characters outside `a-z0-9` into `-`, trim `-` from both ends. `"Karvel Eldwyn"`
+becomes `karvel-eldwyn`. It must match `Slug()` in
 `Plugins/Roster/AltStableRoster.lua` exactly.
 
 **The file name** is the slug, with three exceptions. They only decide what a file
@@ -319,9 +319,9 @@ with one serializer), plus an `enhancement` object:
 ```lua
     ["Player-4395-0A1B2C3D"] = {
         guid = "Player-4395-0A1B2C3D",
-        file = [[Interface\AddOns\AltStableCutouts\Cutouts\karuzo-elegia.tga]],
+        file = [[Interface\AddOns\AltStableCutouts\Cutouts\karvel-eldwyn.tga]],
         w = 146, h = 512, texw = 256, texh = 512,
-        enhanced = { file = [[Interface\AddOns\AltStableCutouts\Cutouts\Enhanced\karuzo-elegia.tga]],
+        enhanced = { file = [[Interface\AddOns\AltStableCutouts\Cutouts\Enhanced\karvel-eldwyn.tga]],
                      w = 188, h = 512, texw = 256, texh = 512 },
     },
 ```

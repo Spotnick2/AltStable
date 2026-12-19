@@ -385,7 +385,7 @@ eq(AltStableDB["Player-4-0004"].hidehelm, nil,
 -- The pet (#75): flat fields, because SerializeChar drops tables. Numbers come
 -- back as numbers, and a peer whose record has no pet clears a stale one.
 local petWire = T.SerializeChar({
-    guid = "Player-4-0005", name = "Kaleid Sumner", class = "HUNTER", level = 16, lastUpdate = 1,
+    guid = "Player-4-0005", name = "Kalden Selwyn", class = "HUNTER", level = 16, lastUpdate = 1,
     pet_display = 143626, pet_npc = 251245, pet_name = "Tarthosuk",
 })
 check(petWire:find("pet_display:143626", 1, true) ~= nil, "the pet's display id rides the wire")
@@ -398,7 +398,7 @@ AltStableDB = {}
 T.DeserializeFullDB(petWire .. "\n" .. T.CHAR_SEP, "NewPeer")
 eq(AltStableDB["Player-4-0005"].pet_display, 143626, "a pet arrives from a current peer")
 T.DeserializeFullDB(T.SerializeChar({
-    guid = "Player-4-0005", name = "Kaleid Sumner", class = "HUNTER", level = 16,
+    guid = "Player-4-0005", name = "Kalden Selwyn", class = "HUNTER", level = 16,
     lastUpdate = 2000,          -- newer, and no pet
 }) .. "\n" .. T.CHAR_SEP, "OldPeer")
 eq(AltStableDB["Player-4-0005"].pet_display, nil, "a newer record with no pet clears the old one")
@@ -616,7 +616,7 @@ AltStableDB = {}
 -- WoW.player.name, not UnitName("player"): since 1.60.1.70009 that call
 -- returns TWO values, so as the last argument it expanded to (first, surname)
 -- and handed receive() half a name. The wire carries the whole thing - the
--- live client logs "Receiving data from Kaleid Sumner", and peer IS sender.
+-- live client logs "Receiving data from Kalden Selwyn", and peer IS sender.
 for _, m in ipairs(selfWire) do receive(m, WoW.player.name) end
 eq(dbCount(), 0, "our own packets (sender == player, Forever-shaped) are ignored")
 
@@ -667,9 +667,9 @@ WoW.sent = {}
 -- surnames make "two characters, one first name" ordinary, so a seed built
 -- from the first name alone reintroduces exactly the collision this avoids.
 
-eq(T.ReplyDelay("Kaleid Sumner", 0) == T.ReplyDelay("Kaleid Fox", 0), false,
+eq(T.ReplyDelay("Kalden Selwyn", 0) == T.ReplyDelay("Kalden Fox", 0), false,
    "two characters sharing a first name get different delays")
-check(T.ReplyDelay("Kaleid Sumner", 0) >= 1 and T.ReplyDelay("Kaleid Sumner", 0) <= 4,
+check(T.ReplyDelay("Kalden Selwyn", 0) >= 1 and T.ReplyDelay("Kalden Selwyn", 0) <= 4,
       "the delay stays within 1-4 seconds")
 check(T.ReplyDelay(nil, 0) >= 1, "an unreadable name still yields a usable delay")
 
@@ -859,50 +859,50 @@ check(chatHas("name changed") or chatHas("Rejected"), "name-change rejection rep
 -- ...but a SURNAME is not a name change (#56)
 ------------------------------------------------------------
 -- Live rejection on 1.60.1.70009: "Rejected data for GUID Player-4618-006B8614
--- from Kaleid Sumner: name changed (Kaleid Sumner -> Kaleid)". The peer had
+-- from Kalden Selwyn: name changed (Kalden Selwyn -> Kalden)". The peer had
 -- read only UnitName's first return, so it sent the half name for a character
 -- this client had on disk, from the previous build, in full. Same GUID, same
 -- character - and rejecting it means that character silently stops updating.
 
 WoW.reset()
-AltStableDB = { ["Player-Sur-1"] = { guid = "Player-Sur-1", name = "Kaleid Sumner",
+AltStableDB = { ["Player-Sur-1"] = { guid = "Player-Sur-1", name = "Kalden Selwyn",
                                      class = "MAGE", level = 16, lastUpdate = 500 } }
 T.DeserializeFullDB(T.SerializeChar(
-    { guid = "Player-Sur-1", name = "Kaleid", class = "MAGE", level = 17, lastUpdate = 600 }
-) .. "\n" .. T.CHAR_SEP, "Kaleid Sumner")
+    { guid = "Player-Sur-1", name = "Kalden", class = "MAGE", level = 17, lastUpdate = 600 }
+) .. "\n" .. T.CHAR_SEP, "Kalden Selwyn")
 eq(AltStableDB["Player-Sur-1"].level, 17, "a half name from an older client still updates")
-eq(AltStableDB["Player-Sur-1"].name, "Kaleid Sumner",
+eq(AltStableDB["Player-Sur-1"].name, "Kalden Selwyn",
    "  and the surname we already had is kept, not dropped")
 check(not chatHas("name changed"), "  with nothing rejected")
 
 -- The other direction: we hold the half name, the peer sends it whole.
 WoW.reset()
-AltStableDB = { ["Player-Sur-2"] = { guid = "Player-Sur-2", name = "Kaleid",
+AltStableDB = { ["Player-Sur-2"] = { guid = "Player-Sur-2", name = "Kalden",
                                      class = "MAGE", level = 16, lastUpdate = 500 } }
 T.DeserializeFullDB(T.SerializeChar(
-    { guid = "Player-Sur-2", name = "Kaleid Sumner", class = "MAGE", level = 17, lastUpdate = 600 }
-) .. "\n" .. T.CHAR_SEP, "Kaleid Sumner")
-eq(AltStableDB["Player-Sur-2"].name, "Kaleid Sumner", "a record missing its surname gains one")
+    { guid = "Player-Sur-2", name = "Kalden Selwyn", class = "MAGE", level = 17, lastUpdate = 600 }
+) .. "\n" .. T.CHAR_SEP, "Kalden Selwyn")
+eq(AltStableDB["Player-Sur-2"].name, "Kalden Selwyn", "a record missing its surname gains one")
 eq(AltStableDB["Player-Sur-2"].level, 17, "  and updates")
 
 -- A REAL rename is not reverted. Keeping "the longer name" would pin this
 -- record to the stale surname forever, and we would re-broadcast it.
 WoW.reset()
-AltStableDB = { ["Player-Sur-4"] = { guid = "Player-Sur-4", name = "Kaleid Sumner",
+AltStableDB = { ["Player-Sur-4"] = { guid = "Player-Sur-4", name = "Kalden Selwyn",
                                      class = "MAGE", level = 16, lastUpdate = 500 } }
 T.DeserializeFullDB(T.SerializeChar(
-    { guid = "Player-Sur-4", name = "Kaleid Fox", class = "MAGE", level = 17, lastUpdate = 600 }
+    { guid = "Player-Sur-4", name = "Kalden Fox", class = "MAGE", level = 17, lastUpdate = 600 }
 ) .. "\n" .. T.CHAR_SEP, "Peer")
-eq(AltStableDB["Player-Sur-4"].name, "Kaleid Fox", "a shorter NEW surname replaces the old one")
+eq(AltStableDB["Player-Sur-4"].name, "Kalden Fox", "a shorter NEW surname replaces the old one")
 
 -- A DIFFERENT character is still refused: the first name is what cannot change.
 WoW.reset()
-AltStableDB = { ["Player-Sur-3"] = { guid = "Player-Sur-3", name = "Kaleid Sumner",
+AltStableDB = { ["Player-Sur-3"] = { guid = "Player-Sur-3", name = "Kalden Selwyn",
                                      class = "MAGE", level = 16, lastUpdate = 500 } }
 T.DeserializeFullDB(T.SerializeChar(
-    { guid = "Player-Sur-3", name = "Zoruka Sumner", class = "MAGE", level = 17, lastUpdate = 600 }
+    { guid = "Player-Sur-3", name = "Zorwen Selwyn", class = "MAGE", level = 17, lastUpdate = 600 }
 ) .. "\n" .. T.CHAR_SEP, "Peer")
-eq(AltStableDB["Player-Sur-3"].name, "Kaleid Sumner", "a different first name is still rejected")
+eq(AltStableDB["Player-Sur-3"].name, "Kalden Selwyn", "a different first name is still rejected")
 eq(AltStableDB["Player-Sur-3"].level, 16, "  and nothing it carried was merged")
 check(chatHas("name changed") or chatHas("Rejected"), "  and it is reported")
 
@@ -2854,24 +2854,24 @@ end
 do
     WoW.reset()
     AltStableDB = {
-        ["g-1"] = { guid = "g-1", name = "Karuzo Elegia", class = "MAGE", level = 60 },
-        ["g-2"] = { guid = "g-2", name = "Karuzo Maxima", class = "PRIEST", level = 40 },
+        ["g-1"] = { guid = "g-1", name = "Karvel Eldwyn", class = "MAGE", level = 60 },
+        ["g-2"] = { guid = "g-2", name = "Karvel Maxima", class = "PRIEST", level = 40 },
         ["g-3"] = { guid = "g-3", name = "Solo Surname", class = "ROGUE", level = 20 },
     }
 
-    eq(AltStable.ResolveCharacter("Karuzo Elegia"), "g-1", "a full name resolves exactly")
-    eq(AltStable.ResolveCharacter("karuzo elegia"), "g-1", "  whatever the case")
+    eq(AltStable.ResolveCharacter("Karvel Eldwyn"), "g-1", "a full name resolves exactly")
+    eq(AltStable.ResolveCharacter("karvel eldwyn"), "g-1", "  whatever the case")
     eq(AltStable.ResolveCharacter("Solo"), "g-3", "an unambiguous first name resolves")
     eq(AltStable.ResolveCharacter("solo surname"), "g-3", "  as does its full name")
 
-    local guid, why = AltStable.ResolveCharacter("Karuzo")
+    local guid, why = AltStable.ResolveCharacter("Karvel")
     eq(guid, nil, "an ambiguous first name resolves to nobody")
-    check(why and why:find("Karuzo Elegia", 1, true) and why:find("Karuzo Maxima", 1, true),
+    check(why and why:find("Karvel Eldwyn", 1, true) and why:find("Karvel Maxima", 1, true),
           "  and names both candidates: " .. tostring(why))
 
     -- Stable across runs, which is the whole point - pairs() was not.
     for _ = 1, 20 do
-        eq(AltStable.ResolveCharacter("Karuzo"), nil, "  every time, not by luck")
+        eq(AltStable.ResolveCharacter("Karvel"), nil, "  every time, not by luck")
     end
 
     local none, missing = AltStable.ResolveCharacter("Nobody")
@@ -2881,9 +2881,9 @@ do
     eq(AltStable.ResolveCharacter(nil), nil, "and so does no name")
 
     -- An exact full-name match wins even when it is also somebody's first name.
-    AltStableDB["g-4"] = { guid = "g-4", name = "Karuzo", class = "WARRIOR", level = 10 }
-    eq(AltStable.ResolveCharacter("Karuzo"), "g-4",
-       "a character actually called Karuzo beats the ambiguity")
+    AltStableDB["g-4"] = { guid = "g-4", name = "Karvel", class = "WARRIOR", level = 10 }
+    eq(AltStable.ResolveCharacter("Karvel"), "g-4",
+       "a character actually called Karvel beats the ambiguity")
 end
 
 do
@@ -3056,24 +3056,24 @@ end
 
 do
     WoW.reset()
-    AltStableConfig = { whitelist = { "karuzo" }, peerWatermarks = {} }
-    eq(AltStable.SyncAuthFor("Karuzo"), AltStable.AUTH_AUTO,
+    AltStableConfig = { whitelist = { "karvel" }, peerWatermarks = {} }
+    eq(AltStable.SyncAuthFor("Karvel"), AltStable.AUTH_AUTO,
        "a whitelist entry matches the character whatever the case")
-    eq(AltStable.SyncAuthFor("KARUZO"), AltStable.AUTH_AUTO, "  including shouting")
+    eq(AltStable.SyncAuthFor("KARVEL"), AltStable.AUTH_AUTO, "  including shouting")
     -- Names are unique across the region on Forever: a realm suffix is where
     -- they are, not who.
-    eq(AltStable.SyncAuthFor("Karuzo-OtherRealm"), AltStable.AUTH_AUTO,
+    eq(AltStable.SyncAuthFor("Karvel-OtherRealm"), AltStable.AUTH_AUTO,
        "  and with a realm suffix it is still that character")
 
     eq(AltStable.SyncAuthFor(""), AltStable.AUTH_NEVER, "a nameless sender is refused outright")
     eq(AltStable.SyncAuthFor(nil), AltStable.AUTH_NEVER, "so is no sender at all")
 
-    AltStable.DenySyncPeer("karuzo")
-    eq(AltStable.SyncAuthFor("Karuzo"), AltStable.AUTH_NEVER,
+    AltStable.DenySyncPeer("karvel")
+    eq(AltStable.SyncAuthFor("Karvel"), AltStable.AUTH_NEVER,
        "denying in one case denies in every case")
 
-    AltStable.AllowSyncPeer("KARUZO")
-    eq(AltStable.SyncAuthFor("karuzo"), AltStable.AUTH_AUTO,
+    AltStable.AllowSyncPeer("KARVEL")
+    eq(AltStable.SyncAuthFor("karvel"), AltStable.AUTH_AUTO,
        "  and so does allowing")
 
     -- One entry, not three.
@@ -3941,22 +3941,22 @@ do
     AltStableDB = {
         ["Player-Mine-4"] = { guid = "Player-Mine-4", name = "Mine", class = "MAGE",
                               level = 60, lastUpdate = 1000, scannedHere = true },
-        ["Player-Horde-1"] = { guid = "Player-Horde-1", name = "Memphisto Mortalis", class = "MAGE",
+        ["Player-Horde-1"] = { guid = "Player-Horde-1", name = "Merrowind Morwenna", class = "MAGE",
                                level = 60, lastUpdate = 1000, faction = "Horde" },
     }
-    slash("sync Memphisto Mortalis")
-    local mm = notFound("Memphisto Mortalis")
+    slash("sync Merrowind Morwenna")
+    local mm = notFound("Merrowind Morwenna")
     flushAll()
-    check(chatHas("Memphisto Mortalis is Horde and you are Alliance"),
+    check(chatHas("Merrowind Morwenna is Horde and you are Alliance"),
           "a target we know is on the other faction is named as such")
-    eq(chunksTo("Memphisto Mortalis"), 0, "  and is not pushed the database")
+    eq(chunksTo("Merrowind Morwenna"), 0, "  and is not pushed the database")
     check(WoW.chatFiltered("CHAT_MSG_SYSTEM", mm), "  and the server's line is hidden")
 
     -- Same faction, known: offline is the only explanation left.
     AltStableDB["Player-Horde-1"].faction = "Alliance"
     WoW.chatOut = {}
-    slash("sync Memphisto Mortalis")
-    notFound("Memphisto Mortalis")
+    slash("sync Merrowind Morwenna")
+    notFound("Merrowind Morwenna")
     flushAll()
     check(chatHas("they are offline"), "a same-faction target is said to be offline")
     check(not chatHas("other faction"), "  without suggesting the other faction")
@@ -4225,10 +4225,10 @@ do
 
     -- Forgetting an own account says what really keeps it trusted.
     freshAuth()
-    ownOnLibrary("Karuzo Test")
-    AltStable.DenySyncPeer("Karuzo Test")
+    ownOnLibrary("Karvel Test")
+    AltStable.DenySyncPeer("Karvel Test")
     WoW.chatOut = {}
-    AltStable.ForgetSyncPeer("Karuzo Test")
+    AltStable.ForgetSyncPeer("Karvel Test")
     check(chatHas("your own account on") and not chatHas("on your whitelist"),
           "forgetting an own account names Battle.net, not the whitelist")
 
@@ -4243,7 +4243,7 @@ do
     -- (#171): after the last record, through the real send and receive paths.
     do
         freshAuth()
-        ownOnLibrary("Karuzo Test")
+        ownOnLibrary("Karvel Test")
         local function senderSide()
             mine()
             -- Another account's characters: one in a camp, one not. Only this
@@ -4276,9 +4276,9 @@ do
         local seeded = { { id = 1, name = "Camp 1", members = { "Player-Mine-58" } } }
 
         -- Own account, our automatic first camp: theirs replaces it, whole.
-        local wire = wireTo("Karuzo Test")
+        local wire = wireTo("Karvel Test")
         receiverSide({ rosterCamps = seeded, rosterCampsAuto = true, rosterCamp = 1, rosterCampNextId = 1 })
-        for _, m in ipairs(wire) do receive(m, "Karuzo Test") end
+        for _, m in ipairs(wire) do receive(m, "Karvel Test") end
         flushAll()
         local got = AltStable.GetCamps()
         eq(#got, 2, "own account: its camps arrive")
@@ -4300,11 +4300,11 @@ do
         eq(#AltStable.GetCamps()[1].members, 2, "  so pruning keeps every member")
 
         -- Our own newer choice is not overwritten by an older one.
-        wire = wireTo("Karuzo Test")
+        wire = wireTo("Karvel Test")
         local ours = { { id = 4, name = "Mine", members = {} } }
         receiverSide({ rosterCamps = ours, rosterCampsStamp = 6000,
                        rosterListOrder = { "Player-4613-99" }, rosterListOrderStamp = 6000 })
-        for _, m in ipairs(wire) do receive(m, "Karuzo Test") end
+        for _, m in ipairs(wire) do receive(m, "Karvel Test") end
         flushAll()
         eq(AltStable.GetCamps()[1].name, "Mine", "an older synced camp list loses to ours")
         eq(table.concat(AltStable.GetListOrder(), ","), "Player-4613-99", "  and an older order")
@@ -4316,13 +4316,13 @@ do
         -- A friend's sync carries none: the sender leaves them out...
         wire = wireTo("Friend Person")
         receiverSide({ rosterCamps = seeded, rosterCampsAuto = true })
-        for _, m in ipairs(wire) do receive(m, "Karuzo Test") end
+        for _, m in ipairs(wire) do receive(m, "Karvel Test") end
         flushAll()
         eq(AltStable.GetCamps()[1].name, "Camp 1", "camps are not sent to someone else's account")
         check(AltStableDB["Player-Mine-58"] ~= nil, "  though the characters are")
         check(AltStableDB["Player-4613-77"] == nil, "  and no other account's camp member")
         -- ...and the receiver ignores them from anyone else.
-        wire = wireTo("Karuzo Test")
+        wire = wireTo("Karvel Test")
         receiverSide({ rosterCamps = seeded, rosterCampsAuto = true })
         for _, m in ipairs(wire) do receive(m, "Friend Person") end
         flushAll()
@@ -4539,7 +4539,7 @@ do
         local resolver = AltStable.DefaultCampBackdrop
         AltStable.DefaultCampBackdrop = nil
         freshAuth()
-        ownOnLibrary("Karuzo Test")
+        ownOnLibrary("Karvel Test")
         mine()
         AltStableConfig.rosterCamps = { { id = 1, name = "Saved camp", members = { "Player-Mine-58" } } }
         AltStableConfig.rosterCampsStamp = 5000
@@ -4549,11 +4549,11 @@ do
         eq(#lines, 1, "Roster off: only one line is ready to send")
         check(lines[1] and lines[1]:find(AltStable.ORDER_LINE, 1, true) == 1, "  the campless order, which has no backdrop")
         WoW.sent = {}
-        T.SendFullDatabase("WHISPER", "Karuzo Test"); flushAll()
+        T.SendFullDatabase("WHISPER", "Karvel Test"); flushAll()
         local wire = WoW.sentMessages()
         AltStableConfig = { peerWatermarks = {}, rosterScene = "elwynn" }
         AltStableDB = {}
-        for _, m in ipairs(wire) do receive(m, "Karuzo Test") end
+        for _, m in ipairs(wire) do receive(m, "Karvel Test") end
         flushAll()
         eq(#AltStable.GetCamps(), 0, "  no camp arrives with a backdrop nobody could resolve")
         eq(table.concat(AltStable.GetListOrder(), ","), "Player-4613-90", "  the order does")
@@ -4570,7 +4570,7 @@ do
         local GONE, BACK, KEPT = "Player-4613-95", "Player-4613-96", "Player-4613-97"
         local function senderSide()
             freshAuth()
-            ownOnLibrary("Karuzo Test")
+            ownOnLibrary("Karvel Test")
             mine()
             AltStableConfig.syncSettings = true
             AltStableConfig.theme = "class"
@@ -4599,9 +4599,9 @@ do
             WoW.chatOut = {}
         end
 
-        local wire = wireTo("Karuzo Test")
+        local wire = wireTo("Karvel Test")
         receiverSide(true)
-        for _, m in ipairs(wire) do receive(m, "Karuzo Test") end
+        for _, m in ipairs(wire) do receive(m, "Karvel Test") end
         flushAll()
         eq(AltStableConfig.theme, "class", "settings sync: a newer appearance arrives")
         eq(AltStableConfig.prefsStamps.appearance, 5000, "  with its stamp, not a new one")
@@ -4614,7 +4614,7 @@ do
         check(AltStableDB[KEPT] ~= nil, "  which keeps its record")
         check(not AltStable.IsCharacterForgotten(BACK), "  a newer unforget lets a character back")
         eq(AltStableConfig.unforgottenCharacters[BACK].at, 4500, "  with the unforget's own stamp")
-        check(chatHas("Settings from Karuzo Test: characters, appearance, 1 forgotten, 1 let back."),
+        check(chatHas("Settings from Karvel Test: characters, appearance, 1 forgotten, 1 let back."),
               "  and says so once")
         local mark
         for _, v in pairs(AltStableConfig.peerWatermarks) do mark = v end
@@ -4622,18 +4622,18 @@ do
 
         -- A synced forget drops the character from our hidden list, as the
         -- player's does - but that is not the player changing the list.
-        wire = wireTo("Karuzo Test")
+        wire = wireTo("Karvel Test")
         receiverSide(true)
         AltStableConfig.hiddenCharacters = { [GONE] = true }
         AltStableConfig.prefsStamps = { characters = 9000 }
-        for _, m in ipairs(wire) do receive(m, "Karuzo Test") end
+        for _, m in ipairs(wire) do receive(m, "Karvel Test") end
         flushAll()
         eq(AltStableConfig.hiddenCharacters[GONE], nil, "a synced forget unhides the character")
         eq(AltStableConfig.prefsStamps.characters, 9000, "  without stamping our hidden list")
 
         -- Off here: nothing taken.
         receiverSide(nil)
-        for _, m in ipairs(wire) do receive(m, "Karuzo Test") end
+        for _, m in ipairs(wire) do receive(m, "Karvel Test") end
         flushAll()
         eq(AltStableConfig.theme, "dark", "settings sync off here: nothing taken")
         check(not AltStable.IsCharacterForgotten(GONE), "  not the forgotten list either")
@@ -4647,10 +4647,10 @@ do
         -- Never someone else's account, either way.
         wire = wireTo("Friend Person")
         receiverSide(true)
-        for _, m in ipairs(wire) do receive(m, "Karuzo Test") end
+        for _, m in ipairs(wire) do receive(m, "Karvel Test") end
         flushAll()
         eq(AltStableConfig.theme, "dark", "settings are not sent to someone else's account")
-        wire = wireTo("Karuzo Test")
+        wire = wireTo("Karvel Test")
         receiverSide(true)
         for _, m in ipairs(wire) do receive(m, "Friend Person") end
         flushAll()
@@ -5544,25 +5544,25 @@ do
     local A, B, C = "Player-449-A", "Player-449-B", "Player-449-C"
 
     -- Marking: per character, with the peer it came from.
-    AltStableConfig = { peerWatermarks = {}, whitelist = { "karuzo" } }
+    AltStableConfig = { peerWatermarks = {}, whitelist = { "karvel" } }
     AltStableDB = {}
-    T.LibSync.Apply("Karuzo-Realm", reply({ rec(A, "Alpha", WoW.now - 500), "plugin_warband:bags=1" },
+    T.LibSync.Apply("Karvel-Realm", reply({ rec(A, "Alpha", WoW.now - 500), "plugin_warband:bags=1" },
                                           { rec(B, "Beta", WoW.now - 500), "plugin_warband:bags=2" },
                                           { rec(C, "Gamma", WoW.now - 500), "plugin_future:x" },
                                           { rec("Player-449-D", "Delta", WoW.now - 500), "plugin_roster:" }))
     local e = entry("warband", A)
-    eq(e and (e.peer .. "/" .. e.short .. "/" .. e.tries), "karuzo/Karuzo/0",
+    eq(e and (e.peer .. "/" .. e.short .. "/" .. e.tries), "karvel/Karvel/0",
        "#449: a blob for our plugin that isn't loaded marks that character, with its peer")
     check(entry("warband", B) ~= nil, "  each character its own entry")
     eq(AltStableConfig.missedPluginPulls.future, nil, "  a plugin this build doesn't have marks nothing")
     eq(AltStableConfig.missedPluginPulls.roster, nil, "  an empty blob marks nothing")
     AltStable.plugins = { plugin("legacy") }
-    T.LibSync.Apply("Karuzo-Realm", reply({ rec(C, "Gamma", WoW.now - 400), "plugin_legacy:x" }))
+    T.LibSync.Apply("Karvel-Realm", reply({ rec(C, "Gamma", WoW.now - 400), "plugin_legacy:x" }))
     eq(AltStableConfig.missedPluginPulls.legacy, nil, "  a loaded plugin's blob marks nothing")
     AltStable.plugins = {}
     -- A record that loses the merge still carries a plugin's own data: marked too.
     AltStableDB[C].lastUpdate = WoW.now
-    T.LibSync.Apply("Karuzo-Realm", reply({ rec(C, "Gamma", WoW.now - 3600), "plugin_loremaster:q" }))
+    T.LibSync.Apply("Karvel-Realm", reply({ rec(C, "Gamma", WoW.now - 3600), "plugin_loremaster:q" }))
     check(entry("loremaster", C) ~= nil, "  the stale-record path marks as well")
     T.ReceiveCharacter(T.DeserializeChar(T.SerializeChar(rec("Player-449-E", "Eps", WoW.now - 300))
                                          .. "\nplugin_instances:r"), "Other-Realm")
@@ -5573,18 +5573,18 @@ do
     T.LibSync.Apply("Other", reply({ rec(B, "Beta", WoW.now - 450), "plugin_warband:bags=3" }))
     eq(entry("warband", B).peer .. "/" .. entry("warband", B).tries, "other/0",
        "  a new miss for that character replaces its entry: its peer, tries back to 0")
-    AltStableConfig.missedPluginPulls.warband[B] = { peer = "karuzo", short = "Karuzo", tries = 0 }
+    AltStableConfig.missedPluginPulls.warband[B] = { peer = "karvel", short = "Karvel", tries = 0 }
     -- legacy: a plugin never loaded below.
-    AltStableConfig.missedPluginPulls.legacy = { [A] = { peer = "karuzo", short = "Karuzo", tries = 0 } }
+    AltStableConfig.missedPluginPulls.legacy = { [A] = { peer = "karvel", short = "Karvel", tries = 0 } }
 
     -- Registration: ordinary sync untouched.
     local stored = WoW.now - 900
-    AltStableConfig.peerWatermarks = { karuzo = stored, Other = 777 }   -- as GetPeerWatermark reads "karuzo"
+    AltStableConfig.peerWatermarks = { karvel = stored, Other = 777 }   -- as GetPeerWatermark reads "karvel"
     requests()
     session("warband", "loremaster")
-    eq(AltStableConfig.peerWatermarks.karuzo, stored, "registration keeps the marked peer's watermark")
+    eq(AltStableConfig.peerWatermarks.karvel, stored, "registration keeps the marked peer's watermark")
     eq(AltStableConfig.peerWatermarks.Other, 777, "  and every other's")
-    T.RequestCharacters("WHISPER", "karuzo")
+    T.RequestCharacters("WHISPER", "karvel")
     eq(requests(), tostring(stored), "the ordinary pull after registration uses the saved watermark")
     -- ~10 s later, one extra request asks for everything, the throttle notwithstanding.
     WoW.flushTimers()
@@ -5596,22 +5596,22 @@ do
     AltStable.RegisterPlugin(plugin("instances"))
     WoW.flushTimers()
     eq(requests(), "", "once a session: a later marked registration plans no second one")
-    check(T.RequestCharacters("WHISPER", "karuzo") == false, "  and it didn't write the throttle: the ordinary pull's still holds")
+    check(T.RequestCharacters("WHISPER", "karvel") == false, "  and it didn't write the throttle: the ordinary pull's still holds")
 
     -- What clears an entry.
     got = {}
-    T.LibSync.Apply("Karuzo", reply({ rec("Player-449-F", "Phi", WoW.now - 100), "plugin_warband:other" }))
+    T.LibSync.Apply("Karvel", reply({ rec("Player-449-F", "Phi", WoW.now - 100), "plugin_warband:other" }))
     check(entry("warband", A) and entry("warband", B), "a delta carrying another character's data clears nothing")
     T.LibSync.Apply("Other", reply({ rec(A, "Alpha", WoW.now - 90), "plugin_warband:fromother" }))
     check(entry("warband", A) ~= nil, "A's data from another peer doesn't clear A (it can be older)")
-    T.LibSync.Apply("Karuzo", reply({ rec(A, "Alpha", WoW.now - 80) }))
+    T.LibSync.Apply("Karvel", reply({ rec(A, "Alpha", WoW.now - 80) }))
     check(entry("warband", A) ~= nil, "a reply with A but no plugin data for it doesn't clear A")
-    T.LibSync.Apply("Karuzo", reply({ rec(A, "Alpha", WoW.now - 70), "plugin_warband:" }))
+    T.LibSync.Apply("Karvel", reply({ rec(A, "Alpha", WoW.now - 70), "plugin_warband:" }))
     check(entry("warband", A) ~= nil, "  nor does an empty blob")
     got = {}
-    T.LibSync.Apply("Karuzo", reply({ rec(A, "Alpha", WoW.now - 60), "plugin_warband:bags=9" }))
+    T.LibSync.Apply("Karvel", reply({ rec(A, "Alpha", WoW.now - 60), "plugin_warband:bags=9" }))
     eq(got[1], "warband:" .. A .. ":bags=9", "A's data from its peer is handed over")
-    eq(entry("warband", A), nil, "  and clears A (Karuzo-Realm, karuzo, Karuzo: one peer)")
+    eq(entry("warband", A), nil, "  and clears A (Karvel-Realm, karvel, Karvel: one peer)")
     check(entry("warband", B) ~= nil, "  B's entry stays")
     eq(entry("legacy", A).tries, 0, "  and A's entry of a plugin not loaded")
 
@@ -5621,13 +5621,13 @@ do
     WoW.flushTimers()
     eq(requests(), "0", "the next session's recovery request")
     eq(entry("warband", B).tries, 1, "  failing to leave, it counts no try")
-    T.RequestCharacters("WHISPER", "karuzo")
+    T.RequestCharacters("WHISPER", "karvel")
     eq(requests(), tostring(stored), "  and the ordinary pull still uses the saved watermark")
 
     -- Sent, with a full reply that never comes (too large): a try a session, then the entry goes.
     session("warband", "loremaster"); WoW.flushTimers()
     eq(entry("warband", B).tries, 2, "a full reply that never comes: a second try")
-    T.RequestCharacters("WHISPER", "karuzo")
+    T.RequestCharacters("WHISPER", "karvel")
     eq(requests(), "0," .. tostring(stored), "  ordinary sync unaffected")
     session("warband", "loremaster"); WoW.flushTimers()
     eq(entry("warband", B).tries, 3, "  a third")
@@ -5641,18 +5641,18 @@ do
     eq(entry("legacy", A).tries, 0, "a plugin never loaded keeps its entry throughout")
 
     -- An entry of a character the core has no named record of goes at registration.
-    AltStableConfig.missedPluginPulls.warband = { ["Player-449-Z"] = { peer = "karuzo", short = "Karuzo", tries = 0 } }
+    AltStableConfig.missedPluginPulls.warband = { ["Player-449-Z"] = { peer = "karvel", short = "Karvel", tries = 0 } }
     session("warband")
     eq(entry("warband", "Player-449-Z"), nil, "an orphan entry is dropped at registration")
     WoW.flushTimers()
     eq(requests(), "", "  and plans no recovery")
 
     -- Forgetting the character drops its entries, every plugin's.
-    AltStableConfig.missedPluginPulls.warband = { [A] = { peer = "karuzo", short = "Karuzo", tries = 0 } }
+    AltStableConfig.missedPluginPulls.warband = { [A] = { peer = "karvel", short = "Karvel", tries = 0 } }
     AltStable.ForgetCharacter(A)
     eq(entry("warband", A), nil, "forgetting a character drops its entries")
     eq(entry("legacy", A), nil, "  a plugin not loaded's too")
-    AltStableConfig.missedPluginPulls.warband = { [B] = { peer = "karuzo", short = "Karuzo", tries = 0 } }
+    AltStableConfig.missedPluginPulls.warband = { [B] = { peer = "karvel", short = "Karvel", tries = 0 } }
     AltStable.MarkCharacterForgotten(B, WoW.now)
     eq(entry("warband", B), nil, "  a received forget (no record here) too")
 
@@ -5661,7 +5661,7 @@ do
     AltStableDB[B] = rec(B, "Beta", WoW.now - 10)
     AltStableConfig.forgottenCharacters = {}
     AltStableConfig.missedPluginPulls = { warband = { [B] = { peer = "stranger", short = "Stranger", tries = 0 } },
-                                          legacy = { [B] = { peer = "karuzo", short = "Karuzo", tries = 0 } } }
+                                          legacy = { [B] = { peer = "karvel", short = "Karvel", tries = 0 } } }
     session("warband")
     WoW.flushTimers()
     eq(requests(), "", "a marked peer outside the sync targets, or a plugin not loaded: no recovery request")
@@ -5669,9 +5669,9 @@ do
     -- A plugin with nothing to receive doesn't act on its entries: no drop,
     -- no recovery, no tries - also when another plugin's recovery goes.
     AltStableConfig.missedPluginPulls = {
-        warband = { [B] = { peer = "karuzo", short = "Karuzo", tries = 0 } },
-        legacy = { [B] = { peer = "karuzo", short = "Karuzo", tries = 0 },
-                   ["Player-449-Z"] = { peer = "karuzo", short = "Karuzo", tries = 3 } } }
+        warband = { [B] = { peer = "karvel", short = "Karvel", tries = 0 } },
+        legacy = { [B] = { peer = "karvel", short = "Karvel", tries = 0 },
+                   ["Player-449-Z"] = { peer = "karvel", short = "Karvel", tries = 3 } } }
     session()
     AltStable.RegisterPlugin({ id = "legacy", label = "L", OnActivate = function() end })
     WoW.flushTimers()
@@ -5713,9 +5713,9 @@ do
         requests()
         local cee = { name = "Cee", guid = "Player-449-CEE", realm = "R", faction = "Alliance" }
         AltStableConfig.whitelist = {}
-        AltStableConfig.peerWatermarks = { Bee = stored, Cee = stored, karuzo = stored }
+        AltStableConfig.peerWatermarks = { Bee = stored, Cee = stored, karvel = stored }
         AltStableConfig.missedPluginPulls = { warband = { [B] = { peer = "bee", short = "Bee", tries = 0 },
-                                                          [A] = { peer = "karuzo", short = "Karuzo", tries = 0 } } }
+                                                          [A] = { peer = "karvel", short = "Karvel", tries = 0 } } }
         AltStableDB[A] = rec(A, "Alpha", WoW.now - 10)
         AltStableConfig.forgottenCharacters = {}
         session("warband")
@@ -5737,13 +5737,13 @@ do
         WoW.flushTimers()
         eq(recoveries(), 0, "  and no recovery")
         -- Come online (a whitelisted peer): the same, after its ordinary pull.
-        AltStableConfig.whitelist = { "karuzo" }
-        onEvent(T.frame, "CHAT_MSG_SYSTEM", "karuzo has come online. |Hplayer:karuzo|h[karuzo]|h")
+        AltStableConfig.whitelist = { "karvel" }
+        onEvent(T.frame, "CHAT_MSG_SYSTEM", "karvel has come online. |Hplayer:karvel|h[karvel]|h")
         local before = #asked
         WoW.flushTimers()
         eq(asked[before + 1] .. "," .. recoveries(), tostring(stored) .. ",1",
            "a marked peer come online: its ordinary pull keeps its watermark, then one recovery")
-        onEvent(T.frame, "CHAT_MSG_SYSTEM", "karuzo has come online. |Hplayer:karuzo|h[karuzo]|h")
+        onEvent(T.frame, "CHAT_MSG_SYSTEM", "karvel has come online. |Hplayer:karvel|h[karvel]|h")
         WoW.flushTimers()
         eq(recoveries(), 0, "  come online again: no second recovery")
         fake.peers = {}
@@ -5755,11 +5755,11 @@ do
     -- of #465). Both signals: refused at send (TargetOffline), and the server's
     -- "No player named" line after it left.
     do
-        local online = "karuzo has come online. |Hplayer:karuzo|h[karuzo]|h"
+        local online = "karvel has come online. |Hplayer:karvel|h[karvel]|h"
         local function startup()
-            AltStableConfig.whitelist = { "karuzo" }
-            AltStableConfig.peerWatermarks = { karuzo = stored }
-            AltStableConfig.missedPluginPulls = { warband = { [A] = { peer = "karuzo", short = "Karuzo", tries = 0 } } }
+            AltStableConfig.whitelist = { "karvel" }
+            AltStableConfig.peerWatermarks = { karvel = stored }
+            AltStableConfig.missedPluginPulls = { warband = { [A] = { peer = "karvel", short = "Karvel", tries = 0 } } }
             AltStableDB[A] = rec(A, "Alpha", WoW.now - 10)
             AltStableConfig.forgottenCharacters = {}
             session("warband")
@@ -5782,7 +5782,7 @@ do
         startup()
         WoW.flushTimers()
         eq(requests() .. "/" .. entry("warband", A).tries, "0/1", "a startup recovery that left counts a try")
-        onEvent(T.frame, "CHAT_MSG_SYSTEM", ERR_CHAT_PLAYER_NOT_FOUND_S:format("karuzo"))
+        onEvent(T.frame, "CHAT_MSG_SYSTEM", ERR_CHAT_PLAYER_NOT_FOUND_S:format("karvel"))
         eq(entry("warband", A).tries, 0, "  the server says the peer is offline: the try is given back")
         onEvent(T.frame, "CHAT_MSG_SYSTEM", online)
         WoW.flushTimers()
@@ -5795,7 +5795,7 @@ do
         requests()
         WoW.now = WoW.now + 11
         WoW.sendResults = { Enum.SendAddonMessageResult.TargetOffline }
-        T.RequestCharacters("WHISPER", "karuzo", true)
+        T.RequestCharacters("WHISPER", "karvel", true)
         eq(requests() .. "/" .. entry("warband", A).tries, tostring(stored) .. "/1",
            "a later request refused as offline: the recovery that left keeps its try")
         onEvent(T.frame, "CHAT_MSG_SYSTEM", online)
@@ -5804,12 +5804,12 @@ do
 
         -- Given back only to the entries that request counted, never below 0.
         startup()
-        AltStableConfig.missedPluginPulls.warband[B] = { peer = "karuzo", short = "Karuzo", tries = 0 }
+        AltStableConfig.missedPluginPulls.warband[B] = { peer = "karvel", short = "Karvel", tries = 0 }
         AltStableDB[B] = rec(B, "Beta", WoW.now - 10)
         WoW.flushTimers()
         AltStableConfig.missedPluginPulls.warband[A] = { peer = "other", short = "Other", tries = 1 }
-        AltStableConfig.missedPluginPulls.warband[B] = { peer = "karuzo", short = "Karuzo", tries = 0 }
-        onEvent(T.frame, "CHAT_MSG_SYSTEM", ERR_CHAT_PLAYER_NOT_FOUND_S:format("karuzo"))
+        AltStableConfig.missedPluginPulls.warband[B] = { peer = "karvel", short = "Karvel", tries = 0 }
+        onEvent(T.frame, "CHAT_MSG_SYSTEM", ERR_CHAT_PLAYER_NOT_FOUND_S:format("karvel"))
         eq(entry("warband", A).peer .. "/" .. entry("warband", A).tries .. "," .. entry("warband", B).tries,
            "other/1,0", "an entry re-marked since the request left is not given a try back")
 

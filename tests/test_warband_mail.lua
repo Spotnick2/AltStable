@@ -55,9 +55,9 @@ local ME = UnitGUID("player")
 local B, C = "Player-1-0000000B", "Player-1-0000000C"
 local function resetDB()
     AltStableDB = {
-        [ME] = { guid = ME, name = "Kaleid Sumner", class = "MAGE",    realm = "PvE" },
-        [B]  = { guid = B,  name = "Elegia Moon",   class = "PRIEST",  realm = "PvE" },
-        [C]  = { guid = C,  name = "Kalizo Sun",    class = "WARRIOR", realm = "PvP" },
+        [ME] = { guid = ME, name = "Kalden Selwyn", class = "MAGE",    realm = "PvE" },
+        [B]  = { guid = B,  name = "Eldwyn Moon",   class = "PRIEST",  realm = "PvE" },
+        [C]  = { guid = C,  name = "Kalmor Sun",    class = "WARRIOR", realm = "PvP" },
     }
     AltStableWarbandDB = {}
     AltStableConfig.warbandMail = nil
@@ -97,7 +97,7 @@ local function mine() return AltStableWarbandDB[ME] or {} end
 
 inbox = {
     { sender = "Auction House", items = { { 2318, 5 } } },
-    { sender = "Elegia Moon",   items = { { 2318, 3 }, { 4306, 2 }, { 99999, 40, true } } },
+    { sender = "Eldwyn Moon",   items = { { 2318, 3 }, { 4306, 2 }, { 99999, 40, true } } },
     { sender = "Someone Else",  items = {} },
 }
 WoW.fire("MAIL_INBOX_UPDATE"); WoW.flushTimers()
@@ -191,17 +191,17 @@ eq("MAIL_CLOSED closes it as well", mine().mail[2318] or 0, 0)
 -- Who a mail is for
 ------------------------------------------------------------
 
-eq("a full name is one of ours", T.OwnCharacterGuid("Elegia Moon"), B)
-eq("  in any case, with a realm", T.OwnCharacterGuid("elegia moon-PvE"), B)
-eq("  or with spaces around it", T.OwnCharacterGuid("  Elegia Moon "), B)
-eq("a first name alone is nobody (the server refuses it too)", T.OwnCharacterGuid("Elegia"), nil)
+eq("a full name is one of ours", T.OwnCharacterGuid("Eldwyn Moon"), B)
+eq("  in any case, with a realm", T.OwnCharacterGuid("eldwyn moon-PvE"), B)
+eq("  or with spaces around it", T.OwnCharacterGuid("  Eldwyn Moon "), B)
+eq("a first name alone is nobody (the server refuses it too)", T.OwnCharacterGuid("Eldwyn"), nil)
 eq("a stranger is nobody", T.OwnCharacterGuid("Stranger Person"), nil)
 eq("nothing is nobody", T.OwnCharacterGuid(nil), nil)
 -- Two records under one name (a database can still hold an old one): the realm
 -- decides, and without one it is nobody rather than a guess.
-AltStableDB.dup = { guid = "dup", name = "Elegia Moon", class = "PRIEST", realm = "PvP" }
-eq("two of ours with one name: nobody without a realm", T.OwnCharacterGuid("Elegia Moon"), nil)
-eq("  the realm picks one", T.OwnCharacterGuid("Elegia Moon-PvP"), "dup")
+AltStableDB.dup = { guid = "dup", name = "Eldwyn Moon", class = "PRIEST", realm = "PvP" }
+eq("two of ours with one name: nobody without a realm", T.OwnCharacterGuid("Eldwyn Moon"), nil)
+eq("  the realm picks one", T.OwnCharacterGuid("Eldwyn Moon-PvP"), "dup")
 AltStableDB.dup = nil
 
 ------------------------------------------------------------
@@ -217,7 +217,7 @@ GetSendMailItem = function(i)
 end
 
 draft = { { 2318, 20 }, nil, { 2318, 5 }, { 4306, 1 } }
-SendMail("Elegia Moon", "mats", "")
+SendMail("Eldwyn Moon", "mats", "")
 eq("a send is not counted before the server confirms it", mine().outbox, nil)
 WoW.fire("MAIL_SEND_SUCCESS")
 local box = mine().outbox
@@ -235,7 +235,7 @@ eq("  as mail", holders[1] and holders[1].mail, 25)
 WoW.fire("MAIL_SEND_SUCCESS")
 eq("a second success with no send in between adds nothing", #mine().outbox, 1)
 
-SendMail("Kalizo Sun", "x", "")
+SendMail("Kalmor Sun", "x", "")
 WoW.fire("MAIL_FAILED")
 WoW.fire("MAIL_SEND_SUCCESS")
 eq("a failed send counts nothing", #mine().outbox, 1)
@@ -245,7 +245,7 @@ WoW.fire("MAIL_SEND_SUCCESS")
 eq("a send to a stranger counts nothing", #mine().outbox, 1)
 
 draft = {}
-SendMail("Kalizo Sun", "gold only", "")
+SendMail("Kalmor Sun", "gold only", "")
 WoW.fire("MAIL_SEND_SUCCESS")
 eq("a send without items counts nothing", #mine().outbox, 1)
 
@@ -295,7 +295,7 @@ eq("the sends, synced after those reads, count nothing", (T.CountItem(2318)), 0)
 resetDB()
 WoW.now = sentAt
 draft = { { 2318, 20 }, { 2318, 5 } }
-SendMail("Elegia Moon", "mats", "")
+SendMail("Eldwyn Moon", "mats", "")
 WoW.fire("MAIL_SEND_SUCCESS")
 
 -- Thirty days on, unopened mail has been returned or deleted.
@@ -305,14 +305,14 @@ eq("a send older than 30 days no longer counts", (T.CountItem(2318)), 0)
 
 -- The next send prunes what no longer counts.
 draft = { { 4306, 2 } }
-SendMail("Kalizo Sun", "ore", "")
+SendMail("Kalmor Sun", "ore", "")
 WoW.fire("MAIL_SEND_SUCCESS")
 eq("a new send drops entries that no longer count", #mine().outbox, 1)
 eq("  keeping the new one", mine().outbox[1].to, C)
 
 -- Returning a mail sends it back to its sender.
 resetDB()
-inbox = { { sender = "Kalizo Sun", items = { { 2589, 12 } } } }
+inbox = { { sender = "Kalmor Sun", items = { { 2589, 12 } } } }
 ReturnInboxItem(1)
 box = mine().outbox
 eq("a mail returned to one of ours counts for its sender", box and box[1] and box[1].to, C)
@@ -321,15 +321,15 @@ inbox = { { sender = "Stranger Person", items = { { 2589, 1 } } } }
 ReturnInboxItem(1)
 eq("a mail returned to a stranger counts nothing", #mine().outbox, 1)
 inbox = { { sender = "Stranger Person", items = { { 765, 1 } } },
-          { sender = "Elegia Moon", items = { { 2589, 4 } } } }
+          { sender = "Eldwyn Moon", items = { { 2589, 4 } } } }
 ReturnInboxItem(2)
 eq("the returned mail is the one at its index", mine().outbox[2] and mine().outbox[2].items[2589], 4)
 eq("  to its sender", mine().outbox[2] and mine().outbox[2].to, B)
 eq("  and nothing of the mail before it", mine().outbox[2] and mine().outbox[2].items[765], nil)
-inbox = { { sender = "Elegia Moon", items = { { 2589, 4, nolink = true } } } }
+inbox = { { sender = "Eldwyn Moon", items = { { 2589, 4, nolink = true } } } }
 ReturnInboxItem(1)
 eq("a returned mail that can't be read whole counts nothing", #mine().outbox, 2)
-inbox = { { sender = "Elegia Moon", items = { { 2589, 4 }, { 765, 0 } } } }
+inbox = { { sender = "Eldwyn Moon", items = { { 2589, 4 }, { 765, 0 } } } }
 ReturnInboxItem(1)
 eq("  nor one with a count of nothing (not even its other items)", #mine().outbox, 2)
 
@@ -438,10 +438,10 @@ openMailbox()
 WoW.fire("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", 17)
 eq("off, the inbox is not read", mine().mail, nil)
 draft = { { 2318, 1 } }
-SendMail("Elegia Moon", "x", "")
+SendMail("Eldwyn Moon", "x", "")
 WoW.fire("MAIL_SEND_SUCCESS")
 eq("  sends are not recorded", mine().outbox, nil)
-inbox = { { sender = "Elegia Moon", items = { { 2318, 5 } } } }
+inbox = { { sender = "Eldwyn Moon", items = { { 2318, 5 } } } }
 ReturnInboxItem(1)
 eq("  nor returns", mine().outbox, nil)
 AltStableWarbandDB[ME] = { bags = { [2318] = 1 }, mail = { [2318] = 7 }, mailStamp = WoW.now, stamp = WoW.now,
@@ -493,7 +493,7 @@ text = text:gsub('local MAJOR, MINOR = "LibMailbox%-1%.0", (%d+)', function(n)
 end):gsub("\nlib%.ready = MINOR", '\nerror("half-loaded")\nlib.ready = MINOR')
 check("a newer LibMailbox copy fails half-way", not pcall(assert(loadstring(text, "=half"))))
 check("  and isn't ready", not LM.Ready())
-inbox = { { sender = "Elegia Moon", items = { { 2318, 5 } } } }
+inbox = { { sender = "Eldwyn Moon", items = { { 2318, 5 } } } }
 openMailbox()
 WoW.fire("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", 17)
 eq("then the inbox is not read", mine().mail, nil)

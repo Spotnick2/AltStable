@@ -49,7 +49,7 @@ local SHOT_DELAY  = 0.65   -- let the client finish writing a file
 --
 -- It was 0.25, for a gap of 0.9s, so roughly one capture in ten quietly lost
 -- its pair depending on where the clock happened to tick. Caught on a live
--- roster: Morphisto Ruskador recorded both shots at 02:14:44 and left one file.
+-- roster: Morvellan Redwater recorded both shots at 02:14:44 and left one file.
 --
 -- Any gap strictly greater than 1.0s guarantees two different seconds.
 local SWAP_DELAY  = 0.45   -- 0.65 + 0.45 = 1.10s between shutter and shutter

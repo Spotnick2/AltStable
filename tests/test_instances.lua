@@ -138,35 +138,35 @@ check("  further out, green", firstOf(T.resetColor(5 * 86400)) == 0.52)
 
 -- Forever gives every character a surname, and first names are not unique, so
 -- the header shows the first name rather than a byte-truncated full name.
-eq("the first name is what fits a 58px column", T.shortName("Kaleid Sumner", 9), "Kaleid")
+eq("the first name is what fits a 58px column", T.shortName("Kalden Selwyn", 9), "Kalden")
 eq("a long first name is cut", T.shortName("Bartholomew Smith", 9), "Bartholom")
 eq("a short one is left alone", T.shortName("Ash Grey", 9), "Ash")
 eq("a missing name is not an error", T.shortName(nil, 9), "?")
 
--- First names are not unique here, so two "Kaleid" columns would be useless:
+-- First names are not unique here, so two "Kalden" columns would be useless:
 -- the surname initial is added only where the shown names would collide.
 do
-    local names = T.headerNames({ { name = "Kaleid Sumner" }, { name = "Kaleid Thorne" },
+    local names = T.headerNames({ { name = "Kalden Selwyn" }, { name = "Kalden Thorne" },
                                   { name = "Ash Grey" } }, 9)
-    eq("a collision gets the surname initial", names[1], "Kaleid S")
-    eq("  for both of them", names[2], "Kaleid T")
+    eq("a collision gets the surname initial", names[1], "Kalden S")
+    eq("  for both of them", names[2], "Kalden T")
     eq("a name that does not collide is left alone", names[3], "Ash")
-    local solo = T.headerNames({ { name = "Kaleid Sumner" } }, 9)
-    eq("one character needs no initial", solo[1], "Kaleid")
-    local nosur = T.headerNames({ { name = "Kaleid" }, { name = "Kaleid" } }, 9)
-    eq("two identical names stay identical - nothing distinguishes them", nosur[1], "Kaleid")
+    local solo = T.headerNames({ { name = "Kalden Selwyn" } }, 9)
+    eq("one character needs no initial", solo[1], "Kalden")
+    local nosur = T.headerNames({ { name = "Kalden" }, { name = "Kalden" } }, 9)
+    eq("two identical names stay identical - nothing distinguishes them", nosur[1], "Kalden")
 
     -- One initial is not always enough: two surnames starting with the same
-    -- letter would both read "Kaleid S".
-    local same = T.headerNames({ { name = "Kaleid Sumner" }, { name = "Kaleid Stone" } }, 9)
+    -- letter would both read "Kalden S".
+    local same = T.headerNames({ { name = "Kalden Selwyn" }, { name = "Kalden Stone" } }, 9)
     check("colliding initials extend until the labels differ", same[1] ~= same[2],
           tostring(same[1]) .. " / " .. tostring(same[2]))
-    eq("  taking more of the surname", same[1], "Kaleid Su")
+    eq("  taking more of the surname", same[1], "Kalden Se")
 
     -- An accented surname: taking the first BYTE renders invalid UTF-8.
     local acute = string.char(0xC3, 0x89)   -- E with an acute accent, 2 bytes
-    local accentedPair = T.headerNames({ { name = "Kaleid " .. acute .. "toile" },
-                                         { name = "Kaleid Thorne" } }, 9)
+    local accentedPair = T.headerNames({ { name = "Kalden " .. acute .. "toile" },
+                                         { name = "Kalden Thorne" } }, 9)
     check("an accented initial is a whole character", accentedPair[1]:find(acute, 1, true) ~= nil,
           accentedPair[1])
     check("  and never a lone lead byte",
@@ -174,23 +174,23 @@ do
 end
 
 -- Whole characters, not bytes.
-eq("one character of an ASCII name", T.firstChars("Sumner", 1), "S")
-eq("two characters", T.firstChars("Sumner", 2), "Su")
+eq("one character of an ASCII name", T.firstChars("Selwyn", 1), "S")
+eq("two characters", T.firstChars("Selwyn", 2), "Se")
 eq("a two-byte character counts as one", T.firstChars(string.char(0xC3, 0x89) .. "toile", 1),
    string.char(0xC3, 0x89))
-eq("asking for more than there is returns it all", T.firstChars("Su", 5), "Su")
+eq("asking for more than there is returns it all", T.firstChars("Se", 5), "Se")
 
 -- The label is abbreviated to fit 58px, so hovering a header has to give the
 -- full name - that is what settles identity when two labels still look alike.
 do
     WoW.tooltipLines = {}
     local hdr = T.getHeader(1)
-    hdr.fullName, hdr.class, hdr.level = "Kaleid Sumner", "MAGE", 60
+    hdr.fullName, hdr.class, hdr.level = "Kalden Selwyn", "MAGE", 60
     local onEnter = hdr:GetScript("OnEnter")
     check("the header has a hover handler", type(onEnter) == "function")
     if type(onEnter) == "function" then
         onEnter(hdr)
-        eq("hovering shows the full name", WoW.tooltipLines[1], "Kaleid Sumner")
+        eq("hovering shows the full name", WoW.tooltipLines[1], "Kalden Selwyn")
         check("  and the level", WoW.tooltipLines[2] == "Level 60", tostring(WoW.tooltipLines[2]))
     end
 end

@@ -198,19 +198,19 @@ assumed, and the boundary is precise: geometry yes, weapons yes, composite no.
 > `AGENTS.md` names this file as the arbiter when a stub shape is in question, so read the 70009
 > block first — `tests/wow_stubs.lua` models the new shapes, and they contradict the old ones.
 
-### On 1.60.1.70009 (measured in game, `/run` on Kaleid Sumner)
+### On 1.60.1.70009 (measured in game, `/run` on Kalden Selwyn)
 
 ```
-UnitName("player")          ->  "Kaleid", "Sumner"     -- TWO returns now
-UnitNameUnmodified("player")->  "Kaleid", "Sumner"
-UnitFullName("player")      ->  "Kaleid", "Sumner"     -- second return is the SURNAME, not the realm
-GetUnitName("player", true) ->  "Kaleid Sumner"        -- joined, one string
-UnitPVPName("player")       ->  "Kaleid Sumner"        -- joined, one string
+UnitName("player")          ->  "Kalden", "Selwyn"     -- TWO returns now
+UnitNameUnmodified("player")->  "Kalden", "Selwyn"
+UnitFullName("player")      ->  "Kalden", "Selwyn"     -- second return is the SURNAME, not the realm
+GetUnitName("player", true) ->  "Kalden Selwyn"        -- joined, one string
+UnitPVPName("player")       ->  "Kalden Selwyn"        -- joined, one string
 ```
 
 The surname moved out of the first return and into the second — the slot documented as
 `unitServer`. Code that read only the first return silently began storing half a name: see #56,
-where the scan stored `"Kaleid Sumner"` on 69977 and `"Kaleid"` on 70009 from the same line. This
+where the scan stored `"Kalden Selwyn"` on 69977 and `"Kalden"` on 70009 from the same line. This
 is also what the build's new `C_NameUtil.ReplaceSurnameSeparatorWithLinkSeparator` is about.
 
 Consequences worth carrying into any addon:
@@ -238,7 +238,7 @@ C_PlayerInfo.ShouldDisplaySurname()  ->  true
 ```
 
 **The realm is hidden since the 2026-11-20 server hotfix (on purpose; not a client build).**
-`GetRealmName()` returns `""` and `GetRealmID()` returns `0`. Seen live on Karuzo's record that
+`GetRealmName()` returns `""` and `GetRealmID()` returns `0`. Seen live on Karvel's record that
 evening (#408), and confirmed by addon authors in WoWUIDev's #forever that day, who describe it
 as a deliberate change shipped with GUID-related changes. GUIDs still carry the realm id for
 now. The ruleset comes from the game's rules instead (#412):
@@ -274,9 +274,9 @@ Same realm ID (`1234`) for both characters, and the same split: full name with s
 Measured from a party member:
 
 ```
-UnitName("player")   ->  "Karuzo Elegia",  nil        full name, nothing in slot 2
-UnitName("party1")   ->  "Zoruka",         "Mortalis" first name, SURNAME in slot 2
-UnitFullName("party1") -> "Zoruka",        "Mortalis"
+UnitName("player")   ->  "Karvel Eldwyn",  nil        full name, nothing in slot 2
+UnitName("party1")   ->  "Zorwen",         "Morwenna" first name, SURNAME in slot 2
+UnitFullName("party1") -> "Zorwen",        "Morwenna"
 ```
 
 Slot 2 is classically the **realm**. Here it carries the surname — and the
@@ -288,7 +288,7 @@ local name, realm = UnitName(unit)
 if realm and realm ~= "" then name = name .. "-" .. realm end
 ```
 
-therefore produces `"Zoruka-Mortalis"`, which reads as a realm-qualified name
+therefore produces `"Zorwen-Morwenna"`, which reads as a realm-qualified name
 and will be mangled by anything that later strips a realm by splitting on `-`.
 
 Our code is unaffected — every `UnitName` call site is `"player"` — but any new
@@ -322,7 +322,7 @@ space rather than a hyphen — so `"Example Surname"` passes through intact and 
 still splits correctly. **The existing realm-stripping logic is not broken by surnames.**
 
 **But 70009 broke the other side of that comparison.** The sender on `CHAT_MSG_ADDON` is still the
-whole joined name (`Receiving data from Kaleid Sumner`, live) — while `UnitName("player")` read
+whole joined name (`Receiving data from Kalden Selwyn`, live) — while `UnitName("player")` read
 naively is now only the first half, so the self-echo check stopped matching and a client processed
 its own broadcasts. Our own name has to come from the adapter, not from `UnitName` directly.
 
@@ -612,7 +612,7 @@ build, with the previous session's files untouched on disk:
 [probe] SavedVariablesPerCharacter LOADED - previous loadCount=1
 [probe] SavedVariablesMachine first ever run - not loaded
 [probe] account #2 / per-character #2 / machine #1
-[AltStable dev] kept 2 saved sync peer(s) for Morphisto - the whitelist loaded from disk
+[AltStable dev] kept 2 saved sync peer(s) for Morvellan - the whitelist loaded from disk
 ```
 
 A real test, not a `/reload`: the client was **shut down for the patch** and relaunched, and the
@@ -704,7 +704,7 @@ RXPGuides), as on every previous build.
 **Persistence on 70124**, checked from disk and from the process rather than from chat:
 `WowB.exe` started at 22:13:46. The old process last wrote AltStableProbe's account store at 22:13:42
 with `loadCount = 333`. The first login of the new process (22:14:18) wrote 334, so it read 333 back
-after a genuine full exit. The per-character store (Kaleid-Sumner) was at 51 in the new process,
+after a genuine full exit. The per-character store (Kalden-Selwyn) was at 51 in the new process,
 where an unloaded store would restart at 1.
 
 The 70058 persistence attempt did not count: both of its "relaunches" were `/reload`s, four seconds
@@ -1495,7 +1495,7 @@ every Forever faction on its side at a starting standing — Kirin Tor and Darks
 (Hated), Barkskin Burrow 2. Showing ByID results would fill the sheet with red cells for factions
 nobody has seen. AltStable counts a faction as met only when it appears in the (fully expanded) list.
 
-Kaleid (Horde, level 14): Horde header (67, reaction 5), Darkspear Trolls, Orgrimmar, Thunder Bluff,
+Kalden (Horde, level 14): Horde header (67, reaction 5), Darkspear Trolls, Orgrimmar, Thunder Bluff,
 Undercity, then an **`Other` header with `factionID` 0** holding Nightclaw Druids (2758) and
 Windshapers (2778). `0` is truthy in Lua — test IDs with `> 0`.
 
@@ -1650,7 +1650,7 @@ The client loads the Camelot bank frame (`Blizzard_UIPanels_Game/Camelot/BankFra
 `[Game]\BankFrame.lua [AllowLoadGameType camelot]`), not the Vanilla one. Tab 6 is the 48-slot main
 bank; every further purchase is a **bag slot**: the frame's bag buttons are `bagSlotID` 2.. on
 `ItemLocation:CreateFromBagAndSlot(Enum.BagIndex.Characterbanktab, bagSlotID)`, and slot n is container
-`CharacterBankTab_1 + n - 1` (slot 2 is container 7). Measured on Cowruzo (one slot bought):
+`CharacterBankTab_1 + n - 1` (slot 2 is container 7). Measured on Corbent (one slot bought):
 
 ```
 FetchPurchasedBankTabIDs(Character)  ->  { 6, 7 }
@@ -2249,11 +2249,11 @@ information about how tall the character is**.
 Nine characters captured on one stage, as a fraction of screen height:
 
 ```
-karuzo-morphisto   0.609      karuzo-komakino    0.641
-morphisto-ruskador 0.614      karuzo-kashmere    0.643
-karuzo-donstab     0.635      karuzo-macphisto   0.649
-karuzo-spotnick    0.635      karuzo-sumner      0.649
-karuzo-memphisto   0.640
+karvel-morvellan   0.609      karvel-kolbrand    0.641
+morvellan-redwater 0.614      karvel-kaswynne    0.643
+karvel-dorwick     0.635      karvel-marrowind   0.649
+karvel-spotnick    0.635      karvel-selwyn      0.649
+karvel-merrowind   0.640
 ```
 
 A 6.6% spread, across a set including a gnome and several elves - races that
@@ -2724,17 +2724,17 @@ levels 1, 3 and 14, on 2026-11-26. The results are on #500.
 ## Completed quests: per character, ready at login — MEASURED (#374)
 
 `/fp steps as quests` (`Tools/AltStableProbe/Quests.lua`), build 1.60.1.70959, 2026-11-19, two
-characters of one WoW account (Drazuka: Skyborne mage, Alliance, level 3; Drakuza: Orc mage,
+characters of one WoW account (Drawena: Skyborne mage, Alliance, level 3; Draveka: Orc mage,
 Horde, level 30).
 
-- **`C_QuestLog.GetAllCompletedQuestIDs()`** returns a plain array of quest IDs (Drakuza 344,
-  IDs 2-99582; Drazuka 4), already complete at **`PLAYER_LOGIN`** (t = 0) and the same at
+- **`C_QuestLog.GetAllCompletedQuestIDs()`** returns a plain array of quest IDs (Draveka 344,
+  IDs 2-99582; Drawena 4), already complete at **`PLAYER_LOGIN`** (t = 0) and the same at
   entering the world, +1, +3 and +10 s. Cost: about **3 ms** for 344 IDs.
-- **Per character.** The quest only Drazuka had done (92481) reads `false` for
-  `IsQuestFlaggedCompleted` on Drakuza and `true` for `IsQuestFlaggedCompletedOnAccount`. So the
+- **Per character.** The quest only Drawena had done (92481) reads `false` for
+  `IsQuestFlaggedCompleted` on Draveka and `true` for `IsQuestFlaggedCompletedOnAccount`. So the
   completed list is the character's, and the `OnAccount` variant is account-wide (870, done on
   the Horde character, read `true` for it on the Alliance one).
-- **Shared quests are real ones.** Drakuza's list also holds 92460, 92461 and 93552, three Zephras
+- **Shared quests are real ones.** Draveka's list also holds 92460, 92461 and 93552, three Zephras
   Isle starter quests: he did them himself, in a group (the owner, 2026-11-19), not by account
   credit. No sign of account-wide quest credit in the completed list.
 - **`QUEST_TURNED_IN` comes first:** inside the handler, the quest is **not yet** in

@@ -266,7 +266,7 @@ eq("a stack count is read from the struct", map and map[2318], 7)
 check("the plugin registered an item tooltip post-call, not the script hook that throws",
       ttCalls ~= nil and #ttCalls > 0)
 
-AltStableDB = { [GUID] = { guid = GUID, name = "Kaleid", class = "MAGE" } }
+AltStableDB = { [GUID] = { guid = GUID, name = "Kalden", class = "MAGE" } }
 AltStableWarbandDB = { [GUID] = { bags = { [2318] = 8 }, bank = { [2318] = 13 }, bankStamp = WoW.now } }
 local total = T.CountItem(2318)
 eq("the cross-alt count sums bags and bank", total, 21)
@@ -456,7 +456,7 @@ eq("the player's own false wins with nothing else loaded", tipLines(), 0)
 do
     local ALLY, HORDE, PVP = "Player-1-ALLY", "Player-1-HORDE", "Player-1-PVP"
     AltStableDB = {
-        [GUID]  = { guid = GUID,  name = "Kaleid", class = "MAGE",    faction = "Alliance", realm = "Forever PvE" },
+        [GUID]  = { guid = GUID,  name = "Kalden", class = "MAGE",    faction = "Alliance", realm = "Forever PvE" },
         [ALLY]  = { guid = ALLY,  name = "Alder",  class = "WARRIOR", faction = "Alliance", realm = "Forever PvE" },
         [HORDE] = { guid = HORDE, name = "Birch",  class = "ROGUE",   faction = "Horde",    realm = "Forever PvE" },
         [PVP]   = { guid = PVP,   name = "Cedar",  class = "PRIEST",  faction = "Alliance", realm = "Forever PvP" },
@@ -501,7 +501,7 @@ do
     AltStable.SetConfigValue("tooltipScope", "side")
     t, has = shown()
     check("Faction, Summarize: everyone's Total, the matching ones by name",
-          has("Total:|15") and has("Kaleid|") and has("Cedar|") and not has("Birch"), t)
+          has("Total:|15") and has("Kalden|") and has("Cedar|") and not has("Birch"), t)
     check("  and one line for the rest, naming their faction", has("+4 on Horde characters"), t)
 
     -- The order within a group: by name unless chosen, by count on request.
@@ -510,9 +510,9 @@ do
     check("One list by name: Alder before Cedar", t:find("Alder", 1, true) < t:find("Cedar", 1, true), t)
     AltStable.SetConfigValue("tooltipSort", "count")
     t, has = shown()
-    check("  by count: Cedar's 8, Birch's 4, Alder's 2, Kaleid's 1",
+    check("  by count: Cedar's 8, Birch's 4, Alder's 2, Kalden's 1",
           t:find("Cedar", 1, true) < t:find("Birch", 1, true) and t:find("Birch", 1, true) < t:find("Alder", 1, true)
-          and t:find("Alder", 1, true) < t:find("Kaleid", 1, true), t)
+          and t:find("Alder", 1, true) < t:find("Kalden", 1, true), t)
     AltStable.SetConfigValue("tooltipSort", nil)
     AltStable.SetConfigValue("tooltipScope", "side")
 
@@ -616,7 +616,7 @@ do
           not has("Alliance") and has("Other characters|12") and has("Total|12"), t)
     AltStableWarbandDB[GUID], AltStableWarbandDB[ALLY] = { bags = { [2318] = 1 } }, { bags = { [2318] = 2 } }
 
-    -- #680: Show only this ruleset's characters. Cedar is the PvP alt; Kaleid
+    -- #680: Show only this ruleset's characters. Cedar is the PvP alt; Kalden
     -- (the played one) and the others are on PvE.
     AltStable.SetConfigValue("tooltipSameFaction", false)
     AltStable.SetConfigValue("tooltipSameRuleset", false)
@@ -624,7 +624,7 @@ do
     AltStableConfig.showRulesetOnly = true
     t, has = shown()
     check("#680 on: another ruleset's holder leaves the tooltip, its count too",
-          has("Total:|7") and has("Birch") and has("Kaleid") and not has("Cedar"), t)
+          has("Total:|7") and has("Birch") and has("Kalden") and not has("Cedar"), t)
     AltStable.SetConfigValue("tooltipSameRuleset", true)
     AltStable.SetConfigValue("tooltipScope", "side")
     t, has = shown()
@@ -675,7 +675,7 @@ do
     SlashCmdList.ALTSTABLE("tooltip ignore")
     eq("  with no item, nothing changes", #AltStable.TooltipIgnoredList(), 0)
 
-    AltStableDB = { [GUID] = { guid = GUID, name = "Kaleid", class = "MAGE" } }
+    AltStableDB = { [GUID] = { guid = GUID, name = "Kalden", class = "MAGE" } }
     AltStableWarbandDB = { [GUID] = { bags = { [2318] = 8 }, bank = { [2318] = 13 }, bankStamp = WoW.now } }
     AltStable.SetConfigValue("warbandItemTooltips", false)
 end
@@ -867,7 +867,7 @@ check("  with nothing held, kt=0 stores an empty bank",
 
 -- The core's cleanup wipes its own DB and re-pulls in full. Our stale-reject
 -- guard would refuse that re-pull, so our records have to go with it.
-AltStableDB = { [GUID] = { guid = GUID, name = "Kaleid", class = "MAGE", lastUpdate = 1 } }
+AltStableDB = { [GUID] = { guid = GUID, name = "Kalden", class = "MAGE", lastUpdate = 1 } }
 AltStableWarbandDB = {
     [GUID] = { bags = { [2318] = 8 }, stamp = 100 },
     ["Player-Other-1"] = { bags = { [2318] = 5 }, stamp = 100 },
@@ -895,7 +895,7 @@ AltStableConfig = AltStableConfig or {}
 AltStableWarbandDB["Player-Forgot-1"] = { bags = { [2318] = 2 }, stamp = 100 }
 AltStableConfig.forgottenCharacters = {
     ["Player-Forgot-1"] = { at = 1000, forgottenAt = 1000, name = "Forgot" },
-    [GUID] = { at = 1000, forgottenAt = 1000, name = "Kaleid" },
+    [GUID] = { at = 1000, forgottenAt = 1000, name = "Kalden" },
 }
 local meRec = AltStableDB[GUID]
 AltStableDB[GUID] = nil
@@ -929,7 +929,7 @@ local resets = 0
 local realReset = AltStable.ResetPeerWatermarks
 AltStable.ResetPeerWatermarks = function() resets = resets + 1 end
 
-AltStableDB = { [GUID] = { guid = GUID, name = "Kaleid" } }
+AltStableDB = { [GUID] = { guid = GUID, name = "Kalden" } }
 AltStableWarbandDB = { [GUID] = { bags = { [2318] = 8 }, stamp = 100 },
                        ["Player-Ghost-1"] = { bags = { [2318] = 3 }, stamp = 100 } }
 T.BootstrapPlugin()
@@ -945,7 +945,7 @@ eq("holding none, it does force one", resets, 1)
 -- them would skip the baseline pull and leave the real inventory unfetched
 -- behind watermarks that are already ahead.
 resets = 0
-AltStableDB = { [GUID] = { guid = GUID, name = "Kaleid" } }
+AltStableDB = { [GUID] = { guid = GUID, name = "Kalden" } }
 AltStableWarbandDB = { ["Player-Ghost-2"] = { bags = { [2318] = 3 }, stamp = 100 } }
 T.BootstrapPlugin()
 eq("inventory for a character nobody has does not count as data", resets, 1)
@@ -959,7 +959,7 @@ AltStable.ResetPeerWatermarks = realReset
 WoW.reset()
 WoW.bankTabs = { 6 }
 WoW.containers = { [6] = { size = 1, slot(2318, 13) } }
-AltStableDB = { [GUID] = { guid = GUID, name = "Kaleid" } }
+AltStableDB = { [GUID] = { guid = GUID, name = "Kalden" } }
 AltStableWarbandDB = {}
 T.OnBankOpened()          -- schedules a follow-up scan
 AltStableWarbandDB[GUID].bank = nil
@@ -989,7 +989,7 @@ end
 -- Tooltips: the hovered cell's breakdown belongs to that item
 ------------------------------------------------------------
 
-AltStableDB = { [GUID] = { guid = GUID, name = "Kaleid", class = "MAGE" } }
+AltStableDB = { [GUID] = { guid = GUID, name = "Kalden", class = "MAGE" } }
 AltStableWarbandDB = { [GUID] = { bags = { [2318] = 8 }, bank = { [2318] = 13 }, bankStamp = WoW.now } }
 AltStable.SetConfigValue("warbandItemTooltips", false)
 local hoverLines = {}
@@ -1002,7 +1002,7 @@ if AT_WB then
     -- The hovered cell's tooltip is GameTooltip; htt plays it here.
     local realGameTooltip = GameTooltip
     GameTooltip = htt
-    AT_WB.hoverEntry = { id = 2318, total = 21, holders = { { name = "Kaleid", bags = 8, bank = 13 } } }
+    AT_WB.hoverEntry = { id = 2318, total = 21, holders = { { name = "Kalden", bags = 8, bank = 13 } } }
     for _, fn in ipairs(ttCalls) do fn(htt, { id = 2318 }) end
     check("the hovered cell's own tooltip gets its breakdown", #hoverLines > 0)
 
@@ -1021,7 +1021,7 @@ if AT_WB then
 
     -- A cell lists the characters the tab shows and nobody else (#579, the
     -- owner, 2026-11-28): its own holders and count, whatever the item
-    -- tooltips' layout. Kaleid's 21 is the tab's; Birch, on the other faction
+    -- tooltips' layout. Kalden's 21 is the tab's; Birch, on the other faction
     -- and outside the tab's filter, holds 4 more in the store.
     local BIRCH = "Player-1-BIRCH"
     AltStableDB[GUID].faction, AltStableDB[GUID].realm = "Alliance", "Forever PvE"
@@ -1029,14 +1029,14 @@ if AT_WB then
     AltStableWarbandDB[BIRCH] = { bags = { [2318] = 4 } }
     local function hover(entry)
         hoverLines = {}
-        AT_WB.hoverEntry = entry or { id = 2318, total = 21, holders = { { name = "Kaleid", bags = 8, bank = 13 } } }
+        AT_WB.hoverEntry = entry or { id = 2318, total = 21, holders = { { name = "Kalden", bags = 8, bank = 13 } } }
         for _, fn in ipairs(ttCalls) do fn(htt, { id = 2318 }) end
         return table.concat(hoverLines, " / ")
     end
     local t = hover()
     check("a cell lists only the tab's characters, with the tab's count",
           not t:find("Birch", 1, true) and t:find("Total:|21", 1, true) ~= nil
-          and t:find("Kaleid", 1, true) ~= nil, t)
+          and t:find("Kalden", 1, true) ~= nil, t)
     check("  and no line about the tab's count", not t:find("shown in this tab", 1, true), t)
     AltStable.SetConfigValue("tooltipSameFaction", true)
     t = hover()
@@ -1055,15 +1055,15 @@ if AT_WB then
     AltStable.SetConfigValue("tooltipSameFaction", nil)
     -- Two of the tab's characters, in the item tooltips' sort order.
     local two = { id = 2318, total = 51, holders = {
-        { name = "Zed", class = "WARRIOR", bags = 30 }, { name = "Kaleid", class = "MAGE", bags = 8, bank = 13 } } }
+        { name = "Zed", class = "WARRIOR", bags = 30 }, { name = "Kalden", class = "MAGE", bags = 8, bank = 13 } } }
     t = hover(two)
-    check("  by name: Kaleid, then Zed", (t:find("Kaleid", 1, true) or 1e9) < (t:find("Zed", 1, true) or 0), t)
+    check("  by name: Kalden, then Zed", (t:find("Kalden", 1, true) or 1e9) < (t:find("Zed", 1, true) or 0), t)
     AltStable.SetConfigValue("tooltipSort", "count")
     t = hover(two)
-    check("  by count: Zed's 30, then Kaleid", (t:find("Zed", 1, true) or 1e9) < (t:find("Kaleid", 1, true) or 0), t)
+    check("  by count: Zed's 30, then Kalden", (t:find("Zed", 1, true) or 1e9) < (t:find("Kalden", 1, true) or 0), t)
     AltStable.SetConfigValue("tooltipSort", nil)
     -- An old bank snapshot still says so.
-    t = hover({ id = 2318, total = 13, holders = { { name = "Kaleid", bank = 13, bankStamp = WoW.now - 30 * 86400 } } })
+    t = hover({ id = 2318, total = 13, holders = { { name = "Kalden", bank = 13, bankStamp = WoW.now - 30 * 86400 } } })
     check("  an old bank in the tab's holders is flagged", t:find("Bank data may be out of date", 1, true) ~= nil, t)
     AltStableWarbandDB[BIRCH] = nil
     AltStableDB[BIRCH] = nil
@@ -1326,7 +1326,7 @@ do
     WoW.player.guid = ME
     WoW.player.realm = "Classic Beta PvP"
     AltStableDB = {
-        [ME]  = { name = "Kaleid", class = "HUNTER", realm = "Classic Beta PvP" },
+        [ME]  = { name = "Kalden", class = "HUNTER", realm = "Classic Beta PvP" },
         [PVE] = { name = "Morph",  class = "WARLOCK", realm = "Classic Beta PvE" },
         [HID] = { name = "Hidden", class = "MAGE", realm = "Classic Beta PvP 2" },
     }
@@ -1440,7 +1440,7 @@ local function TextsUnder(frame, out)
     end
     check("  and re-lays out when the window changes size", type(plugin.OnResize) == "function")
     AltStable.AnchorBesideSidebar = nil
-    -- Activating rescans our own (stubbed, empty) bags; put Kaleid's back.
+    -- Activating rescans our own (stubbed, empty) bags; put Kalden's back.
     AltStableWarbandDB[ME] = { bags = { [101] = 2, [201] = 1 } }
     wb.Refresh()
 
@@ -1537,7 +1537,7 @@ local function TextsUnder(frame, out)
         wb.Refresh = real
         AltStable.RefreshSheet = realSheet
     end
-    -- Activating rescans our own (stubbed, empty) bags; put Kaleid's back.
+    -- Activating rescans our own (stubbed, empty) bags; put Kalden's back.
     AltStableWarbandDB[ME] = { bags = { [101] = 2, [201] = 1 } }
     wb.Refresh()
 
@@ -1547,7 +1547,7 @@ local function TextsUnder(frame, out)
     for _, k in ipairs(writes) do if k == "warbandTabs" then seeded = true end end
     check("  through SetConfigValue", seeded)
 
-    -- Warband, current ruleset (PvP): Kaleid only - Morph is PvE, Hidden is hidden.
+    -- Warband, current ruleset (PvP): Kalden only - Morph is PvE, Hidden is hidden.
     eq("single view shows the selected tab", colKeys(), "1")
     eq("  holding this ruleset's trade goods, hidden characters left out", shownIDs(), "101")
     -- #412: with the realm hidden (the 2026-11-20 hotfix), "current" is the

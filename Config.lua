@@ -607,7 +607,7 @@ end
 -- The GUID we hold for a forgotten character of this name.
 --
 -- Same rule as ResolveCharacter, and for the same reason: returning the first
--- match let /alts unforget Karuzo lift an arbitrary one of two tombstones,
+-- match let /alts unforget Karvel lift an arbitrary one of two tombstones,
 -- letting that character back on the next sync while the one the player meant
 -- stayed suppressed. Undo has to be as precise as the thing it undoes.
 --

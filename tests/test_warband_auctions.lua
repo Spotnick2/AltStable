@@ -55,8 +55,8 @@ local ME = UnitGUID("player")
 local B = "Player-1-0000000B"
 local function resetDB()
     AltStableDB = {
-        [ME] = { guid = ME, name = "Kaleid Sumner", class = "MAGE",   realm = "PvE" },
-        [B]  = { guid = B,  name = "Elegia Moon",   class = "PRIEST", realm = "PvE" },
+        [ME] = { guid = ME, name = "Kalden Selwyn", class = "MAGE",   realm = "PvE" },
+        [B]  = { guid = B,  name = "Eldwyn Moon",   class = "PRIEST", realm = "PvE" },
     }
     AltStableWarbandDB = {}
     AltStableConfig.warbandMail = nil
@@ -488,7 +488,7 @@ eq("  an older stamp keeps them", held()[1].n, 3)
 T.DeserializePlayer(B, peer("|at=0|a="))
 eq("  never read (0) keeps them", held()[1].n, 3)
 local C = "Player-1-0000000C"
-AltStableDB[C] = { guid = C, name = "Kalizo Sun", class = "WARRIOR", realm = "PvP" }
+AltStableDB[C] = { guid = C, name = "Kalmor Sun", class = "WARRIOR", realm = "PvP" }
 T.DeserializePlayer(C, peer("|at=0|a=5:2589,3," .. (NOW + 999)))
 eq("  and a list said never read is not taken", AltStableWarbandDB[C] and AltStableWarbandDB[C].ah, nil)
 AltStableDB[C], AltStableWarbandDB[C] = nil, nil
@@ -552,7 +552,7 @@ local k3 = T.HoverText({ total = 3, holders = { { name = "A", bags = 2, ah = 1, 
 check("the hover's key tells the auction house apart", k1 ~= k2)
 check("  and its stale note", k2 ~= k3)
 
-local split = AltStable.SplitItemHolders({ { guid = B, name = "Elegia Moon", ah = 2 } }, ME, AltStableDB)
+local split = AltStable.SplitItemHolders({ { guid = B, name = "Eldwyn Moon", ah = 2 } }, ME, AltStableDB)
 eq("the tooltip's groups count it", split.sideTotal, 2)
 
 -- A listing received for a character already held arms the timer too, with

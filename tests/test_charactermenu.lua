@@ -131,7 +131,7 @@ do
     end
     local heldFaction = WoW.faction
     WoW.faction = "Alliance"
-    local ALT = { guid = "inv-1", name = "Karuzo Windmere", class = "PRIEST", faction = "Alliance" }
+    local ALT = { guid = "inv-1", name = "Karvel Windmere", class = "PRIEST", faction = "Alliance" }
     AltStableDB[ALT.guid] = ALT
     WoW.invites = {}
 
@@ -139,7 +139,7 @@ do
     check("#448: an alt of the other account is offered Invite to group", e and e.text == "Invite to group")
     check("  enabled", e and not e.disabled and e.why == nil)
     check("  and choosing it invites", AltStable.CharacterMenuInvoke("invite", ALT))
-    eq("  by its whole stored name, surname included", WoW.invites[1], "Karuzo Windmere")
+    eq("  by its whole stored name, surname included", WoW.invites[1], "Karvel Windmere")
     eq("  once", #WoW.invites, 1)
 
     -- The one being played.

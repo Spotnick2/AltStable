@@ -284,9 +284,9 @@ if ($SelfTest) {
         if ($ok) { $script:passes++ } else { $script:fails++; Write-Host "  FAIL: $name" -ForegroundColor Red }
     }
     function Hash([string] $p) { (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant() }
-    $primary = Join-Path $dir 'karuzo-elegia.tga'
+    $primary = Join-Path $dir 'karvel-eldwyn.tga'
     [IO.File]::WriteAllBytes($primary, [byte[]](1, 2, 3, 4))
-    $etga = Join-Path $enh 'karuzo-elegia.tga'
+    $etga = Join-Path $enh 'karvel-eldwyn.tga'
     [IO.File]::WriteAllBytes($etga, [byte[]](9, 9, 9))
     $guid = 'Player-4395-0A1B2C3D'
     # The companion's shape (CutoutFolder.Sidecar): the hashes inside `enhancement`.
@@ -303,12 +303,12 @@ if ($SelfTest) {
             # The hashes at the top level, the shape this PR first documented by mistake.
             $s.Remove('enhancement'); $s.sourceHash = $e.sourceHash; $s.outputHash = $e.outputHash
         }
-        ($s | ConvertTo-Json -Depth 4) | Set-Content -LiteralPath (Join-Path $enh 'karuzo-elegia.json') -Encoding UTF8
+        ($s | ConvertTo-Json -Depth 4) | Set-Content -LiteralPath (Join-Path $enh 'karvel-eldwyn.json') -Encoding UTF8
     }
 
     Sidecar @{}
     $f = Get-EnhancedField $primary $guid $dir
-    Check "a matching enhanced texture attaches" ($f -like '*enhanced = { file = *Cutouts\Enhanced\karuzo-elegia.tga*, w = 188, h = 512, texw = 256, texh = 512 }')
+    Check "a matching enhanced texture attaches" ($f -like '*enhanced = { file = *Cutouts\Enhanced\karvel-eldwyn.tga*, w = 188, h = 512, texw = 256, texh = 512 }')
     Check "a name-only (guid-less) primary never attaches" ((Get-EnhancedField $primary '' $dir) -eq '')
     Sidecar @{ guid = $null }
     Check "  not even to a sidecar that has no guid either" ((Get-EnhancedField $primary '' $dir) -eq '')
@@ -325,7 +325,7 @@ if ($SelfTest) {
     Sidecar @{ texh = 0 }
     Check "a zero size does not attach" ((Get-EnhancedField $primary $guid $dir) -eq '')
     Sidecar @{}
-    Set-Content -LiteralPath (Join-Path $enh 'karuzo-elegia.json') -Value '{ not json' -Encoding UTF8
+    Set-Content -LiteralPath (Join-Path $enh 'karvel-eldwyn.json') -Value '{ not json' -Encoding UTF8
     Check "an unreadable sidecar does not attach" ((Get-EnhancedField $primary $guid $dir) -eq '')
     Sidecar @{ sourceHash = (Hash $primary).ToUpperInvariant() }
     Check "an upper-case hash does not attach (the contract says lower-case, exactly)" ((Get-EnhancedField $primary $guid $dir) -eq '')
@@ -344,7 +344,7 @@ if ($SelfTest) {
     [IO.File]::WriteAllBytes($etga, [byte[]](9, 9, 9))
     Check "  and nothing was written into Enhanced\ by the check" (@(Get-ChildItem $enh).Count -eq 2)
     $listed = @(Get-ChildItem $dir -Filter *.tga -File | ForEach-Object Name)
-    Check "the primary listing does not reach into Enhanced\" ($listed.Count -eq 1 -and $listed[0] -eq 'karuzo-elegia.tga')
+    Check "the primary listing does not reach into Enhanced\" ($listed.Count -eq 1 -and $listed[0] -eq 'karvel-eldwyn.tga')
 
     Remove-Item -Recurse -Force -LiteralPath $dir
     Write-Host ("Update-Cutouts self-test: {0} passed, {1} failed" -f $script:passes, $script:fails)

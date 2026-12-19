@@ -226,12 +226,12 @@ check("  and the full list reads again", L.Read(s) ~= s)
 ------------------------------------------------------------
 
 AltStableDB = {
-    ["G-hunter"]  = { name = "Kaleidria", class = "HUNTER", level = 21, scannedHere = true },
-    ["G-priest"]  = { name = "Karuzo", class = "PRIEST", level = 30, scannedHere = true,
+    ["G-hunter"]  = { name = "Kaldenira", class = "HUNTER", level = 21, scannedHere = true },
+    ["G-priest"]  = { name = "Karvel", class = "PRIEST", level = 30, scannedHere = true,
                       prof_Tailoring = 146, prof_Enchanting = 150 },
-    ["G-mage"]    = { name = "Drakuza", class = "MAGE", level = 30, provKind = "own-account",
+    ["G-mage"]    = { name = "Draveka", class = "MAGE", level = 30, provKind = "own-account",
                       prof_Engineering = 89 },
-    ["G-paladin"] = { name = "Elegia", class = "PALADIN", level = 26, scannedHere = true },
+    ["G-paladin"] = { name = "Eldwyn", class = "PALADIN", level = 26, scannedHere = true },
     ["G-friend"]  = { name = "Friend", class = "WARRIOR", level = 60, provKind = "third-party" },
     ["G-rogue"]   = { name = "Hidden", class = "ROGUE", level = 50, scannedHere = true },
 }
@@ -240,7 +240,7 @@ AltStable.SetCharacterHidden("G-rogue", true)
 local alts = L.OwnAlts()
 local names = {}
 for _, a in ipairs(alts) do names[#names + 1] = a.name end
-eq("our own alts only, hidden ones left out", table.concat(names, ","), "Drakuza,Elegia,Kaleidria,Karuzo")
+eq("our own alts only, hidden ones left out", table.concat(names, ","), "Draveka,Eldwyn,Kaldenira,Karvel")
 -- #680: and another ruleset's with Show only this ruleset's characters on.
 do
     local realCurrent = AltStable.CurrentRuleset
@@ -249,7 +249,7 @@ do
     AltStableConfig.showRulesetOnly = true
     local n2 = {}
     for _, a in ipairs(L.OwnAlts()) do n2[#n2 + 1] = a.name end
-    eq("#680 on: another ruleset's alt is left out", table.concat(n2, ","), "Elegia,Kaleidria,Karuzo")
+    eq("#680 on: another ruleset's alt is left out", table.concat(n2, ","), "Eldwyn,Kaldenira,Karvel")
     AltStableConfig.showRulesetOnly = nil
     AltStableDB["G-mage"].ruleset = nil
     AltStable.CurrentRuleset = realCurrent
@@ -294,9 +294,9 @@ ga, gb = L.SplitGrids(800, 389, 460)
 eq("short of room (788): shared by need", ga .. "+" .. gb, "361+427")
 ga, gb = L.SplitGrids(812, 0, 0)
 eq("nothing measured: halves", ga .. "+" .. gb, "400+400")
-eq("  named", classRow("HUNTER").best.name, "Kaleidria")
+eq("  named", classRow("HUNTER").best.name, "Kaldenira")
 eq("Priest: earned, then 30 of 45", states(classRow("PRIEST")), "done,progress,later")
-eq("Mage: an own-account alt counts", classRow("MAGE").best and classRow("MAGE").best.name, "Drakuza")
+eq("Mage: an own-account alt counts", classRow("MAGE").best and classRow("MAGE").best.name, "Draveka")
 eq("Paladin: 26 reached, still open: credit unknown, never 'gain 0'", states(classRow("PALADIN")), "credit,progress,later")
 eq("  shown as ~", L.CellText(classRow("PALADIN").cells[1]), "|cffffd100~|r")
 eq("Warrior: a friend's 60 does not count", states(classRow("WARRIOR")), "none,none,none")
@@ -306,7 +306,7 @@ eq("classes earned", m.classDone, 2)
 eq("  of", m.classTotal, 27)
 
 eq("Tailoring: the game's best skill, 146 of 150", L.CellText(craftRow("Tailoring").cells[1]), "146/150")
-eq("  the alt whose skill matches is the crafter", craftRow("Tailoring").crafter and craftRow("Tailoring").crafter.name, "Karuzo")
+eq("  the alt whose skill matches is the crafter", craftRow("Tailoring").crafter and craftRow("Tailoring").crafter.name, "Karvel")
 eq("Alchemy: 48 that no alt matches", craftRow("Alchemy").skill, 48)
 check("  so no crafter named (Crafter unknown)", craftRow("Alchemy").crafter == nil)
 eq("Blacksmithing: nobody", states(craftRow("Blacksmithing")), "none,none,none")
@@ -450,7 +450,7 @@ AltStableLegacyDB = { explore = {
 m = L.Model(s, alts)
 local ex = row("adventure", 62382)
 check("Explorer is per character", ex.perChar)
-eq("  the most complete one named", ex.char, "Karuzo")
+eq("  the most complete one named", ex.char, "Karvel")
 eq("  13 of 43 areas", ex.have, 13)
 eq("  its continents listed", #ex.parts, 2)
 eq("  everyone seen, furthest first", ex.seen and #ex.seen, 2)
@@ -470,7 +470,7 @@ earnedEx.ch = { name = "Explorer", date = "2026-11-19" }
 local tip = L.RowTooltipLines(earnedEx)
 check("an earned Explorer's tooltip says when", tipHas(tip, "Earned on 2026-11-19"))
 check("  and still why a character is named", tipHas(tip, "furthest along"))
-check("  and each one seen", tipHas(tip, "Karuzo") and tipHas(tip, "13 / 43"))
+check("  and each one seen", tipHas(tip, "Karvel") and tipHas(tip, "13 / 43"))
 -- What a click does follows the list: open, it hides it (#702).
 check("  a folded list: a click lists its parts", tipHas(tip, "Click to list its parts."))
 AltStableLegacyDB.expanded = { [earnedEx.id] = true }
@@ -537,14 +537,14 @@ check("  but one already on it can be taken off", not L.IsStarred(novMage))
 -- What's left, in words a player can act on.
 local function item(id, me) return L.BucketItem(s.challenges[id], alts, me, s) end
 local it = item(hunter25)
-eq("Hunter 25: the best hunter", it.char, "Kaleidria")
+eq("Hunter 25: the best hunter", it.char, "Kaldenira")
 eq("  21 of 25", it.have .. "/" .. it.need, "21/25")
 eq("  what's left", it.left, "Gain 4 levels")
 eq("Priest 45: from 30", item(priest45).left, "Gain 15 levels")
 eq("Paladin 25, reached and still open: no 'gain 0'", item(paladin25).left, "Reached; the game has not counted it")
 eq("Rogue 25 with nobody: says so", item(rogue25).left, "No known rogue")
 eq("Tailoring 150: the game's best", item(tailor150).left, "Gain 4 Tailoring skill points")
-eq("  the crafter whose skill matches", item(tailor150).char, "Karuzo")
+eq("  the crafter whose skill matches", item(tailor150).char, "Karvel")
 eq("Blacksmithing with nobody", item(smith150).left, "No known smith")
 -- The game's figure wins over an alt's stored skill, as in the grid.
 local lowTailor = L.BucketItem({ id = tailor150, cat = 15592, name = "Journeyman Tailor", completed = false,
@@ -566,18 +566,18 @@ AltStableLegacyDB.explore = {
     ["G-hunter"] = { parts = { { name = "Explore Eastern Kingdoms", done = 3, n = 23 },
                                { name = "Explore Kalimdor", done = 0, n = 20 } } },
 }
-eq("Explorer: the furthest along", item(62382).char, "Karuzo")
+eq("Explorer: the furthest along", item(62382).char, "Karvel")
 eq("  how many areas are left", item(62382).left, "Explore 30 more areas")
 
 -- This character: only what it can advance, with its own progress.
-local hunter, priest = alt("Kaleidria"), alt("Karuzo")
+local hunter, priest = alt("Kaldenira"), alt("Karvel")
 check("a priest cannot advance Hunter 25", item(hunter25, priest) == nil)
 eq("  but its own class, from its own level", item(priest45, priest).left, "Gain 15 levels")
 check("a hunter without Tailoring cannot advance it", item(tailor150, hunter) == nil)
 eq("  the priest can, with its own skill", item(tailor150, priest).have, 146)
 eq("a dungeon list stays for any character", item(62031, hunter).left, "Finish Shadowfang Keep")
 eq("Explorer with the character's own exploration", item(62382, hunter).left, "Explore 40 more areas")
-eq("  named as that character", item(62382, hunter).char, "Kaleidria")
+eq("  named as that character", item(62382, hunter).char, "Kaldenira")
 
 -- The list: open ones first, closest to done on top; earned ones last.
 local stars = { [hunter25] = true, [priest45] = true, [62031] = true, [novMage] = true, [99999] = true }

@@ -185,7 +185,7 @@ syncs. Since #603 that is quiet: the line below goes to the sync log, which
 chat" ticked.
 
 ```
-Found your other account: Karuzo Test (Alliance, Classic Beta PvP2) - syncing.
+Found your other account: Karvel Test (Alliance, Classic Beta PvP2) - syncing.
 ```
 
 - `/alts auth` lists them as "your account (Battle.net)".
@@ -424,9 +424,9 @@ Since 70009 steps 1 and 2 are a one-off: the account number and the whitelist co
 own.
 
 There is **no `add` keyword**: `/alts whitelist <name>` adds, and anything typed after
-`whitelist` becomes the name verbatim — `/alts whitelist add Karuzo` whitelists a peer called
-"add Karuzo". Bare `/alts whitelist` lists, `remove <name>` drops. Names go in as typed: a Forever
-character is two words ("Karuzo Elegia"), and a cross-realm peer keeps its `-Realm` suffix.
+`whitelist` becomes the name verbatim — `/alts whitelist add Karvel` whitelists a peer called
+"add Karvel". Bare `/alts whitelist` lists, `remove <name>` drops. Names go in as typed: a Forever
+character is two words ("Karvel Eldwyn"), and a cross-realm peer keeps its `-Realm` suffix.
 
 What `/alts sync <name>` actually does, in both directions: it sends **our** database to that peer
 in full, then three seconds later asks for theirs **from our watermark for them** — a delta, not a

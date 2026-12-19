@@ -852,8 +852,8 @@ local function BuildCard(parent, index)
     card.capture:Hide()
 
     -- Name and level on SEPARATE lines. Sharing one line truncates a Forever
-    -- name to "Morphisto Ruskador ..." at any sensible card width, and the
-    -- surname is the half that distinguishes two characters called Karuzo.
+    -- name to "Morvellan Redwater ..." at any sensible card width, and the
+    -- surname is the half that distinguishes two characters called Karvel.
     card.label = card:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     card.label:SetPoint("BOTTOM", 0, 14)
     card.label:SetJustifyH("CENTER")
@@ -1713,8 +1713,8 @@ local function RenderScene(camp)
             -- The name sizes to ITSELF, not to the slot.
             --
             -- Constraining it to the slot and disabling word wrap means the
-            -- client truncates: tightening the spacing turned "Morphisto
-            -- Ruskador" into "Morphisto Ruska...". A name is the one thing on
+            -- client truncates: tightening the spacing turned "Morvellan
+            -- Redwater" into "Morvellan Ruska...". A name is the one thing on
             -- this card that has to be readable, and Forever's surnames make
             -- them long. Width 0 lets the string be as wide as its text, so it
             -- may reach a little over a neighbour's empty floor - which costs
