@@ -2034,6 +2034,13 @@ local function BuildSlot(parent)
     b.enchMark = b:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
     b.enchMark:SetPoint("CENTER", b.enchBadge, "CENTER", 0, 0)
     b.enchMark:Hide()
+    -- The "-" is a drawn bar, not the font's hyphen: that was a thin dash,
+    -- much harder to see than the "+" (owner's screenshot, 2026-12-19).
+    b.enchDash = b:CreateTexture(nil, "OVERLAY", nil, 2)
+    b.enchDash:SetSize(8, 3)
+    b.enchDash:SetPoint("CENTER", b.enchBadge, "CENTER", 0, 0)
+    b.enchDash:SetColorTexture(1, 0.82, 0, 1)   -- the Audit tab's "no enchant"
+    b.enchDash:Hide()
 
     b:SetScript("OnEnter", function(self)
         local spec = SlotSpec(self)
@@ -2342,15 +2349,12 @@ local function RenderDetailSlots(char, figureCx, topY, figureHalf, bottomY, size
             b.enchMark:SetText("+")
             b.enchMark:SetTextColor(0.1, 1, 0.1)
             b.enchMark:Show()
-        elseif b.enchMissing then
-            b.enchMark:SetText("-")
-            b.enchMark:SetTextColor(1, 0.82, 0)   -- the Audit tab's "no enchant"
-            b.enchMark:Show()
         else
             b.enchMark:SetText("")
             b.enchMark:Hide()
         end
-        b.enchBadge:SetShown(b.enchMark:IsShown())
+        b.enchDash:SetShown(b.enchMissing)
+        b.enchBadge:SetShown(b.enchMark:IsShown() or b.enchDash:IsShown())
 
         b:ClearAllPoints()
         b:SetSize(size, size)

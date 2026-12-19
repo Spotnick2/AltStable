@@ -2965,8 +2965,17 @@ do
         AltStableDB.messy.gearid_shoulder, AltStableDB.messy.gearmod_shoulder = 10, "0:0:0:0:0"
         AltStableDB.messy.gearench_feet = "Left over"           -- an empty slot
         T.Refresh()
+        -- "+" is the green text; "-" a drawn gold bar, as bold as the "+".
         local function mark(key)
-            local m = T.DetailSlotFrame(key).enchMark
+            local f = T.DetailSlotFrame(key)
+            local m, d = f.enchMark, f.enchDash
+            if m:IsShown() and d:IsShown() then return "both" end
+            if d:IsShown() then
+                local c = d._colorTexture or {}
+                check("    the bar is 3 px thick, on the badge's centre", d:GetHeight() >= 3
+                      and select(2, d:GetPoint(1)) == f.enchBadge)
+                return "-", ((c[2] or 0) > 0.9 and "green" or "gold")
+            end
             if not m:IsShown() then return nil end
             local _, g = m:GetTextColor()
             return m:GetText(), (g or 0) > 0.9 and "green" or "gold"
@@ -2990,6 +2999,7 @@ do
             local _, mrel = slotF.enchMark:GetPoint(1)
             check("    centred on that badge", mrel == slotF.enchBadge)
             check("  the badge shows with the mark", slotF.enchBadge:IsShown())
+            check("    and with the gold bar", T.DetailSlotFrame("chest").enchBadge:IsShown())
             check("    and is dark, to read over any icon", (slotF.enchBadge._colorTexture or {})[1] == 0
                   and ((slotF.enchBadge._colorTexture or {})[4] or 0) >= 0.7)
             check("  an empty slot has no badge", not T.DetailSlotFrame("feet").enchBadge:IsShown())
