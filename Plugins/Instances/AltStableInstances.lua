@@ -410,7 +410,8 @@ end
 -- MAX_COLS is applied HERE, not at layout time, and saved characters survive it:
 -- the ranking puts a level-30 bank alt last, so a plain truncation would drop
 -- exactly the characters the filter exists to include - leaving a raid row of
--- dashes and no column that explains it.
+-- dashes and no column that explains it. Also returns how many there were before
+-- the cap, for the footer.
 local function columnsForView(allChars, lookup)
     local saved, fillers = {}, {}
     for _, ch in ipairs(allChars) do
@@ -435,7 +436,7 @@ local function columnsForView(allChars, lookup)
         cols[#cols + 1] = ch
     end
     table.sort(cols, rank)
-    return cols
+    return cols, #saved + #fillers
 end
 
 -- A returning raid gets its row once anyone holds a lockout there.
@@ -880,7 +881,7 @@ function AT_SI.Refresh()
     local allChars, lookup = gather()
     ScheduleExpiryRefresh(lookup)
     local now = time()
-    local chars = columnsForView(allChars, lookup)
+    local chars, eligible = columnsForView(allChars, lookup)
 
     raidHdr:Show(); resetHdr:Show()
 
@@ -1138,8 +1139,13 @@ function AT_SI.Refresh()
     -- Stats bar.
     local pct = (sumTotal > 0) and (" (" .. math.floor(100 * sumProg / sumTotal + 0.5) .. "%)") or ""
     local defeated = (sumTotal > 0) and (sumProg .. "/" .. sumTotal .. pct) or "—"
-    -- #allChars is what "tracked" means; nCols is how many of them fit as columns.
-    local shownNote = (nCols < #allChars) and (" (" .. nCols .. " shown)") or ""
+    -- #allChars is what "tracked" means. Fewer columns than that is the rule
+    -- (level 60, or a lockout held), not a fault: "eligible", and the rule on
+    -- hover (#702). "Shown" only for columns the cap left out.
+    local shownNote = (eligible < #allChars or nCols < eligible)
+        and (" (%d eligible%s)"):format(eligible, nCols < eligible and (", " .. nCols .. " shown") or "") or ""
+    AT_SI.footerRule = shownNote ~= "" and (("A column for each character at level %d, and for any with a raid lockout.")
+        :format(COL_LEVEL_MIN)) or nil
     -- Nobody saved anywhere: say so in words rather than "0" and "-" (#534).
     if activeSaves == 0 then
         statsFS:SetText(("No active raid lockouts.       |cffffd100Characters tracked:|r %d%s")
@@ -1286,6 +1292,18 @@ local function BuildPanel(mainFrame)
     AT_SI._footSep = footSep
     statsFS = statsBar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     statsFS:SetPoint("LEFT", statsBar, "LEFT", PAD_X, 0)
+    local rule = CreateFrame("Frame", nil, statsBar)
+    rule:SetAllPoints(statsFS)
+    rule:EnableMouse(true)
+    rule:SetScript("OnEnter", function(self)
+        if not AT_SI.footerRule then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Characters tracked", 1, 1, 1)
+        GameTooltip:AddLine(AT_SI.footerRule, 0.8, 0.8, 0.8, true)
+        GameTooltip:Show()
+    end)
+    rule:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    AT_SI.footerTip = rule   -- tests
 
     statsBar:Hide()
 

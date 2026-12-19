@@ -913,6 +913,21 @@ gridScroll:SetWidth(scrollW)
 L.Render()
 AltStableLegacyDB.stars = { A = {} }
 
+-- Nothing starred: a line of its own, as wide as the panel (#702).
+L.SetView("bucket")
+AltStableLegacyDB.stars = { A = {} }
+local heldThis = AltStableLegacyDB.thisChar
+AltStableLegacyDB.thisChar = nil
+L.Render()
+do
+    local p = L.pools.bucketEmpty
+    local f = p and p.used == 1 and p.list[1]
+    check("an empty Bucket List says how to fill it", f and f:IsShown()
+          and f.text:GetText() == "Star a challenge on the Challenges tab to put it on your Bucket List.",
+          f and f.text:GetText())
+    check("  wrapped across the panel", f and f.text._wordWrap ~= false and f.text:GetPoint(2) == "TOPRIGHT")
+end
+AltStableLegacyDB.thisChar = heldThis
 -- A row clicked open under the mouse: its tooltip says what the next click
 -- does, in the checklist and in the Bucket List (#702).
 do

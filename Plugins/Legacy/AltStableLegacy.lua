@@ -1257,6 +1257,18 @@ local function MakeCritRow()
     return f
 end
 
+-- The Bucket List with nothing on it: its own line, wrapped to the panel. On a
+-- checklist part's row it kept that row's width, and was cut (#702).
+local function MakeBucketEmpty()
+    local f = CreateFrame("Frame", nil, content)
+    f.text = FS(f, "GameFontHighlight")
+    f.text:SetPoint("TOPLEFT", f, "TOPLEFT", 14, -10)
+    f.text:SetPoint("TOPRIGHT", f, "TOPRIGHT", -14, -10)
+    f.text:SetWordWrap(true)
+    f.text:SetTextColor(0.7, 0.7, 0.7)
+    return f
+end
+
 -- One column, or two for a long list of plain parts in a wide panel. Parts
 -- that carry a count (Explorer's continents) keep one, with their numbers.
 function L.CritColumns(parts, w)
@@ -1711,15 +1723,15 @@ function L.RenderBucket(w, items)
         if expanded then y = L.DrawParts(it.parts, y, w, barX) end
     end
     if #items == 0 then
-        local r = Acquire("critRow", MakeCritRow)
-        r:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -(y + 6))
+        local r = Acquire("bucketEmpty", MakeBucketEmpty)
+        r:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
         r:SetWidth(w)
-        r.mark:Hide()
-        r.qty:SetText("")
         r.text:SetText(DB().thisChar
-            and "|cff888888Nothing on your Bucket List that this character can work on.|r"
-            or "|cff888888Star a challenge on the Challenges tab to put it on your Bucket List.|r")
-        y = y + CRIT_H + 12
+            and "Nothing on your Bucket List that this character can work on."
+            or "Star a challenge on the Challenges tab to put it on your Bucket List.")
+        local h = math.max(CRIT_H, r.text:GetStringHeight() or 0) + 20
+        r:SetHeight(h)
+        y = y + h
     end
     return y
 end

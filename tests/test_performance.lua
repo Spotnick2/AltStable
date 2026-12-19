@@ -478,6 +478,10 @@ do
     check("  and how old the newest update is", text:find("Updated just now", 1, true) ~= nil, text)
 end
 
+-- Raid Lockouts' rule for its columns isn't this footer's (#702).
+SI.footerRule = "left over"
+SI.Refresh()
+eq("the footer has no rule of Raid Lockouts'", SI.footerRule, nil)
 -- A raid's name clicked: its tooltip says what the next click does (#702).
 do
     local hit
@@ -510,6 +514,14 @@ do
     local bossCell = RaidCell(ME, "Hyjal Summit", "#90001")
     check("the open raid shows a boss cell", bossCell ~= nil)
     eq("  the boss's best %", bossCell and bossCell.text:GetText(), "85")
+    if bossCell then
+        WoW.tooltipLines = {}
+        bossCell:GetScript("OnEnter")(bossCell)
+        local tip = table.concat(WoW.tooltipLines, " / ")
+        check("  its hover says what Best and Median are (#702)",
+              tip:find("Best and Median are Warcraft Logs percentiles", 1, true) ~= nil, tip)
+        bossCell:GetScript("OnLeave")(bossCell)
+    end
     local dash = RaidCell(ME, "Hyjal Summit", "#90003")
     eq("  a boss the character has no ranking on is a dash", dash and dash.text:GetText(),
        "|cff555555\226\128\148|r")
@@ -537,6 +549,7 @@ do
         m:GetScript("OnEnter")(m)
         local tip = table.concat(WoW.tooltipLines, " / ")
         check("  'No Healing rankings here.'", tip:find("No Healing rankings here.", 1, true) ~= nil, tip)
+        check("    and no word on percentiles it doesn't show", tip:find("percentiles", 1, true) == nil, tip)
     end
     local pane = P._test.Pane()
     local head
@@ -552,6 +565,7 @@ do
         WoW.tooltipLines = {}
         h2:GetScript("OnEnter")(h2)
         local tip = table.concat(WoW.tooltipLines, " / ")
+        check("  what the two averages are (#702)", tip:find("percentiles averaged over the bosses", 1, true) ~= nil, tip)
         check("  the tooltip says which role", tip:find("roleicon-tiny-tank", 1, true) ~= nil, tip)
         check("  and that the logs are borrowed", tip:find("Borrowed", 1, true) ~= nil, tip)
     end

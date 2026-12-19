@@ -6794,6 +6794,20 @@ do
     check("  the sidebar lights Skills", lr == ar and lg == ag and lb == ab)
     eq("  a column per cooldown found, by profession", Labels(), "Transmute,Salt Shaker,Mooncloth")
     eq("  only the characters with one, by name; not hidden, not nameless", Names(), "Ann,Bob")
+    -- The footer says why 2 rows and 3 characters (#702), collapsed groups or not.
+    local function Left() return plain(T.frame.totalsBar.left:GetText() or "") end
+    check("  the footer says how many are listed, beside everyone", Left():find("^3%s+chars%s+%(2 listed%)") ~= nil, Left())
+    AltStableConfig.sheetGroupByRealm = true
+    AltStable.RefreshSheet()
+    for _, it in ipairs(T.DisplayList()) do if it.kind == "group" then AltStable.ToggleGroup(it.key) break end end
+    eq("    (the group collapsed)", Names(), "")
+    check("    the same count with its group collapsed", Left():find("(2 listed)", 1, true) ~= nil, Left())
+    for _, it in ipairs(T.DisplayList()) do if it.kind == "group" then AltStable.ToggleGroup(it.key) break end end
+    AltStableConfig.sheetGroupByRealm = false
+    AltStable.RefreshSheet()
+    Click(levelsTab)
+    check("    Skill Levels lists everyone: nothing to say", Left():find("listed", 1, true) == nil, Left())
+    Click(cdTab)
     eq("  the strip stays", VS.frame:IsShown(), true)
     eq("  the header below it", HeaderY(), usualY - VS.H)
     check("  Ann's transmute is up", Cell(1, 1):find("Available", 1, true) ~= nil, Cell(1, 1))
