@@ -2002,6 +2002,7 @@ local DETAIL_FIGURE_W = 260
 -- weapons. Chosen by the panel's width, no option.
 local FLAG_W, NAME_GAP = 12, 10        -- the ! column; the room before the figure box
 local NAME_MIN, NAME_MAX = 120, 190    -- below NAME_MIN wide, it is the compact doll
+local WEAPON_NAME_W = 150              -- a weapon's words, at most
 local function SideOf(slot, wide)
     if wide and (slot.key == "trinket1" or slot.key == "trinket2") then return "right" end
     return slot.side
@@ -2380,10 +2381,15 @@ local function RenderDetailSlots(char, figureCx, topY, figureHalf, bottomY, size
     for _, slot in ipairs(GEAR_SLOTS) do
         if SideOf(slot, wide) == "bottom" then bottomN = bottomN + 1 end
     end
-    -- Compact: icons at the side columns' stride. Wide: one cell per weapon
-    -- across the doll's whole width, each an icon, its ! and its words.
+    -- Compact: icons at the side columns' stride. Wide: one cell per weapon,
+    -- each an icon, its ! and its words, no wider than WEAPON_CELL_W: spread
+    -- across the doll's whole width the three drifted apart, the ranged one
+    -- far right (owner's screenshot, 2026-12-19).
     local cell = step
-    if wide and bottomN > 0 then cell = math.floor((2 * figureHalf + 2 * gutter) / bottomN) end
+    if wide and bottomN > 0 then
+        cell = math.min(math.floor((2 * figureHalf + 2 * gutter) / bottomN),
+                        size + 4 + FLAG_W + WEAPON_NAME_W + NAME_GAP)
+    end
     local bottomX = figureCx - (bottomN * cell - (cell - size)) / 2
     local weaponNameW = wide and math.max(40, cell - size - 4 - FLAG_W - NAME_GAP) or 0
 

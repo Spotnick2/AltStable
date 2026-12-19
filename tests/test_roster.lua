@@ -3666,6 +3666,10 @@ do
                       mx + mh:GetWidth() + (ndx or 0) + mh.nameText:GetWidth() <= ox,
                       ("%s vs %s"):format(mx + mh:GetWidth() + (ndx or 0) + mh.nameText:GetWidth(), ox))
                 check("  with room for them", mh.nameText:GetWidth() >= 40 and ox - mx >= 3 * mh:GetWidth())
+                -- But together under the figure, not spread to the doll's
+                -- edges: a cell is at most the icon, its ! and 150 of words.
+                check("  and close together", ox - mx <= mh:GetWidth() + 4 + 12 + 150 + 10,
+                      tostring(ox - mx))
             end
             -- Centred: the middle weapon's cell straddles the figure's centre.
             check("  the row centred under the figure",
