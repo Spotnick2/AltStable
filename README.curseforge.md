@@ -5,6 +5,8 @@
 **The alt tracker built for World of Warcraft: Forever.** An Altoholic alternative that knows
 Forever's own factions, Legacy Challenges and Legacy talents.
 
+*AltStable is free and always will be. If you'd like to support its development, it has a [Patreon](https://www.patreon.com/spotnick).*
+
 ## Every alt, at a glance
 
 ![The Account Summary: one row per character with its level, spec, item level, rested XP, gold, bag space, hearthstone and when it was last online](https://media.forgecdn.net/attachments/2281/764/sheet-jpg.jpg)
