@@ -67,9 +67,9 @@ local LINES = {
     { line = 186, label = "Mining", noun = "miners" },
     { line = 182, label = "Herbalism", noun = "herbalists" },
     { line = 393, label = "Skinning", noun = "skinners" },
-    { line = 185, label = "Cooking", noun = "cooks" },
-    { line = 129, label = "First Aid" },
-    { line = 356, label = "Fishing", noun = "anglers" },
+    { line = 185, label = "Cooking", noun = "cooks", secondary = true },
+    { line = 129, label = "First Aid", secondary = true },
+    { line = 356, label = "Fishing", noun = "anglers", secondary = true },
 }
 
 local PROFESSIONS, BY_LINE = {}, {}
@@ -80,7 +80,7 @@ local function BuildProfessions()
     end
     for i, l in ipairs(LINES) do
         local col = columns[l.label]
-        PROFESSIONS[i] = { line = l.line, label = l.label, noun = l.noun,
+        PROFESSIONS[i] = { line = l.line, label = l.label, noun = l.noun, secondary = l.secondary,
                            field = col and col.field, icon = col and col.profIcon
                                    or "Interface\\Icons\\INV_Misc_QuestionMark" }
         BY_LINE[l.line] = PROFESSIONS[i]
@@ -2067,6 +2067,20 @@ local LAY = { CHARS_W = 220, CHAR_H = 34, CHARS_HEAD = 24, GAP = 8, SCROLL_W = 1
               CHECK_ON  = "|TInterface\\Buttons\\UI-CheckBox-Check:14:14:0:0:32:32:0:32:0:32:255:255:255|t ",
               CHECK_OFF = "|TInterface\\Buttons\\UI-CheckBox-Check:14:14:0:0:32:32:0:32:0:32:60:60:60|t " }
 AT.LAY = LAY
+-- The header (#728): the profession strip, framed, with a divider before the
+-- secondary professions. Its spacing (AT.StripGeometry): 7 inside, 4 between,
+-- 8 for the divider, 378 in all (GPT: room to breathe); compact, 3, 2 and 4,
+-- 344, where the search box would be left under 60 (a panel clamped to a
+-- small screen; Codex on #729). STRIP_VPAD above and below. The name and the
+-- count: NAME_GAP between them (a dot), the name gone under NAME_MIN.
+LAY.STRIP_VPAD, LAY.NAME_GAP, LAY.NAME_MIN, LAY.SEARCH_MIN, LAY.IDLE = 6, 14, 60, 60, 0.82
+
+function AT.StripGeometry(compact)
+    local pad, gap, div = 7, 4, 8
+    if compact then pad, gap, div = 3, 2, 4 end
+    return { pad = pad, gap = gap, div = div,
+             width = 2 * pad + #PROFESSIONS * PICK + (#PROFESSIONS - 1) * gap + div }
+end
 
 local function C(key, fallback) return (AltStable.C and AltStable.C[key]) or fallback end
 
@@ -3213,25 +3227,87 @@ function AT.PickFromMenu(id)
     end
 end
 
--- The search box takes what the profession strip leaves, 200 at most, and
--- the profession's name shows only where it fits between them: a screen too
--- small for the 802 floor put the box over First Aid and Fishing (Codex on
--- #724). x from the panel's left.
-function AT.ToolbarFit(width)
-    local stripEnd = PAD + #PROFESSIONS * (PICK + 4)
+-- The header over the panes (#728). Wide: the profession's name and count
+-- over the characters pane, the strip centred over the table's column as if a
+-- recipe were open (so it stays put when one opens), search and Filters over
+-- the details. Narrow: the strip from the left, the name and count at the end
+-- of the tab row, after the characters menu (menuRight). The search box takes
+-- what the strip leaves, 200 at most: a screen too small for the 802 floor put
+-- it over the strip (Codex on #724). The name gives way first (cut, then gone
+-- under NAME_MIN), then the count, cut to the room. x from the panel's left.
+function AT.HeaderFit(width, wide, menuRight, nameTextW, statusTextW)
+    local fit = { row = wide and 1 or 2 }
     local searchRight = width - PAD - LAY.FILTERS_W - 10
-    local searchW = math.max(60, math.min(200, searchRight - stripEnd - 8))
-    local labelW = searchRight - searchW - 12 - (stripEnd + 8)
-    return { searchW = searchW, searchLeft = searchRight - searchW, stripEnd = stripEnd, label = labelW >= 60 }
+    local geo = AT.StripGeometry(false)
+    if wide then
+        local left = PAD + LAY.CHARS_W + LAY.GAP
+        local right = width - PAD - PANE_W - LAY.BAR_ROOM
+        fit.stripLeft = math.max(left, math.floor(left + (right - left - geo.width) / 2))
+    else
+        fit.stripLeft = PAD
+        -- Too narrow for a 60 search box: the strip tightens (Codex on #729).
+        if searchRight - (PAD + geo.width) - 8 < 60 then geo = AT.StripGeometry(true) end
+    end
+    fit.geo, fit.compact = geo, geo.pad < 7
+    fit.stripEnd = fit.stripLeft + geo.width
+    -- Never over the strip: what is left, 200 at most; under SEARCH_MIN, none:
+    -- the template keeps 16 on the left and 20 on the right, and a narrower
+    -- box had no room for the words (Codex on #729).
+    fit.searchW = math.min(200, searchRight - fit.stripEnd - 8)
+    if fit.searchW < LAY.SEARCH_MIN then fit.searchW = 0 end
+    fit.searchLeft = searchRight - fit.searchW
+    local roomLeft, roomRight = PAD, PAD + LAY.CHARS_W
+    if not wide then roomLeft, roomRight = (menuRight or PAD) + 8, width - PAD end
+    local room = math.max(0, roomRight - roomLeft)
+    local sw = math.min(statusTextW or 0, room)
+    local nw = math.min(nameTextW or 0, room - sw - LAY.NAME_GAP)
+    -- A name that fits whole shows however short; a cut one keeps NAME_MIN.
+    if nw <= 0 or nw < math.min(nameTextW or 0, LAY.NAME_MIN) then nw = 0 end
+    fit.nameW, fit.statusW = nw, sw
+    local nameRoom = nw > 0 and (nw + LAY.NAME_GAP) or 0
+    fit.nameLeft = wide and roomLeft or (roomRight - sw - nameRoom)
+    fit.statusLeft = fit.nameLeft + nameRoom
+    return fit
+end
+
+-- The name, its dot and the count where HeaderFit put them: row 1 over the
+-- characters pane, or row 2 against the right edge. No SetWidth(0): a
+-- FontString takes that as "as wide as its text".
+function AT.LayoutName(fit)
+    local name, dot = AT.profLabel, AT.profDot
+    local y = fit.row == 1 and -(TOP_PICK + PICK / 2) or -(TOP_FILTER + 9)
+    name:ClearAllPoints(); dot:ClearAllPoints(); statusFS:ClearAllPoints()
+    name:SetShown(fit.nameW > 0)
+    if fit.nameW > 0 then name:SetWidth(fit.nameW) end
+    name:SetPoint("LEFT", panel, "TOPLEFT", fit.nameLeft, y)
+    dot:SetShown(fit.nameW > 0 and fit.statusW > 0)
+    dot:SetPoint("CENTER", panel, "TOPLEFT", fit.nameLeft + fit.nameW + LAY.NAME_GAP / 2, y - 1)
+    statusFS:SetShown(fit.statusW > 0)
+    if fit.statusW > 0 then statusFS:SetWidth(fit.statusW) end
+    statusFS:SetPoint("LEFT", panel, "TOPLEFT", fit.statusLeft, y - 1)
 end
 
 function AT.Layout()
     if not panel or not panel:IsShown() then return end
     AT.ApplyStage()
-    if searchBox then
-        local fit = AT.ToolbarFit(PanelWidth())
-        searchBox:SetWidth(fit.searchW)
-        if AT.profLabel then AT.profLabel:SetShown(fit.label) end
+    if searchBox and AT.profLabel then
+        -- +2: a FontString exactly as wide as its text may cut the last letter.
+        local fit = AT.HeaderFit(PanelWidth(), AT.wide, AT.charSelRight,
+                                 math.ceil(AT.profLabel:GetUnboundedStringWidth() or 0) + 2,
+                                 math.ceil(statusFS:GetUnboundedStringWidth() or 0) + 2)
+        searchBox:SetShown(fit.searchW > 0)
+        if fit.searchW > 0 then searchBox:SetWidth(fit.searchW)
+        elseif (AT.search or "") ~= "" then
+            -- No box to clear it with: the search goes too, or it would keep
+            -- filtering out of sight (Codex on #729). Redrawn next frame.
+            AT.search, AT.scrollRow = "", 0
+            searchBox:SetText("")
+            AT.RequestRefresh()
+        end
+        AT.strip:ClearAllPoints()
+        AT.strip:SetPoint("TOPLEFT", panel, "TOPLEFT", fit.stripLeft, -(TOP_PICK - LAY.STRIP_VPAD))
+        AT.PlaceIcons(fit.geo)
+        AT.LayoutName(fit)
         AT.toolbar = fit
     end
     LayoutChars()
@@ -3357,14 +3433,36 @@ function AT.Layout()
     end
 end
 
+-- The icons in the strip, at its spacing; the divider in the gap before the
+-- first secondary profession.
+function AT.PlaceIcons(geo)
+    local strip = AT.strip
+    strip:SetSize(geo.width, PICK + 2 * LAY.STRIP_VPAD)
+    local x = geo.pad
+    for i, p in ipairs(PROFESSIONS) do
+        if p.secondary and i > 1 and not PROFESSIONS[i - 1].secondary then
+            strip.div:ClearAllPoints()
+            strip.div:SetPoint("TOP", strip, "TOPLEFT", x + (geo.div - geo.gap) / 2, -LAY.STRIP_VPAD - 3)
+            x = x + geo.div
+        end
+        local b = AT.pick[i]
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", strip, "TOPLEFT", x, -LAY.STRIP_VPAD)
+        x = x + PICK + geo.gap
+    end
+end
+
 local function LayoutPicker(ownersBy)
     for i, p in ipairs(PROFESSIONS) do
         local b = AT.pick[i]
         local n = #ownersBy[p.line].list
-        b.count:SetText(n > 0 and tostring(n) or "")
+        local on = AT.line == p.line and (AT.search or "") == ""
         b.icon:SetDesaturated(n == 0)
-        b:SetAlpha(n == 0 and 0.45 or 1)
-        b.sel:SetShown(AT.line == p.line and (AT.search or "") == "")
+        b.icon:SetAlpha(n == 0 and 0.45 or 1)
+        -- The others a little dimmer, so the selected one stands out (GPT on #729).
+        local v = on and 1 or LAY.IDLE
+        b.icon:SetVertexColor(v, v, v)
+        b.sel:SetShown(on)
     end
 end
 
@@ -3373,7 +3471,13 @@ function AT.Refresh()
     local ownersBy = AllOwners()
     AT._owners = ownersBy
     if not AT.line then
-        -- Start on the profession most alts have.
+        -- The profession last picked (#728), per account and not synced, like
+        -- the filter: any the game has, owned or not (a choice, not a guess).
+        local saved = AltStableConfig and AltStableConfig.professionsLine
+        if BY_LINE[saved] then AT.line = saved end
+    end
+    if not AT.line then
+        -- Else the profession most alts have.
         local best, bestN = PROFESSIONS[1].line, -1
         for _, p in ipairs(PROFESSIONS) do
             local n = #ownersBy[p.line].list
@@ -3422,7 +3526,7 @@ function AT.Refresh()
         for _, c in ipairs(AT.cardData) do if c.owner.guid == AT.focus then f = c.owner end end
         AT.charSel:SetText((f and ColorName(f) or "All characters") .. LAY.ARROW)
     end
-    if #AT.cardData == 0 and (AT.search or "") == "" then
+    if #AT.cardData == 0 and #AT.rows == 0 and (AT.search or "") == "" then
         emptyFS:SetText("Nobody has " .. p.label .. " - or they have not opened its window yet.")
         emptyFS:Show()
     else
@@ -3537,23 +3641,42 @@ local function BuildPanel(mainFrame)
     panel:Hide()
 
     -- Profession picker
+    -- The professions in one framed strip, placed by Layout (#728): the
+    -- primary ones, a divider, the secondary ones. No counts on the icons:
+    -- the tooltip says how many alts have it.
+    local strip = CreateFrame("Frame", nil, panel, "BackdropTemplate")
+    strip:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD, -(TOP_PICK - LAY.STRIP_VPAD))
+    strip:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+    strip:SetBackdropColor(1, 1, 1, 0.04)
+    strip:SetBackdropBorderColor(unpack(LAY.EDGE))
+    AT.strip = strip
     AT.pick = {}
+    strip.div = strip:CreateTexture(nil, "ARTWORK")
+    strip.div:SetColorTexture(unpack(LAY.EDGE))
+    strip.div:SetSize(1, PICK - 6)
     for i, p in ipairs(PROFESSIONS) do
-        local b = CreateFrame("Button", nil, panel)
+        local b = CreateFrame("Button", nil, strip)
         b:SetSize(PICK, PICK)
-        b:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD + (i - 1) * (PICK + 4), -TOP_PICK)
         b.icon = b:CreateTexture(nil, "ARTWORK")
         b.icon:SetAllPoints()
         b.icon:SetTexture(p.icon)
-        b.sel = b:CreateTexture(nil, "OVERLAY")
-        b.sel:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 0, -3)
-        b.sel:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 0, -3)
-        b.sel:SetHeight(2)
-        b.sel:SetColorTexture(1, 0.82, 0, 1)
-        b.count = b:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
-        b.count:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 1, -1)
+        -- The selected one: a gold frame and a soft gold glow (#728).
+        b.sel = CreateFrame("Frame", nil, b, "BackdropTemplate")
+        b.sel:SetPoint("TOPLEFT", b, "TOPLEFT", -2, 2)
+        b.sel:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 2, -2)
+        b.sel:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 2 })
+        b.sel:SetBackdropBorderColor(1, 0.82, 0, 1)
+        b.sel.glow = b.sel:CreateTexture(nil, "ARTWORK")
+        b.sel.glow:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
+        b.sel.glow:SetBlendMode("ADD")
+        b.sel.glow:SetVertexColor(1, 0.82, 0, 0.45)
+        b.sel.glow:SetAllPoints(b)
+        b.sel:Hide()
         b:SetScript("OnClick", function()
-            AT.line, AT.focus, AT.scrollRow, AT.charStart = p.line, nil, 0, 0
+            -- The search cleared here too: SetText's OnTextChanged is the
+            -- client's, not the tests' (Codex on #728).
+            AT.line, AT.focus, AT.scrollRow, AT.charStart, AT.search = p.line, nil, 0, 0, ""
+            if AltStable.SetConfigValue then AltStable.SetConfigValue("professionsLine", p.line) end
             if searchBox then searchBox:SetText("") end
             AT.Refresh()
         end)
@@ -3567,6 +3690,7 @@ local function BuildPanel(mainFrame)
         b:SetScript("OnLeave", RowOnLeave)
         AT.pick[i] = b
     end
+    AT.PlaceIcons(AT.StripGeometry(false))
 
     -- The addon's own buttons (Theme.lua), or plain ones where it isn't loaded.
     local function MakeButton(w, h)
@@ -3604,12 +3728,13 @@ local function BuildPanel(mainFrame)
         AT.Refresh()
     end)
 
-    -- The profession shown, beside the strip (#723).
+    -- The profession shown and its count (statusFS), placed by Layout (#728).
     AT.profLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    AT.profLabel:SetPoint("LEFT", panel, "TOPLEFT", PAD + #PROFESSIONS * (PICK + 4) + 8, -TOP_PICK - PICK / 2)
-    AT.profLabel:SetPoint("RIGHT", searchBox, "LEFT", -12, 0)
     AT.profLabel:SetJustifyH("LEFT")
     AT.profLabel:SetWordWrap(false)
+    AT.profDot = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    AT.profDot:SetText("·")
+    AT.profDot:SetTextColor(unpack(LAY.DIM2))
 
     -- Filters
     AT.filterButtons = {}
@@ -3650,6 +3775,7 @@ local function BuildPanel(mainFrame)
     end)
     sel:Hide()
     AT.charSel = sel
+    AT.charSelRight = x + 10 + LAY.SEL_W
 
     -- The item-tooltip lines are a lasting preference, not a way to browse:
     -- they live in Options > General > Item tooltips alone (#534; this panel
@@ -3697,14 +3823,18 @@ local function BuildPanel(mainFrame)
         AT.headBtn[key] = b
     end
 
-    statusFS = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    statusFS:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD, -TOP_FILTER - 3)
+    statusFS = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    statusFS:SetTextColor(unpack(LAY.DIM2))
+    statusFS:SetJustifyH("LEFT")
+    statusFS:SetWordWrap(false)
+    AT.countFS = statusFS
 
     emptyFS = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     emptyFS:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD, -TOP_ROWS)
     emptyFS:SetJustifyH("LEFT")
     emptyFS:SetTextColor(unpack(C("TEXT_DIM", { 0.7, 0.7, 0.7 })))
     emptyFS:Hide()
+    AT.emptyFS = emptyFS
 
     -- The characters pane (#723), shown from WIDE_W (AT.ApplyStage).
     chars = CreateFrame("Frame", nil, panel, "BackdropTemplate")
