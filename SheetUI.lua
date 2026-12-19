@@ -2729,6 +2729,9 @@ function winSize.CheckLayout()
         if activeSection ~= tab then return end
         -- Another change is under way: it lays the tab out itself.
         if windowAnim.runner and windowAnim.runner:GetScript("OnUpdate") then return end
+        -- The grip is held: a tab's layout may size the window under it. Its
+        -- release lays the tab out, or asks again (Codex on #717).
+        if winSize.from then return end
         winSize.laidOut[tab.id] = { w, h, s }
         RelayoutWindow()
     end)
@@ -3058,7 +3061,10 @@ function winSize.Stop()
     frame:StopMovingOrSizing()
     winSize.PinTopLeft()
     local w, h = frame:GetWidth(), frame:GetHeight()
-    if math.abs(w - from[1]) < 1 and math.abs(h - from[2]) < 1 then return end
+    if math.abs(w - from[1]) < 1 and math.abs(h - from[2]) < 1 then
+        winSize.CheckLayout()   -- a first layout the held grip put off
+        return
+    end
     w, h = math.floor(w + 0.5), math.floor(h + 0.5)   -- as saved
     winSize.Remember(w, h)
     wantW, wantH = w, h

@@ -8809,6 +8809,42 @@ do
     Tick(1)
     AltStable.SetSidebarCompact(not AltStableConfig.sidebarCompact); Tick(1); WoW.flushTimers()
 
+    -- The grip grabbed during the glide (Codex on #717): the layout waits for
+    -- its release, since a tab's may size the window.
+    local savedSizes = AltStableConfig.windowSizes
+    f.StartSizing, f.StopMovingOrSizing = function() end, function() end
+    local grip = f.resizeGrip
+    local function Grab() grip:GetScript("OnMouseDown")(grip, "LeftButton") end
+    local function Release() grip:GetScript("OnMouseUp")(grip, "LeftButton") end
+    small.Open(); Tick(1); WoW.flushTimers()
+    left.w = 900
+    left.Open(); Tick(0.05)
+    check("grabbed while it glides", Gliding())
+    local n0 = #left.seen
+    Grab()
+    WoW.flushTimers()
+    eq("the grip held: not laid out under it", #left.seen, n0)
+    Release()
+    WoW.flushTimers()
+    eq("  let go without a drag: laid out then", #left.seen, n0 + 1)
+    eq("  at the window's size", left.seen[#left.seen], "900x1560")
+    Grab(); Release(); WoW.flushTimers()
+    eq("  a plain click on the grip: not again", #left.seen, n0 + 1)
+
+    small.Open(); Tick(1); WoW.flushTimers()
+    left.w = 910
+    left.Open(); Tick(0.05)
+    Grab()
+    WoW.flushTimers()
+    f:SetSize(940, 1580)
+    Release()
+    eq("dragged to another size: laid out once, by the release", #left.seen, n0 + 2)
+    eq("  at the dragged size", left.seen[#left.seen], "940x1580")
+    WoW.flushTimers()
+    eq("  and no more", #left.seen, n0 + 2)
+    f.StartSizing, f.StopMovingOrSizing = nil, nil
+    AltStableConfig.windowSizes = savedSizes
+
     AltStableConfig.enableOpenAnimation = false
     local summary
     for _, b in ipairs(T.sidebarBtns) do if b.sectionId == "summary" then summary = b end end
