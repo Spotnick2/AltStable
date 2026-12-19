@@ -117,3 +117,5 @@ Install, then log into each alt once. Open its bank, its mailbox and its profess
 [Report an issue](https://github.com/Spotnick2/AltStable/issues)
 
 *Names are blurred in the screenshots.*
+
+*AltStable is free and always will be. If you'd like to support its development, it has a [Patreon](https://www.patreon.com/spotnick).*

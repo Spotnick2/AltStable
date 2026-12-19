@@ -8,6 +8,8 @@ Looking for an Altoholic alternative for WoW Forever? AltStable brings your char
 inventory, professions and progression together in one window, so you can check what your alts
 have without logging into each of them.
 
+*AltStable is free and always will be. If you'd like to support its development, it has a [Patreon](https://www.patreon.com/spotnick).*
+
 Everything below works with the addon on its own. Character portraits for the Armory are an
 optional extra that needs the free [AltStable Companion](#optional-character-portraits-and-the-companion)
 app.
