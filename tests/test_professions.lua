@@ -1811,12 +1811,18 @@ check("the tab activates without an error", ok, tostring(err))
 check("  and shows rows", AT.rows and #AT.rows > 0)
 AT.cardData = {}
 for i = 1, 8 do AT.cardData[i] = cards[1] end
-AT.cardStart, AT.scrollRow = 0, 0
+-- Room for 5 of its 9 rows (All characters and 8): (200 - 24 - 4) / 34.
+AT.charsPane._GetHeight = 200
+AT.charStart, AT.scrollRow = 0, 0
 AT.OnWheel(-1, true)
-eq("the wheel over the cards moves them sideways", AT.cardStart, 1)
+eq("the wheel over the characters scrolls them (#723)", AT.charStart, 1)
 eq("  and not the list", AT.scrollRow, 0)
+for _ = 1, 10 do AT.OnWheel(-1, true) end
+eq("  to the last of them, no further", AT.charStart, 4)
 AT.OnWheel(-1, false)
-eq("the wheel elsewhere scrolls the list", AT.cardStart, 1)
+eq("the wheel elsewhere scrolls the list", AT.charStart, 4)
+AT.charsPane._GetHeight = nil
+AT.charStart = 0
 ok, err = pcall(function() plugin.OnDeactivate(main) end)
 check("  and deactivates", ok, tostring(err))
 
@@ -1838,21 +1844,36 @@ do
     calls = {}
     plugin.OnResize()
     eq("a resize asks for the floor again", calls[1] and calls[1]:sub(1, 5), "floor")
-    -- The Favor checkbox (#270) drives the same filter BuildRows takes.
-    check("the Favor checkbox is built", AT.favorCheck ~= nil)
-    if AT.favorCheck then
-        AT.favorCheck:SetChecked(true)
-        AT.favorCheck:GetScript("OnClick")(AT.favorCheck)
-        check("  ticking it filters on Favor", AT.onlyFavor == true)
-        local heldLine = AT.line
-        AT.line = 171
-        AT.Refresh()
-        eq("  and the tab shows only what Favor buys", ids(AT.rows or {}), "2332")
-        AT.line = heldLine
-        AT.favorCheck:SetChecked(false)
-        AT.favorCheck:GetScript("OnClick")(AT.favorCheck)
-        check("  and unticking it lets everything back", AT.onlyFavor == false)
+    -- Favor (#270), now under Filters (#723), drives the same filter BuildRows takes.
+    check("the Filters button is built", AT.filtersButton ~= nil)
+    local function menuText(list, id)
+        for _, e in ipairs(list) do if e.id == id then return e.text end end
     end
+    local entries = AT.FilterOptionEntries()
+    check("  its menu has Not from a trainer and Favor, both off",
+          menuText(entries, "drops"):find("Not from a trainer", 1, true) and menuText(entries, "favor"):find("Favor", 1, true)
+          and menuText(entries, "drops"):find(":60:60:60|t", 1, true) and menuText(entries, "favor"):find(":60:60:60|t", 1, true))
+    local shownMenu
+    local realShow = AltStable.ShowMenu
+    AltStable.ShowMenu = function(list, onPick, again, opts) shownMenu = { list = list, pick = onPick, again = again, opts = opts }; return true end
+    AT.filtersButton:GetScript("OnClick")(AT.filtersButton)
+    check("  a click opens it under the button, staying open while options are ticked",
+          shownMenu and shownMenu.opts.anchor == AT.filtersButton and type(shownMenu.again) == "function")
+    AltStable.ShowMenu = realShow
+    local heldLine = AT.line
+    AT.line = 171
+    shownMenu.pick("favor")
+    check("  ticking Favor filters on Favor", AT.onlyFavor == true)
+    eq("  and the tab shows only what Favor buys", ids(AT.rows or {}), "2332")
+    check("  its tick shown when the menu is shown again", menuText(shownMenu.again(), "favor"):find(":255:255:255|t", 1, true))
+    check("  the button counts it", (AT.filtersButton:GetText() or ""):find("Filters (1)", 1, true), AT.filtersButton:GetText())
+    shownMenu.pick("drops")
+    check("  and both", (AT.filtersButton:GetText() or ""):find("Filters (2)", 1, true) and AT.onlyDrops == true)
+    shownMenu.pick("drops"); shownMenu.pick("favor")
+    check("  unticking them lets everything back", AT.onlyFavor == false and AT.onlyDrops == false
+          and not (AT.filtersButton:GetText() or ""):find("(", 1, true))
+    AT.line = heldLine
+    AT.Refresh()
     plugin.OnDeactivate(main)
     AltStable.RequestPluginSize, AltStable.EnsureWindowMinSize = heldReq, heldMin
 end
@@ -2103,7 +2124,7 @@ local function hover(r)
     return (table.concat(WoW.tooltipLines, " / "):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
 end
 check("the star's tooltip says who wants it", hover(wrows[2332]):find("Wanted by|Alder, Birch", 1, true), hover(wrows[2332]))
-check("  and, with nobody in focus, how to star", hover(wrows[2330]):find("Pick an alt's card", 1, true))
+check("  and, with nobody in focus, how to star", hover(wrows[2330]):find("Pick a character to star", 1, true))
 check("  with an alt of ours in focus, what a click does", hover(fr[2332]):find("Click: wanted by Alder", 1, true),
       hover(fr[2332]))
 check("  and on one it starred, that a click clears it",
@@ -2301,19 +2322,21 @@ do
         AT.filter, AT.focus = heldF, heldFocus
         AT.Refresh()
     end
-    -- The selected card says where another account's alt is starred (#365).
-    local function cardText(guid)
-        for _, c in ipairs(AT.cards) do
-            if c:IsShown() and c.data and c.data.owner.guid == guid then return c.l3:GetText() or "" end
+    -- A character's row says, on hover, where another account's alt is
+    -- starred (#365; a card's third line before #723).
+    local function charTip(guid)
+        for _, b in ipairs(AT.charRows) do
+            if b:IsShown() and b.data and b.data.owner and b.data.owner.guid == guid then
+                WoW.tooltipLines = {}
+                b:GetScript("OnEnter")(b)
+                return table.concat(WoW.tooltipLines, " / ")
+            end
         end
     end
-    AT.focus = B; AT.Refresh()
-    check("another account's alt, selected: its card says stars are set there",
-          (cardText(B) or ""):find("Stars: on its own account", 1, true), tostring(cardText(B)))
-    eq("  ours, selected, says nothing of the sort", cardText(A), "")
-    AT.focus = A; AT.Refresh()
-    eq("  nor theirs once it is not selected", cardText(B), "")
-    eq("  nor ours selected", cardText(A), "")
+    AT.focus = nil; AT.Refresh()
+    check("another account's alt: its row's tooltip says stars are set there",
+          (charTip(B) or ""):find("Stars: on its own account", 1, true), tostring(charTip(B)))
+    check("  ours says nothing of the sort", charTip(A) and not charTip(A):find("Stars", 1, true), tostring(charTip(A)))
     AT.focus = nil
     plugin.OnDeactivate(main)
     AltStable.RequestPluginSize, AltStable.EnsureWindowMinSize = heldReq, heldMin
@@ -2418,9 +2441,10 @@ do
     check("  all shown over a list", H.recipe:IsShown() and H.skill:IsShown() and H.source:IsShown() and H.known:IsShown())
     local function hx(fs) return select(4, fs:GetPoint(1)) end
     local function cx(fs) return select(4, fs:GetPoint(1)) end
-    eq("  Skill over its cells", hx(H.skill) - 10, cx(w.skill))
-    eq("  Source over its cells", hx(H.source) - 10, cx(w.source))
-    eq("  Known by over its cells", hx(H.known) - 10, cx(w.known))
+    local L = AT.TableLeft()
+    eq("  Skill over its cells", hx(H.skill) - L, cx(w.skill))
+    eq("  Source over its cells", hx(H.source) - L, cx(w.source))
+    eq("  Known by over its cells", hx(H.known) - L, cx(w.known))
     eq("  Skill right-aligned like its numbers", H.skill:GetJustifyH(), "RIGHT")
     local _, _, _, _, hy = H.recipe:GetPoint(1)
     local top = -math.huge
@@ -2434,8 +2458,8 @@ do
     w = shownRow(2331)
     check("  the row is marked", w and w.sel:IsShown())
     check("  another is not", shownRow(2329) and not shownRow(2329).sel:IsShown())
-    check("  the list drops Source and Known by", w and not w.source:IsShown() and not w.known:IsShown())
-    check("  and their headings", not AT.heads.source:IsShown() and not AT.heads.known:IsShown()
+    check("  the list keeps Source and Known by: it narrows (#723)", w and w.source:IsShown() and w.known:IsShown())
+    check("  and their headings", AT.heads.source:IsShown() and AT.heads.known:IsShown()
           and AT.heads.recipe:IsShown() and AT.heads.skill:IsShown())
     local _, rel = w:GetPoint(2)
     eq("  and ends where the pane starts", rel, pane)
@@ -2538,12 +2562,14 @@ do
         AT.Refresh()
     end
 
-    -- Longer than the pane: at the tab's 400 px floor its body is 206 px
-    -- (400 - 134 above the rows - 10 below - 46 header - 4), and every line
-    -- must still be reachable, by the wheel over the pane (Codex review of #367).
+    -- Longer than the pane: at the tab's 400 px floor its body is 272 px
+    -- (400 - 68 above the pane since #723 - 10 below - 46 header - 4), and every
+    -- line of a recipe longer than that must still be reachable, by the wheel
+    -- over the pane (Codex review of #367). This recipe is shorter, so the body
+    -- here is cut to 150.
     do
-        local VIEW = AT.MIN_PANEL_H - 134 - 10 - 46 - 4
-        eq("  (the floor this case stands for)", VIEW, 206)
+        eq("  (the floor's body)", AT.MIN_PANEL_H - 68 - 10 - 46 - 4, 272)
+        local VIEW = 150
         local body = pane.body
         body.GetHeight = function() return VIEW end
         local lineH = 13   -- the stubs' 10 px strings, and the 3 px gap
@@ -2833,19 +2859,140 @@ do
     T.ResetState()
 end
 
--- The Known by cell (#534): the first owner's first name and how many more;
--- the row's tooltip has them all.
+------------------------------------------------------------
+-- The frame and the characters pane (#723, PR 1)
+------------------------------------------------------------
+
+do
+    local function plain(t) return ((t or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "")) end
+    local L = AT.LAY
+    -- The measures agreed with Codex: the least table is 380, the three panes 948.
+    eq("the three panes need 948", L.WIDE_W, 948)
+    check("  under it, the menu; from it, the pane", not AT.Wide(947) and AT.Wide(948))
+    check("  the tab opens wide", AT.PREFERRED_PANEL_W >= L.WIDE_W)
+    local c = AT.Columns(L.TABLE_MIN)
+    eq("at its least the table's columns fit it: Recipe 150, Source 90",
+       c.recipeW .. "," .. c.sourceW .. "," .. (c.knownX + L.KNOWN_W), "150,90,380")
+    local wide = AT.Columns(700)
+    check("  wider, Recipe takes 40% of the room and Source the rest",
+          wide.recipeW == math.floor((700 - 38 - 34 - 50 - 18) * 0.4) and wide.knownX + L.KNOWN_W == 700)
+
+    readModelState()
+    -- The names the redraws below cache ("Spell N" from the stub) go with them.
+    local heldNames = {}
+    for k, v in pairs(T.names) do heldNames[k] = v end
+    local heldReq, heldMin = AltStable.RequestPluginSize, AltStable.EnsureWindowMinSize
+    AltStable.RequestPluginSize, AltStable.EnsureWindowMinSize = nil, nil
+    plugin.OnActivate(main)
+    local panel = AT.charsPane:GetParent()
+    AT.line, AT.focus, AT.search, AT.filter, AT.onlyDrops, AT.onlyFavor, AT.selected = 171, nil, "", "all", false, false, nil
+    panel._GetWidth = 1060
+    AT.Refresh()
+    check("at 1060: the characters pane, no menu", AT.charsPane:IsShown() and not AT.charSel:IsShown())
+    eq("  the table beside it", AT.TableLeft(), 10 + 220 + 8)
+    eq("  its heading names the profession's people", AT.charsPane.title:GetText(), "Your alchemists (3)")
+    eq("  the profession beside the strip", AT.profLabel:GetText(), "Alchemy")
+
+    local function rowsShown()
+        local out = {}
+        for _, b in ipairs(AT.charRows) do
+            if b:IsShown() and b.data then
+                out[#out + 1] = plain(b.name:GetText()) .. "=" .. plain(b.sub:GetText()) .. (b.sel:IsShown() and "*" or "")
+            end
+        end
+        return table.concat(out, "; ")
+    end
+    eq("All characters first, selected, then each one: the skill whatever its scan",
+       rowsShown(), "All characters=3 characters*; Alder=120/150 · 3 known; Birch=60/75 · 1 known; Umber=30 · not scanned")
+    local function rowOf(name)
+        for _, b in ipairs(AT.charRows) do
+            if b:IsShown() and b.data and plain(b.name:GetText()) == name then return b end
+        end
+    end
+    rowOf("Birch"):GetScript("OnClick")(rowOf("Birch"))
+    eq("a click picks that character", AT.focus, B)
+    check("  its row marked, not All", rowsShown():find("Birch=60/75 · 1 known*", 1, true)
+          and not rowsShown():find("characters*", 1, true), rowsShown())
+    rowOf("Birch"):GetScript("OnClick")(rowOf("Birch"))
+    eq("  a second click keeps it", AT.focus, B)
+    rowOf("All characters"):GetScript("OnClick")(rowOf("All characters"))
+    eq("All characters is the way back", AT.focus, nil)
+
+    -- A partial scan, and a rank nobody recorded: "?", never a made-up 0.
+    eq("a partial scan says so", AT.CharLine({ owner = { state = "partial", rank = 40, max = 75 }, known = 2 }),
+       "40/75 · partial, 2 known")
+    eq("no rank recorded: ?", AT.CharLine({ owner = { state = "full", rank = 0, max = 0 }, known = 5 }), "? · 5 known")
+    local heldLine = AT.line
+    AT.line = 129
+    eq("a profession with no noun: Your characters", AT.CharHeading():match("^Your %a+"), "Your characters")
+    AT.line = heldLine
+
+    -- Under 948: the same list as a menu after the tabs, the table at the panel's edge.
+    AT.focus, AT.filter, AT.selected, AT.scrollRow = B, "known", { id = 2329, line = 171 }, 0
+    AT.Refresh()
+    panel._GetWidth = 947
+    AT.Refresh()
+    check("at 947: the menu, no pane", AT.charSel:IsShown() and not AT.charsPane:IsShown())
+    eq("  the table from the panel's edge", AT.TableLeft(), 10)
+    check("  what was picked is kept: the character, the tab, the open recipe",
+          AT.focus == B and AT.filter == "known" and AT.selected and AT.selected.id == 2329)
+    check("  the menu's button names the character", plain(AT.charSel:GetText()):find("Birch", 1, true), AT.charSel:GetText())
+    local menu
+    local realShow = AltStable.ShowMenu
+    AltStable.ShowMenu = function(list, onPick, again, opts) menu = { list = list, pick = onPick, opts = opts }; return true end
+    AT.charSel:GetScript("OnClick")(AT.charSel)
+    AltStable.ShowMenu = realShow
+    check("  a click opens the list under it", menu and menu.opts.anchor == AT.charSel)
+    local texts = {}
+    for _, e in ipairs(menu.list) do texts[#texts + 1] = (plain(e.text):gsub("^%s+", "")) end
+    eq("  the heading, All characters, then each one with its line",
+       table.concat(texts, "; "),
+       "Your alchemists (3); All characters; Alder  120/150 · 3 known; Birch  60/75 · 1 known; Umber  30 · not scanned")
+    check("  Birch ticked", menu.list[4].text:find(":255:255:255|t", 1, true) and menu.list[2].text:find(":60:60:60|t", 1, true))
+    menu.pick(A)
+    eq("  a pick picks", AT.focus, A)
+    menu.pick("__all")
+    eq("  All characters too", AT.focus, nil)
+
+    -- At the 802 floor, with a recipe open: the four columns still fit.
+    AT.selected = { id = 2329, line = 171 }
+    panel._GetWidth = 802
+    AT.Refresh()
+    check("at 802 with a recipe open the table keeps its least",
+          AT.cols.sourceW >= 90 and AT.cols.knownX + L.KNOWN_W <= 802 - 10 - 22 - 308,
+          AT.cols.sourceW .. " " .. AT.cols.knownX)
+
+    -- A search spans every profession: the label says so.
+    AT.selected = nil
+    AT.search = "elixir"
+    AT.Refresh()
+    eq("searching: All professions", AT.profLabel:GetText(), "All professions")
+    AT.search = ""
+    panel._GetWidth = nil
+    plugin.OnDeactivate(main)
+    AltStable.RequestPluginSize, AltStable.EnsureWindowMinSize = heldReq, heldMin
+    for k in pairs(T.names) do T.names[k] = nil end
+    for k, v in pairs(heldNames) do T.names[k] = v end
+    T.ResetState()
+end
+
+-- The Known by cell (#723): k of the n shown owners, "?" while one not fully
+-- scanned may know it too; the row's tooltip names them.
 do
     local K = AT.KnownByText
     local function plainK(t) return (t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
-    eq("one owner: the first name", plainK(K({ knownBy = { { name = "Karuzo Macphisto", class = "MAGE" } } })), "Karuzo")
-    eq("eight: the first and +7", plainK(K({ knownBy = {
-        { name = "Karuzo Macphisto" }, { name = "B b" }, { name = "C c" }, { name = "D d" },
-        { name = "E e" }, { name = "F f" }, { name = "G g" }, { name = "H h" } } })), "Karuzo +7")
-    eq("a name with no surname whole", plainK(K({ knownBy = { { name = "Elegia" }, { name = "B b" } } })), "Elegia +1")
-    eq("nobody: the row's own words", plainK(K({ nobody = "No known owner recorded", knownBy = {} })),
-       "No known owner recorded")
-    eq("an empty list draws nothing", K({ knownBy = {} }), "")
+    local function full(known) return { state = "full", known = known or {}, rank = 100, max = 150 } end
+    local o1, o2 = full({ [2329] = true }), full()
+    eq("k of n", plainK(K({ id = 2329, owners = { o1, o2 }, knownBy = { o1 } })), "1/2")
+    check("  white when some do", K({ id = 2329, owners = { o1, o2 }, knownBy = { o1 } }):find("|cffffffff", 1, true))
+    eq("all of them: green", K({ id = 2329, owners = { o1 }, knownBy = { o1 } }), "|cff40ff401/1|r")
+    eq("none of them: grey", K({ id = 2329, owners = { o2 }, knownBy = {} }), "|cff8888880/1|r")
+    eq("nobody shown has the profession: a dash, never green", K({ id = 2329, owners = {}, knownBy = {} }), "|cff888888-|r")
+    local u = { state = "unscanned", known = {}, rank = 50, max = 75 }
+    eq("one not scanned may know it: a ?", plainK(K({ id = 2329, owners = { o1, u }, knownBy = { o1 } })), "1/2 ?")
+    local p = { state = "partial", known = { [2329] = true }, rank = 50, max = 75 }
+    eq("  not for a partial one known to know it (Codex on #723)",
+       plainK(K({ id = 2329, owners = { o1, p }, knownBy = { o1, p } })), "2/2")
 end
 
 -- A filter button is as wide as its words, 58 at least (#534: "Unknown to all").
