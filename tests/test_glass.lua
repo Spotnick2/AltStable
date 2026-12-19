@@ -406,6 +406,43 @@ do
     eq("  and gaining no mask", bar._skinMask, nil)
 end
 
+-- The dark patch under a title's words (#702): as wide as them, fading out.
+useSkin("clear")
+do
+    local window = freshHost()
+    local bar = CreateFrame("Frame", nil, window)
+    local fs = bar:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    fs:SetText("Raids"); fs._GetStringWidth = 44
+    local clipped = 0
+    local function Clip() clipped = clipped + 1 end
+    AltStable.SkinTextScrim(fs, bar, 30, { "BORDER", 0 }, Clip)
+    local s = fs._scrim
+    check("a title gets its patch", s ~= nil)
+    eq("  as wide as its words", s.mid:GetWidth(), 44)
+    local _, rel = s.mid:GetPoint(1)
+    eq("  under them", rel, fs)
+    eq("  each piece clipped to the window", clipped, 3)
+    check("  dark under the words", s.mid._gradient.min.a == s.mid._gradient.max.a and s.mid._gradient.min.a > 0.3
+          and s.mid._gradient.min.r == 0)
+    check("  fading in and out at the ends", s.left._gradient.min.a == 0 and s.right._gradient.max.a == 0
+          and s.left._gradient.max.a == s.mid._gradient.min.a and s.right._gradient.min.a == s.mid._gradient.min.a)
+    fs:SetText("Recipe Book"); fs._GetStringWidth = 90
+    AltStable.SkinTextScrim(fs, bar, 30, { "BORDER", 0 }, Clip)
+    eq("  other words: the same patch, their width", s.mid:GetWidth(), 90)
+    eq("    nothing built again", clipped, 3)
+    fs:SetText("")
+    AltStable.SkinTextScrim(fs, bar, 30, { "BORDER", 0 }, Clip)
+    check("  no words, no patch", not s.mid:IsShown() and not s.left:IsShown() and not s.right:IsShown())
+end
+useSkin("flat")
+do
+    local bar = CreateFrame("Frame", nil, UIParent)
+    local fs = bar:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    fs:SetText("Raids")
+    AltStable.SkinTextScrim(fs, bar, 30, { "BORDER", 0 })
+    eq("under flat a title has none", fs._scrim, nil)
+end
+
 ------------------------------------------------------------
 -- The navigation buttons
 ------------------------------------------------------------
