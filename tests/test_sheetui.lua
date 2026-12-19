@@ -2699,6 +2699,9 @@ do
     AltStable.EnsureSheetVisible()
     check("presented, the sheet is lifted out of UIParent", Cam.uiHidden == true and sheet:GetParent() ~= UIParent,
           tostring(Cam.uiHidden) .. " " .. tostring(Cam.active) .. " " .. tostring(sheet:GetParent() == UIParent))
+    -- At its own strata, under the item search's DIALOG: lifted to DIALOG
+    -- itself, a click on Maximize raised it over the open results (#702).
+    eq("  at its own strata, below our DIALOG windows", sheet:GetFrameStrata(), "MEDIUM")
     local widthAtStart = select(3, T.ColumnLayout())[1]:GetWidth()
     local tick = T.OpenAnimTick()
     check("  the fade is running", tick ~= nil)
@@ -2726,6 +2729,7 @@ do
     check("AltStable's scale changed while lifted: the dividers follow", ok, why)
     pcall(Cam.ForceRestore, Cam, "test")
     check("the UI back, the sheet is under UIParent again", sheet:GetParent() == UIParent)
+    eq("  at the same strata", sheet:GetFrameStrata(), "MEDIUM")
     check("  at the scale chosen while presented, not the lift's (#595)", near(sheet:GetScale(), 1.25),
           tostring(sheet:GetScale()))
     WoW.flushTimers()
