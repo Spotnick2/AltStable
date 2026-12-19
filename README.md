@@ -230,8 +230,9 @@ carries the Salt Shaker.
 
 The **Raid Lockouts** tab shows who is saved to which raid, how many bosses each has killed, and when
 each lockout resets. Hover a cell for the boss-by-boss detail. It lists your level-60
-characters, plus anyone else who holds a lockout. Up to 12 characters show side by side, fewer
-when the screen has less room, and the rest scroll sideways.
+characters, plus anyone else who holds a lockout: up to 40, those with a lockout first (past 40,
+the footer reads "45 eligible, 40 shown"). Up to 12 show side by side, fewer when the screen has
+less room, and the rest of the 40 scroll sideways.
 
 The tab's title switches to **Performance**: each character's **Warcraft Logs** scores per raid,
 in their percentile colours. Click a raid for its bosses, or a score for that character's boss
