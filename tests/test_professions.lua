@@ -1227,6 +1227,11 @@ do
     d = pane(A)
     eq("Alder selected: Alder's own bags and bank", kind(d, "mat"), "item 2449=3 / 1; item 765=0 / 1; item 3371=1 / 1")
     check("  headed with Alder", has(d, "Materials · Alder"))
+    -- No counts (Warband off): still Alder's heading, over "Need" (Codex on #727).
+    AltStable.ItemHolders = nil
+    local noCount = has(pane(A), "Materials · Alder")
+    check("  with no counts, still headed with Alder, over Need", noCount and noCount.cols.right == "Need")
+    AltStable.ItemHolders = holdersStub
     -- Birch's old bank is what Alder's "needs mail" leans on: still said
     -- (Codex on #727).
     held[B][765].bankStale = true
@@ -2558,6 +2563,21 @@ do
     eq("the colour thresholds", field(d, "Difficulty"), "50  80  100  120")
     eq("where the selected alt stands, on one line", field(d, "Your skill"), "60 · always a skill-up")
     eq("  Alder", field(detail(A), "Your skill"), "120 · no skill-ups")
+    -- At its rank's cap no colour gives a point (Codex on #727).
+    do
+        local ob
+        for _, o in ipairs(T.Owners(171)) do if o.guid == B then ob = o end end
+        local row
+        for _, r in ipairs(T.BuildRows({ line = 171, focus = B })) do if r.id == 2331 then row = r end end
+        local wasRank, wasMax = row.focus.rank, row.focus.max
+        row.focus.rank, row.focus.max = 75, 75
+        eq("at 75/75: no skill-ups until the next rank", field(T.DetailLines(row), "Your skill"),
+           "75 · no skill-ups until the next rank (cap 75)")
+        row.focus.rank, row.focus.max = 40, 40
+        eq("  capped under the recipe's skill: still too low to learn", field(T.DetailLines(row), "Your skill"),
+           "40 · too low to learn")
+        row.focus.rank, row.focus.max = wasRank, wasMax
+    end
     eq("  nothing without a focus", field(detail(nil), "Your skill"), nil)
     eq("the recipe item that teaches it", field(d, "Recipe"), "Recipe: Elixir of Lesser Agility")
     eq("who knows it, with the rank", group(d, "Known by (1)"), "Alder 120")
@@ -2742,8 +2762,20 @@ do
         local after = plain(table.concat(WoW.tooltipLines, " / "))
         check("  a material's tooltip redraws with the new counts", not before:find("Alder", 1, true)
               and after:find("Alder", 1, true), before .. " -> " .. after)
+        -- A crafter whose "needs" tooltip has nothing left to say: it goes.
+        local crow
+        for _, p in ipairs(pane.lines) do
+            if p:IsShown() and p.line and p.line.kind == "char" and p.line.tip then crow = p end
+        end
+        crow:GetScript("OnEnter")(crow)
+        check("  (a crafter's tooltip is up)", GameTooltip:IsOwned(crow) and GameTooltip:IsShown())
+        local guid = crow.line.owner.guid
+        held[guid] = { [785] = { bags = 9 }, [3371] = { bags = 9 }, [2449] = { bags = 9 }, [765] = { bags = 9 } }
+        AT.Refresh()
+        check("  it has all now: its tooltip goes", not (GameTooltip:IsOwned(crow) and GameTooltip:IsShown()))
         GameTooltip:Hide()
         held[A] = nil
+        held[guid] = nil
         AltStable.ItemHolders = heldIH
     end
     pane.body.GetHeight = nil

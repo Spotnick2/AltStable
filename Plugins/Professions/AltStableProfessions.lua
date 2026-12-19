@@ -2344,7 +2344,7 @@ local function MaterialLines(row, lines, plan, why)
         local c = AltStableDB and AltStableDB[row.selected]
         if type(c) == "table" then f = { guid = row.selected, name = c.name, class = c.class } end
     end
-    lines[#lines + 1] = { "Materials · " .. (plan and f and ColorName(f) or "All characters"), nil, 1, 0.82, 0,
+    lines[#lines + 1] = { "Materials · " .. (f and ColorName(f) or "All characters"), nil, 1, 0.82, 0,
                           kind = "section", cols = { right = plan and "Have / Need" or "Need" } }
     if fromWindow then
         lines[#lines + 1] = { "Amounts as the profession window showed.", nil, 0.6, 0.6, 0.6 }
@@ -2480,8 +2480,16 @@ local function DetailLines(row)
     -- selected on the left (GPT on #727: its name wrapped beside "120, grey").
     if f then
         local cr, cg, cb, word = DifficultyColor(r, f.rank)
+        local gains = word and LAY.GAINS[word]
+        -- At its rank's cap (75/75) no recipe gives a point until the next
+        -- rank is trained, whatever its colour (Codex on #727).
+        local max = tonumber(f.max) or 0
+        if word and word ~= "too low" and max > 0 and (f.rank or 0) >= max then
+            cr, cg, cb = 0.68, 0.68, 0.68
+            gains = "no skill-ups until the next rank (cap " .. max .. ")"
+        end
         add("Your skill", Hex(cr, cg, cb) .. ((f.rank or 0) > 0 and f.rank or "?")
-            .. (word and (" · " .. LAY.GAINS[word]) or "") .. "|r")
+            .. (gains and (" · " .. gains) or "") .. "|r")
     end
 
     -- Where it is made, and with what (#642).
@@ -2652,6 +2660,11 @@ function AT.ToggleGroup(line)
     AT.Refresh()
 end
 
+-- Whether a pane line has a tooltip (and so takes the mouse).
+function AT.PaneLineHovers(l)
+    return l.kind == "mat" or (l.kind == "char" and l.tip ~= nil) or (l.kind == "section" and l.key ~= nil)
+end
+
 local function PaneLine(i)
     local p = pane.lines[i]
     if p then return p end
@@ -2791,7 +2804,7 @@ local function LayoutPane(row)
         heights[i] = h + 3
         gaps[i] = (l.kind == "section" and i > 1) and 8 or 0
         p:SetSize(inner, h)
-        p:EnableMouse(l.kind == "mat" or (l.kind == "char" and l.tip ~= nil) or (l.kind == "section" and l.key ~= nil))
+        p:EnableMouse(AT.PaneLineHovers(l))
     end
     for i = #d.lines + 1, #pane.lines do pane.lines[i]:Hide() end
 
@@ -2846,7 +2859,10 @@ local function LayoutPane(row)
     -- and a hidden one's goes (Codex on #727: "Click to show them" stayed
     -- after the group opened).
     for i, p in ipairs(pane.lines) do
-        if p:IsShown() and d.lines[i] then AltStable.RefreshHover(p, PaneLineOnEnter, d.lines[i])
+        -- Nothing to say now ("needs mail" became "has all"): its tooltip goes
+        -- too (Codex on #727).
+        local l = d.lines[i]
+        if p:IsShown() and l and AT.PaneLineHovers(l) then AltStable.RefreshHover(p, PaneLineOnEnter, l)
         else AltStable.RefreshHover(p) end
     end
     if maxOff > 0 and view > 0 then
