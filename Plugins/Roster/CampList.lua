@@ -531,7 +531,13 @@ end
 local function BuildPicker()
     if picker then return end
     local panel = Roster.panel
-    pickerCatcher = CreateFrame("Button", nil, panel)
+    -- Made on the panel's PARENT, not the panel: the panel clips (#534), and
+    -- the picker is 588 wide. The Armory asks for 796 or more, but the screen
+    -- clamp (FitToScreen) can give it less, and a clipped picker lost its
+    -- sides and its close button (#718 review). Still anchored to the panel,
+    -- closed by Deactivate and hidden with the window, as before.
+    local host = panel:GetParent() or panel
+    pickerCatcher = CreateFrame("Button", nil, host)
     pickerCatcher:SetAllPoints(panel)
     pickerCatcher:SetFrameStrata("FULLSCREEN_DIALOG")
     pickerCatcher:RegisterForClicks("AnyUp")
@@ -543,7 +549,7 @@ local function BuildPicker()
 
     local gridW = PICK_COLS * THUMB_W + (PICK_COLS - 1) * THUMB_GAP
     local gridH = PICK_ROWS * THUMB_H + (PICK_ROWS - 1) * THUMB_GAP
-    picker = CreateFrame("Frame", nil, panel, "BackdropTemplate")
+    picker = CreateFrame("Frame", nil, host, "BackdropTemplate")
     picker:SetFrameStrata("FULLSCREEN_DIALOG")
     picker:SetFrameLevel(pickerCatcher:GetFrameLevel() + 5)
     picker:SetSize(gridW + 2 * PICK_PAD, gridH + 40 + 34 + 44)

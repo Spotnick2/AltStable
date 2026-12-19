@@ -5621,6 +5621,9 @@ do
     pick:GetScript("OnClick")(pick)
     local pk = L.Picker()
     check("the backdrop's name opens the picker", pk and pk:IsShown())
+    -- Not cut by the panel's clip when the screen makes the panel narrower
+    -- than the picker (#718 review): made on the panel's parent, anchored on it.
+    check("  made outside the clipping panel", pk:GetParent() ~= T.Panel() and pk:GetParent() == T.Panel():GetParent())
     eq("  with the shown camp's backdrop chosen", L.pick.chosen, B[#B].id)
     local pages = math.ceil(#B / 6)
     eq("  on the page it is on", L.pick.page, pages)

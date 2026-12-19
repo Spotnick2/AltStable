@@ -975,8 +975,9 @@ local function BuildPanel(mainFrame)
     -- for the other plugins): while the window is dragged smaller the layout
     -- waits for the release (#698), and a character page drew its right
     -- column, weapons and Audit panel over the game world until then. The
-    -- camp list's dialog and backdrop picker fit inside: the panel's floor is
-    -- MinPanelW, 796 with the list, and the picker is 588.
+    -- camp list's dialog (320 wide) fits inside; the backdrop picker (588)
+    -- is made on mainFrame instead, since the screen clamp can make the panel
+    -- narrower than the 796 it asks for (CampList.lua, BuildPicker).
     panel:SetClipsChildren(true)
     panel:Hide()
     Roster.panel = panel        -- for the camp list (CampList.lua, #152)
