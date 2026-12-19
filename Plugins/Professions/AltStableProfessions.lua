@@ -1564,16 +1564,20 @@ end
 
 -- The list's order (#723, PR 2). By default profession, skill, name. A
 -- heading's click sorts by its column, in the column's first direction
--- (Recipe A-Z, Skill low to high, Known by most first); the same heading
--- again reverses it. The default order breaks every tie, and a recipe with no
--- skill known stays last either way. For the session only: AT.sort.
-AT.SORTS = { recipe = "asc", skill = "asc", known = "desc" }
+-- (Recipe A-Z, Skill low to high, Source A-Z by what the cell says, Known by
+-- most first); the same heading again reverses it. The default order breaks
+-- every tie, and a recipe with no skill or source known stays last either
+-- way. For the session only: AT.sort. Source too, at the owner's ask.
+AT.SORTS = { recipe = "asc", skill = "asc", source = "asc", known = "desc" }
 function AT.SortRows(rows, sort)
     local key, desc = sort and AT.SORTS[sort.key] and sort.key, sort and sort.desc
     local function Name(r) return r.name or ("~" .. r.id) end
     local function Value(r)
         if key == "recipe" then return Name(r):lower()
         elseif key == "skill" then return r.recipe and r.recipe.learn
+        elseif key == "source" then
+            local s = SourceText(r.recipe)
+            return s ~= "?" and s:lower() or nil
         elseif key == "known" then return #(r.knownBy or {}) end
     end
     table.sort(rows, function(a, b)
@@ -2918,7 +2922,7 @@ function AT.Layout()
     -- The headings over a list that has rows, at its cells' places.
     if AT.heads then
         local x = { recipe = LAY.LEAD, skill = col.skillX, source = col.sourceX, known = col.knownX }
-        local w = { recipe = col.recipeW, skill = LAY.SKILL_W, known = LAY.KNOWN_W }
+        local w = { recipe = col.recipeW, skill = LAY.SKILL_W, source = col.sourceW, known = LAY.KNOWN_W }
         for key, fs in pairs(AT.heads) do
             fs:ClearAllPoints()
             fs:SetPoint("TOPLEFT", panel, "TOPLEFT", left + x[key], -TOP_HEAD - 2)
@@ -3269,9 +3273,10 @@ local function BuildPanel(mainFrame)
     Head("skill", "Skill", 0, LAY.SKILL_W, "RIGHT")
     Head("source", "Source", 0)
     Head("known", "Known by", 0)
-    -- Recipe, Skill and Known by sort the list (#723, PR 2); placed by Layout.
+    -- Every heading sorts the list (#723, PR 2); placed by Layout.
     AT.headBtn = {}
-    local TIPS = { recipe = "Sort by name", skill = "Sort by skill", known = "Sort by how many know it" }
+    local TIPS = { recipe = "Sort by name", skill = "Sort by skill", source = "Sort by source",
+                   known = "Sort by how many know it" }
     for key in pairs(AT.SORTS) do
         local b = CreateFrame("Button", nil, panel)
         b.key, b.fs = key, AT.heads[key]

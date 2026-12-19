@@ -1020,15 +1020,15 @@ eq("Missing: some complete owner lacks it", ids(T.BuildRows({ line = 171, filter
 -- The list's order (#723, PR 2): by a heading's column, the default order
 -- breaking ties, an unknown skill last either way.
 do
-    local function R(id, line, name, learn, k)
+    local function R(id, line, name, learn, k, src)
         local kb = {}
         for i = 1, k do kb[i] = {} end
-        return { id = id, line = line, name = name, recipe = learn and { learn = learn } or nil, knownBy = kb }
+        return { id = id, line = line, name = name, recipe = learn and { learn = learn, src = src } or nil, knownBy = kb }
     end
     local function Sorted(sort)
-        local rows = { R(1, 185, "Basic Campfire", 25, 0), R(2, 185, "basic campfire", 1, 8),
-                       R(3, 185, "Egg Nog", 35, 2), R(4, 171, "Zesty Potion", 10, 2),
-                       R(5, 185, "Mystery", nil, 1), R(6, 185, "Apple Pie", 35, 8) }
+        local rows = { R(1, 185, "Basic Campfire", 25, 0), R(2, 185, "basic campfire", 1, 8, { 6 }),
+                       R(3, 185, "Egg Nog", 35, 2, { 5 }), R(4, 171, "Zesty Potion", 10, 2, { 2 }),
+                       R(5, 185, "Mystery", nil, 1), R(6, 185, "Apple Pie", 35, 8, { 4, 5 }) }
         return ids(AT.SortRows(rows, sort))
     end
     eq("by default: profession, then skill, then name", Sorted(nil), "4,2,1,6,3,5")
@@ -1037,7 +1037,9 @@ do
     eq("Skill: low to high, no skill last", Sorted({ key = "skill" }), "2,4,1,6,3,5")
     eq("  reversed, no skill still last", Sorted({ key = "skill", desc = true }), "6,3,1,4,2,5")
     eq("Known by: most first", Sorted({ key = "known", desc = true }), "2,6,4,3,5,1")
-    eq("a key that is not a column is the default", Sorted({ key = "source" }), "4,2,1,6,3,5")
+    eq("Source: A-Z by what the cell says, no source last", Sorted({ key = "source" }), "4,6,2,3,1,5")
+    eq("  reversed, no source still last", Sorted({ key = "source", desc = true }), "3,2,6,4,1,5")
+    eq("a key that is not a column is the default", Sorted({ key = "station" }), "4,2,1,6,3,5")
     eq("BuildRows takes the sort", ids(T.BuildRows({ line = 171, sort = { key = "skill", desc = true } })), "2332,2331,2330,2329")
 end
 eq("Missing, focused on Birch", ids(T.BuildRows({ line = 171, filter = "missing", focus = B })), "2330,2331,2332")
@@ -3050,8 +3052,8 @@ do
     AT.selected = nil
     AT.Refresh()
     local HB = AT.headBtn
-    check("Recipe, Skill and Known by answer a click, Source does not",
-          HB.recipe and HB.skill and HB.known and not HB.source and HB.recipe:IsShown())
+    check("every heading answers a click, Source too", HB.recipe and HB.skill and HB.known and HB.source
+          and HB.recipe:IsShown() and HB.source:IsShown())
     check("  no arrow before a click", not HB.recipe.arrow:IsShown() and not HB.skill.arrow:IsShown())
     local firstVisible = function()
         for _, r in ipairs(AT.rowsPool) do if r:IsShown() then return r.row.id end end
@@ -3071,6 +3073,10 @@ do
     eq("  pointing up", table.concat(HB.known.arrow._texCoord or {}, ","), "0,1,1,0")
     HB.recipe:GetScript("OnClick")(HB.recipe)
     check("another heading: its own first direction", AT.sort.key == "recipe" and not AT.sort.desc)
+    HB.source:GetScript("OnClick")(HB.source)
+    check("Source: A-Z first, its arrow up", AT.sort.key == "source" and not AT.sort.desc and HB.source.arrow:IsShown()
+          and table.concat(HB.source.arrow._texCoord or {}, ",") == "0,1,1,0")
+    HB.recipe:GetScript("OnClick")(HB.recipe)
     local inOrder = true
     for i = 2, #AT.rows do
         if (AT.rows[i - 1].name or ""):lower() > (AT.rows[i].name or ""):lower() then inOrder = false end
