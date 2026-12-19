@@ -2042,12 +2042,15 @@ end
 -- tooltip anchors to; `rec` holds what a doll slot holds: link, itemString
 -- (already checked by GearStringMatches), itemName, slotLabel, enchWords,
 -- enchMissing. A doll slot is its own record; an audit row lends its slot's.
-local function ItemHover(owner, rec)
+-- `note` is one more line of the caller's (an audit row's "cannot read the
+-- item"): its row can cut it short, so the tooltip says it whole, with or
+-- without a link (Codex on #709).
+local function ItemHover(owner, rec, note)
     if not rec then return end
     local spec = SlotSpec(rec)
     -- With neither (data from before #281), the enchant in words: the
     -- paper doll can cut long ones short, the weapons row especially (#94).
-    if not spec and not rec.enchWords and not rec.enchMissing then return end
+    if not spec and not rec.enchWords and not rec.enchMissing and not note then return end
     -- The stored link rather than SetInventoryItem: the item belongs to a
     -- character who is not logged in, so there is no inventory slot to
     -- point at - only the link we stored when they were. The link carries
@@ -2060,6 +2063,10 @@ local function ItemHover(owner, rec)
     -- an enchant it lacks. Under the item, through the shared hover's
     -- post-call, so a rebuilt tooltip keeps it (Codex on #699).
     local extra = rec.enchMissing and { { "Missing enchant", 1, 0.82, 0 } } or nil
+    if note then
+        extra = extra or {}
+        extra[#extra + 1] = { note, 0.7, 0.7, 0.7 }
+    end
     if spec then
         AltStable.Items.ShowTooltip(owner, spec, "ANCHOR_RIGHT", words, extra)
         return
@@ -2346,8 +2353,8 @@ local function BuildDetail()
         row.value:SetJustifyH("RIGHT")
         row.value:SetWordWrap(false)
         row.value:SetPoint("LEFT", row.label, "RIGHT", 4, 0)
-        row.value:SetPoint("RIGHT", row, "RIGHT", -20, 0)
-        row:SetScript("OnEnter", function(self) ItemHover(self, self.rec) end)
+        row.value:SetPoint("RIGHT", row, "RIGHT", -20, 0)   -- re-anchored per row
+        row:SetScript("OnEnter", function(self) ItemHover(self, self.rec, self.note) end)
         row:SetScript("OnLeave", function() GameTooltip:Hide() end)
         row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         row:SetScript("OnClick", function(self, button) ItemClick(self, button, self.rec) end)
@@ -2648,6 +2655,9 @@ local function RenderAuditPanel(char, x, y, colW, show)
 
     -- A sentence across the column, wrapping inside it: TOPLEFT and TOPRIGHT
     -- at the same y, never RIGHT (a zero-height request, the old bug).
+    -- `last`: the bottom of the last thing drawn, which is what this returns;
+    -- `y` runs a GAP below it, where the next block would start.
+    local last = y
     local function Say(text, r, g, b, check)
         A.none:ClearAllPoints()
         A.none:SetPoint("TOPLEFT", detail, "TOPLEFT", x + 6 + (check and 18 or 0), y)
@@ -2661,25 +2671,31 @@ local function RenderAuditPanel(char, x, y, colW, show)
             A.doneCheck:SetPoint("TOPLEFT", detail, "TOPLEFT", x + 4, y + 1)
             A.doneCheck:Show()
         end
-        y = y - math.max(lineH, A.none:GetStringHeight() or 0) - GAP
+        y = y - math.max(lineH, A.none:GetStringHeight() or 0)
+        last = y
+        y = y - GAP
     end
 
     -- A sentence cut for room counts in the notice like a row: nothing goes
     -- silently.
     if secs.reason then
-        if y - msgH >= bottomY then Say(secs.reason, 0.55, 0.55, 0.55); return y, 0 end
+        if y - msgH >= bottomY then Say(secs.reason, 0.55, 0.55, 0.55); return last, 0 end
         return y, 1
     end
 
     local completed = #secs.missing == 0 and #secs.cant == 0 and secs.y > 0
     local neutral = secs.y == 0 and #secs.on == 0 and #secs.cant == 0
 
-    -- Everything at full size, to know whether the notice needs its room.
-    local need = (secs.y > 0 and (headH + BAR_H + GAP + 4) or 0)
-        + ((completed or neutral) and msgH or 0)
+    -- Everything at full size, to know whether the notice needs its room:
+    -- the blocks, and a gap BETWEEN two of them, never after the last (Codex
+    -- on #709: the trailing one cut a row that fitted).
+    local need, blocks = 0, 0
+    if secs.y > 0 then need, blocks = need + headH + BAR_H + 4, blocks + 1 end
+    if completed or neutral then need, blocks = need + msgH, blocks + 1 end
     for _, list in ipairs({ secs.missing, secs.cant, secs.on }) do
-        if #list > 0 then need = need + headH + #list * rowH + GAP end
+        if #list > 0 then need, blocks = need + headH + #list * rowH, blocks + 1 end
     end
+    need = need + GAP * math.max(0, blocks - 1)
     local floorY = bottomY + ((need > y - bottomY) and (lineH + 2) or 0)
 
     -- The summary: what is done of what the audit expects.
@@ -2699,7 +2715,9 @@ local function RenderAuditPanel(char, x, y, colW, show)
         A.fill:SetPoint("TOPLEFT", A.track, "TOPLEFT", 0, 0)
         A.fill:SetSize(math.max(1, (colW - 2) * secs.x / secs.y), BAR_H)
         A.fill:SetShown(secs.x > 0)
-        y = y - BAR_H - GAP - 4
+        y = y - BAR_H - 4
+        last = y
+        y = y - GAP
     end
 
     local hidden, used = 0, 0
@@ -2731,8 +2749,15 @@ local function RenderAuditPanel(char, x, y, colW, show)
             else row.value:SetTextColor(0.55, 0.55, 0.55) end
             row.mark:SetShown(key == "missing")
             row.check:SetShown(key == "on")
+            -- The reason in full on hover; and no room kept for a mark the
+            -- row does not have.
+            row.note = key == "cant" and e.text or nil
+            row.value:ClearAllPoints()
+            row.value:SetPoint("LEFT", row.label, "RIGHT", 4, 0)
+            row.value:SetPoint("RIGHT", row, "RIGHT", key == "cant" and -4 or -20, 0)
             row:Show()
             y = y - rowH
+            last = y
         end
         y = y - GAP
     end
@@ -2751,7 +2776,7 @@ local function RenderAuditPanel(char, x, y, colW, show)
     end
     Section("cant", secs.cant, "Can't check")
     Section("on", secs.on, "Enchanted")
-    return y, hidden
+    return last, hidden
 end
 
 local function RenderDetail(char)

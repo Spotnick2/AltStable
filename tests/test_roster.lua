@@ -2871,8 +2871,8 @@ do
             if r:IsShown() then lastBottom = math.min(lastBottom, select(5, r:GetPoint(1)) - r:GetHeight()) end
         end
         local _, _, _, _, colTop = tx.col:GetPoint(1)
-        check("on Audit the backing ends below the last row", colTop - auditH <= lastBottom - 8 + 0.5
-              and colTop - auditH >= -800 + 4, ("%s vs %s"):format(colTop - auditH, lastBottom))
+        -- Exactly 8 below it, once: not a section gap on top (Codex on #709).
+        eq("on Audit the backing ends 8 below the last row", colTop - auditH, lastBottom - 8)
         T.TabClick("Character")
         check("  the Character tab keeps the full column", tx.col:GetHeight() > auditH + 100,
               ("%s vs %s"):format(tx.col:GetHeight(), auditH))
@@ -2880,6 +2880,69 @@ do
         for _, r in ipairs(rows) do anyRow = anyRow or r:IsShown() end
         check("  and the audit rows are hidden whole there", not anyRow)
         AltStableDB.panel, AltStableDB.optional = nil, nil
+
+        -- A panel just tall enough for every row shows them all, with no
+        -- notice: the fit counts gaps between sections only, not one after
+        -- the last (Codex on #709).
+        AltStableDB.fit = { guid = "fit", name = "Fit One", class = "MAGE", realm = "R",
+            level = FLOOR, race = "Human", raceName = "Human", ilvl = 50, money = 100, stat_int = 400,
+            gearid_chest = 10, gearmod_chest = "0:0:0:0:0",
+            gearid_wrist = 10, gearmod_wrist = "",
+            gearid_back  = 10, gearmod_back  = "41:0:0:0:0", gearench_back = "Stamina +3" }
+        T.DrillDown("fit"); T.TabClick("Audit")
+        local function lowestRow()
+            local low, n = 0, 0
+            for _, r in ipairs(T.DetailAuditRows()) do
+                if r:IsShown() then
+                    n = n + 1
+                    low = math.min(low, select(5, r:GetPoint(1)) - r:GetHeight())
+                end
+            end
+            return low, n
+        end
+        local low, n = lowestRow()
+        eq("three rows at full height", n, 3)
+        d:SetHeight(-low + 4)          -- the panel's foot exactly at the last row
+        T.Refresh()
+        local _, fitN = lowestRow()
+        eq("  and all three when the panel ends at the last row", fitN, 3)
+        eq("  with no notice", T.DetailStatsMore(), nil)
+        d:SetHeight(-low + 3)
+        T.Refresh()
+        local _, cutN = lowestRow()
+        check("  one unit shorter cuts one, said", cutN < 3 and (T.DetailStatsMore() or ""):find("more", 1, true) ~= nil,
+              tostring(cutN))
+        d:SetHeight(800)
+
+        -- The compact column (820 wide, no portrait): a can't-check reason
+        -- has the row's whole width, and the tooltip says it in full, also
+        -- for an item with no link (Codex on #709).
+        d:SetWidth(820)
+        AltStableDB.fit.gearid_neck = 999998     -- not in the item cache: "item not loaded yet"
+        T.Refresh()
+        local wrist, neck
+        for _, r in ipairs(T.DetailAuditRows()) do
+            if r:IsShown() and r.label:GetText() == "Wrist" then wrist = r end
+            if r:IsShown() and r.label:GetText() == "Neck" then neck = r end
+        end
+        check("a can't-check row for each reason", wrist and neck)
+        local right
+        for i = 1, wrist.value:GetNumPoints() do
+            local p, _, _, ox = wrist.value:GetPoint(i)
+            if p == "RIGHT" then right = ox end
+        end
+        eq("  its reason keeps no room for a mark it lacks", right, -4)
+        for _, r in ipairs({ wrist, neck }) do
+            GameTooltip:ClearLines()
+            r:GetScript("OnEnter")(r)
+            local text = table.concat(WoW.tooltipLines or {}, "|")
+            check(("  hovering %s says %s"):format(r.label:GetText(), r.value:GetText()),
+                  text:find(r.value:GetText(), 1, true) ~= nil, text)
+            r:GetScript("OnLeave")(r)
+        end
+        check("  the wrist has no link to show", T.DetailSlotFrame("wrist").link == nil)
+        AltStable.PendingAuditItems = nil
+        AltStableDB.fit = nil
         d:SetWidth(wasW); d:SetHeight(wasH)
         T.DrillDown("messy")
     end
