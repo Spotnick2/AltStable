@@ -781,21 +781,41 @@ do
     check("  under the character's name, not at a fixed height", select(2, card.list:GetPoint(1)) == card.sub)
     check("  the bar says there is more", card.listBar:IsShown())
     local _, top = card.listBar:GetMinMaxValues()
-    eq("    by as many lines as are out of view", top, 7)
+    eq("    by as many steps as reach the last line", top, 6)
     wheel(card.list, 1)
     eq("the wheel up at the top stays there", L.listScroll, 0)
     wheel(card.list, -1)
     eq("a notch is three lines, the section still named", drawn(),
-       "Still to do (6): Open 3, Open 4, Open 5, Open 6, Done (4)")
+       "Still to do (6): Open 4, Open 5, Open 6, Done (4), Done 1")
     eq("  and the bar follows", card.listBar:GetValue(), 3)
     for _ = 1, 5 do wheel(card.list, -1) end
     eq("the end: the last line whole, its own section pinned once", drawn(),
        "Done (4): Done 1, Done 2, Done 3, Done 4")
-    eq("  and no further", L.listScroll, 7)
+    eq("  and no further", L.listScroll, 6)
     card.listBar:SetValue(1)
     eq("the bar dragged moves the same index", L.listScroll, 1)
-    eq("  and the lines", drawn(), "Still to do (6): Open 1, Open 2, Open 3, Open 4, Open 5")
-    card.listBar:SetValue(7)
+    eq("  and the lines", drawn(), "Still to do (6): Open 2, Open 3, Open 4, Open 5, Open 6")
+    -- A pinned heading is not a line to scroll past (Codex on #710).
+    local before, still = nil, 0
+    for at = 0, top do
+        card.listBar:SetValue(at)
+        if drawn() == before then still = still + 1 end
+        before = drawn()
+    end
+    eq("  every step moves the list, across a section too", still, 0)
+    local all = made
+    made = {}
+    for i = 1, 6 do made[i] = all[i] end   -- the heading and five: exactly the room
+    L.RenderCard()
+    eq("exactly what fits is all shown", drawn(), "Still to do (6): Open 1, Open 2, Open 3, Open 4, Open 5")
+    check("  with no bar and nothing to scroll", not card.listBar:IsShown() and L.listScroll == 0)
+    made[7] = all[7]
+    L.RenderCard()
+    check("  one more line: a bar", card.listBar:IsShown())
+    eq("    of one step", select(2, card.listBar:GetMinMaxValues()), 1)
+    made = all
+    L.RenderCard()
+    card.listBar:SetValue(top)
     made = { made[1], made[2], made[3] }
     L.RenderCard()
     eq("a shorter list starts over at what it has", drawn(), "Still to do (6): Open 1, Open 2")

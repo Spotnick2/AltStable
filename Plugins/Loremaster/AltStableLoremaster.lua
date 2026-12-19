@@ -1251,21 +1251,26 @@ local function ClassIcon(tex, class)
     end
 end
 
--- The quest list, by whole lines: as many as fit under the pinned heading,
--- from line L.listScroll + 1. That index is the only scroll there is; the wheel
--- and the bar both set it, and it is clamped here.
+-- The quest list, by whole lines: as many as fit under the pinned heading.
+-- L.listScroll is how many of them are scrolled past, headings not counted: a
+-- heading at the top is the pinned one, so counting it made a step that moved
+-- nothing, and a bar for a list that fits (Codex on #710). It is the only scroll
+-- there is; the wheel and the bar both set it, and it is clamped here.
 function L.RenderList()
     local lines = card.listLines or {}
     local fit = math.max(1, math.floor((card.list:GetHeight() or 0) / LIST_LINE) - 1)
-    local max = math.max(0, #lines - fit)
+    local starts = {}   -- the lines a page can start on
+    for i, line in ipairs(lines) do
+        if not line.head then starts[#starts + 1] = i end
+    end
+    local max = 0
+    while starts[max + 2] and starts[max + 1] + fit - 1 < #lines do max = max + 1 end
     L.listScroll = math.max(0, math.min(max, L.listScroll or 0))
-    local first = L.listScroll + 1
+    local first = starts[L.listScroll + 1] or 1
     local head
     for i = first, 1, -1 do
         if lines[i] and lines[i].head then head = lines[i]; break end
     end
-    -- A section's own line at the top is the pinned one, not shown twice.
-    if head and head == lines[first] then first = first + 1 end
     card.head:SetText(head and head.text or "")
     if head then card.head:SetTextColor(head.r, head.g, head.b) end
 
