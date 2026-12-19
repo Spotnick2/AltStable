@@ -3149,6 +3149,10 @@ local function BuildPanel(mainFrame)
         panel:SetPoint("TOPLEFT", mainFrame, "TOPLEFT", sidebarW + 1, -titleH)
     end
     panel:SetPoint("BOTTOMRIGHT", mainFrame, "BOTTOMRIGHT", 0, 1)
+    -- What is laid out past the window's edge isn't drawn there (#702): while the
+    -- window is dragged smaller, until the layout on release, and for the 0.2 s a
+    -- tab grows it. This panel, not the window, whose clipping was dropped (#150).
+    panel:SetClipsChildren(true)
     -- Reaches BOTTOMRIGHT (0, 1), so under glass this panel owns the window's
     -- bottom-right corner and its fill has to be clipped to the window outline.
     -- A backdrop cannot be masked; SkinPanelFill paints a texture instead.
