@@ -1569,24 +1569,47 @@ end
 -- every tie, and a recipe with no skill or source known stays last either
 -- way. For the session only: AT.sort. Source too, at the owner's ask.
 AT.SORTS = { recipe = "asc", skill = "asc", source = "asc", known = "desc" }
+-- Text compares as the character sheet's does (Codex on #726): the client's
+-- SortUtil.CompareUtf8i, by locale and case ignored, so an accented name sorts
+-- where it should; Lua's byte order is the fallback. Three-way: <0, 0, >0.
+function AT.CompareText(x, y)
+    local su = rawget(_G, "SortUtil")
+    if type(su) == "table" and su.CompareUtf8i then return su.CompareUtf8i(x, y) end
+    x, y = x:lower(), y:lower()
+    if x < y then return -1 elseif x > y then return 1 end
+    return 0
+end
+
 function AT.SortRows(rows, sort)
     local key, desc = sort and AT.SORTS[sort.key] and sort.key, sort and sort.desc
     local function Name(r) return r.name or ("~" .. r.id) end
-    local function Value(r)
-        if key == "recipe" then return Name(r):lower()
-        elseif key == "skill" then return r.recipe and r.recipe.learn
-        elseif key == "source" then
-            local s = SourceText(r.recipe)
-            return s ~= "?" and s:lower() or nil
-        elseif key == "known" then return #(r.knownBy or {}) end
+    -- Each row's value read once, before the sort.
+    local vals = {}
+    if key then
+        for _, r in ipairs(rows) do
+            local v
+            if key == "recipe" then v = Name(r)
+            elseif key == "skill" then v = r.recipe and r.recipe.learn
+            elseif key == "source" then
+                v = SourceText(r.recipe)
+                if v == "?" then v = nil end
+            elseif key == "known" then v = #(r.knownBy or {}) end
+            vals[r] = v
+        end
     end
     table.sort(rows, function(a, b)
         if key then
-            local va, vb = Value(a), Value(b)
+            local va, vb = vals[a], vals[b]
             if (va == nil) ~= (vb == nil) then return vb == nil end
-            if va ~= vb then
-                if desc then return va > vb end
-                return va < vb
+            if va ~= nil then
+                local c
+                if type(va) == "string" then c = AT.CompareText(va, vb)
+                else c = (va < vb and -1) or (va > vb and 1) or 0 end
+                -- Booleans from the three-way result: 0 and -1 are both true in Lua.
+                if c ~= 0 then
+                    if desc then return c > 0 end
+                    return c < 0
+                end
             end
         end
         if a.line ~= b.line then return a.line < b.line end

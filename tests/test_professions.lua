@@ -1040,6 +1040,21 @@ do
     eq("Source: A-Z by what the cell says, no source last", Sorted({ key = "source" }), "4,6,2,3,1,5")
     eq("  reversed, no source still last", Sorted({ key = "source", desc = true }), "3,2,6,4,1,5")
     eq("a key that is not a column is the default", Sorted({ key = "station" }), "4,2,1,6,3,5")
+    -- Names compare by the client's UTF-8 comparator (Codex on #726): one
+    -- that folds the accent puts Élixir among the E's, where byte order put
+    -- it after Z.
+    local realSU = SortUtil
+    SortUtil = { CompareUtf8i = function(x, y)
+        x, y = x:gsub("\195\137", "e"):gsub("\195\169", "e"):lower(), y:gsub("\195\137", "e"):gsub("\195\169", "e"):lower()
+        if x < y then return -1 elseif x > y then return 1 end
+        return 0
+    end }
+    local acc = { R(1, 185, "Zest", 1, 0), R(2, 185, "\195\137lixir", 1, 0), R(3, 185, "Eagle", 1, 0), R(4, 185, "Fig", 1, 0) }
+    eq("Recipe: by the client's comparator", ids(AT.SortRows(acc, { key = "recipe" })), "3,2,4,1")
+    SortUtil = nil
+    acc = { R(1, 185, "Zest", 1, 0), R(2, 185, "\195\137lixir", 1, 0), R(3, 185, "Eagle", 1, 0) }
+    eq("  without it, byte order", ids(AT.SortRows(acc, { key = "recipe" })), "3,1,2")
+    SortUtil = realSU
     eq("BuildRows takes the sort", ids(T.BuildRows({ line = 171, sort = { key = "skill", desc = true } })), "2332,2331,2330,2329")
 end
 eq("Missing, focused on Birch", ids(T.BuildRows({ line = 171, filter = "missing", focus = B })), "2330,2331,2332")
@@ -3095,10 +3110,14 @@ do
     AT.Refresh = realRefresh
     eq("  a new order starts from the top", AT.scrollRow, 0)
     AT.Refresh()
+    -- Another profession, by its button (Codex on #726: the line set by hand
+    -- was the one already shown).
     local held = AT.line
-    AT.line = 185 == held and 171 or held
-    AT.Refresh()
-    check("the sort stays across a refresh", AT.sort and AT.sort.key == "recipe" and HB.recipe.arrow:IsShown())
+    local other
+    for i, p in ipairs(T.PROFESSIONS) do if p.line ~= held then other = i; break end end
+    AT.pick[other]:GetScript("OnClick")(AT.pick[other])
+    check("another profession keeps the sort", AT.line == T.PROFESSIONS[other].line and AT.line ~= held
+          and AT.sort and AT.sort.key == "recipe" and HB.recipe.arrow:IsShown(), tostring(AT.line))
     AT.line = held
     AT.sort = nil
     AT.Refresh()
