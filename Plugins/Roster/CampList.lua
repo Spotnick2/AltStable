@@ -347,9 +347,7 @@ function L.ConfirmDelete()
 end
 
 local function Button(parent, w, text, onClick)
-    local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-    b:SetSize(w, 22)
-    b:SetText(text)
+    local b = AltStable.MakeButton(parent, w, 22, text)
     b:SetScript("OnClick", onClick)
     return b
 end
@@ -840,8 +838,7 @@ local function Build()
         if list:IsShown() then L.PaintRows() end
     end)
 
-    plusBtn = CreateFrame("Button", nil, list, "UIPanelButtonTemplate")
-    plusBtn:SetSize(26, SEARCH_H)
+    plusBtn = AltStable.MakeButton(list, 26, SEARCH_H)
     plusBtn:SetPoint("TOPRIGHT", -PAD, -PAD)
     plusBtn:SetText("+")
     -- Disabled at the camp limit (#427), and the tooltip saying why is the
@@ -849,6 +846,7 @@ local function Build()
     plusBtn:SetMotionScriptsWhileDisabled(true)
     plusBtn:SetScript("OnClick", function() L.OpenDialog(nil) end)
     plusBtn:SetScript("OnEnter", function(self)
+        self:Paint(true)
         if GameTooltip then
             GameTooltip:SetOwner(self, "ANCHOR_LEFT"); GameTooltip:ClearLines()
             GameTooltip:AddLine("New camp", 1, 1, 1)
@@ -858,9 +856,6 @@ local function Build()
             end
             GameTooltip:Show()
         end
-    end)
-    plusBtn:SetScript("OnLeave", function(self)
-        if GameTooltip and GameTooltip:IsOwned(self) then GameTooltip:Hide() end
     end)
 
     scroll = CreateFrame("ScrollFrame", nil, list, "UIPanelScrollFrameTemplate")
@@ -891,8 +886,7 @@ local function Build()
     local tl = toggle:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     tl:SetPoint("RIGHT", -34, 0)
     tl:SetText("CAMPS")
-    toggleBtn = CreateFrame("Button", nil, toggle, "UIPanelButtonTemplate")
-    toggleBtn:SetSize(24, 20)
+    toggleBtn = AltStable.MakeButton(toggle, 24, 20)
     toggleBtn:SetPoint("RIGHT", -4, 0)
     toggleBtn:SetScript("OnClick", function()
         AltStable.SetConfigValue("rosterCampListHidden", not ListHidden())

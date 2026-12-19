@@ -2605,12 +2605,31 @@ do
     check("  and now Char is the one that can be", T.TabClick("Audit") == false)
     eq("  which switches to it", T.DetailTab(), "audit")
 
-    -- The active tab carries a marker of its OWN, not only a text colour.
-    -- UIPanelButtonTemplate swaps in its disabled font object when a button is
-    -- disabled, which reapplies that object's colour and discards a SetTextColor
-    -- on the current font string - so on a client where it does that, the only
-    -- signal left was "greyed out", which reads as unavailable rather than "you
-    -- are here".
+    -- The tabs are the addon's own buttons (#534): the active one selected
+    -- (lit, white label) and disabled, with the gold underline; the other
+    -- plain and pressable. Disabled alone reads as unavailable, not "you are
+    -- here", which is why the underline exists.
+    do
+        local state = {}
+        for _, b in ipairs(T.DetailTabs()) do
+            state[#state + 1] = ("%s:%s/%s/%s"):format(b.id, b._selected and "sel" or "-",
+                b:IsEnabled() and "on" or "off", b.activeMark:IsShown() and "line" or "-")
+        end
+        eq("the active tab selected, disabled and underlined; the other none of it",
+           table.concat(state, " "), "char:-/on/- audit:sel/off/line")
+        local audit = T.DetailTabs()[2]
+        local c = audit.label._textColor or {}
+        eq("  its label white", ("%.2f,%.2f,%.2f"):format(c[1] or -1, c[2] or -1, c[3] or -1), "1.00,1.00,1.00")
+        check("  the count still in gold in it", (audit:GetText() or ""):find("|cffffd100(", 1, true) ~= nil,
+              tostring(audit:GetText()))
+        local char = T.DetailTabs()[1]
+        local before = char.bg._colorTexture[1]
+        char:GetScript("OnEnter")(char)
+        local during = char.bg._colorTexture[1]
+        char:GetScript("OnLeave")(char)
+        check("  the other lights on hover and settles after", during > before and char.bg._colorTexture[1] == before,
+              ("%s %s %s"):format(before, during, char.bg._colorTexture[1]))
+    end
     do
         local marked = {}
         for _, b in ipairs(T.DetailTabs()) do
@@ -5166,6 +5185,17 @@ do
         L.PaintRows()
         check("#427: at 50 camps the + button is off", not LT.Plus():IsEnabled())
         check("  and still hovers, so its tooltip says why", LT.Plus():GetMotionScriptsWhileDisabled())
+        do
+            local plus = LT.Plus()
+            GameTooltip:ClearLines()
+            plus:GetScript("OnEnter")(plus)
+            local text = table.concat(WoW.tooltipLines or {}, "|")
+            check("  its tooltip gives the limit", GameTooltip:IsOwned(plus)
+                  and text:find("50 camps at most", 1, true) ~= nil, text)
+            plus:GetScript("OnLeave")(plus)
+            check("  and leaving hides it", not GameTooltip:IsShown())
+            check("  the addon's own button (#534)", plus.label ~= nil and plus.Paint ~= nil)
+        end
         L.OpenDialog(nil)
         L.Dialog().box:SetText("One more")
         L.AcceptDialog()
@@ -6485,6 +6515,36 @@ do
 end
 
 ------------------------------------------------------------
+-- The Armory's buttons are the addon's own (#534, AltStable.MakeButton)
+------------------------------------------------------------
+do
+    local left = {}
+    for _, f in ipairs({ "Plugins/Roster/AltStableRoster.lua", "Plugins/Roster/CampList.lua",
+                         "Plugins/Roster/LegacyView.lua", "Plugins/Roster/Talents.lua" }) do
+        local h = io.open(f, "rb")
+        local src = h and h:read("*a") or ""
+        if h then h:close() end
+        check(("%s read"):format(f), #src > 0)
+        if src:find("UIPanelButtonTemplate", 1, true) then left[#left + 1] = f end
+    end
+    eq("no game button template left in the Armory", table.concat(left, ","), "")
+
+    -- Talents' View: its tooltip, the button's hover paint, the tooltip gone
+    -- on leaving (the button's own OnLeave).
+    local b = AltStable.RosterPlugin.Talents.MakeButton(CreateFrame("Frame"))
+    b:Show()
+    local before = b.bg._colorTexture[1]
+    GameTooltip:ClearLines()
+    b:GetScript("OnEnter")(b)
+    local text = table.concat(WoW.tooltipLines or {}, "|")
+    check("Talents' View: its tooltip", GameTooltip:IsOwned(b) and text:find("Opens this character's talents", 1, true) ~= nil, text)
+    check("  and it lights", b.bg._colorTexture[1] > before)
+    b:GetScript("OnLeave")(b)
+    check("  leaving hides the tooltip", not GameTooltip:IsShown())
+    eq("  and settles", b.bg._colorTexture[1], before)
+end
+
+------------------------------------------------------------
 -- The Legacy talents (#500): the detail pane's group and the read-only tree
 ------------------------------------------------------------
 do
@@ -6662,6 +6722,14 @@ do
         shown = 0
         for _, node in ipairs(LV._test.Window().nodes) do if node:IsShown() then shown = shown + 1 end end
         eq("  another tab: its nodes only", shown, 1)
+        do
+            local st = {}
+            for i, tab in ipairs(LV._test.Window().tabs) do
+                st[i] = (tab._selected and "sel" or "-") .. "/" .. (tab:IsEnabled() and "on" or "off")
+            end
+            eq("  the tab shown selected and disabled, the others pressable (#534)",
+               table.concat(st, " "), "-/on sel/off -/on")
+        end
         -- Each tab as wide as its text (in game, "Resourcefulness (0)" overflowed).
         local w0 = LV._test.Window()
         local t1, t2, t3 = w0.tabs[1], w0.tabs[2], w0.tabs[3]
@@ -6724,6 +6792,15 @@ do
     T.DrillDown(guid)
     b = LegacyButton()
     check("no layout for this build: the button shows, disabled", b and b:IsShown() and not b:IsEnabled())
+    check("  and still hovers", b and b:GetMotionScriptsWhileDisabled())
+    if b then
+        GameTooltip:ClearLines()
+        b:GetScript("OnEnter")(b)
+        local text = table.concat(WoW.tooltipLines or {}, "|")
+        check("  its tooltip says why", GameTooltip:IsOwned(b) and text:find("learn the trees' layout", 1, true) ~= nil, text)
+        b:GetScript("OnLeave")(b)
+        check("  and leaving hides it", not GameTooltip:IsShown())
+    end
     eq("  and View opens nothing", LV.View(guid), false)
     T.DrillDown("none")
     stats = table.concat(T.DetailStats(), " | ")
