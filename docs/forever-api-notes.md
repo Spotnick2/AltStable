@@ -2252,7 +2252,7 @@ Nine characters captured on one stage, as a fraction of screen height:
 karvel-morvellan   0.609      karvel-kolbrand    0.641
 morvellan-redwater 0.614      karvel-kaswynne    0.643
 karvel-dorwick     0.635      karvel-marrowind   0.649
-karvel-spotnick    0.635      karvel-selwyn      0.649
+karvel-sandover    0.635      karvel-selwyn      0.649
 karvel-merrowind   0.640
 ```
 

@@ -1714,7 +1714,7 @@ local function RenderScene(camp)
             --
             -- Constraining it to the slot and disabling word wrap means the
             -- client truncates: tightening the spacing turned "Morvellan
-            -- Redwater" into "Morvellan Ruska...". A name is the one thing on
+            -- Redwater" into "Morvellan Redwa...". A name is the one thing on
             -- this card that has to be readable, and Forever's surnames make
             -- them long. Width 0 lets the string be as wide as its text, so it
             -- may reach a little over a neighbour's empty floor - which costs

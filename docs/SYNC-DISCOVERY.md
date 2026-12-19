@@ -389,11 +389,11 @@ session, with two clients running:
    Everything in the cross-realm half rests on this, and both the client format and our own
    realm-stripping are unverified.
 
-**Measured on 70124** (2026-09-30; Malas Belgarden on account #1 and Karvel Morwenna on #12, both
+**Measured on 70124** (2026-09-30; Maron Bellwater on account #1 and Karvel Morwenna on #12, both
 Alliance on ClassicBetaPvE; Karvel Test, Alliance on ClassicBetaPvP2; Merrowind Morwenna, Horde on
 ClassicBetaPvE - read from both accounts' `AltStableProbe.lua`):
 
-- **2 - same faction, same ruleset, across accounts: YES.** Karvel's ping reached Malas; Malas
+- **2 - same faction, same ruleset, across accounts: YES.** Karvel's ping reached Maron; Maron
   answered on the channel AND by whisper to the `sender` string, and both reached Karvel (7, same
   ruleset).
 - **2 - across rulesets, and across factions: NOT YET TESTED.** Karvel Test (PvP2, 23:15) and
