@@ -1562,10 +1562,54 @@ local function ReagentLines(id, knowers)
     return out
 end
 
+-- The list's order (#723, PR 2). By default profession, skill, name. A
+-- heading's click sorts by its column, in the column's first direction
+-- (Recipe A-Z, Skill low to high, Known by most first); the same heading
+-- again reverses it. The default order breaks every tie, and a recipe with no
+-- skill known stays last either way. For the session only: AT.sort.
+AT.SORTS = { recipe = "asc", skill = "asc", known = "desc" }
+function AT.SortRows(rows, sort)
+    local key, desc = sort and AT.SORTS[sort.key] and sort.key, sort and sort.desc
+    local function Name(r) return r.name or ("~" .. r.id) end
+    local function Value(r)
+        if key == "recipe" then return Name(r):lower()
+        elseif key == "skill" then return r.recipe and r.recipe.learn
+        elseif key == "known" then return #(r.knownBy or {}) end
+    end
+    table.sort(rows, function(a, b)
+        if key then
+            local va, vb = Value(a), Value(b)
+            if (va == nil) ~= (vb == nil) then return vb == nil end
+            if va ~= vb then
+                if desc then return va > vb end
+                return va < vb
+            end
+        end
+        if a.line ~= b.line then return a.line < b.line end
+        local la, lb = (a.recipe and a.recipe.learn) or 9999, (b.recipe and b.recipe.learn) or 9999
+        if la ~= lb then return la < lb end
+        if Name(a) ~= Name(b) then return Name(a) < Name(b) end
+        return a.id < b.id
+    end)
+    return rows
+end
+
+-- A heading's click: its column, or the same one reversed.
+function AT.SortBy(key)
+    if not AT.SORTS[key] then return end
+    if AT.sort and AT.sort.key == key then
+        AT.sort = { key = key, desc = not AT.sort.desc }
+    else
+        AT.sort = { key = key, desc = AT.SORTS[key] == "desc" }
+    end
+    AT.scrollRow = 0
+    AT.Refresh()
+end
+
 -- Builds the list the panel shows. Pure: state in, rows out, so tests drive it.
 --   state = { line, search, filter ("all"|"known"|"missing"|"nobody"|"craftable"|"wishlist"),
 --             onlyDrops, onlyFavor,
---             focus (guid), owners (from AllOwners, optional) }
+--             focus (guid), owners (from AllOwners, optional), sort (AT.sort) }
 local function BuildRows(state)
     local lines = {}
     local search = (state.search or ""):lower()
@@ -1649,13 +1693,7 @@ local function BuildRows(state)
             end
         end
     end
-    table.sort(rows, function(a, b)
-        if a.line ~= b.line then return a.line < b.line end
-        local la, lb = (a.recipe and a.recipe.learn) or 9999, (b.recipe and b.recipe.learn) or 9999
-        if la ~= lb then return la < lb end
-        return (a.name or ("~" .. a.id)) < (b.name or ("~" .. b.id))
-    end)
-    return rows
+    return AT.SortRows(rows, state.sort)
 end
 
 -- One card per owner: skill, known count against the catalogue, cooldowns.
@@ -1990,7 +2028,7 @@ local TOP_ROWS = TOP_HEAD + HEAD_H
 local LAY = { CHARS_W = 220, CHAR_H = 34, CHARS_HEAD = 24, GAP = 8, SCROLL_W = 12, BAR_ROOM = 18,
               LEAD = STAR + 2 + ICON + 6, SKILL_W = 34, KNOWN_W = 50, COL_GAP = 6, SKILL_GAP = 12,
               EDGE = { 0.78, 0.80, 0.85, 0.28 }, DIM2 = { 0.74, 0.74, 0.74 },
-              ALL_ATLAS = "socialqueuing-icon-group",
+              ALL_ATLAS = "socialqueuing-icon-group", SORT_ATLAS = "auctionhouse-ui-sortarrow",
               RECIPE_MIN = 150, SOURCE_MAX = 200, TABLE_MIN = 380, FILTERS_W = 84, SEL_W = 170,
               ALL_ICON = "Interface\\AddOns\\AltStable\\Media\\Icons\\roster.tga",
               ARROW = " |TInterface\\Buttons\\Arrow-Down-Up:12:12:0:-3|t",
@@ -2880,10 +2918,34 @@ function AT.Layout()
     -- The headings over a list that has rows, at its cells' places.
     if AT.heads then
         local x = { recipe = LAY.LEAD, skill = col.skillX, source = col.sourceX, known = col.knownX }
+        local w = { recipe = col.recipeW, skill = LAY.SKILL_W, known = LAY.KNOWN_W }
         for key, fs in pairs(AT.heads) do
             fs:ClearAllPoints()
             fs:SetPoint("TOPLEFT", panel, "TOPLEFT", left + x[key], -TOP_HEAD - 2)
             fs:SetShown(n > 0 and not (col.compact and (key == "source" or key == "known")))
+            -- The sortable ones answer a click over their column (PR 2), with
+            -- the arrow beside the text: after it, or before Skill's, which is
+            -- right-aligned against Source.
+            local b = AT.headBtn and AT.headBtn[key]
+            if b then
+                b:ClearAllPoints()
+                b:SetPoint("TOPLEFT", fs, "TOPLEFT", -2, 3)
+                b:SetSize(w[key] + 4, 18)
+                b:SetShown(fs:IsShown())
+                local sorted = AT.sort and AT.sort.key == key
+                b.arrow:ClearAllPoints()
+                local tw = fs:GetStringWidth() or 0
+                if key == "skill" then
+                    b.arrow:SetPoint("RIGHT", fs, "RIGHT", -tw - 3, 0)
+                else
+                    b.arrow:SetPoint("LEFT", fs, "LEFT", tw + 3, 0)
+                end
+                -- Blizzard's tables: the atlas points down as drawn (descending),
+                -- flipped for ascending (AuctionHouseTableHeaderStringMixin).
+                if sorted and AT.sort.desc then b.arrow:SetTexCoord(0, 1, 0, 1)
+                elseif sorted then b.arrow:SetTexCoord(0, 1, 1, 0) end
+                b.arrow:SetShown(sorted and true or false)
+            end
         end
     end
     if emptyFS then
@@ -2924,7 +2986,7 @@ function AT.Refresh()
     if not stillThere then AT.focus = nil end
     AT.rows = BuildRows({ line = AT.line, search = AT.search, filter = AT.filter,
                           onlyDrops = AT.onlyDrops, onlyFavor = AT.onlyFavor, focus = AT.focus,
-                          owners = ownersBy })
+                          owners = ownersBy, sort = AT.sort })
     -- The open recipe, if it is still listed; a filter or another profession
     -- that drops it closes the pane.
     local selRow
@@ -3207,6 +3269,30 @@ local function BuildPanel(mainFrame)
     Head("skill", "Skill", 0, LAY.SKILL_W, "RIGHT")
     Head("source", "Source", 0)
     Head("known", "Known by", 0)
+    -- Recipe, Skill and Known by sort the list (#723, PR 2); placed by Layout.
+    AT.headBtn = {}
+    local TIPS = { recipe = "Sort by name", skill = "Sort by skill", known = "Sort by how many know it" }
+    for key in pairs(AT.SORTS) do
+        local b = CreateFrame("Button", nil, panel)
+        b.key, b.fs = key, AT.heads[key]
+        b.arrow = b:CreateTexture(nil, "OVERLAY")
+        b.arrow:SetAtlas(LAY.SORT_ATLAS, true)
+        b.arrow:Hide()
+        b:SetScript("OnClick", function(self) AT.SortBy(self.key) end)
+        b:SetScript("OnEnter", function(self)
+            self.fs:SetTextColor(1, 1, 1)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:AddLine(TIPS[self.key], 1, 1, 1)
+            GameTooltip:AddLine("Click again to reverse.", 0.8, 0.8, 0.8)
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function(self)
+            self.fs:SetTextColor(1, 0.82, 0)
+            GameTooltip:Hide()
+        end)
+        b:Hide()
+        AT.headBtn[key] = b
+    end
 
     statusFS = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     statusFS:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD, -TOP_FILTER - 3)
