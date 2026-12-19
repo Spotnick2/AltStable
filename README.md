@@ -141,9 +141,10 @@ send or copy."
 
 The **Recipe Book** tab shows which character knows which recipe, the skill it needs and where
 it comes from (trainer, vendor, quest or drop). Filter for the recipes you know, the ones an alt is
-**Missing**, or the ones **Unknown to all** your alts; the tab opens on the filter you last picked.
-Hover a filter for what it lists. A recipe nobody is recorded as knowing says **No known owner
-recorded** while an alt's profession isn't scanned yet, and its tooltip names that alt. Recipes the
+**Missing**, or the ones **Unknown to all** the characters shown; the tab opens on the filter you
+last picked. Hover a filter for what it lists. A recipe nobody shown is recorded as knowing says
+**No known owner recorded** while an alt's profession isn't scanned yet or a character isn't shown
+(hidden, or on another ruleset), and its tooltip says which. Recipes the
 profession quartermasters sell for Merchant's Favor show their price, and the **Favor** filter
 lists them: with an alt picked and **Missing**, it's what that alt could buy.
 

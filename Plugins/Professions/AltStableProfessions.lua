@@ -921,6 +921,15 @@ end
 
 -- Hidden, or on another ruleset with "Show only this ruleset's characters" on
 -- (#680): out of the lists, still counted where "nobody" is decided.
+
+-- What a row with no owner says of the characters left out (Codex on #695):
+-- they may know it, and nothing else on the row would say why it is listed.
+local function LeftOutNote(n)
+    if (n or 0) <= 0 then return nil end
+    return (n == 1 and "1 character not shown" or (n .. " characters not shown"))
+        .. " (hidden, or on another ruleset) may know it."
+end
+AT.LeftOutNote = LeftOutNote
 local function IsHidden(guid)
     return AltStable.IsCharacterLeftOut and AltStable.IsCharacterLeftOut(guid) or false
 end
@@ -1539,7 +1548,8 @@ local function BuildRows(state)
                     rows[#rows + 1] = { id = id, line = line, name = name, recipe = r, knownBy = knownBy,
                                         wantedBy = wantedBy, owners = owners, focus = focus,
                                         selected = state.focus,
-                                        nobody = #knownBy == 0 and nobodyText or nil }
+                                        nobody = #knownBy == 0 and nobodyText or nil,
+                                        leftOut = entry.hidden or 0 }
                 end
             end
         end
@@ -1930,6 +1940,8 @@ local function RowOnEnter(self)
         end
     else
         GameTooltip:AddLine(row.nobody, 0.6, 0.6, 0.6)
+        local left = LeftOutNote(row.leftOut)
+        if left then GameTooltip:AddLine(left, 0.6, 0.6, 0.6, true) end
     end
     local meets = {}
     for _, o in ipairs(row.owners) do if MeetsSkill(o, row.id) then meets[#meets + 1] = o end end
@@ -2132,7 +2144,11 @@ local function DetailLines(row)
     end
     if #groups.unknown > 0 then add("Req. unknown", Names(groups.unknown)) end
     if #groups.unscanned > 0 then add("Not scanned", Names(groups.unscanned)) end
-    if #groups.known == 0 and row.nobody then note(row.nobody) end
+    if #groups.known == 0 and row.nobody then
+        note(row.nobody)
+        local left = LeftOutNote(row.leftOut)
+        if left then note(left) end
+    end
     if #groups.meets > 0 then note("Specialisation, reputation and quest requirements are not checked.") end
 
     -- Reagents, with the counts across the alts (#268).
@@ -2596,8 +2612,9 @@ local FILTERS = {
     { "known", "Known", "Recipes your alts know; the selected alt's alone when one is picked." },
     { "missing", "Missing", "Recipes an alt does not know, among those with this profession scanned; "
         .. "the selected alt's when one is picked. Not the same as Unknown to all." },
-    { "nobody", "Unknown to all", "Recipes none of your alts is recorded as knowing. An alt whose "
-        .. "profession is not scanned yet may still know one: the row's tooltip names it." },
+    { "nobody", "Unknown to all", "Recipes none of the characters shown is recorded as knowing. "
+        .. "An alt whose profession is not scanned yet, or one not shown (hidden, or on another "
+        .. "ruleset), may still know one: the row's tooltip says so." },
     { "craftable", "Craftable", "Recipes an alt knows and has the reagents for, counting what your "
         .. "other alts can mail it." },
     { "wishlist", "Wishlist", "Recipes starred for an alt." },

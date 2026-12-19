@@ -1044,6 +1044,30 @@ eq("a hidden owner is left out of the list", #visibleOwners, 1)
 eq("  and counted", hiddenOwners, 1)
 rows = T.BuildRows({ line = 171, filter = "nobody" })
 eq("with a hidden owner, nobody-knows is only 'recorded'", rows[1] and rows[1].nobody, "No known owner recorded")
+-- Codex on #695: a recipe only the hidden owner knows is listed under Unknown
+-- to all; its row says a character not shown may know it.
+local onlyHidden
+local bKnown = AltStableProfessionsDB[B].profs[171].known
+local soleId = rows[1] and rows[1].id
+bKnown[soleId] = true                      -- B alone knows it now
+for _, r in ipairs(T.BuildRows({ line = 171, filter = "nobody" })) do
+    if r.id == soleId then onlyHidden = r end
+end
+bKnown[soleId] = nil
+check("a recipe only the hidden owner knows is under Unknown to all", onlyHidden ~= nil)
+eq("  the row counts the character left out", onlyHidden and onlyHidden.leftOut, 1)
+eq("  and says so", AT.LeftOutNote(onlyHidden and onlyHidden.leftOut),
+   "1 character not shown (hidden, or on another ruleset) may know it.")
+eq("  two left out", AT.LeftOutNote(2), "2 characters not shown (hidden, or on another ruleset) may know it.")
+eq("  none: no note", AT.LeftOutNote(0), nil)
+do
+    local pane = T.DetailLines(onlyHidden)
+    local said = false
+    for _, l in ipairs(pane.lines) do
+        if tostring(l[1]):find("1 character not shown", 1, true) then said = true end
+    end
+    check("  the detail pane says it too", said)
+end
 AltStable.IsCharacterHidden = realHidden
 -- #680: an owner on another ruleset, with Show only this ruleset's
 -- characters on, is left out the same way: out of the list, still counted.
@@ -1759,7 +1783,8 @@ check("  Missing's hover tells it from Unknown to all",
       (WoW.tooltipText and WoW.tooltipText() or AT.filterButtons.missing.tip):find("Not the same as Unknown to all", 1, true) ~= nil)
 AT.filterButtons.missing:GetScript("OnLeave")(AT.filterButtons.missing)
 check("  Unknown to all's says an unscanned alt may still know one",
-      AT.filterButtons.nobody.tip:find("not scanned yet may still know", 1, true) ~= nil)
+      AT.filterButtons.nobody.tip:find("not scanned yet, or one not shown (hidden, or on another ruleset), may still know", 1, true) ~= nil
+      and AT.filterButtons.nobody.tip:find("none of the characters shown", 1, true) ~= nil)
 eq("a saved Known opens the tab on Known (#385)", AT.filter, "known")
 eq("  and lists only what the alts know", ids(AT.rows or {}), "2329,2330,2331")
 AT.filterButtons.all:GetScript("OnClick")(AT.filterButtons.all)
@@ -2183,6 +2208,33 @@ do
         drawn[2332]:GetScript("OnEnter")(drawn[2332])
         local text = (table.concat(WoW.tooltipLines, " / "):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
         check("the row's tooltip says who wants it", text:find("Wanted by|Alder", 1, true), text)
+    end
+    -- Codex on #695: under Unknown to all, a recipe only a hidden alt knows
+    -- says on its tooltip that a character not shown may know it.
+    do
+        local realHid = AltStable.IsCharacterHidden
+        AltStable.IsCharacterHidden = function(guid) return guid == B end
+        local bk = AltStableProfessionsDB[B].profs[171].known
+        bk[2332] = true
+        local heldF, heldFocus = AT.filter, AT.focus
+        AT.filter, AT.focus = "nobody", nil
+        AT.Refresh()
+        local w
+        for _, row in ipairs(AT.rowsPool) do
+            if row:IsShown() and row.row and row.row.id == 2332 then w = row end
+        end
+        check("a recipe only a hidden alt knows is drawn under Unknown to all", w ~= nil)
+        if w then
+            WoW.tooltipLines = {}
+            w:GetScript("OnEnter")(w)
+            local text = table.concat(WoW.tooltipLines, " / ")
+            check("  its tooltip says a character not shown may know it",
+                  text:find("1 character not shown (hidden, or on another ruleset) may know it.", 1, true), text)
+        end
+        bk[2332] = nil
+        AltStable.IsCharacterHidden = realHid
+        AT.filter, AT.focus = heldF, heldFocus
+        AT.Refresh()
     end
     -- The selected card says where another account's alt is starred (#365).
     local function cardText(guid)
@@ -2727,4 +2779,3 @@ eq("a filter button fits its words", AT.FilterButtonWidth(77), 89)
 eq("  58 at least", AT.FilterButtonWidth(40), 58)
 
 WoW.finish("test_professions", passed, failed)
-
