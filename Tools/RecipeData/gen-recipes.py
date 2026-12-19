@@ -101,6 +101,15 @@ category. One that the client does not list at all stays: no row is no evidence.
 The drop comes after the recipe items are linked, so an SoD recipe still makes a
 same-named item ambiguous instead of handing it to its namesake.
 
+So does a recipe every row of which has no category at all (TradeSkillCategoryID
+0; #725): the profession window never lists it. On 1.60.1.71542 those are the
+profession abilities Wowhead files among the recipes (Disenchant, Find Fish, the
+Engineering, Mining and Herb Gathering spells) and two the client no longer
+teaches: the old Basic Campfire (818; 1229737 is the one taught) and Smelt
+Obsidian-Infused Thorium Bar (1213638, learned at 315, past Forever's cap). Of
+the client's 2,665 profession spells, 125 have no category, and only those two
+have reagents; every other recipe in the TSV has one.
+
 Server hotfixes (#668). Blizzard changes table rows without a new build: on
 1.60.1.71346 a hotfix cut 26 Alchemy recipes' reagents (Flask of the Titans 30 + 10
 -> 20 + 6) and 191 others', and the build's SpellReagents still had the old ones.
@@ -782,6 +791,16 @@ def season_spells(abilities, categories):
     return spells
 
 
+def uncategorized_spells(abilities):
+    """Spells every SkillLineAbility row of which has no trade-skill category (0):
+    what the profession window never lists (#725). A spell with one categorised
+    row anywhere stays."""
+    rows = {}
+    for a in abilities:
+        rows.setdefault(int(a["Spell"]), []).append(int(a["TradeSkillCategoryID"] or 0) == 0)
+    return {spell for spell, flags in rows.items() if all(flags)}
+
+
 def spell_reagents(rows, zeroed=None):
     """{spell: [[item, count], ...]} from SpellReagents rows, in the client's slot
     order (Reagent_0..7; an empty slot is item 0). A row whose every item has no
@@ -955,7 +974,8 @@ def spell_tools(rows):
 
 
 def load_client(directory, log, want=None, hotfixes=None, refresh=None):
-    """The client tables' answers: {"build", "season" (spell IDs), "reagents", "cooldowns",
+    """The client tables' answers: {"build", "season" (spell IDs), "uncategorized" (spell
+    IDs with no trade-skill category, #725), "reagents", "cooldowns",
     "item_ranks", "parents", "trivial", "teaches", "stations", "station_names", "tools",
     "tool_names", "hotfixes" ({table: push} read), "hotfixed" (whether they were
     read)}. `hotfixes` is the lookup hotfix_paths uses (wago_hotfix), or None to read
@@ -976,6 +996,7 @@ def load_client(directory, log, want=None, hotfixes=None, refresh=None):
                                                       "AcquireMethod", "MinSkillLineRank"])
     season = season_spells(abilities,
                            _read_csv(paths["tradeskillcategory"], ["ID", "Name_lang", "ParentTradeSkillCategoryID"]))
+    uncategorized = uncategorized_spells(abilities)
     zeroed = set()
     reagents = spell_reagents(_read_csv(paths["spellreagents"],
                                         ["SpellID"] + ["Reagent_%d" % i for i in range(8)]
@@ -1004,7 +1025,8 @@ def load_client(directory, log, want=None, hotfixes=None, refresh=None):
         "%d spells with a station, %d with tools, %d crafting spells with reagents"
         % (build, len(season), len(reagents), len(cooldowns), len(item_ranks), len(trivial), len(teaches),
            len(stations), len(tools), len(crafting)))
-    return {"build": build, "season": season, "reagents": reagents, "cooldowns": cooldowns,
+    return {"build": build, "season": season, "uncategorized": uncategorized,
+            "reagents": reagents, "cooldowns": cooldowns,
             "item_ranks": item_ranks, "parents": parents, "trivial": trivial, "auto": auto, "teaches": teaches,
             "stations": stations, "station_names": station_names, "tools": tools, "tool_names": tool_names,
             "crafting": crafting, "hotfixes": pushes, "hotfixed": bool(hotfixes), "hotfixes_checked": checked, "zeroed": zeroed}
@@ -1062,15 +1084,16 @@ NEVER_SHIPPED = frozenset([
 # Invoker's Cord, Invoker's Mantle). So a missing page row is no evidence: these
 # keep their 2026-09-29 record (line, product, Wowhead source codes, learnedat,
 # Wowhead's change status),
-# and the client's tables fill in the rest as for any recipe. The other three
+# and the client's tables fill in the rest as for any recipe. The other two
 # have no evidence either way and stay as they were. One the pages list again is
-# an error: take it out.
+# an error: take it out. Smelt Obsidian-Infused Thorium Bar (1213638) left on
+# 2026-12-19 (#725): the client files it under no category, learned at 315, and
+# Wowhead's Forever search doesn't find it (its tooltip's icon is "temp").
 KEEP = {
     428424: {"name": "Phoenix Bindings", "status": "unchanged", "skill": [197], "learn": 125, "makes": 210781, "src": [5]},
     435841: {"name": "Invoker's Cord", "status": "unchanged", "skill": [197], "learn": 150, "makes": 215366, "src": [5]},
     435848: {"name": "Invoker's Mantle", "status": "unchanged", "skill": [197], "learn": 150, "makes": 215365, "src": [2, 5]},
     470349: {"name": "Dense Runecloth Bandage", "status": "unchanged", "skill": [129], "learn": 300, "makes": 232433, "src": [5]},
-    1213638: {"name": "Smelt Obsidian-Infused Thorium Bar", "status": "unchanged", "skill": [186], "learn": 315},
 }
 
 
@@ -1153,12 +1176,13 @@ def lost_sources(recipes, old_rows):
 
 
 def client_gaps(recipes, client, never=NEVER_SHIPPED):
-    """(the client's crafting spells that are neither recipes, Season of Discovery
-    nor in `never`; the spells `never` names that ARE recipes now). Both lists
+    """(the client's crafting spells that are neither recipes, Season of Discovery,
+    uncategorized (#725) nor in `never`; the spells `never` names that ARE recipes now). Both lists
     must be empty: the first is a recipe the pages miss (#664: Enchant Boots -
     Speed, missing for months because the saved pages were old), the second an
     entry the pages have since gained."""
-    gaps = sorted(client["crafting"] - client["season"] - set(recipes) - set(never))
+    gaps = sorted(client["crafting"] - client["season"] - client.get("uncategorized", set())
+                  - set(recipes) - set(never))
     stale = sorted(set(never) & set(recipes))
     return gaps, stale
 
@@ -1357,13 +1381,18 @@ def apply_requirements(recipes, client):
     return stations, tools
 
 
-def drop_season(recipes, meta, season):
-    """Removes the SoD recipes in place; returns their IDs. A hand-checked item
-    override pointing at one is a contradiction, not something to drop quietly."""
+def drop_season(recipes, meta, season, what="Season of Discovery"):
+    """Removes the SoD recipes in place (or, with `what`, another set the client
+    rules out: the uncategorized, #725); returns their IDs. A hand-checked item
+    override or KEEP entry pointing at one is a contradiction, not something to
+    drop quietly."""
     dropped = sorted(set(recipes) & season)
     bad = sorted(item for item, sid in ITEM_OVERRIDES.items() if sid in season)
     if bad:
-        raise DataError("ITEM_OVERRIDES link items %s to Season of Discovery recipes" % bad)
+        raise DataError("ITEM_OVERRIDES link items %s to %s recipes" % (bad, what))
+    kept = sorted(set(KEEP) & season)
+    if kept:
+        raise DataError("KEEP names %s, which the client makes %s: take them out" % (kept, what))
     for sid in dropped:
         del recipes[sid]
         if meta is not None:
@@ -1686,6 +1715,9 @@ def main(argv=None):
     log("left out %d Season of Discovery recipes" % len(dropped))
     if dropped:
         log("  %s%s" % (", ".join(map(str, dropped[:40])), " ..." if len(dropped) > 40 else ""))
+    dropped = drop_season(recipes, meta, client["uncategorized"], "uncategorized")
+    log("left out %d with no trade-skill category (#725)%s"
+        % (len(dropped), (": " + ", ".join(map(str, dropped))) if dropped else ""))
     gaps, stale = client_gaps(recipes, client)
     if gaps or stale:
         raise DataError(
