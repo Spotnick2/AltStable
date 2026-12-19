@@ -527,7 +527,9 @@ the larger window.
 *Click a character for its paper doll and stats. The Audit tab beside Character lists its enchants.*
 
 A worn-down slot's border on the paper doll turns orange below 50 % durability and red below 25 %.
-A gold **!** beside a slot means it takes an enchant and has none, Forever's necklace and off-hand
+With room, the paper doll spreads out as on Blizzard's Armory: each item's name in its quality colour
+beside its slot, its enchant in green under it, the trinkets in the right column and the weapons below.
+On a narrower window it closes back to the icons alone. A gold **!** beside a slot means it takes an enchant and has none, Forever's necklace and off-hand
 enchants included; the **Audit** tab counts them, "Audit (6)", and puts a green check beside each enchanted
 slot. Hover a slot to see its enchant. The marks start at the level cap; to see them on levelling
 characters, lower **Enchants** in Options.
