@@ -336,7 +336,6 @@ end
 -- reads the source).
 do
     local src = io.open("Plugins/Instances/AltStableInstances.lua"):read("*a")
-    local stats = src:match("statsFS:SetText%((.-)%)%s*" .. "statsBar:Show")
     -- The call site, not the definition: "ScheduleExpiryRefresh(lookup)" also
     -- matches "local function ScheduleExpiryRefresh(lookup)".
     local refreshBody = src:match("function AT_SI.Refresh%(%)(.-)\nend")
@@ -344,8 +343,8 @@ do
           refreshBody ~= nil and refreshBody:find("ScheduleExpiryRefresh(lookup)", 1, true) ~= nil)
     check("the footer frame gets the backdrop template its theming needs",
           src:find('statsBar = CreateFrame("Frame", nil, panel, "BackdropTemplate")', 1, true) ~= nil)
-    check("the footer reports #allChars as tracked",
-          stats ~= nil and stats:find("#allChars", 1, true) ~= nil, tostring(stats))
+    -- "The footer reports every tracked character" is checked by behaviour
+    -- below (three alts, no column: "Characters tracked: 3 (0 shown)").
 end
 
 local cols = T.columnsForView(allChars, lookup)
@@ -649,7 +648,12 @@ do
             end
             eq("no columns yet: the three launch raids still show", shownBands, 3)
             eq("  each with its art", withArt, 3)
-            eq("  and a word where the columns go", T.EmptyText(), "Your level-60 characters show here.")
+            eq("  and a word where the columns go: why, from the count (#534)", T.EmptyText(),
+               "Your tracked character is not level 60 yet.")
+            eq("  the footer says nobody is saved", (T.StatsText() or ""):match("^No active raid lockouts%.") ~= nil, true)
+            local rc1 = T.SI.resetCells[1]
+            check("  a dash where no reset is known", rc1 and rc1:IsShown() and rc1.text:GetText() == "|cff666666\226\128\148|r",
+                  rc1 and tostring(rc1.text:GetText()))
             -- ...inside the window: its width counts the word (review of #223).
             local askedW
             local realReq = AltStable.RequestWindowSize
@@ -662,9 +666,20 @@ do
             AltStableDB = {}
             T.Refresh()
             eq("no characters at all says so", T.EmptyText(), "No characters tracked yet.")
+            AltStableDB = {
+                ["Player-Low-1"] = { guid = "Player-Low-1", name = "Low Alt", class = "MAGE", level = 18 },
+                ["Player-Low-2"] = { guid = "Player-Low-2", name = "Lower Alt", class = "MAGE", level = 9 },
+                ["Player-Low-3"] = { guid = "Player-Low-3", name = "Lowest Alt", class = "MAGE", level = 2 },
+            }
+            T.Refresh()
+            eq("three below 60: the count in words", T.EmptyText(), "None of your 3 tracked characters is level 60 yet.")
+            check("  the footer counts every tracked character, not the columns",
+                  (T.StatsText() or ""):find("Characters tracked:|r 3 (0 shown)", 1, true) ~= nil, T.StatsText())
             AltStableDB = { ["Player-Max-1"] = { guid = "Player-Max-1", name = "Max Alt", class = "MAGE", level = 60 } }
             T.Refresh()
             eq("a level-60 column takes the word away", T.EmptyText(), nil)
+            check("  a column with no save: the footer says so in words",
+                  (T.StatsText() or ""):find("^No active raid lockouts%.%s+|cffffd100Characters tracked:|r 1$") ~= nil, T.StatsText())
             AltStableDB = held
             T.Refresh()
         end
