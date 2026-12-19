@@ -1412,6 +1412,9 @@ do
     T.Activate(main)
     eq("a portrait only past the cap: the grid opens narrow", tostring(calls[1]), "pref " .. RP.COMPACT_PANEL_W)
     local pnl = T.Panel()
+    -- Nothing laid out past the window is drawn there, while it is dragged
+    -- smaller included (#534, as #714 for the other plugin panels).
+    check("the Armory panel clips its children", pnl:DoesClipChildren() == true)
     local heldW, heldH = pnl.GetWidth, pnl.GetHeight
     pnl.GetWidth, pnl.GetHeight = function() return 1040 end, function() return 560 end
     T.Refresh()
