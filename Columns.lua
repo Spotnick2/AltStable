@@ -1,8 +1,13 @@
 AltStable = AltStable or {}
 
 -- Reputation column: the faction's icon when it has one that exists on this
--- client, else a stacked text header (see BuildHeaders in SheetUI.lua).
+-- client, 22 wide; else its short name read across, in a column wide enough
+-- for it (#534: the names used to be stacked a letter per line, which nobody
+-- could read). Either way the header's tooltip has the full name.
 local ICON_DIR = "Interface\\Icons\\"
+-- 80: an 11-letter name ("Wintersaber") on one line in the small font, beside
+-- the sort arrow's 10px; a longer pair of words ("Thunder Bluff") takes two.
+AltStable.REP_TEXT_W = 80
 local function rep(r)
     local icon
     if r.icon then
@@ -11,9 +16,12 @@ local function rep(r)
         -- keeps the text label rather than drawing a green box.
         if AltStable.API.TextureExists(path) ~= false then icon = path end
     end
-    return { label=r.label, field=AltStable.RepField(r.id), width=22, align="RIGHT",
-             type="rep", vertical=true, verticalLabel=r.short, group="rep",
-             repIcon=icon }
+    if icon then
+        return { label=r.label, field=AltStable.RepField(r.id), width=22, align="RIGHT",
+                 type="rep", group="rep", repIcon=icon }
+    end
+    return { label=r.label, field=AltStable.RepField(r.id), width=AltStable.REP_TEXT_W,
+             align="CENTER", type="rep", group="rep", headerText=r.short }
 end
 
 -- Header icons: a header icon fills its column less a margin, so the Class and
@@ -204,15 +212,6 @@ AltStable.Columns = {
 
 for _, r in ipairs(AltStable.REPUTATIONS) do
     AltStable.Columns[#AltStable.Columns + 1] = rep(r)
-end
-
--- Header height for a set of columns: stacked text labels need 64px, icons fit
--- the usual 32. Only as tall as the columns actually shown need.
-function AltStable.HeaderHeightFor(columns, default)
-    for _, col in ipairs(columns) do
-        if col.vertical and not col.repIcon then return 64 end
-    end
-    return default or 32
 end
 
 function AltStable.GetTotalColumnWidth()

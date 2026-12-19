@@ -316,11 +316,15 @@ do
     for _, r in ipairs(AltStable.REPUTATIONS or {}) do
         if seen[r.id] then dup = r.id end
         seen[r.id] = true
-        if #r.short > 6 then long = r.label end
+        -- Read across (#534): at most two words, none past 11 letters, so each
+        -- line fits the column (Columns.lua's REP_TEXT_W).
+        local words, longest = 0, 0
+        for w in r.short:gmatch("%S+") do words = words + 1; longest = math.max(longest, #w) end
+        if #r.short > 13 or words > 2 or longest > 11 then long = r.label end
     end
     check("the reputation table is populated", #(AltStable.REPUTATIONS or {}) >= 40)
     check("faction IDs are unique", dup == nil, tostring(dup))
-    check("every header label fits six characters", long == nil, tostring(long))
+    check("every header label fits its column", long == nil, tostring(long))
     check("all 16 Forever factions are tracked",
           seen[2719] and seen[2740] and seen[2747] and seen[2758] and seen[2765] and seen[2778]
           and seen[2779] and seen[2782] and seen[2787] and seen[2798] and seen[2799] and seen[2819]
@@ -328,7 +332,7 @@ do
 end
 
 -- Header icons: a faction's tabard icon is used only when the texture exists on
--- this client; otherwise the stacked text label stays.
+-- this client; otherwise its short name, read across.
 do
     local byID = {}
     for _, r in ipairs(AltStable.REPUTATIONS) do byID[r.id] = r end
@@ -342,15 +346,13 @@ do
     for _, c in ipairs(AltStable.Columns) do colByField[c.field] = c end
     eq("an icon that exists is drawn", colByField.rep_2787.repIcon, dir .. "inv_misc_tabard_earthenring")
     eq("an icon the client lacks falls back to the text label", colByField.rep_72.repIcon, nil)
-    eq("  which keeps its short label", colByField.rep_72.verticalLabel, "Stormw")
+    eq("  which shows its short name", colByField.rep_72.headerText, "Stormwind")
+    eq("  in a column wide enough for it (#534)", colByField.rep_72.width, AltStable.REP_TEXT_W)
+    eq("  centred like its letter", colByField.rep_72.align, "CENTER")
     eq("a faction with no icon keeps the text label", colByField.rep_730.repIcon, nil)
-
-    eq("a text-label faction needs the tall header",
-       AltStable.HeaderHeightFor({ colByField.rep_72, colByField.rep_2787 }, 32), 64)
-    eq("all icons fit the normal header",
-       AltStable.HeaderHeightFor({ colByField.rep_2787 }, 32), 32)
-    eq("non-rep columns use the section's own height",
-       AltStable.HeaderHeightFor({ { field = "level" } }, 28), 28)
+    eq("  Stormpike, read across", colByField.rep_730.headerText, "Stormpike")
+    eq("an icon column stays narrow", colByField.rep_2787.width, 22)
+    eq("  with no text of its own", colByField.rep_2787.headerText, nil)
 
     WoW.textures = nil   -- every path resolves
     dofile("Columns.lua")

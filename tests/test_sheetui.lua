@@ -4295,27 +4295,98 @@ do
         if pool[i]:IsShown() then check("a header past the section's columns is hidden", false) end
     end
 
-    -- A stacked faction header (no icon: its short name, a letter per line)
-    -- reused for a text column. High Order has no icon; on Reputations it is
-    -- the fourth column, and Summary's fourth is iLvl.
+    -- A faction header with no icon (its short name across, #534) reused for
+    -- a text column. Cenarion Scouts has no icon, and a short name that isn't
+    -- its full one; on Reputations it is the fourth column, and Summary's
+    -- fourth is iLvl. The kit has no font objects (both would be nil), so two
+    -- stand-ins tell the fonts apart for this block.
     local savedDB = AltStableDB
-    local stackedField = AltStable.RepField(2779)
-    AltStableDB = { s = { guid = "s", name = "Stack Test", realm = "R", level = 10, [stackedField] = 5 } }
+    local savedFonts = { GameFontHighlight, GameFontHighlightSmall }
+    GameFontHighlight, GameFontHighlightSmall = { name = "GameFontHighlight" }, { name = "GameFontHighlightSmall" }
+    local textField = AltStable.RepField(2719)
+    AltStableDB = { s = { guid = "s", name = "Stack Test", realm = "R", level = 10, [textField] = 5 } }
     Open("rep")
     local repCols, rep = Headers()
-    eq("Reputations' fourth column is the faction with no icon", repCols[4].field, stackedField)
-    check("  its header is stacked letters", rep[4].label:CanNonSpaceWrap())
-    eq("  a taller header strip for them", select(6, T.ColumnLayout()):GetHeight(), 64)
-    eq("the Name header fills the taller strip", T.NameHeader():GetHeight(), 64)
+    eq("Reputations' fourth column is the faction with no icon", repCols[4].field, textField)
+    eq("  its header reads its short name across", rep[4].label:GetText(), "Cen. Scouts")
+    check("  not a letter per line", not rep[4].label:CanNonSpaceWrap()
+          and not (rep[4].label:GetText() or ""):find("\n", 1, true))
+    eq("  in the small font", rep[4].label:GetFontObject(), GameFontHighlightSmall)
+    eq("  its column as wide as the name needs", rep[4]:GetWidth(), AltStable.REP_TEXT_W)
+    eq("  the header strip stays its usual height", select(6, T.ColumnLayout()):GetHeight(), 32)
+    eq("the Name header matches it", T.NameHeader():GetHeight(), 32)
     Open("summary")
     local _, sum2 = Headers()
     eq("  the same slot is reused for iLvl", sum2[4], rep[4])
-    check("  which no longer breaks its word letter by letter", not sum2[4].label:CanNonSpaceWrap())
-    eq("  nor keeps the stacked label's fixed width", sum2[4].label:GetWidth(), 0)
+    eq("  back in the normal font", sum2[4].label:GetFontObject(), GameFontHighlight)
+    GameFontHighlight, GameFontHighlightSmall = savedFonts[1], savedFonts[2]
     eq("  and reads its own label", sum2[4].label:GetText(), "iLvl")
     eq("the Name header shrinks back with the strip", T.NameHeader():GetHeight(),
        select(6, T.ColumnLayout()):GetHeight())
     AltStableDB = savedDB
+
+    -- Codex on #694: the wider faction columns scroll sooner, and a sort or a
+    -- refresh kept sending the grid back to the left, taking the faction just
+    -- sorted out of view. Both keep the place now, the slider, header and body
+    -- together, clamped when the grid narrows.
+    do
+        local wide = { guid = "w", name = "Wide Test", realm = "R", level = 10 }
+        for _, id in ipairs({ 2719, 2740, 2747, 2758, 2782, 2819, 2826, 2827, 529, 609, 59, 576 }) do
+            wide[AltStable.RepField(id)] = 5
+        end
+        AltStableDB = { w = wide }
+        local hs, body, head = T.HScrollBar(), T.BodyScroll(), T.frame.headerScroll
+        local realW = body.GetWidth
+        body.GetWidth = function() return 300 end
+        local at = {}
+        local function track(sf, key)
+            local real = sf.SetHorizontalScroll
+            sf.SetHorizontalScroll = function(self, v) at[key] = v; return real(self, v) end
+            return real
+        end
+        local realB, realH = track(body, "body"), track(head, "head")
+        Open("rep")
+        local _, maxH = hs:GetMinMaxValues()
+        check("twelve text factions scroll sideways", (tonumber(maxH) or 0) > 200, tostring(maxH))
+        hs:SetValue(200); body:SetHorizontalScroll(200); head:SetHorizontalScroll(200)
+        local cols, btns = Headers()
+        local last = btns[#cols]
+        last:GetScript("OnClick")(last, "LeftButton")
+        eq("  a sort keeps the place", hs:GetValue(), 200)
+        eq("    the body with it", at.body, 200)
+        eq("    and the header", at.head, 200)
+        AltStable.RefreshSheet()
+        eq("  so does a refresh", hs:GetValue(), 200)
+        eq("    the body and header with it", (at.body or -1) + (at.head or -1), 400)
+        body.GetWidth = function() return 900 end
+        AltStable.RefreshSheet()
+        local _, maxH2 = hs:GetMinMaxValues()
+        eq("  clamped when the grid has less room to scroll", hs:GetValue(), math.max(0, math.min(200, maxH2)))
+        eq("    the body too", at.body, math.max(0, math.min(200, maxH2)))
+        -- Down too, on a character tab: a sync no longer sends a long roster
+        -- back to its first row.
+        for i = 1, 30 do
+            local g = "v" .. i
+            AltStableDB[g] = { guid = g, name = "Down" .. i, realm = "R", level = 10, [AltStable.RepField(2719)] = 5 }
+        end
+        local realHt, realSetV = body.GetHeight, body.SetVerticalScroll
+        body.GetHeight = function() return 100 end
+        -- The stub's scroll frame remembers no offset: it does here (as #566's test).
+        body.SetVerticalScroll = function(self, v) self._GetVerticalScroll = v; return realSetV(self, v) end
+        AltStable.RefreshSheet()
+        body:SetVerticalScroll(5 * AltStable.LAYOUT.ROW_HEIGHT)
+        AltStable.RefreshSheet()
+        eq("  a refresh keeps the vertical place on a character tab", body:GetVerticalScroll(),
+           5 * AltStable.LAYOUT.ROW_HEIGHT)
+        body.GetHeight = realHt
+        body.GetWidth = realW
+        body.SetHorizontalScroll, head.SetHorizontalScroll = realB, realH
+        Open("summary")
+        eq("a tab switch starts at the left", hs:GetValue(), 0)
+        eq("  and at the top", body:GetVerticalScroll(), 0)
+        body.SetVerticalScroll = realSetV; body._GetVerticalScroll = nil
+        AltStableDB = savedDB
+    end
     AltStable.RefreshSheet()
 
     -- The Name header shows that the rows are sorted by it. It used to fall out
