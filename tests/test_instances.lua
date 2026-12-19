@@ -570,6 +570,21 @@ do
                                    ["si_Molten Core@1"] = (WoW.now + 86400) .. "|1|10|40|Normal" }
             end
             local many = footer()
+            -- Codex on #692: a 42nd character, ranked past the 40 columns, is the
+            -- only one saved to Onyxia. Its row shows that reset, not a dash; of
+            -- two such saves, the earlier one.
+            AltStableDB["Player-Foot-42"] = { guid = "Player-Foot-42", name = "Footer42", class = "MAGE", level = 50,
+                ["si_Onyxia's Lair@1"] = (WoW.now + 7200) .. "|1|1|40|Normal" }
+            AltStableDB["Player-Foot-43"] = { guid = "Player-Foot-43", name = "Footer43", class = "MAGE", level = 49,
+                ["si_Onyxia's Lair@1"] = (WoW.now + 3600) .. "|1|1|40|Normal" }
+            T.Refresh()
+            local onyReset
+            for _, rc in ipairs(T.SI.resetCells) do
+                if rc:IsShown() and rc.raidName and rc.raidName:find("Onyxia", 1, true) then onyReset = rc end
+            end
+            check("  a raid saved only past the column cap shows its reset",
+                  onyReset and onyReset.expires == WoW.now + 3600, onyReset and tostring(onyReset.expires))
+            AltStableDB["Player-Foot-42"], AltStableDB["Player-Foot-43"] = nil, nil
             check("  41 saved characters, more than the columns: 41 saves", many:find("Active saves:|r 41 ", 1, true) ~= nil
                   and many:find("41/410", 1, true) ~= nil, many)
             AltStableDB = { ["Player-Foot-1"] = { guid = "Player-Foot-1", name = "Footer", class = "MAGE", level = 60 } }

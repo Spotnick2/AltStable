@@ -1031,6 +1031,16 @@ function AT_SI.Refresh()
                 local lk = findLockout(lookup[chars[i].guid], raid)
                 if lk and lk.expires > now then resetExpires = lk.expires; break end
             end
+            -- Saved only by characters past the column cap: their reset is
+            -- still known, so the earliest of theirs, not a dash (Codex on #692).
+            if not resetExpires then
+                for _, mine in pairs(lookup) do
+                    local lk = findLockout(mine, raid)
+                    if lk and lk.expires > now and (not resetExpires or lk.expires < resetExpires) then
+                        resetExpires = lk.expires
+                    end
+                end
+            end
             local rc = getResetCell(rr)
             rc:ClearAllPoints()
             rc:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X + NAME_COL_W, y)
