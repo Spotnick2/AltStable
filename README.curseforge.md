@@ -15,6 +15,8 @@ time played, for every character, side by side. Choose the columns you care abou
 **Who can craft this?** Which alt knows a recipe, who has the skill to learn it, whether your alts
 already hold the reagents, and where to find the patterns nobody has.
 
+![The Recipe Book for Enchanting, Craftable: your enchanters on the left, the recipes they can make in the middle, and Enchant Bracer - Inferior Stamina open on the right with its materials and each enchanter's status](https://media.forgecdn.net/attachments/2435/625/professions-enchanting-jpg.jpg)
+
 **Whose cooldown is up?** Every transmute, Mooncloth and Salt Shaker across your alts, counting
 down live, and with the Recipe Book, who could learn the ones they're missing.
 
