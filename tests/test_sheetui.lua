@@ -864,6 +864,37 @@ if onClick then
           table.concat(AltStable._test.MenuLabels(), "|"))
     eq("  and still asks nothing", #WoW.popups, 0)
 
+    -- The dots at a hovered name's end: the same menu, on the left button
+    -- (#702). Drawn only: the name's button answers for them.
+    do
+        local btn, dots = row.nameTipBtn, row.menuDots
+        AltStable.CloseCharacterMenu()
+        check("no dots on a row that isn't hovered", dots and not dots:IsShown())
+        dots._mouseOver = true
+        onClick(btn, "LeftButton")
+        check("  and a left click where they would be opens nothing", AltStable._test.MenuIsShown() == false)
+        btn:GetScript("OnEnter")(btn)
+        check("hovered, the dots show", dots:IsShown())
+        check("  and take no mouse of their own", not dots:IsMouseEnabled())
+        dots._mouseOver = false
+        onClick(btn, "LeftButton")
+        check("  a left click on the name itself still opens nothing", AltStable._test.MenuIsShown() == false)
+        dots._mouseOver = true
+        onClick(btn, "LeftButton")
+        check("  on the dots, the menu", AltStable._test.MenuIsShown())
+        AltStable.CloseCharacterMenu()
+        -- The row becomes a header under the resting mouse: no OnLeave comes.
+        AltStable.RenderFrozenGroupRow(row, { kind = "group", realm = "R", count = 1 })
+        check("  a header drawn in that row has none", not dots:IsShown())
+        onClick(btn, "LeftButton")
+        check("    and a left click there opens nothing", AltStable._test.MenuIsShown() == false)
+        AltStable.RenderFrozenCharRow(row, AltStableDB.here, 1)
+        btn:GetScript("OnEnter")(btn)
+        btn:GetScript("OnLeave")(btn)
+        check("  left, they go", not dots:IsShown())
+        dots._mouseOver = nil
+    end
+
     -- A recycled row carries no character. Group rows and fillers go through
     -- the same pool, and a right-click there must not offer to act on whatever
     -- was drawn in that row last.
@@ -1806,7 +1837,13 @@ do
     check("the frozen row has a name button", btn ~= nil)
     if btn then
         btn.charData = { guid = "g", name = "N", class = "MAGE", money = 1 }
+        -- With room beside it: boxed in, it opens by the name (below).
+        local pinned = _G["AltStableSheet"]
+        local wasL, wasR, wasUL, wasUR = pinned._GetLeft, pinned._GetRight, UIParent._GetLeft, UIParent._GetRight
+        UIParent._GetLeft, UIParent._GetRight = 0, 1000
+        pinned._GetLeft, pinned._GetRight = 10, 400
         btn:GetScript("OnEnter")(btn)
+        pinned._GetLeft, pinned._GetRight, UIParent._GetLeft, UIParent._GetRight = wasL, wasR, wasUL, wasUR
 
         -- The owner is recorded too: "which widget is this tooltip about" is
         -- what the client uses to close it, and the stub answered it with the
@@ -1861,15 +1898,16 @@ do
         -- with the suite green, which is exactly what it was.
         local savedTS = GameTooltip._scale
         GameTooltip._scale = 4          -- a 320-unit tooltip is 1280px wide
-        -- 400px on the right, 500 on the left. Enough for an UNCONVERTED 320,
-        -- not enough for the 1280 it really needs - and the left is roomier, so
-        -- the tiebreak cannot supply the right answer by accident.
-        sheet._GetLeft, sheet._GetRight = 500, 600
+        -- 400 on the right: enough for an UNCONVERTED 320, not for the 1280 it
+        -- really needs. The left has that.
+        UIParent._GetRight = 3000
+        sheet._GetLeft, sheet._GetRight = 1400, 2600
         btn:GetScript("OnEnter")(btn)
         local _, _, bigPoint = GameTooltip:GetPoint(1)
         check("a tooltip wider than the room beside the window opens on the left",
               bigPoint == "TOPLEFT", tostring(bigPoint))
         GameTooltip._scale = savedTS
+        UIParent._GetRight = 1000
 
         -- Window hard against the right edge: no room there, plenty on the left.
         sheet._GetLeft, sheet._GetRight = 400, 995
@@ -1887,13 +1925,30 @@ do
         check("  while a window with room keeps it on the right",
               relPoint3 == "TOPRIGHT", tostring(relPoint3))
 
-        -- Boxed in on both sides: it picks the roomier one rather than
-        -- guaranteeing a side, which is the only sensible answer.
+        -- LEVEL WITH THE ROW (#702), through the same physical pixels.
+        do
+            local topS, topB, sc = sheet._GetTop, btn._GetTop, btn._scale
+            sheet._GetTop, btn._GetTop = 900, 300
+            sheet._scale, btn._scale, GameTooltip._scale = 0.5, 2, 3
+            btn:GetScript("OnEnter")(btn)
+            local _, _, _, _, y2 = GameTooltip:GetPoint(1)
+            local want = (300 * btn:GetEffectiveScale() - 900 * sheet:GetEffectiveScale())
+                         / GameTooltip:GetEffectiveScale()
+            check("it opens level with its row, whatever the window's, the row's and its own scales", math.abs(y2 - want) < 1e-6,
+                  tostring(y2) .. " want " .. tostring(want))
+            check("  (and the three differ, or this proves nothing)",
+                  btn:GetEffectiveScale() ~= sheet:GetEffectiveScale()
+                  and GameTooltip:GetEffectiveScale() ~= 1 and want ~= -600, tostring(want))
+            sheet._scale, btn._scale, GameTooltip._scale = savedSS, sc, savedTS
+            sheet._GetTop, btn._GetTop = topS, topB
+        end
+
+        -- Boxed in on both sides, as maximized: by the name then. Beside the
+        -- window, the client pushed it back over the table's far end.
         sheet._GetLeft, sheet._GetRight = 50, 990
         btn:GetScript("OnEnter")(btn)
-        local _, _, relPoint4 = GameTooltip:GetPoint(1)
-        check("  and with room on neither side it takes the roomier one",
-              relPoint4 == "TOPLEFT", tostring(relPoint4))
+        eq("  and with room on neither side it opens by the name",
+           GameTooltip:GetAnchorType(), "ANCHOR_RIGHT")
 
         sheet._GetLeft, sheet._GetRight = savedL, savedR
         UIParent._GetLeft, UIParent._GetRight = savedUL, savedUR

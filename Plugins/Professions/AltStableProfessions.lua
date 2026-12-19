@@ -1913,7 +1913,12 @@ end
 local function RowOnEnter(self)
     local row = self.row
     if not row then return end
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    -- By the recipe's name and skill, level with them. ANCHOR_RIGHT is the row's
+    -- end, the far side of a wide window (#702). What it covers, the source and
+    -- who knows it, is in it.
+    GameTooltip:SetOwner(self, "ANCHOR_NONE")
+    GameTooltip:ClearAllPoints()
+    GameTooltip:SetPoint("TOPLEFT", self.skill, "TOPRIGHT", 8, 2)
     local ok = pcall(function() GameTooltip:SetHyperlink("spell:" .. row.id) end)
     if not ok or GameTooltip:NumLines() == 0 then
         GameTooltip:ClearLines()
