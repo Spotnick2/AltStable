@@ -167,7 +167,8 @@ end
 local function Adapt(x)
     local r = { skill = { x.line }, learn = x.learn, makes = x.makes, reagents = x.reagents,
                 items = x.items, ilearn = x.ilearn, favor = x.favor, cd = x.cd,
-                station = x.station, tools = x.tools, toolitems = x.toolitems }
+                station = x.station, tools = x.tools, toolitems = x.toolitems,
+                yield = x.yield, yieldrange = x.yieldrange }
     if x.orange then r.colors = { x.orange, x.yellow, x.green, x.grey } end
     if x.src then
         local src = {}
@@ -1166,6 +1167,8 @@ end
 local function Verdict(o, id, need)
     if o.known[id] then return "known" end
     if o.state ~= "full" then return "unscanned" end
+    -- No skill read (0 or less): not "too low", unknown (#723).
+    if (tonumber(o.rank) or 0) <= 0 then return "unknown" end
     local r = Recipe(id)
     need = need or (r and r.learn)
     if not need then return "unknown" end
@@ -1249,14 +1252,16 @@ end
 -- The same colours the game uses, for the focused alt's skill.
 -- The fourth return names it, for the detail pane (#269); nil when unknown.
 local function DifficultyColor(r, rank)
-    if not r or not rank then return 1, 1, 1 end
+    if not r or not rank or rank <= 0 then return 1, 1, 1 end
     if r.learn and rank < r.learn then return 0.9, 0.2, 0.2, "too low" end
     local c = r.colors
     if not c then return 1, 1, 1 end
     if rank < c[2] then return 1, 0.5, 0.25, "orange" end
     if rank < c[3] then return 1, 1, 0, "yellow" end
     if rank < c[4] then return 0.25, 0.75, 0.25, "green" end
-    return 0.5, 0.5, 0.5, "grey"
+    -- Lighter than the game's 0.5 grey: a max-level alt's list is nearly all
+    -- grey, and at 0.5 it read as disabled (GPT on #727).
+    return 0.68, 0.68, 0.68, "grey"
 end
 
 -- Owners of every line, computed once per redraw and shared by the picker, the
@@ -1294,9 +1299,9 @@ local function Holders(item, cache)
     if not ok or type(list) ~= "table" then return nil end
     -- Our own alts whose bags or bank were never read (#423), hidden ones left
     -- out as everywhere here: "nobody has it" can't be said while there are any.
-    local notRead = 0
+    local notRead, unseenSet = 0, {}
     for _, g in ipairs(type(unseen) == "table" and unseen or {}) do
-        if not IsHidden(g) then notRead = notRead + 1 end
+        if not IsHidden(g) then notRead = notRead + 1; unseenSet[g] = true end
     end
     local total, out = 0, {}
     for _, h in ipairs(list) do
@@ -1312,7 +1317,7 @@ local function Holders(item, cache)
         if a.n ~= b.n then return a.n > b.n end
         return (a.name or "") < (b.name or "")
     end)
-    local res = { total = total, list = out, unseen = notRead }
+    local res = { total = total, list = out, unseen = notRead, unseenSet = unseenSet }
     if cache then cache[item] = res end
     return res
 end
@@ -1350,7 +1355,7 @@ local function ReagentPlan(id, knowers, cache)
         local h = Holders(item, cache)
         if not h then return nil, "failed" end
         plan.reagents[#plan.reagents + 1] = { item = item, need = need, total = h.total, holders = h.list,
-                                              unseen = h.unseen or 0 }
+                                              unseen = h.unseen or 0, unseenSet = h.unseenSet or {} }
         if h.total < need then plan.enough = false end
     end
     for _, o in ipairs(knowers or {}) do
@@ -1850,7 +1855,7 @@ local function TooltipGroups(itemID)
             out[#out + 1] = Group("Skill too low", groups.low, function(o)
                 return o.rank .. ", needs " .. need end)
         end
-        if #groups.unknown > 0 then out[#out + 1] = Group("Requirement unknown", groups.unknown) end
+        if #groups.unknown > 0 then out[#out + 1] = Group("Skill or requirement unknown", groups.unknown) end
         if #groups.unscanned > 0 then out[#out + 1] = Group("Not scanned", groups.unscanned) end
     end
 
@@ -2269,14 +2274,177 @@ local function Names(list, fmt)
     return table.concat(parts, ", ")
 end
 
--- What the pane shows for a row: { icon, title, link, lines }, the lines in
--- ReagentLines' shape ({ left, right, lr, lg, lb, rr, rg, rb }; no right = one
--- line across). Pure, so tests read it.
+-- A class's round icon, or a question mark (the characters pane, the details).
+local function SetClassIcon(tex, class)
+    local coords = rawget(_G, "CLASS_ICON_TCOORDS")
+    local t = type(coords) == "table" and coords[class]
+    if t then
+        tex:SetTexture("Interface\\TargetingFrame\\UI-Classes-Circles")
+        tex:SetTexCoord(t[1], t[2], t[3], t[4])
+    else
+        tex:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
+        tex:SetTexCoord(0, 1, 0, 1)
+    end
+end
+
+-- The pane's character groups (#723), in the Verdict's order. Only the last
+-- three fold, and they start folded past LAY.FOLD names. In LAY: the file is
+-- near Lua 5.1's 200 locals.
+LAY.GROUPS = {
+    { key = "known", title = "Known by" },
+    { key = "meets", title = "Can learn" },
+    { key = "low", title = "Skill too low", fold = true },
+    { key = "unknown", title = "Skill or requirement unknown", fold = true },
+    { key = "unscanned", title = "Not scanned", fold = true },
+}
+LAY.FOLD = 6
+-- What a difficulty colour means for the selected alt (the pane's "Your skill").
+LAY.GAINS = { orange = "always a skill-up", yellow = "usually a skill-up", green = "rarely a skill-up",
+              grey = "no skill-ups", ["too low"] = "too low to learn" }
+AT.paneOpen = {}   -- [group key] = true/false once clicked, for the session
+
+-- One crafter's standing for the recipe (#723): "has all" when it holds every
+-- reagent, "needs mail" when its other alts can send the rest, "short" when
+-- they can't - "short?" in grey while some alt's bags aren't recorded, which
+-- may be all it lacks. The tooltip says who can mail what (#386).
+local function CrafterStatus(c)
+    if #c.short == 0 then return "|cff40ff40has all|r", nil end
+    local tip = {}
+    local unread = false
+    for _, s in ipairs(c.short) do
+        local who = {}
+        if s.from then who[#who + 1] = ColorName(s.from) .. " has " .. s.from.n end
+        if s.away then who[#who + 1] = ColorName(s.away) .. " has " .. s.away.n .. ", other " .. s.wall end
+        if (s.unseen or 0) > 0 then unread = true end
+        local why
+        if #who > 0 then why = " (" .. table.concat(who, "; ") .. ")"
+        elseif (s.unseen or 0) > 0 then why = s.have > 0 and " (none recorded elsewhere)" or " (none recorded)"
+        else why = s.have > 0 and " (nobody else has it)" or " (nobody has it)" end
+        tip[#tip + 1] = "Needs " .. (s.need - s.have) .. " " .. ItemName(s.item) .. why
+    end
+    if c.ready then return "|cffffb000needs mail|r", tip end
+    if unread then return "|cff999999short?|r", tip end
+    return "|cffff4040short|r", tip
+end
+
+-- Materials (#723): have / need for each reagent, coloured enough / some /
+-- none. With an alt selected, its own bags and bank; with All characters, the
+-- alts' combined stock. A shortfall while some alt's bags aren't recorded is
+-- grey, not red: it may not be one (GPT on #724). The four outcomes stay:
+-- no reagent data (no section), no Warband, a count not read, counted.
+local function MaterialLines(row, lines, plan, why)
+    local list, fromWindow = Reagents(row.id)
+    if not list then return end
+    -- "Materials · All characters", or the selected alt's name: whose stock
+    -- the counts are (GPT on #727). The alt selected, not this line's owner: a
+    -- search reaches professions it lacks, and it is still the one asked
+    -- about there (Codex on #727, as #363 for the filters).
+    local f = row.focus
+    if not f and row.selected then
+        local c = AltStableDB and AltStableDB[row.selected]
+        if type(c) == "table" then f = { guid = row.selected, name = c.name, class = c.class } end
+    end
+    lines[#lines + 1] = { "Materials · " .. (f and ColorName(f) or "All characters"), nil, 1, 0.82, 0,
+                          kind = "section", cols = { right = plan and "Have / Need" or "Need" } }
+    if fromWindow then
+        lines[#lines + 1] = { "Amounts as the profession window showed.", nil, 0.6, 0.6, 0.6 }
+    end
+    if not plan then
+        for i = 1, #list - 1, 2 do
+            lines[#lines + 1] = { ItemName(list[i]), "|cffffffff" .. list[i + 1] .. "|r", 1, 1, 1, 1, 1, 1,
+                                  kind = "mat", item = list[i] }
+        end
+        lines[#lines + 1] = { why == "failed" and "The counts across your alts could not be read."
+                              or "Turn on the Warband Bank tab to count them across your alts.", nil, 0.6, 0.6, 0.6 }
+        return
+    end
+    local crafts, stale, unread = math.huge, false, false
+    local short = {}   -- { item, missing, other, unknown } for each reagent short of one craft
+    for _, g in ipairs(plan.reagents) do
+        local have, unknown, other, otherUnread = 0, false, 0, false
+        -- Every holder's bank age counts: the statuses and the hover cite
+        -- the others' stock even with one alt selected (Codex on #727).
+        for _, h in ipairs(g.holders) do stale = stale or h.bankStale end
+        if f then
+            for _, h in ipairs(g.holders) do
+                if h.guid == f.guid then have = h.n
+                elseif not Barrier(h.guid, f.guid) then other = other + h.n end
+            end
+            unknown = g.unseenSet[f.guid] and true or false
+            -- An alt that could mail it, whose bags aren't recorded: what
+            -- the others hold is then only what is recorded (Codex on #727).
+            for guid in pairs(g.unseenSet) do
+                if guid ~= f.guid and not Barrier(guid, f.guid) then otherUnread = true end
+            end
+        else
+            have = g.total
+            unknown = (g.unseen or 0) > 0
+        end
+        crafts = math.min(crafts, math.floor(have / g.need))
+        if have < g.need then
+            short[#short + 1] = { item = g.item, missing = g.need - have, other = other, unknown = unknown,
+                                  otherUnread = otherUnread }
+        end
+        local color
+        if have >= g.need then color = "|cff40ff40"
+        elseif unknown then color = "|cff999999"; unread = true
+        elseif have > 0 then color = "|cffffb000"
+        else color = "|cffff4040" end
+        lines[#lines + 1] = { ItemName(g.item), color .. have .. " / " .. g.need .. "|r", 1, 1, 1, 1, 1, 1,
+                              kind = "mat", item = g.item, holders = g.holders }
+    end
+    if crafts == math.huge then crafts = 0 end
+    if crafts > 0 then
+        lines[#lines + 1] = { "Materials for " .. crafts .. (crafts == 1 and " craft" or " crafts"), nil, 0.25, 1, 0.25 }
+    else
+        -- Not one craft: what is missing, and how much the alt's other
+        -- characters who can mail it hold (GPT on #727, in place of
+        -- "Materials for 0 crafts"). Grey where its bags aren't recorded.
+        for _, s in ipairs(short) do
+            local r, g, b = 1, 0.25, 0.25
+            if s.unknown then r, g, b = 0.6, 0.6, 0.6 end
+            lines[#lines + 1] = { "Missing " .. s.missing .. " " .. ItemName(s.item)
+                                  .. (s.unknown and " (bags not recorded)" or ""), nil, r, g, b }
+            if s.other > 0 then
+                if s.other >= s.missing then
+                    lines[#lines + 1] = { s.other .. " on your other characters", nil, 1, 0.69, 0 }
+                elseif s.otherUnread then
+                    -- Short of it only as far as is recorded: grey, not "not enough".
+                    lines[#lines + 1] = { s.other .. " recorded on your other characters; some aren't recorded yet",
+                                          nil, 0.6, 0.6, 0.6 }
+                else
+                    lines[#lines + 1] = { s.other .. " on your other characters, not enough", nil, 1, 0.45, 0.25 }
+                end
+            end
+        end
+    end
+    -- Enough between them, and nobody who knows it can gather it all: the
+    -- rest is on another faction or ruleset (#386).
+    if plan.enough and #plan.crafters > 0 and not plan.ready then
+        lines[#lines + 1] = { "Enough between your alts, but no one who knows it can gather it all: "
+                              .. "some is on another faction or ruleset.", nil, 1, 0.69, 0 }
+    end
+    if stale then lines[#lines + 1] = { "Some bank counts are over a week old.", nil, 0.6, 0.6, 0.6 } end
+    if unread then
+        lines[#lines + 1] = { "Some of your alts' bags or bank aren't recorded yet.", nil, 0.6, 0.6, 0.6 }
+    end
+end
+
+-- What the pane shows for a row: { icon, title, sub, link, lines }. A line is
+-- { left, right, lr, lg, lb, rr, rg, rb } (no right = one line across), and a
+-- `kind` for the others: "section" (a heading; `key` when it folds), "char"
+-- (`owner`, `tip`), "mat" (`item`, `holders`). Pure, so tests read it.
 local function DetailLines(row)
     local id, r, f = row.id, row.recipe, row.focus
     local info = r and r.makes and ItemInfo(r.makes)
+    local prof = BY_LINE[row.line]
+    -- The recipe's name over the item it makes (GPT on #727: Dust to Motes
+    -- makes Mote of Magic, three of them).
     local d = { icon = info and info.icon or RecipeIcon(id), link = info and info.link,
-                title = QualityName(info, row.name or RecipeName(id) or ("Recipe " .. id)), lines = {} }
+                title = row.name or RecipeName(id) or ("Recipe " .. id), lines = {},
+                -- "Cooking 10 · Trainer" (#723): the skill and source the list shows.
+                sub = (prof and (prof.label .. " ") or "") .. (r and r.learn and tostring(r.learn) or "?")
+                      .. " · " .. SourceText(r) }
     local lines = d.lines
     local function add(left, right) lines[#lines + 1] = { left, right, 1, 0.82, 0, 1, 1, 1 } end
     local function note(text) lines[#lines + 1] = { text, nil, 0.6, 0.6, 0.6 } end
@@ -2286,6 +2454,17 @@ local function DetailLines(row)
     if desc then
         lines[#lines + 1] = { desc, nil, 1, 1, 1 }
         lines[#lines + 1] = { " " }
+    end
+
+    -- What it makes, and how many when more than one.
+    if r and r.makes then
+        local n = ""
+        if r.yieldrange and r.yieldrange[1] then
+            n = "  ×" .. r.yieldrange[1] .. "–" .. (r.yieldrange[2] or r.yieldrange[1])
+        elseif (r.yield or 1) > 1 then
+            n = "  ×" .. r.yield
+        end
+        add("Makes", QualityName(info, "item " .. r.makes) .. n)
     end
 
     -- The level to use what it makes, against the alt in focus.
@@ -2301,16 +2480,28 @@ local function DetailLines(row)
         add("Use", "|cff888888loading...|r")
     end
 
-    -- The skill: to learn it, the colour thresholds, and where the focused alt is.
-    add("Requires", r and r.learn and tostring(r.learn) or "unknown")
+    -- The colour thresholds, and where the focused alt is (the skill to learn
+    -- it is in the head, #723).
     if r and r.colors then
         local c = r.colors
         add("Difficulty", Hex(1, 0.5, 0.25) .. c[1] .. "|r  " .. Hex(1, 1, 0) .. c[2] .. "|r  "
             .. Hex(0.25, 0.75, 0.25) .. c[3] .. "|r  " .. Hex(0.5, 0.5, 0.5) .. c[4] .. "|r")
     end
+    -- The selected alt's skill against it, on one line: the alt is the one
+    -- selected on the left (GPT on #727: its name wrapped beside "120, grey").
     if f then
         local cr, cg, cb, word = DifficultyColor(r, f.rank)
-        add(ColorName(f), Hex(cr, cg, cb) .. f.rank .. (word and (", " .. word) or "") .. "|r")
+        local gains = word and LAY.GAINS[word]
+        -- At its rank's cap (75/75) no recipe gives a point until the next
+        -- rank is trained, whatever its colour (Codex on #727).
+        local max = tonumber(f.max) or 0
+        if word and word ~= "too low" and max > 0 and (f.rank or 0) >= max then
+            cr, cg, cb = 0.68, 0.68, 0.68
+            -- Not "until the next rank": 300 is the last (Codex on #727).
+            gains = "no skill-ups (cap " .. max .. ")"
+        end
+        add("Your skill", Hex(cr, cg, cb) .. ((f.rank or 0) > 0 and f.rank or "?")
+            .. (gains and (" · " .. gains) or "") .. "|r")
     end
 
     -- Where it is made, and with what (#642).
@@ -2318,37 +2509,52 @@ local function DetailLines(row)
     if station then add("Station", station) end
     if #tools > 0 then add("Tools", table.concat(tools, ", ")) end
 
-    -- Where it comes from, and the recipe items that teach it.
-    add("Source", SourceText(r))
+    -- The recipe items that teach it (the source is in the head).
     for _, item in ipairs(r and r.items or {}) do
         add("Recipe", QualityName(ItemInfo(item), "item " .. item))
     end
-
-    -- Who wants it, knows it, could learn it - the Verdict rule.
-    lines[#lines + 1] = { " " }
     if #(row.wantedBy or {}) > 0 then add("Wanted by", Names(row.wantedBy)) end
+
+    -- Materials, then the characters (#723).
+    local plan, why = ReagentPlan(id, row.knownBy or {})
+    MaterialLines(row, lines, plan, why)
+    local byGuid = {}
+    for _, c in ipairs(plan and plan.crafters or {}) do byGuid[c.owner.guid] = c end
+
     local groups = { known = {}, meets = {}, low = {}, unknown = {}, unscanned = {} }
     for _, o in ipairs(row.owners or {}) do table.insert(groups[Verdict(o, id)], o) end
-    if #groups.known > 0 then add("Known by", Names(groups.known)) end
-    if #groups.meets > 0 then
-        add("Meets skill", Names(groups.meets, function(o) return " (" .. o.rank .. ")" end))
+    for _, g in ipairs(LAY.GROUPS) do
+        local members = groups[g.key]
+        if #members > 0 then
+            local folded = false
+            if g.fold then
+                local open = AT.paneOpen[g.key]
+                if open == nil then folded = #members > LAY.FOLD else folded = not open end
+            end
+            -- Skill and Materials in columns of their own, headed (GPT on #727:
+            -- the skill moved with the status's length).
+            local withStatus = g.key == "known" and plan ~= nil
+            lines[#lines + 1] = { g.title .. " (" .. #members .. ")", nil, 1, 0.82, 0, kind = "section",
+                                  key = g.fold and g.key or nil, folded = folded,
+                                  cols = not folded and { rank = "Skill", status = withStatus and "Materials" or nil } or nil }
+            if not folded then
+                for _, o in ipairs(members) do
+                    local rank = (o.rank or 0) > 0 and tostring(o.rank) or "?"
+                    local status, tip
+                    local c = byGuid[o.guid]
+                    if g.key == "known" and c then status, tip = CrafterStatus(c) end
+                    lines[#lines + 1] = { ColorName(o), rank, 1, 1, 1, 0.74, 0.74, 0.74, kind = "char", owner = o,
+                                          tip = tip, status = status }
+                end
+            end
+            if g.key == "meets" then note("Specialisation, reputation and quest requirements are not checked.") end
+        end
     end
-    if #groups.low > 0 then
-        add("Skill too low", Names(groups.low, function(o) return " (" .. o.rank .. ")" end))
-    end
-    if #groups.unknown > 0 then add("Req. unknown", Names(groups.unknown)) end
-    if #groups.unscanned > 0 then add("Not scanned", Names(groups.unscanned)) end
     if #groups.known == 0 and row.nobody then
         note(row.nobody)
         local left = LeftOutNote(row.leftOut)
         if left then note(left) end
     end
-    if #groups.meets > 0 then note("Specialisation, reputation and quest requirements are not checked.") end
-
-    -- Reagents, with the counts across the alts (#268).
-    local reagents = ReagentLines(id, row.knownBy or {})
-    if #reagents > 0 then lines[#lines + 1] = { " " } end
-    for _, l in ipairs(reagents) do lines[#lines + 1] = l end
     return d
 end
 
@@ -2375,9 +2581,17 @@ local function BuildPane()
     pane.icon:SetSize(28, 28)
     pane.icon:SetPoint("LEFT", pane.head, "LEFT", 0, 0)
     pane.title = pane.head:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    pane.title:SetPoint("LEFT", pane.icon, "RIGHT", 6, 0)
+    pane.title:SetPoint("TOPLEFT", pane.icon, "TOPRIGHT", 6, 0)
     pane.title:SetPoint("RIGHT", pane.head, "RIGHT", 0, 0)
     pane.title:SetJustifyH("LEFT")
+    pane.title:SetWordWrap(false)
+    -- "Cooking 10 · Trainer" under the name (#723).
+    pane.sub = pane.head:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    pane.sub:SetPoint("BOTTOMLEFT", pane.icon, "BOTTOMRIGHT", 6, 0)
+    pane.sub:SetPoint("RIGHT", pane.head, "RIGHT", 0, 0)
+    pane.sub:SetJustifyH("LEFT")
+    pane.sub:SetWordWrap(false)
+    pane.sub:SetTextColor(unpack(LAY.DIM2))
     -- The made item's hover and clicks are every item's (ItemActions.lua,
     -- #584): Shift links it, Ctrl the dressing room, the right button the menu.
     pane.head:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -2424,6 +2638,73 @@ local function BuildPane()
     pane:Hide()
 end
 
+-- One body row of the pane (#723): a button, so a character says who can mail
+-- what, a material shows the item, and a folding heading folds.
+local function PaneLineOnEnter(self)
+    local l = self.line
+    if not l then return end
+    if l.kind == "mat" and l.item then
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        local ok = pcall(GameTooltip.SetItemByID, GameTooltip, l.item)
+        if not ok or (GameTooltip:NumLines() or 0) == 0 then GameTooltip:AddLine(ItemName(l.item), 1, 1, 1) end
+        for i, h in ipairs(l.holders or {}) do
+            if i > 8 then GameTooltip:AddLine("+" .. (#l.holders - 8) .. " more", 0.6, 0.6, 0.6); break end
+            GameTooltip:AddDoubleLine(ColorName(h), tostring(h.n), 1, 1, 1, 1, 1, 1)
+        end
+        GameTooltip:Show()
+    elseif l.kind == "char" and l.tip then
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:AddLine(l[1], 1, 1, 1)
+        for _, t in ipairs(l.tip) do GameTooltip:AddLine(t, 0.9, 0.9, 0.9, true) end
+        GameTooltip:Show()
+    elseif l.kind == "section" and l.key then
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:AddLine(l.folded and "Click to show them." or "Click to fold.", 1, 1, 1)
+        GameTooltip:Show()
+    end
+end
+
+-- A folding heading's click: open what was folded, fold what was open. For
+-- the session, whichever recipe is open.
+function AT.ToggleGroup(line)
+    if not (line and line.key) then return end
+    AT.paneOpen[line.key] = line.folded and true or false
+    AT.Refresh()
+end
+
+-- Whether a pane line has a tooltip (and so takes the mouse).
+function AT.PaneLineHovers(l)
+    return l.kind == "mat" or (l.kind == "char" and l.tip ~= nil) or (l.kind == "section" and l.key ~= nil)
+end
+
+local function PaneLine(i)
+    local p = pane.lines[i]
+    if p then return p end
+    p = CreateFrame("Button", nil, pane.body)
+    p.icon = p:CreateTexture(nil, "ARTWORK")
+    p.icon:SetSize(14, 14)
+    p.l = p:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    p.r = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    p.l:SetJustifyH("LEFT"); p.r:SetJustifyH("LEFT")
+    p.l:SetWordWrap(true); p.r:SetWordWrap(true)
+    p.s = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    p.s:SetJustifyH("LEFT")
+    p.c1 = p:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    p.c1:SetJustifyH("RIGHT")
+    p.c2 = p:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    -- A thin silver line above a heading (GPT on #727, Pearl's EDGE).
+    p.sep = p:CreateTexture(nil, "ARTWORK")
+    p.sep:SetHeight(1)
+    p.sep:SetColorTexture(unpack(LAY.EDGE))
+    p:SetScript("OnEnter", PaneLineOnEnter)
+    p:SetScript("OnLeave", PaneOnLeave)
+    p:SetScript("OnClick", function(self)
+        if self.line and self.line.kind == "section" then AT.ToggleGroup(self.line) end
+    end)
+    pane.lines[i] = p
+    return p
+end
+
 -- The same star a row draws, on a texture.
 local function DrawStar(tex, row)
     local star, can = StarState(row)
@@ -2443,55 +2724,161 @@ local function LayoutPane(row)
     local d = DetailLines(row)
     pane.icon:SetTexture(d.icon)
     pane.title:SetText(d.title)
+    pane.sub:SetText(d.sub or "")
     pane.link = d.link
+    pane.shown = d.lines
     DrawStar(pane.star.tex, row)
     AltStable.RefreshHover(pane.star, StarOnEnter, row)
-    -- Text and width first, to measure the wrapped heights; then the places,
-    -- once the scroll offset is clamped to what there is.
-    local inner, tops, y = PANE_W - 20, {}, 0
+    -- Text and widths first, to measure the wrapped heights; then the rows
+    -- from the scroll offset, whole rows only (#723): the offset counts rows,
+    -- and a row that would not fit is left for the next notch.
+    local inner, heights, gaps = PANE_W - 20, {}, {}
+    -- The columns of a character or material row, from the right: Materials
+    -- (the status) or Have / Need, then Skill (#727).
+    local CHAR_X, STATUS_W, RANK_W, GAP = 28, 74, 34, 8
+    local rankRight = -(STATUS_W + GAP)
     for i, l in ipairs(d.lines) do
-        local p = pane.lines[i]
-        if not p then
-            p = { l = pane.body:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"),
-                  r = pane.body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall") }
-            p.l:SetJustifyH("LEFT"); p.r:SetJustifyH("LEFT")
-            p.l:SetWordWrap(true); p.r:SetWordWrap(true)
-            pane.lines[i] = p
-        end
+        local p = PaneLine(i)
+        p.line = l
         p.l:SetText(l[1] or "")
         p.l:SetTextColor(l[3] or 1, l[4] or 0.82, l[5] or 0)
+        p.l:ClearAllPoints(); p.r:ClearAllPoints(); p.icon:ClearAllPoints()
+        local row = l.kind == "char" or l.kind == "mat"
+        p.icon:SetShown(row)
+        p.s:ClearAllPoints(); p.c1:ClearAllPoints(); p.c2:ClearAllPoints()
+        p.s:Hide(); p.c1:Hide(); p.c2:Hide(); p.sep:Hide()
+        if l.kind == "char" then
+            SetClassIcon(p.icon, l.owner and l.owner.class)
+        elseif l.kind == "mat" then
+            local info = ItemInfo(l.item)
+            p.icon:SetTexCoord(0, 1, 0, 1)
+            p.icon:SetTexture(info and info.icon or 134400)
+        end
         local h
-        if l[2] then
+        if row then
+            p.icon:SetPoint("LEFT", p, "LEFT", 10, 0)
+            p.l:SetPoint("LEFT", p, "LEFT", CHAR_X, 0)
+            p.r:SetJustifyH("RIGHT")
+            p.r:SetText(l[2] or "")
+            if l.kind == "char" then
+                -- Name | Skill | Materials: the skill in one place whatever follows.
+                p.l:SetWidth(inner - CHAR_X - STATUS_W - GAP - RANK_W - GAP)
+                p.r:SetPoint("RIGHT", p, "RIGHT", rankRight, 0)
+                p.r:SetWidth(RANK_W)
+                p.s:SetPoint("LEFT", p, "RIGHT", -STATUS_W, 0)
+                p.s:SetWidth(STATUS_W)
+                p.s:SetText(l.status or "")
+                p.s:SetShown(l.status ~= nil)
+            else
+                p.l:SetWidth(inner - CHAR_X - STATUS_W - GAP)
+                p.r:SetPoint("RIGHT", p, "RIGHT", 0, 0)
+                p.r:SetWidth(STATUS_W)
+            end
+            p.r:Show()
+            h = math.max(16, tonumber(p.l:GetStringHeight()) or 12)
+        elseif l[2] then
+            p.l:SetPoint("TOPLEFT", p, "TOPLEFT", 0, 0)
             p.l:SetWidth(PANE_LABEL_W)
+            p.r:SetPoint("TOPLEFT", p, "TOPLEFT", PANE_LABEL_W + 6, 0)
             p.r:SetWidth(inner - PANE_LABEL_W - 6)
+            p.r:SetJustifyH("LEFT")
             p.r:SetText(l[2])
-            p.r:SetTextColor(l[6] or 1, l[7] or 1, l[8] or 1)
             p.r:Show()
             h = math.max(tonumber(p.l:GetStringHeight()) or 12, tonumber(p.r:GetStringHeight()) or 12)
         else
+            p.l:SetPoint("TOPLEFT", p, "TOPLEFT", 0, 0)
             p.l:SetWidth(inner)
             p.r:Hide()
             h = tonumber(p.l:GetStringHeight()) or 12
         end
-        p.l:Show()
-        tops[i] = y
-        y = y + h + 3
+        p.r:SetTextColor(l[6] or 1, l[7] or 1, l[8] or 1)
+        -- A heading's column titles over the rows' columns.
+        if l.kind == "section" and l.cols then
+            if l.cols.rank then
+                p.c1:SetPoint("TOPRIGHT", p, "TOPRIGHT", rankRight, 0)
+                p.c1:SetWidth(RANK_W + 10)
+                p.c1:SetText(l.cols.rank)
+                p.c1:Show()
+            end
+            local c2 = l.cols.status or l.cols.right
+            if c2 then
+                p.c2:SetPoint("TOPLEFT", p, "TOPRIGHT", -STATUS_W, 0)
+                p.c2:SetWidth(STATUS_W)
+                p.c2:SetJustifyH(l.cols.right and "RIGHT" or "LEFT")
+                p.c2:SetText(c2)
+                p.c2:Show()
+            end
+            -- The heading's own text stops short of them.
+            p.l:SetWidth(inner - STATUS_W - GAP - (l.cols.rank and (RANK_W + GAP) or 0))
+        end
+        -- A heading after something gets room above it, unless it is the
+        -- first row drawn.
+        heights[i] = h + 3
+        gaps[i] = (l.kind == "section" and i > 1) and 8 or 0
+        p:SetSize(inner, h)
+        p:EnableMouse(AT.PaneLineHovers(l))
     end
-    for i = #d.lines + 1, #pane.lines do pane.lines[i].l:Hide(); pane.lines[i].r:Hide() end
+    for i = #d.lines + 1, #pane.lines do pane.lines[i]:Hide() end
 
     local view = tonumber(pane.body:GetHeight()) or 0
-    local maxOff = math.max(0, y - view)
+    -- The rows drawn from `start`: one after another until the first that
+    -- doesn't fit, and none after it (Codex on #727: a short row after a
+    -- heading that didn't fit was drawn under the group before). Returns the
+    -- last one drawn.
+    local function Last(start)
+        local y, last = 0, start - 1
+        for i = start, #d.lines do
+            local top = (i > start) and gaps[i] or 0
+            if y + top + heights[i] - 3 > view then break end
+            y = y + top + heights[i]
+            last = i
+        end
+        return last
+    end
+    -- The last offset: the first row from which every row to the end is drawn.
+    local maxOff = 0
+    for start = #d.lines, 1, -1 do
+        if Last(start) < #d.lines then break end
+        maxOff = start - 1
+    end
+    if #d.lines > 0 and Last(1) == #d.lines then maxOff = 0 end
     AT.paneMax = maxOff
-    AT.paneOffset = math.max(0, math.min(AT.paneOffset or 0, maxOff))
+    AT.paneOffset = math.max(0, math.min(math.floor(AT.paneOffset or 0), maxOff))
     local off = AT.paneOffset
-    for i = 1, #d.lines do
+    local last = Last(off + 1)
+    local y = 0
+    for i, l in ipairs(d.lines) do
         local p = pane.lines[i]
-        p.l:ClearAllPoints(); p.r:ClearAllPoints()
-        p.l:SetPoint("TOPLEFT", pane.body, "TOPLEFT", 8, -(tops[i] - off))
-        p.r:SetPoint("TOPLEFT", pane.body, "TOPLEFT", 8 + PANE_LABEL_W + 6, -(tops[i] - off))
+        if i <= off or i > last then
+            p:Hide()
+        else
+            local top = (i > off + 1) and gaps[i] or 0
+            p:ClearAllPoints()
+            p:SetPoint("TOPLEFT", pane.body, "TOPLEFT", 8, -(y + top))
+            p:Show()
+            if top > 0 then
+                p.sep:ClearAllPoints()
+                p.sep:SetPoint("BOTTOMLEFT", p, "TOPLEFT", 0, 4)
+                p.sep:SetPoint("BOTTOMRIGHT", p, "TOPRIGHT", 0, 4)
+                p.sep:Show()
+            end
+            y = y + top + heights[i]
+        end
+    end
+    local shown = math.max(0, last - off)
+    AT.paneShown = shown
+    -- A row bound to another line under a resting mouse redraws its tooltip,
+    -- and a hidden one's goes (Codex on #727: "Click to show them" stayed
+    -- after the group opened).
+    for i, p in ipairs(pane.lines) do
+        -- Nothing to say now ("needs mail" became "has all"): its tooltip goes
+        -- too (Codex on #727).
+        local l = d.lines[i]
+        if p:IsShown() and l and AT.PaneLineHovers(l) then AltStable.RefreshHover(p, PaneLineOnEnter, l)
+        else AltStable.RefreshHover(p) end
     end
     if maxOff > 0 and view > 0 then
-        local th = math.max(12, view * view / y)
+        local th = math.max(12, view * shown / #d.lines)
         pane.thumb:ClearAllPoints()
         pane.thumb:SetHeight(th)
         pane.thumb:SetPoint("TOPRIGHT", pane.body, "TOPRIGHT", -3, -((view - th) * off / maxOff))
@@ -2502,10 +2889,10 @@ local function LayoutPane(row)
     pane:Show()
 end
 
--- The wheel over the open pane scrolls its body, three lines a notch.
+-- The wheel over the open pane scrolls its body, two whole rows a notch.
 function AT.ScrollPane(delta)
     if not (pane and pane:IsShown() and pane.row) then return end
-    AT.paneOffset = (AT.paneOffset or 0) - delta * 3 * 14
+    AT.paneOffset = (AT.paneOffset or 0) - delta * 2
     LayoutPane(pane.row)
 end
 
@@ -2709,18 +3096,6 @@ local function CharOnEnter(self)
         GameTooltip:AddLine("Stars: on its own account", 0.7, 0.7, 0.7, true)
     end
     GameTooltip:Show()
-end
-
-local function SetClassIcon(tex, class)
-    local coords = rawget(_G, "CLASS_ICON_TCOORDS")
-    local t = type(coords) == "table" and coords[class]
-    if t then
-        tex:SetTexture("Interface\\TargetingFrame\\UI-Classes-Circles")
-        tex:SetTexCoord(t[1], t[2], t[3], t[4])
-    else
-        tex:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
-        tex:SetTexCoord(0, 1, 0, 1)
-    end
 end
 
 local function CharRow(slot)

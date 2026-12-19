@@ -1185,6 +1185,112 @@ eq("    Silverleaf", alder and alder.short[1] and alder.short[1].item, 765)
 eq("    and Birch, who has 5, is who to ask", alder and alder.short[1].from and alder.short[1].from.name, "Birch")
 eq("  Birch lacks two (Earthroot and the vial)", birch and #birch.short, 2)
 eq("Craftable: known, and the stable holds every reagent", ids(T.BuildRows({ line = 171, filter = "craftable" })), "2329")
+
+-- The details pane's Materials and Known by (#723, PR 3).
+do
+    local plain = function(x) return (tostring(x):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+    local function pane(focus)
+        for _, r in ipairs(T.BuildRows({ line = 171, focus = focus })) do
+            if r.id == 2329 then return T.DetailLines(r) end
+        end
+    end
+    local function kind(d, k)
+        local out = {}
+        for _, l in ipairs(d.lines) do
+            if l.kind == k then out[#out + 1] = plain(l[1]) .. "=" .. plain(l[2] or "") .. (l.status and (" " .. plain(l.status)) or "") end
+        end
+        return table.concat(out, "; ")
+    end
+    local function has(d, text)
+        for _, l in ipairs(d.lines) do if plain(l[1]):find(text, 1, true) then return l end end
+    end
+    local function colorOf(d, name)
+        for _, l in ipairs(d.lines) do
+            if l.kind == "mat" and plain(l[1]) == name then return l[2]:match("^|c(%x%x%x%x%x%x%x%x)") end
+        end
+    end
+    local d = pane(nil)
+    eq("All characters: the combined stock, have / need",
+       kind(d, "mat"), "item 2449=3 / 1; item 765=5 / 1; item 3371=1 / 1")
+    check("  headed All characters, Have / Need over the counts", has(d, "Materials · All characters")
+          and has(d, "Materials · All characters").cols.right == "Have / Need")
+    local sum = has(d, "Materials for 1 craft")
+    check("  and what it makes, in green", sum and sum[3] < 0.5 and sum[4] == 1)
+    eq("  enough is green", colorOf(d, "item 3371"), "ff40ff40")
+    check("  no warning: one who knows it can gather it all", not has(d, "Enough between your alts"))
+    eq("Known by: each with its rank and standing",
+       kind(d, "char"), "Alder=120 needs mail; Birch=60 needs mail; Umber=30")
+    local alder
+    for _, l in ipairs(d.lines) do if l.kind == "char" and plain(l[1]) == "Alder" then alder = l end end
+    check("  the tooltip says who can mail what", alder and alder.tip and plain(alder.tip[1]):find("Birch has 5", 1, true),
+          alder and alder.tip and alder.tip[1])
+    d = pane(A)
+    eq("Alder selected: Alder's own bags and bank", kind(d, "mat"), "item 2449=3 / 1; item 765=0 / 1; item 3371=1 / 1")
+    check("  headed with Alder", has(d, "Materials · Alder"))
+    -- Two needed, one with Birch, Birch's bags unread: not "not enough", only
+    -- what is recorded (Codex on #727).
+    do
+        AltStableRecipeData.recipes[2329].reagents = { 2449, 1, 765, 7, 3371, 1 }
+        RecipesChanged()
+        check("  others short, all read: not enough", has(pane(A), "5 on your other characters, not enough"))
+        unseenStub = { B }
+        check("  others short, one unread: only what is recorded",
+              has(pane(A), "5 recorded on your other characters; some aren't recorded yet")
+              and not has(pane(A), "not enough"))
+        unseenStub = { A }
+        check("  only her own bags unread: the others' count still stands",
+              has(pane(A), "5 on your other characters, not enough"))
+        unseenStub = nil
+        AltStableRecipeData.recipes[2329].reagents = { 2449, 1, 765, 1, 3371, 1 }
+        RecipesChanged()
+    end
+    -- No counts (Warband off): still Alder's heading, over "Need" (Codex on #727).
+    AltStable.ItemHolders = nil
+    local noCount = has(pane(A), "Materials · Alder")
+    check("  with no counts, still headed with Alder, over Need", noCount and noCount.cols.right == "Need")
+    AltStable.ItemHolders = holdersStub
+    -- Birch's old bank is what Alder's "needs mail" leans on: still said
+    -- (Codex on #727).
+    held[B][765].bankStale = true
+    check("  another alt's stale bank, which a status cites, is still said", has(pane(A), "over a week old"))
+    held[B][765].bankStale = nil
+    check("  not one craft: what is missing, not \"0 crafts\"", has(d, "Missing 1 item 765") and not has(d, "0 crafts"))
+    local other = has(d, "5 on your other characters")
+    check("  and what the others hold, amber when it covers it", other and other[3] == 1 and other[4] > 0.6,
+          other and table.concat({ other[3], other[4], other[5] }, ","))
+    eq("  none is red", colorOf(d, "item 765"), "ffff4040")
+    -- Birch's 2 in the bags and 3 in the bank: one short of 6 is "some".
+    held[A][765] = { bags = 1 }
+    d = pane(A)
+    eq("  one of one is enough", colorOf(d, "item 765"), "ff40ff40")
+    check("  now one craft", has(d, "Materials for 1 craft"))
+    held[A][765] = nil
+    held[A][2449] = { bags = 1 }
+    AltStableRecipeData.recipes[2329].reagents = { 2449, 2, 765, 1, 3371, 1 }
+    RecipesChanged()
+    d = pane(A)
+    eq("  some, not enough: amber", colorOf(d, "item 2449"), "ffffb000")
+    AltStableRecipeData.recipes[2329].reagents = { 2449, 1, 765, 1, 3371, 1 }
+    RecipesChanged()
+    held[A][2449] = { bags = 3 }
+    -- Alder unread: Alder's shortfall may not be one (GPT on #724).
+    unseenStub = { A }
+    d = pane(A)
+    eq("an unread alt's shortfall is grey, not red", colorOf(d, "item 765"), "ff999999")
+    local unrec = has(d, "Missing 1 item 765 (bags not recorded)")
+    check("  said to be unrecorded, in grey", unrec and unrec[3] == 0.6 and unrec[4] == 0.6)
+    check("  and why", has(d, "aren't recorded yet"))
+    unseenStub = nil
+    -- Enough between them, and nobody who knows it can gather it all.
+    local heldBarriers = AltStable.Barriers
+    AltStable.Barriers = function(from, to) return from ~= to, false end
+    d = pane(nil)
+    check("enough between the alts, nobody can gather it: a warning", has(d, "Enough between your alts"))
+    eq("  each crafter short", kind(d, "char"), "Alder=120 short; Birch=60 short; Umber=30")
+    check("  and with Alder selected, what is across a barrier is not \"on your other characters\"",
+          has(pane(A), "Missing 1 item 765") and not has(pane(A), "on your other characters"))
+    AltStable.Barriers = heldBarriers
+end
 -- 2331 is known by Alder, but the stable has 1 Mageroyal of the 2 it needs.
 check("  short of one reagent: not craftable", not T.ReagentPlan(2331, {}).enough)
 eq("Craftable, focused on Birch: she knows 2329", ids(T.BuildRows({ line = 171, filter = "craftable", focus = B })), "2329")
@@ -1215,6 +1321,23 @@ do
     eq("    with nobody selected, any full owner's", search("missing"), "3101,2331")
     eq("  Craftable: what she knows and has the reagents for", search("craftable", B), "2329")
     eq("    with nobody selected, anyone's", search("craftable"), "3100,2329")
+    -- The pane keeps to her stock there too (Codex on #727): Birch lacks
+    -- Blacksmithing, and holds no Copper Bar however many Alder has.
+    do
+        local bracers
+        for _, r in ipairs(T.BuildRows({ line = 171, search = "copper", focus = B })) do
+            if r.id == 3100 then bracers = r end
+        end
+        local d = bracers and T.DetailLines(bracers)
+        local mat, head
+        for _, l in ipairs(d and d.lines or {}) do
+            if l.kind == "mat" and l.item == 2449 then mat = l[2] end
+            if l.kind == "section" and tostring(l[1]):find("Materials", 1, true) then head = l[1] end
+        end
+        check("a search into a profession she lacks: still Birch's stock",
+              head and head:find("Birch", 1, true) and mat and mat:find("0 / 1", 1, true),
+              tostring(head) .. " " .. tostring(mat))
+    end
     -- A recipe on two lines (Leatherworking and Tailoring): Birch knows it as a
     -- Tailor, so it shows once, on her Tailoring row.
     WoW.spellNames[7000] = "Copper Belt"
@@ -1603,7 +1726,7 @@ check("below the requirement: red", cr > 0.8 and cg < 0.3, cr .. "," .. cg)
 cr, cg = T.DifficultyColor(r, 60)
 check("under yellow: orange", cr == 1 and cg == 0.5)
 cr, cg, cb = T.DifficultyColor(r, 130)
-check("at grey: grey", cr == 0.5 and cg == 0.5 and cb == 0.5)
+check("at grey: a lighter grey than the game's, still readable (GPT on #727)", cr == 0.68 and cg == 0.68 and cb == 0.68)
 
 readModelState()
 AltStableDB[A]["cd_Alchemy@Transmute"] = 1000000
@@ -1658,7 +1781,7 @@ eq("  and whom it cannot speak for", tip["Not scanned"], "Umber")
 check("  never naming a hidden character", not (tip["Known by"] or ""):find("Hazel", 1, true))
 
 tip = tipFor(9001)
-eq("with the requirement unknown, no skill verdict is given", tip["Requirement unknown"], "Alder, Birch, Cedar")
+eq("with the requirement unknown, no skill verdict is given", tip["Skill or requirement unknown"], "Alder, Birch, Cedar")
 check("  neither 'meets' nor 'too low'", tip["Meets skill"] == nil and tip["Skill too low"] == nil)
 
 tip = tipFor(5555)
@@ -2405,7 +2528,18 @@ do
         end
     end
     local function field(d, label)
-        for _, l in ipairs(d.lines) do if plain(l[1]) == label then return l[2] and plain(l[2]) or "" end end
+        for _, l in ipairs(d.lines) do
+            if not l.kind and plain(l[1]) == label then return l[2] and plain(l[2]) or "" end
+        end
+    end
+    -- A group's heading, then its names and ranks (#723).
+    local function group(d, title)
+        local out, on = {}, false
+        for _, l in ipairs(d.lines) do
+            if l.kind == "section" then on = plain(l[1]):find(title, 1, true) == 1
+            elseif on and l.kind == "char" then out[#out + 1] = plain(l[1]) .. " " .. plain(l[2]) end
+        end
+        return #out > 0 and table.concat(out, ", ") or nil
     end
     local function has(d, text)
         for _, l in ipairs(d.lines) do
@@ -2415,25 +2549,129 @@ do
     end
 
     local d = detail(B)
-    eq("the pane names what it makes, in its quality's colour", d.title, "|cff1eff00Elixir of Lesser Agility|r")
+    eq("the pane is headed by the recipe's name (GPT on #727)", d.title, "Elixir of Lesser Agility")
+    local makes
+    for _, l in ipairs(d.lines) do if l[1] == "Makes" then makes = l[2] end end
+    eq("  what it makes, in its quality's colour", makes, "|cff1eff00Elixir of Lesser Agility|r")
+    -- How many a craft makes (GPT on #727).
+    do
+        local rec = AltStableRecipeData.recipes[2331]
+        rec.yield = 3
+        RecipesChanged()
+        local m3
+        for _, l in ipairs(detail(B).lines) do if l[1] == "Makes" then m3 = plain(l[2]) end end
+        eq("  three a craft: x3", m3, "Elixir of Lesser Agility  ×3")
+        rec.yield, rec.yieldrange = nil, { 1, 3 }
+        RecipesChanged()
+        for _, l in ipairs(detail(B).lines) do if l[1] == "Makes" then m3 = plain(l[2]) end end
+        eq("  one to three: the range", m3, "Elixir of Lesser Agility  ×1–3")
+        rec.yieldrange = nil
+        RecipesChanged()
+    end
     check("  with its link, to shift-click into chat", d.link and d.link:find("item:2455", 1, true))
     eq("  and its icon", d.icon, 134830)
     eq("the level to use it, against the alt in focus: Birch is below it", field(d, "Use"), "level 15  (Birch is 10)")
-    check("  in red", (d.lines[1][2] or ""):find("|cffff4040", 1, true))
+    local useLine
+    for _, l in ipairs(d.lines) do if l[1] == "Use" then useLine = l end end
+    check("  in red", useLine and (useLine[2] or ""):find("|cffff4040", 1, true))
     eq("  Alder is not: just the level", field(detail(A), "Use"), "level 15")
     eq("  with nobody in focus: just the level", field(detail(nil), "Use"), "level 15")
-    eq("the skill to learn it", field(d, "Requires"), "50")
+    eq("the head: profession, the skill to learn it, its source", d.sub, "Alchemy 50 · Drop")
     eq("the colour thresholds", field(d, "Difficulty"), "50  80  100  120")
-    eq("where the focused alt stands", field(d, "Birch"), "60, orange")
-    eq("  Alder", field(detail(A), "Alder"), "120, grey")
-    eq("  nothing without a focus", field(detail(nil), "Alder"), nil)
-    eq("where it comes from", field(d, "Source"), "Drop")
+    eq("where the selected alt stands, on one line", field(d, "Your skill"), "60 · always a skill-up")
+    eq("  Alder", field(detail(A), "Your skill"), "120 · no skill-ups")
+    -- At its rank's cap no colour gives a point (Codex on #727).
+    do
+        local ob
+        for _, o in ipairs(T.Owners(171)) do if o.guid == B then ob = o end end
+        local row
+        for _, r in ipairs(T.BuildRows({ line = 171, focus = B })) do if r.id == 2331 then row = r end end
+        local wasRank, wasMax = row.focus.rank, row.focus.max
+        row.focus.rank, row.focus.max = 75, 75
+        eq("at 75/75: no skill-ups at the cap", field(T.DetailLines(row), "Your skill"), "75 · no skill-ups (cap 75)")
+        row.focus.rank, row.focus.max = 40, 40
+        eq("  capped under the recipe's skill: still too low to learn", field(T.DetailLines(row), "Your skill"),
+           "40 · too low to learn")
+        row.focus.rank, row.focus.max = wasRank, wasMax
+    end
+    eq("  nothing without a focus", field(detail(nil), "Your skill"), nil)
     eq("the recipe item that teaches it", field(d, "Recipe"), "Recipe: Elixir of Lesser Agility")
-    eq("who knows it, in full", field(d, "Known by"), "Alder")
-    eq("who meets the skill", field(d, "Meets skill"), "Birch (60)")
-    eq("whom it cannot speak for", field(d, "Not scanned"), "Umber")
+    eq("who knows it, with the rank", group(d, "Known by (1)"), "Alder 120")
+    eq("who can learn it", group(d, "Can learn (1)"), "Birch 60")
+    eq("whom it cannot speak for", group(d, "Not scanned (1)"), "Umber 30")
     check("  and that only the skill is checked", has(d, "Specialisation, reputation and quest"))
-    check("its reagents", has(d, "Reagents"))
+    check("its materials", has(d, "Materials"))
+    check("  before the characters", (function()
+        local m, k
+        for i, l in ipairs(d.lines) do
+            if plain(l[1]):find("Materials", 1, true) == 1 then m = i end
+            if plain(l[1]):find("Known by", 1, true) then k = i end
+        end
+        return m and k and m < k
+    end)())
+
+    -- A rank of 0: unknown, not too low (#723).
+    do
+        local ob
+        for _, o in ipairs(T.Owners(171)) do if o.guid == B then ob = o end end
+        local was = ob.rank
+        ob.rank = 0
+        eq("a rank of 0 is unknown, not too low", T.Verdict(ob, 2331), "unknown")
+        local cr, cg, cb, word = T.DifficultyColor({ learn = 50, colors = { 50, 80, 100, 120 } }, 0)
+        check("  no difficulty colour for it", cr == 1 and cg == 1 and cb == 1 and word == nil)
+        ob.rank = was
+    end
+
+    -- Folding: the last three groups fold past six names, and a click turns it.
+    do
+        local row
+        for _, r in ipairs(T.BuildRows({ line = 171 })) do if r.id == 2331 then row = r end end
+        local many = {}
+        for i = 1, 7 do
+            many[i] = { guid = "Player-Fold" .. i, name = "Fold" .. i, class = "MAGE", state = "unscanned",
+                        known = {}, rank = 10 }
+        end
+        local fake = {}
+        for k, v in pairs(row) do fake[k] = v end
+        fake.owners = many
+        fake.knownBy = {}
+        local d7 = T.DetailLines(fake)
+        local head
+        for _, l in ipairs(d7.lines) do if l.kind == "section" and plain(l[1]) == "Not scanned (7)" then head = l end end
+        check("seven not scanned: folded, the heading says how many", head and head.folded and head.key == "unscanned")
+        eq("  no names under it", group(d7, "Not scanned"), nil)
+        AT.paneOpen.unscanned = true
+        eq("  opened, all of them", select(2, (group(T.DetailLines(fake), "Not scanned") or ""):gsub(",", ",")), 6)
+        AT.paneOpen.unscanned = nil
+        many[7] = nil
+        check("six: open", not (function()
+            for _, l in ipairs(T.DetailLines(fake).lines) do if l.kind == "section" and l.folded then return true end end
+        end)())
+        -- Seven who know it: Known by stays open.
+        local knowers = {}
+        for i = 1, 7 do
+            knowers[i] = { guid = "Player-Know" .. i, name = "Know" .. i, class = "MAGE", state = "full",
+                           known = { [2331] = true }, rank = 100 }
+        end
+        fake.owners, fake.knownBy = knowers, knowers
+        local kh
+        for _, l in ipairs(T.DetailLines(fake).lines) do
+            if l.kind == "section" and plain(l[1]) == "Known by (7)" then kh = l end
+        end
+        check("Known by never folds, even with seven", kh and not kh.folded and kh.key == nil)
+        eq("  all seven under it", select(2, (group(T.DetailLines(fake), "Known by") or ""):gsub(",", ",")), 6)
+        -- The click on a folding heading (#723).
+        local heldRefresh = AT.Refresh
+        AT.Refresh = function() end
+        AT.ToggleGroup({ kind = "section", key = "low", folded = true })
+        eq("a click on a folded heading opens it", AT.paneOpen.low, true)
+        AT.ToggleGroup({ kind = "section", key = "low", folded = false })
+        eq("  and on an open one folds it", AT.paneOpen.low, false)
+        AT.ToggleGroup({ kind = "section", folded = true })
+        eq("  a heading that does not fold: nothing", AT.paneOpen[""], nil)
+        AT.Refresh = heldRefresh
+        AT.paneOpen.low = nil
+    end
     eq("nobody wants it: no line", field(d, "Wanted by"), nil)
     AltStableProfessionsDB[B].wish = { [2331] = true }
     eq("who wants it (#271)", field(detail(B), "Wanted by"), "Birch")
@@ -2505,8 +2743,60 @@ do
     local _, rel = w:GetPoint(2)
     eq("  and ends where the pane starts", rel, pane)
     local lineTexts = {}
-    for _, p in ipairs(pane.lines) do if p.l:IsShown() then lineTexts[#lineTexts + 1] = plain(p.l:GetText()) end end
-    check("  its lines are drawn", table.concat(lineTexts, ","):find("Requires", 1, true) ~= nil, table.concat(lineTexts, ","))
+    pane.body.GetHeight = function() return 1000 end   -- tall enough for every row
+    rawset(_G, "CLASS_ICON_TCOORDS", setmetatable({}, { __index = function() return { 0, 0.25, 0, 0.25 } end }))
+    AT.Refresh()
+    for _, p in ipairs(pane.lines) do if p:IsShown() then lineTexts[#lineTexts + 1] = plain(p.l:GetText()) end end
+    check("  its lines are drawn", table.concat(lineTexts, ","):find("Difficulty", 1, true) ~= nil, table.concat(lineTexts, ","))
+    eq("  the head's second line", plain(pane.sub:GetText()), "Alchemy 50 · Drop")
+    local charLine
+    for _, p in ipairs(pane.lines) do if p:IsShown() and p.line and p.line.kind == "char" then charLine = p end end
+    check("  a character's row has its class icon", charLine and charLine.icon:IsShown()
+          and tostring(charLine.icon:GetTexture()):find("UI-Classes-Circles", 1, true),
+          charLine and tostring(charLine.icon:GetTexture()))
+    -- A crafter row with a tooltip takes the mouse (Codex on #727: the tip
+    -- table itself was handed to EnableMouse).
+    do
+        local heldIH, heldHeld = AltStable.ItemHolders, held
+        AltStable.ItemHolders = holdersStub
+        for k in pairs(held) do held[k] = nil end
+        AT.Refresh()
+        local crafter
+        for _, p in ipairs(pane.lines) do
+            if p:IsShown() and p.line and p.line.kind == "char" and p.line.tip then crafter = p end
+        end
+        check("a crafter row with a tooltip takes the mouse", crafter and crafter:IsMouseEnabled())
+        -- A material's tooltip redraws when its counts change under the mouse.
+        local mat
+        for _, p in ipairs(pane.lines) do if p:IsShown() and p.line and p.line.kind == "mat" then mat = p end end
+        WoW.tooltipLines = {}
+        mat:GetScript("OnEnter")(mat)
+        local before = plain(table.concat(WoW.tooltipLines, " / "))
+        held[A] = { [mat.line.item] = { bags = 7 } }
+        WoW.tooltipLines = {}
+        AT.Refresh()
+        local after = plain(table.concat(WoW.tooltipLines, " / "))
+        check("  a material's tooltip redraws with the new counts", not before:find("Alder", 1, true)
+              and after:find("Alder", 1, true), before .. " -> " .. after)
+        -- A crafter whose "needs" tooltip has nothing left to say: it goes.
+        local crow
+        for _, p in ipairs(pane.lines) do
+            if p:IsShown() and p.line and p.line.kind == "char" and p.line.tip then crow = p end
+        end
+        crow:GetScript("OnEnter")(crow)
+        check("  (a crafter's tooltip is up)", GameTooltip:IsOwned(crow) and GameTooltip:IsShown())
+        local guid = crow.line.owner.guid
+        held[guid] = { [785] = { bags = 9 }, [3371] = { bags = 9 }, [2449] = { bags = 9 }, [765] = { bags = 9 } }
+        AT.Refresh()
+        check("  it has all now: its tooltip goes", not (GameTooltip:IsOwned(crow) and GameTooltip:IsShown()))
+        GameTooltip:Hide()
+        held[A] = nil
+        held[guid] = nil
+        AltStable.ItemHolders = heldIH
+    end
+    pane.body.GetHeight = nil
+    rawset(_G, "CLASS_ICON_TCOORDS", nil)
+    AT.Refresh()
 
     -- The station, tools and description (#642).
     do
@@ -2528,7 +2818,7 @@ do
         rec.station = 1
         RecipesChanged()
         eq("no description: no line before the level", field(detail(B), "Use"), "level 15  (Birch is 10)")
-        check("  the level still first", plain(detail(B).lines[1][1]) == "Use")
+        check("  what it makes still first", plain(detail(B).lines[1][1]) == "Makes")
         WoW.spellDescriptions = { [2331] = "Makes an elixir that raises Agility." }
         d = detail(B)
         eq("the spell's description comes first", plain(d.lines[1][1]), "Makes an elixir that raises Agility.")
@@ -2540,7 +2830,7 @@ do
         WoW.spellDescriptions, WoW.uncachedSpells, WoW.spellRequests = nil, { [2331] = true }, {}
         AT.Refresh()
         check("  (the pane is open on it)", pane:IsShown() and AT.selected and AT.selected.id == 2331)
-        eq("not loaded: no description yet", plain(pane.lines[1].l:GetText()), "Use")
+        eq("not loaded: no description yet", plain(pane.lines[1].l:GetText()), "Makes")
         AT.Refresh()
         local loads = 0
         for _, id in ipairs(WoW.spellRequests) do if id == 2331 then loads = loads + 1 end end
@@ -2548,7 +2838,7 @@ do
         WoW.flushTimers()   -- nothing queued from before: only the event may redraw now
         WoW.spellDescriptions, WoW.uncachedSpells = { [2331] = "Makes an elixir that raises Agility." }, nil
         WoW.flushTimers()
-        eq("  (no redraw yet: still without it)", plain(pane.lines[1].l:GetText()), "Use")
+        eq("  (no redraw yet: still without it)", plain(pane.lines[1].l:GetText()), "Makes")
         eq("its text for another recipe: no redraw", AT.OnSpellText(2330), false)
         eq("its text in: the open pane redraws", AT.OnSpellText(2331), true)
         WoW.flushTimers()
@@ -2590,7 +2880,7 @@ do
         d = detail(B)
         eq("turned off: no station in the pane", field(d, "Station"), nil)
         eq("  no tools", field(d, "Tools"), nil)
-        eq("  no description: the level is first again", plain(d.lines[1][1]), "Use")
+        eq("  no description: what it makes is first again", plain(d.lines[1][1]), "Makes")
         text = hoverRow()
         check("  none on the row's tooltip", not text:find("Station|", 1, true) and not text:find("Tools|", 1, true), text)
         AltStable.SetConfigValue("professionsRecipeNeeds", nil)
@@ -2610,47 +2900,72 @@ do
     -- here is cut to 150.
     do
         eq("  (the floor's body)", AT.MIN_PANEL_H - 68 - 10 - 46 - 4, 272)
+        -- At any height, the rows drawn are one run with nothing skipped
+        -- (Codex on #727: a heading that didn't fit, a row after it that did).
+        do
+            local gapAt
+            for v = 20, 260 do
+                pane.body.GetHeight = function() return v end
+                AT.paneOffset = 0
+                AT.Refresh()
+                local seenHidden, first = false, nil
+                for i = 1, #pane.shown do
+                    local s = pane.lines[i]:IsShown()
+                    if s and seenHidden and first then gapAt = gapAt or v end
+                    if s then first = first or i elseif first then seenHidden = true end
+                end
+            end
+            eq("the rows drawn are one run at every height", gapAt, nil)
+        end
         local VIEW = 150
         local body = pane.body
         body.GetHeight = function() return VIEW end
-        local lineH = 13   -- the stubs' 10 px strings, and the 3 px gap
         AT.paneOffset = 0
         AT.Refresh()
-        local function topOf(i) local _, _, _, _, y = pane.lines[i].l:GetPoint(1); return -y end
-        local last = 0
-        for i, p in ipairs(pane.lines) do if p.l:IsShown() then last = i end end
+        local function topOf(p) local _, _, _, _, y = p:GetPoint(1); return -y end
+        -- Whole rows only (#723): every row drawn ends inside the body.
+        local function whole()
+            for _, p in ipairs(pane.lines) do
+                if p:IsShown() and topOf(p) + p:GetHeight() > VIEW then return false end
+            end
+            return true
+        end
+        local function firstShown() for i, p in ipairs(pane.lines) do if p:IsShown() then return i end end end
+        local n = #pane.shown
         check("a long recipe at the floor runs past the pane", AT.paneMax and AT.paneMax > 0, tostring(AT.paneMax))
-        check("  its last line starts out of view", topOf(last) > VIEW - lineH, tostring(topOf(last)))
+        check("  its last row is not drawn", not pane.lines[n]:IsShown())
+        check("  every row drawn is whole", whole())
         check("  and a bar says there is more", pane.thumb:IsShown())
         local wheel = pane:GetParent():GetScript("OnMouseWheel")
         local heldOver = pane.IsMouseOver
         pane.IsMouseOver = function() return true end
         AT.scrollRow = 0
         wheel(pane:GetParent(), -1)
-        check("the wheel over the pane scrolls it", AT.paneOffset > 0 and topOf(1) < 0, tostring(AT.paneOffset))
+        eq("the wheel over the pane scrolls it two rows", AT.paneOffset, 2)
+        eq("  the third row at the top", firstShown(), 3)
+        eq("  right at the top", topOf(pane.lines[3]), 0)
         eq("  not the list", AT.scrollRow, 0)
         for _ = 1, 50 do wheel(pane:GetParent(), -1) end
         eq("  as far as there is, no further", AT.paneOffset, AT.paneMax)
-        check("  where its last line is in view", topOf(last) >= 0 and topOf(last) <= VIEW - lineH,
-              tostring(topOf(last)))
+        check("  where its last row is in view, whole", pane.lines[n]:IsShown() and whole())
         local _, _, _, _, ty = pane.thumb:GetPoint(1)
         check("  the bar at the bottom", ty < 0)
         AT.Refresh()
         eq("a redraw keeps the place", AT.paneOffset, AT.paneMax)
         for _ = 1, 50 do wheel(pane:GetParent(), 1) end
         eq("back up, to the top and no further", AT.paneOffset, 0)
-        eq("  the first line at the top", topOf(1), 0)
+        eq("  the first row at the top", topOf(pane.lines[1]), 0)
         pane.IsMouseOver = function() return false end
         wheel(pane:GetParent(), -1)
         eq("the wheel elsewhere scrolls the list, not the pane", AT.paneOffset, 0)
         pane.IsMouseOver = heldOver
         body.GetHeight = function() return 40 end   -- so short that any recipe overflows
-        AT.paneOffset = 30
+        AT.paneOffset = 3
         AT.Refresh()
-        eq("  (scrolled down)", AT.paneOffset, 30)
+        eq("  (scrolled down)", AT.paneOffset, 3)
         local other = shownRow(2329)
         other:GetScript("OnClick")(other)
-        check("  (the other one overflows too)", AT.paneMax > 30, tostring(AT.paneMax))
+        check("  (the other one overflows too)", AT.paneMax > 3, tostring(AT.paneMax))
         eq("another recipe opens at its top", AT.paneOffset, 0)
         shownRow(2331):GetScript("OnClick")(shownRow(2331))
         body.GetHeight = function() return 5000 end
