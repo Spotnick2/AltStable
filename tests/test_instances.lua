@@ -705,6 +705,37 @@ do
             WoW.tooltipLines = {}
             tip:GetScript("OnEnter")(tip)
             eq("  everyone has a column: no rule to explain", #WoW.tooltipLines, 0)
+            -- The mouse resting on the footer while a refresh changes it
+            -- (Codex on #712).
+            local function low(n)
+                for i = 1, 3 do
+                    AltStableDB["Player-Rest-" .. i] = i <= n
+                        and { guid = "Player-Rest-" .. i, name = "Rest " .. i, class = "MAGE", level = 10 } or nil
+                end
+                WoW.tooltipLines = {}
+                T.Refresh()
+                return table.concat(WoW.tooltipLines, " ")
+            end
+            check("  a low alt arrives under the resting mouse: the rule shows",
+                  low(1):find("at level 60", 1, true) ~= nil and GameTooltip:IsOwned(tip))
+            low(0)
+            check("  it goes: the rule's tooltip too", not GameTooltip:IsOwned(tip))
+            low(1)
+            check("  and back: shown again", GameTooltip:IsOwned(tip))
+            tip:GetScript("OnLeave")(tip)
+            check("  the mouse gone: no tooltip", not GameTooltip:IsOwned(tip))
+            low(2)
+            check("  nor from a refresh after that", not GameTooltip:IsOwned(tip))
+            tip:GetScript("OnEnter")(tip)
+            tip:GetScript("OnHide")(tip)
+            check("  hidden under the mouse: no tooltip left", not GameTooltip:IsOwned(tip))
+            low(1)
+            check("    nor from a refresh while it is hidden", not GameTooltip:IsOwned(tip))
+            local other = CreateFrame("Frame")
+            GameTooltip:SetOwner(other, "ANCHOR_TOP")
+            low(0)
+            check("  another frame's tooltip is left alone", GameTooltip:IsOwned(other))
+            GameTooltip:Hide()
             -- Past the 40-column cap: eligible is counted before it.
             local lots = {}
             for i = 1, 42 do

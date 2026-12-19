@@ -2770,6 +2770,8 @@ function winSize.CheckLayout()
         -- The grip is held: a tab's layout may size the window under it. Its
         -- release lays the tab out, or asks again (Codex on #717).
         if winSize.from then return end
+        -- So is the title bar: its release asks again (Codex on #720).
+        if winSize.moving then return end
         RelayoutWindow()
     end)
 end
@@ -4055,6 +4057,7 @@ local function CreateFrameIfNeeded()
     -- The sheet CLOSING, however it happens.
     local function Closed()
         hiddenByParent = false
+        winSize.moving = nil   -- closed by a key in the middle of a drag
         -- A trip running - a group opening (#633), a tab's resize - ends with
         -- the window rather than ticking on behind it (Codex on #633).
         FinishWindowAnimation()
@@ -4120,12 +4123,15 @@ local function CreateFrameIfNeeded()
     titleBar:SetScript("OnDragStart", function()
         if maxState.on or dock.on then return end   -- the drawer stays at its bank
         FinishWindowAnimation()                     -- or it goes on placing the window
+        winSize.moving = true
         frame:StartMoving()
     end)
     titleBar:SetScript("OnDragStop",  function()
+        winSize.moving = nil
         frame:StopMovingOrSizing()
         winSize.ChooseCorner()
         SaveWindowPosition()
+        winSize.CheckLayout()   -- a first layout the drag put off
     end)
 
     -- Title bar background (slightly lighter than main to distinguish)

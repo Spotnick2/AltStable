@@ -1146,6 +1146,9 @@ function AT_SI.Refresh()
         and (" (%d eligible%s)"):format(eligible, nCols < eligible and (", " .. nCols .. " shown") or "") or ""
     AT_SI.footerRule = shownNote ~= "" and (("A column for each character at level %d, and for any with a raid lockout.")
         :format(COL_LEVEL_MIN)) or nil
+    -- Under a resting mouse: the rule changed, went, or came back (Codex on #712).
+    local tip = AT_SI.footerTip
+    if tip.over and AT_SI.footerRule then tip.Draw(tip) else AltStable.RefreshHover(tip) end
     -- Nobody saved anywhere: say so in words rather than "0" and "-" (#534).
     if activeSaves == 0 then
         statsFS:SetText(("No active raid lockouts.       |cffffd100Characters tracked:|r %d%s")
@@ -1295,14 +1298,18 @@ local function BuildPanel(mainFrame)
     local rule = CreateFrame("Frame", nil, statsBar)
     rule:SetAllPoints(statsFS)
     rule:EnableMouse(true)
-    rule:SetScript("OnEnter", function(self)
-        if not AT_SI.footerRule then return end
+    function rule.Draw(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:AddLine("Characters tracked", 1, 1, 1)
         GameTooltip:AddLine(AT_SI.footerRule, 0.8, 0.8, 0.8, true)
         GameTooltip:Show()
+    end
+    rule:SetScript("OnEnter", function(self)
+        self.over = true
+        if AT_SI.footerRule then self:Draw() end
     end)
-    rule:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    rule:SetScript("OnLeave", function(self) self.over = nil; AltStable.RefreshHover(self) end)
+    rule:SetScript("OnHide", function(self) self.over = nil; AltStable.RefreshHover(self) end)
     AT_SI.footerTip = rule   -- tests
 
     statsBar:Hide()

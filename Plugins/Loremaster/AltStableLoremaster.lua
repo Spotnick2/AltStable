@@ -1155,9 +1155,11 @@ function L.BuildCard()
         L.RenderList()
     end)
     -- The section the lines under it are in, kept in view as they scroll.
+    -- Both corners on one line, here and on the rows: "RIGHT" is the list's
+    -- middle, the same for every row (Codex on #710).
     card.head = FS(card.list, "GameFontHighlightSmall")
     card.head:SetPoint("TOPLEFT", card.list, "TOPLEFT", 0, 0)
-    card.head:SetPoint("RIGHT", card.list, "RIGHT", 0, 0)
+    card.head:SetPoint("TOPRIGHT", card.list, "TOPRIGHT", 0, 0)
     card.head:SetWordWrap(false)
     card.listBar = AltStable.MakeScrollBar(card.list, 6)
     card.listBar:SetPoint("TOPRIGHT", card.list, "TOPRIGHT", 2, -LIST_LINE)
@@ -1238,7 +1240,7 @@ function L.RenderList()
             fs = FS(card.list, "GameFontHighlightSmall")
             fs:SetWordWrap(false)
             fs:SetPoint("TOPLEFT", card.list, "TOPLEFT", 0, -i * LIST_LINE)
-            fs:SetPoint("RIGHT", card.list, "RIGHT", -10, 0)
+            fs:SetPoint("TOPRIGHT", card.list, "TOPRIGHT", -10, -i * LIST_LINE)
             card.lines[i] = fs
         end
         if line then
