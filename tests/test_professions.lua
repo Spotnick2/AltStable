@@ -2203,6 +2203,54 @@ do
         for _, row in ipairs(AT.rowsPool) do if row:IsShown() and row.row then again[row.row.id] = row end end
         check("  and the tab redraws it lit", again[2330] and again[2330].star.tex._atlas == "auctionhouse-icon-favorite")
     end
+    -- The mouse rests on a row or a star while the list changes under it (#702).
+    do
+        local function tip() return table.concat(WoW.tooltipLines, " / ") end
+        local heldRows, heldScroll = AT.rows, AT.scrollRow
+        local w = AT.rowsPool[1]
+        local first, second = AT.rows[1], AT.rows[2]
+        check("two recipes to swap", w.row == first and second ~= nil and second.id ~= first.id)
+        w:GetScript("OnEnter")(w)
+        WoW.tooltipLines = {}
+        AT.Layout()
+        eq("the same recipe laid out again: its tooltip is left alone", tip(), "")
+        check("  and stays", GameTooltip:IsOwned(w))
+        AT.rows = { second, first }
+        AT.Layout()
+        check("another recipe in the row: the tooltip is drawn again", tip() ~= "" and w.tipID == second.id, tip())
+        AT.rows = {}
+        AT.Layout()
+        check("no recipe left in the row: no tooltip", not GameTooltip:IsOwned(w))
+        AT.rows, AT.scrollRow = heldRows, heldScroll
+        AT.Layout()
+
+        -- A star's words change with its own click, the recipe staying.
+        local lit
+        for _, row in ipairs(AT.rowsPool) do
+            if row:IsShown() and row.row and row.row.id == 2330 then lit = row end
+        end
+        check("a star to click", lit ~= nil)
+        if lit then
+            lit.star:GetScript("OnEnter")(lit.star)
+            local before = tip()
+            WoW.tooltipLines = {}
+            lit.star:GetScript("OnClick")(lit.star)
+            check("a star clicked: its tooltip follows", tip():find("Click: ", 1, true) ~= nil and tip() ~= before, tip())
+            lit.star:GetScript("OnClick")(lit.star)
+
+            AT.ToggleRecipe(lit.row)
+            local star = T.Pane().star
+            WoW.tooltipLines = {}
+            star:GetScript("OnEnter")(star)
+            before = tip()
+            WoW.tooltipLines = {}
+            star:GetScript("OnClick")(star)
+            check("  the detail pane's too", tip():find("Click: ", 1, true) ~= nil and tip() ~= before, tip())
+            star:GetScript("OnClick")(star)
+            star:GetScript("OnLeave")(star)
+            AT.CloseRecipe()
+        end
+    end
     if drawn[2332] then
         WoW.tooltipLines = {}
         drawn[2332]:GetScript("OnEnter")(drawn[2332])

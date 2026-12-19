@@ -1159,6 +1159,11 @@ local function RowOnClick(self)
     L.Render()
 end
 
+-- What a click on a row with parts does to its list, as it is now.
+local function PartsHint(id)
+    return DB().expanded[id] and "Click to hide its parts." or "Click to list its parts."
+end
+
 -- A checklist row's tooltip, as lines: { left, right or nil, r, g, b }.
 function L.RowTooltipLines(r)
     local lines = { { r.ch.name, nil, 1, 1, 1 } }
@@ -1178,7 +1183,7 @@ function L.RowTooltipLines(r)
     elseif r.char == "Account" then
         lines[#lines + 1] = { "Counted for the whole Battle.net account.", nil, 0.7, 0.7, 0.7 }
     end
-    if #r.parts > 0 then lines[#lines + 1] = { "Click to list its parts.", nil, 0.5, 0.5, 0.5 } end
+    if #r.parts > 0 then lines[#lines + 1] = { PartsHint(r.id), nil, 0.5, 0.5, 0.5 } end
     return lines
 end
 
@@ -1450,6 +1455,7 @@ function L.DrawSection(sec, y, w)
         f.action:SetPoint("LEFT", f, "LEFT", actX, 0)
         f.action:SetPoint("RIGHT", f, "RIGHT", -6, 0)
         f.action:SetText(row.action and ("|cffffd100" .. row.action .. "|r") or "")
+        AltStable.RefreshHover(f, RowOnEnter, row)
         y = y + ROW_H
         if expanded then y = L.DrawParts(row.parts, y, w, progX) end
         end
@@ -1540,7 +1546,7 @@ function L.BucketTooltipLines(it)
         lines[#lines + 1] = { "What's left: " .. it.left, 1, 0.82, 0 }
     end
     if it.char then lines[#lines + 1] = { "Character: " .. it.char, 0.8, 0.8, 0.8 } end
-    if it.parts and #it.parts > 0 then lines[#lines + 1] = { "Click to list its parts.", 0.5, 0.5, 0.5 } end
+    if it.parts and #it.parts > 0 then lines[#lines + 1] = { PartsHint(it.id), 0.5, 0.5, 0.5 } end
     lines[#lines + 1] = { "Right-click for options.", 0.5, 0.5, 0.5 }
     return lines
 end
@@ -1700,6 +1706,7 @@ function L.RenderBucket(w, items)
         f.left:SetPoint("LEFT", f, "LEFT", leftX, 0)
         f.left:SetPoint("RIGHT", f, "RIGHT", -6, 0)
         f.left:SetText(it.done and ("|cff9fe09f" .. it.left .. "|r") or ("|cffffd100" .. tostring(it.left) .. "|r"))
+        AltStable.RefreshHover(f, BucketRowOnEnter, it)
         y = y + ROW_H + 4
         if expanded then y = L.DrawParts(it.parts, y, w, barX) end
     end

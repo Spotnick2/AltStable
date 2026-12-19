@@ -712,6 +712,16 @@ local function GetHeader(i)
     return btn
 end
 
+local function RaidTooltip(self)
+    if not self.raidName then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:ClearLines()
+    GameTooltip:AddLine(self.display or self.raidName, 0.6, 0.8, 1)
+    GameTooltip:AddLine(P.state.expanded[self.raidName] and "Click to hide its bosses"
+                        or "Click to show every boss", 0.5, 0.5, 0.5)
+    GameTooltip:Show()
+end
+
 -- A grid row's frozen part: the band, the raid's art or the boss's icon, the
 -- name, and the open/close mark. The name is a button: a raid's opens it.
 local function GetRow(j)
@@ -731,15 +741,7 @@ local function GetRow(j)
         r.hit:SetScript("OnClick", function(self)
             if self.raidName then P.ToggleRaid(self.raidName) end
         end)
-        r.hit:SetScript("OnEnter", function(self)
-            if not self.raidName then return end
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:ClearLines()
-            GameTooltip:AddLine(self.display or self.raidName, 0.6, 0.8, 1)
-            GameTooltip:AddLine(P.state.expanded[self.raidName] and "Click to hide its bosses"
-                                or "Click to show every boss", 0.5, 0.5, 0.5)
-            GameTooltip:Show()
-        end)
+        r.hit:SetScript("OnEnter", RaidTooltip)
         r.hit:SetScript("OnLeave", function() GameTooltip:Hide() end)
         W.rows[j] = r
     end
@@ -1346,6 +1348,7 @@ function P.Refresh()
             r.hit:EnableMouse(true)
         end
         r.hit:Show()
+        AltStable.RefreshHover(r.hit, RaidTooltip, r.hit.raidName)
 
         for i, col in ipairs(cols) do
             local cell = GetCell(j, i)
@@ -1451,6 +1454,7 @@ P._test = {
     PaneScroll = function() return paneScroll end,
     PaneBar = function() return paneBar end,
     View = function() return view end,
+    Rows = function() return W.rows end,
     RoleButton = function() return roleBtn end,
     MetricButton = function() return metricBtn end,
     HBar = function() return hbar end,
