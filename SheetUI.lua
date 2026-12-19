@@ -2514,22 +2514,54 @@ local function SizeFor(w, h)
     return FitToScreen(w, h)
 end
 
--- Hold the window's top-left corner while its size changes (#534): it used
--- to grow and shrink around its centre (the default anchor), so switching
--- from a narrow tab to a wide one moved the sidebar out from under the
--- pointer. The corner held, the sidebar stays put; the screen clamp
--- (SetClampedToScreen) still keeps the rest on the display. Not while
--- maximized (centred) or docked (the dock places it), nor before it has a
--- place on screen.
-function winSize.PinTopLeft()
-    if not frame or maxState.on or dock.on then return end
-    -- One TOPLEFT anchor already holds the corner, whatever it is to.
-    if frame:GetNumPoints() == 1 and frame:GetPoint(1) == "TOPLEFT" then return end
+-- Hold a corner of the window while its size changes (#534): it used to grow
+-- and shrink around its centre (the default anchor), so switching from a narrow
+-- tab to a wide one moved the sidebar out from under the pointer. The top-left
+-- corner held, the sidebar stays put; the screen clamp (SetClampedToScreen)
+-- still keeps the rest on the display. Not while maximized (centred) or docked
+-- (the dock places it), nor before it has a place on screen.
+--
+-- A window the player puts against the screen's right edge holds its top-RIGHT
+-- corner instead: a narrower tab left a gap there. The anchor is the only
+-- record of it, saved with the position. Chosen when the player lets go of the
+-- window (ChooseCorner), never from where it stands at a tab switch: the clamp
+-- pushes a wide tab to the edge too, and that window wasn't put there.
+winSize.EDGE = 40   -- this near the edge, in the window's units, counts as at it
+function winSize.PinTo(right)
     local l, t = frame:GetLeft(), frame:GetTop()
     if not l or not t then return end
     frame:ClearAllPoints()
     -- GetLeft/GetTop and SetPoint offsets are both in the window's own scale.
-    frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l, t)
+    if right then
+        -- To the screen's own right, flush: it stays there at another scale.
+        frame:SetPoint("TOPRIGHT", UIParent, "BOTTOMRIGHT", 0, t)
+    else
+        frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l, t)
+    end
+end
+
+function winSize.PinCorner()
+    if not frame or maxState.on or dock.on then return end
+    local right = false
+    if frame:GetNumPoints() == 1 then
+        local point, _, relPoint, x = frame:GetPoint(1)
+        -- One TOPLEFT anchor already holds the corner, whatever it is to.
+        if point == "TOPLEFT" then return end
+        if point == "TOPRIGHT" and relPoint == "BOTTOMRIGHT" and x == 0 then return end
+        -- A position saved before this: the client's own anchor after a drag,
+        -- "RIGHT" and how far from it.
+        right = point:find("RIGHT") ~= nil and relPoint:find("RIGHT") ~= nil
+            and math.abs(x) <= winSize.EDGE
+    end
+    winSize.PinTo(right)
+end
+
+-- The player let go of the window, moved or resized.
+function winSize.ChooseCorner()
+    if not frame or maxState.on or dock.on then return end
+    local r = frame:GetRight()
+    local screen = UIParent:GetWidth() * UIParent:GetEffectiveScale() / frame:GetEffectiveScale()
+    winSize.PinTo(r ~= nil and screen - r <= winSize.EDGE)
 end
 
 -- A tab that keeps its own size (`fixedSize`): Raids, whose columns are
@@ -2571,7 +2603,7 @@ local function ResizeFrame(w, h)
     if not frame then return end
     FinishWindowAnimation()
     wantW, wantH = w, h
-    winSize.PinTopLeft()
+    winSize.PinCorner()
     frame:SetSize(SizeFor(w, h))
 end
 
@@ -3047,13 +3079,16 @@ end
 function winSize.Start()
     if not frame or maxState.on or dock.on or winSize.Fixed() or not frame.StartSizing then return end
     FinishWindowAnimation()
-    winSize.PinTopLeft()
+    winSize.PinCorner()
+    -- The grip sizes from the top-left, whichever corner is held.
+    local anchor = { frame:GetPoint(1) }
+    winSize.PinTo(false)
     local minW, minH = winSize.Floor()
     local maxW, maxH = ScreenLimit()
     maxW, maxH = math.max(maxW or minW, minW), math.max(maxH or minH, minH)
     if frame.SetResizable then frame:SetResizable(true) end
     if frame.SetResizeBounds then frame:SetResizeBounds(minW, minH, maxW, maxH) end
-    winSize.from = { frame:GetWidth(), frame:GetHeight() }
+    winSize.from = { frame:GetWidth(), frame:GetHeight(), anchor = anchor }
     frame:StartSizing("BOTTOMRIGHT")
 end
 
@@ -3064,8 +3099,17 @@ function winSize.Stop()
     if not (frame and from) then return end
     winSize.from = nil
     frame:StopMovingOrSizing()
-    winSize.PinTopLeft()
     local w, h = frame:GetWidth(), frame:GetHeight()
+    if math.abs(w - from[1]) <= winSize.EDGE then
+        -- A click, or the height dragged and the width hardly: the right edge
+        -- wasn't put anywhere, and may be at the screen's by the clamp alone
+        -- (Codex on #720). The anchor it had, offsets too: both corners hold
+        -- the top.
+        frame:ClearAllPoints()
+        frame:SetPoint(unpack(from.anchor, 1, 5))
+    else
+        winSize.ChooseCorner()
+    end
     if math.abs(w - from[1]) < 1 and math.abs(h - from[2]) < 1 then
         winSize.CheckLayout()   -- a first layout the held grip put off
         return
@@ -3726,7 +3770,7 @@ function ResizeFrameToContent()
     local uw, uh = winSize.For()
     if uw then w, h = math.max(uw, floorW), math.max(uh, floorH) end
     wantW, wantH = w, h
-    winSize.PinTopLeft()
+    winSize.PinCorner()
     -- Through the same clamp: a roster long enough to want more height than the
     -- display has is just as reachable as the Options tab asking for a fixed 760.
     -- Or the whole screen, while maximized.
@@ -4075,10 +4119,12 @@ local function CreateFrameIfNeeded()
     -- centred position: Restore goes back to where it was).
     titleBar:SetScript("OnDragStart", function()
         if maxState.on or dock.on then return end   -- the drawer stays at its bank
+        FinishWindowAnimation()                     -- or it goes on placing the window
         frame:StartMoving()
     end)
     titleBar:SetScript("OnDragStop",  function()
         frame:StopMovingOrSizing()
+        winSize.ChooseCorner()
         SaveWindowPosition()
     end)
 

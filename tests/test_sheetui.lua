@@ -8866,4 +8866,132 @@ do
     UIParent:SetHeight(savedH)
 end
 
+------------------------------------------------------------
+-- Put against the screen's right edge, the window stays there
+------------------------------------------------------------
+
+-- The stub's GetLeft/GetRight/GetTop are numbers, not worked out from the
+-- anchors: a test sets where the window stands, and reads the anchor.
+do
+    local T = AltStable._test
+    AltStable.EnsureSheetVisible()
+    local f, W, bar, grip = T.frame, T.WinSize, T.titleBar, T.frame.resizeGrip
+    local savedW, savedH, savedScale = UIParent:GetWidth(), UIParent:GetHeight(), f:GetScale()
+    local savedPos, savedSizes = AltStableConfig.windowPosition, AltStableConfig.windowSizes
+    local savedRemember, savedAnim = AltStableConfig.rememberWindowPosition, AltStableConfig.enableOpenAnimation
+    UIParent:SetWidth(2500); UIParent:SetHeight(1600)
+    AltStableConfig.rememberWindowPosition, AltStableConfig.enableOpenAnimation = true, false
+    AltStableConfig.windowSizes = nil
+    f:SetScale(1.25)
+    local screen = 2500 * UIParent:GetEffectiveScale() / f:GetEffectiveScale()   -- in the window's units
+    local function Anchor()
+        local p, rel, rp, x, y = f:GetPoint(1)
+        if f:GetNumPoints() ~= 1 or rel ~= UIParent then return "?" end
+        return p .. "/" .. rp .. "/" .. x .. "/" .. y
+    end
+    local function Stand(gap, top)
+        f._GetRight = screen - gap
+        f._GetLeft, f._GetTop = f._GetRight - f:GetWidth(), top or 700
+    end
+    -- The client re-anchors a window it moved, wherever it stands.
+    f.StartMoving, f.StartSizing = function() end, function() end
+    f.StopMovingOrSizing = function() f:ClearAllPoints(); f:SetPoint("RIGHT", UIParent, "RIGHT", -300, 5) end
+    f.SetResizable, f.SetResizeBounds = function() end, function() end
+    local function Drag(gap, top)
+        bar:GetScript("OnDragStart")(bar); Stand(gap, top); bar:GetScript("OnDragStop")(bar)
+    end
+    local RIGHT = "TOPRIGHT/BOTTOMRIGHT/0/700"
+
+    Drag(37.4)
+    eq("let go near the right edge: held by its top-right corner, flush", Anchor(), RIGHT)
+    local pos = AltStableConfig.windowPosition
+    eq("  and saved so", pos.point .. "/" .. pos.relativePoint .. "/" .. pos.x .. "/" .. pos.y, RIGHT)
+    T.ResizeFrame(900, 1100)
+    eq("  a tab's own size keeps it", Anchor(), RIGHT)
+    local summary
+    for _, b in ipairs(T.sidebarBtns) do if b.sectionId == "summary" then summary = b end end
+    summary:GetScript("OnClick")(summary)
+    T.ResizeFrameToContent()
+    eq("  a sheet tab fitting itself too", Anchor(), RIGHT)
+
+    Drag(40); eq("40 from the edge: at it", Anchor(), RIGHT)
+    Drag(41)
+    check("41 from it: the top-left corner held", Anchor():find("^TOPLEFT/BOTTOMLEFT/") ~= nil, Anchor())
+    local free = Anchor()
+    -- A wide tab, pushed to the edge by the screen clamp: not put there.
+    Stand(0); T.ResizeFrame(1600, 1100)
+    eq("pushed to the edge by a wide tab: the corner it had", Anchor(), free)
+    T.ResizeFrame(900, 1100)
+    eq("  and after it", Anchor(), free)
+
+    -- The grip sizes from the top-left corner whichever is held.
+    AltStable._OpenPluginTab("grip222")
+    local function Grab() grip:GetScript("OnMouseDown")(grip, "LeftButton") end
+    local function Release() grip:GetScript("OnMouseUp")(grip, "LeftButton") end
+    Drag(0)
+    Grab()
+    check("the grip held: from the top-left corner", Anchor():find("^TOPLEFT/") ~= nil, Anchor())
+    Release()
+    eq("  a click on it: back against the edge", Anchor(), RIGHT)
+    Grab(); f:SetSize(f:GetWidth() - 200, f:GetHeight()); Stand(200); Release()
+    check("  dragged away from the edge: the top-left corner", Anchor():find("^TOPLEFT/") ~= nil, Anchor())
+    -- Pushed to the edge by the clamp, away from where its anchor puts it.
+    local held = Anchor()
+    Stand(0); Grab(); Release()
+    eq("  a click while the clamp has it at the edge: the anchor it had", Anchor(), held)
+    Grab(); f:SetSize(f:GetWidth() - 40, f:GetHeight() + 60); Stand(40); Release()
+    eq("  its height dragged there, the width hardly: the same (Codex on #720)", Anchor(), held)
+    local at = AltStableConfig.windowPosition
+    eq("    and saved so", at.point .. "/" .. at.relativePoint .. "/" .. at.x .. "/" .. at.y, held)
+    Drag(0); Grab(); f:SetSize(f:GetWidth(), f:GetHeight() - 60); Release()
+    eq("  against the edge, only its height dragged: still against it", Anchor(), RIGHT)
+    Grab(); f:SetSize(f:GetWidth() - 41, f:GetHeight()); Stand(41); Release()
+    check("    its width by more than that: the top-left corner", Anchor():find("^TOPLEFT/") ~= nil, Anchor())
+    Drag(0)
+    Grab(); f:SetSize(f:GetWidth() - 200, f:GetHeight()); Stand(200); Release()
+    Grab(); f:SetSize(f:GetWidth() + 200, f:GetHeight()); Stand(10); Release()
+    eq("  dragged to the edge: held there", Anchor(), RIGHT)
+    eq("    and saved so", AltStableConfig.windowPosition.point, "TOPRIGHT")
+
+    -- A position saved before this, as the client anchored it.
+    local function From(...) f:ClearAllPoints(); f:SetPoint(...); Stand(0); T.ResizeFrame(900, 1100); return Anchor() end
+    eq("saved near the edge by an older version: against it", From("RIGHT", UIParent, "RIGHT", -37.4, -29.2), RIGHT)
+    eq("  by a corner too", From("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -12, 30), RIGHT)
+    check("  further away: the top-left corner",
+          From("RIGHT", UIParent, "RIGHT", -60, -29):find("^TOPLEFT/") ~= nil, Anchor())
+    check("  right of the screen's middle isn't the edge",
+          From("RIGHT", UIParent, "CENTER", 20, 0):find("^TOPLEFT/") ~= nil, Anchor())
+    check("  nor its left side near the right edge",
+          From("LEFT", UIParent, "RIGHT", -20, 0):find("^TOPLEFT/") ~= nil, Anchor())
+
+    -- Through what moves the window for a while.
+    Drag(0)
+    AltStable.SetWindowMaximized(true)
+    eq("maximized: centred", (f:GetPoint(1)), "CENTER")
+    bar:GetScript("OnDragStop")(bar)
+    AltStable.SetWindowMaximized(false)
+    eq("  restored: against the edge", Anchor(), RIGHT)
+    AltStableConfig.enableOpenAnimation = true
+    AltStable.AnimateWindowChange(function() T.ResizeFrame(1000, 1150) end)
+    local runner = T.WindowAnimRunner()
+    check("a glide is on its way", runner:GetScript("OnUpdate") ~= nil)
+    bar:GetScript("OnDragStart")(bar)
+    check("  a drag of the title bar ends it first", runner:GetScript("OnUpdate") == nil)
+    eq("  settled against the edge", Anchor(), RIGHT)
+    f:ClearAllPoints(); f:SetPoint("TOPRIGHT", UIParent, "BOTTOMRIGHT", 0, 700)
+    AltStableConfig.enableOpenAnimation = false
+    AltStable.ResetWindowPosition()
+    T.ResizeFrame(900, 1100)
+    check("the position reset: no longer against it", Anchor():find("^TOPLEFT/") ~= nil, Anchor())
+
+    f.StartMoving, f.StartSizing, f.StopMovingOrSizing, f.SetResizable, f.SetResizeBounds = nil, nil, nil, nil, nil
+    f._GetLeft, f._GetTop, f._GetRight = nil, nil, nil
+    f:SetScale(savedScale)
+    UIParent:SetWidth(savedW); UIParent:SetHeight(savedH)
+    AltStableConfig.windowPosition, AltStableConfig.windowSizes = savedPos, savedSizes
+    AltStableConfig.rememberWindowPosition, AltStableConfig.enableOpenAnimation = savedRemember, savedAnim
+    f:ClearAllPoints(); f:SetPoint("CENTER")
+    summary:GetScript("OnClick")(summary)
+end
+
 WoW.finish("test_sheetui", passed, failed)
