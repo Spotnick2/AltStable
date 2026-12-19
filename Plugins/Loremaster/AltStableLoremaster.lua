@@ -1813,9 +1813,12 @@ function L.HoldMinSize()
 end
 
 function L.Activate(mainFrame)
+    -- The panel before the window's size, as Warband does: made after it, a new
+    -- panel still measured the window the last tab left, and the first open was
+    -- laid out for that one (seen in game, #702).
+    L.BuildPanel(mainFrame)
     if AltStable.RequestPluginSize then AltStable.RequestPluginSize(PREFERRED_PANEL_W) end
     L.HoldMinSize()
-    L.BuildPanel(mainFrame)
     L.BuildFooter(mainFrame)
     HookRefresh()
     L.isActive = true
