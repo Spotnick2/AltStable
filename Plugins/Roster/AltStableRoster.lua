@@ -756,6 +756,21 @@ end
 -- Whether a row is worth drawing. A character with no spell power has no
 -- stat_sp at all, and a row of "-" for every stat the class does not use is
 -- noise; but zero gold is a real answer and has to survive.
+-- A value's colour, where the colour says something (#534 step 4): rested XP
+-- in the game's rested-bar blue, Legacy points left to spend in gold. Set on
+-- every draw: the font strings are reused across characters. Last Online and
+-- Gold carry their own colour codes.
+local RESTED_BLUE = { 0.25, 0.5, 1 }
+local function StatValueColor(char, def)
+    if def.key == "restPercent" and (tonumber(char.restPercent) or 0) > 0 then
+        return RESTED_BLUE
+    end
+    if def.legacyPoints and Roster.LegacyView and Roster.LegacyView.Unspent(char) then
+        return AltStable.C.ACCENT
+    end
+    return AltStable.C.TEXT_VALUE
+end
+
 local function HasStatValue(char, def)
     if not char then return false end
     if def.talent or def.talentOther then
@@ -2368,8 +2383,13 @@ local function BuildDetail()
         local g = { header = detail:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"),
                     rows = {} }
         g.header:SetText(group.header)
-        g.header:SetTextColor(unpack(AltStable.C.TEXT_DIM))
+        -- Brighter than the labels under it, and a hairline under it (#534
+        -- step 4). Sublevel 3: above the column's backing (1 and 2).
+        g.header:SetTextColor(unpack(AltStable.C.TEXT_NORM))
         g.header:SetJustifyH("LEFT")
+        g.rule = detail:CreateTexture(nil, "BACKGROUND", nil, 3)
+        g.rule:SetColorTexture(1, 1, 1, 0.08)
+        g.rule:Hide()
         for _, def in ipairs(group.defs) do
             local row = { def = def }
             row.label = detail:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
@@ -2379,6 +2399,10 @@ local function BuildDetail()
             row.value = detail:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
             row.value:SetJustifyH("RIGHT")
             row.value:SetTextColor(unpack(AltStable.C.TEXT_VALUE))
+            -- Every second drawn row of a section, as on the Audit rows.
+            row.band = detail:CreateTexture(nil, "BACKGROUND", nil, 3)
+            row.band:SetColorTexture(1, 1, 1, 0.04)
+            row.band:Hide()
             if (def.legacyPoints or def.legacyTree) and Roster.LegacyView then
                 row.hit = Roster.LegacyView.MakeHit(detail)
             end
@@ -3049,7 +3073,7 @@ local function RenderDetail(char)
         lineH = math.max(lineH, detailRows[1].rows[1].label:GetHeight() or 0)
     end
     local rowH  = math.max(STAT_ROW_H, lineH)
-    local headH = rowH + 2
+    local headH = rowH + 5       -- 3 of it for the heading's hairline
     local gapH  = STAT_SECTION_GAP
     -- The audit's cut rows share the notice: on that tab the stats are hidden.
     local hidden, mightTruncate = auditHidden, false
@@ -3070,8 +3094,11 @@ local function RenderDetail(char)
         if mightTruncate and needed > 0 then
             local scale = room / needed
             rowH  = math.max(lineH, math.floor(rowH * scale))
-            headH = math.max(lineH + 2, math.floor(headH * scale))
-            gapH  = math.max(2, math.floor(gapH * scale))
+            headH = math.max(lineH + 5, math.floor(headH * scale))
+            -- The hairlines' 3px each come back out of the gaps when the
+            -- column is squeezed, so a 400px panel still holds every stat
+            -- (Codex, step 4 plan); at full height the spacing stays.
+            gapH  = math.max(2, math.floor(gapH * scale) - 3)
         end
     end
     -- The notice needs room too, and it is the thing that ANNOUNCES the
@@ -3113,29 +3140,42 @@ local function RenderDetail(char)
         -- heading introducing nothing - the same rule as the empty-section case
         -- just above, reached by running out of panel instead of out of stats.
         if not any or not onChar or (y - headH - rowH) < floorY then
-            group.header:Hide()
+            group.header:Hide(); group.rule:Hide()
             if group.button then group.button:Hide() end
             for _, row in ipairs(group.rows) do
                 if any and onChar and HasStatValue(char, row.def) then
                     hidden = hidden + 1
                 end
-                row.label:Hide(); row.value:Hide()
+                row.label:Hide(); row.value:Hide(); row.band:Hide()
                 if row.hit then row.hit:Hide() end
             end
         else
             group.header:ClearAllPoints()
-            group.header:SetPoint("TOPLEFT", detail, "TOPLEFT", x, y)
+            group.header:SetPoint("TOPLEFT", detail, "TOPLEFT", x + 2, y)
             group.header:Show()
+            -- In the heading's own stride, 2 above the first row: squeezing
+            -- cannot move it into the text on either side.
+            group.rule:ClearAllPoints()
+            group.rule:SetPoint("TOPLEFT", detail, "TOPLEFT", x + 2, y - headH + 2)
+            group.rule:SetSize(COLUMN_W - 2, 1)
+            group.rule:Show()
             if group.button then group.place(group.button, char.guid, x + COLUMN_W, y) end
             y = y - headH
+            local drawn = 0
             for _, row in ipairs(group.rows) do
                 if row.hit then row.hit:Hide() end
                 if not HasStatValue(char, row.def) then
-                    row.label:Hide(); row.value:Hide()
+                    row.label:Hide(); row.value:Hide(); row.band:Hide()
                 elseif (y - rowH) < floorY then
                     hidden = hidden + 1
-                    row.label:Hide(); row.value:Hide()
+                    row.label:Hide(); row.value:Hide(); row.band:Hide()
                 else
+                    drawn = drawn + 1
+                    row.band:ClearAllPoints()
+                    row.band:SetPoint("TOPLEFT", detail, "TOPLEFT", x, y)
+                    row.band:SetSize(COLUMN_W, rowH)
+                    row.band:SetShown(drawn % 2 == 0)
+                    row.value:SetTextColor(unpack(StatValueColor(char, row.def)))
                     row.label:ClearAllPoints()
                     row.label:SetPoint("TOPLEFT", detail, "TOPLEFT", x + 6, y)
                     row.value:ClearAllPoints()
@@ -3154,8 +3194,9 @@ local function RenderDetail(char)
 
     -- Clamped as well as reserved for. `y` has had a section gap taken off it
     -- since the last row was placed, so it can sit a little below the floor the
-    -- rows honoured - and the reserve above only holds while the arithmetic that
-    -- produced it does. This is the line that makes it true regardless.
+    -- rows honoured. Since the squeezed gaps lost 3px (#534 step 4) no height
+    -- gets there - a gap is at most 7, under the 14 reserved - but that holds
+    -- only while the arithmetic does, and this line makes it true regardless.
     detail.statsMore:ClearAllPoints()
     detail.statsMore:SetPoint("TOPLEFT", detail, "TOPLEFT", x + 6,
                               math.max(y, bottomY + noticeH))
@@ -3865,6 +3906,7 @@ local DETAIL_TEST = {
         return (detail.name:GetText() or "") .. " | " .. (detail.sub:GetText() or "")
             .. " | " .. (detail.ilvl:GetText() or "")
     end,
+    DetailStatGroups = function() return detailRows or {} end,
     DetailStats = function()
         local out = {}
         for _, g in ipairs(detailRows or {}) do
