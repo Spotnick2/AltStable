@@ -2866,12 +2866,9 @@ function AT.HoldMinSize()
 end
 
 function AT.Activate(mainFrame)
-    -- The panel before the window's size, as Warband does: made after it, a new
-    -- panel still measured the window the last tab left, and the first open was
-    -- laid out for that one (seen in game, #702).
-    BuildPanel(mainFrame)
     if AltStable.RequestPluginSize then AltStable.RequestPluginSize(PREFERRED_PANEL_W) end
     AT.HoldMinSize()
+    BuildPanel(mainFrame)
     HookRefresh()
     AT.isActive = true
     for _, k in ipairs(GRID_PARTS) do if mainFrame[k] then mainFrame[k]:Hide() end end

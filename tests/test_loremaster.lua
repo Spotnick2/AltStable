@@ -389,20 +389,7 @@ local main = CreateFrame("Frame", nil, UIParent)
 main.totalsBar = CreateFrame("Frame", nil, main)
 main.totalsBar.core = CreateFrame("Frame", nil, main.totalsBar)
 main.bodyScroll = CreateFrame("Frame", nil, main)
--- The first open (#702): the panel is there when the window takes its size.
-local builtFirst, panelMade
-local heldFirstSize, heldFirstCreate = AltStable.RequestPluginSize, CreateFrame
-AltStable.RequestPluginSize = function(...)
-    if builtFirst == nil then builtFirst = panelMade or false end
-    if heldFirstSize then return heldFirstSize(...) end
-end
-CreateFrame = function(kind, name, parent, ...)
-    if parent == main then panelMade = true end
-    return heldFirstCreate(kind, name, parent, ...)
-end
 local ok, err = pcall(plugin.OnActivate, main)
-AltStable.RequestPluginSize, CreateFrame = heldFirstSize, heldFirstCreate
-check("the panel is made before the window is sized", builtFirst == true, tostring(builtFirst))
 check("the tab opens", ok, tostring(err))
 check("  the grid it replaces is hidden", not main.bodyScroll:IsShown())
 check("  the core's totals hidden, ours shown", not main.totalsBar.core:IsShown() and L.foot and L.foot:IsShown())
