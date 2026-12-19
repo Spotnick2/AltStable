@@ -1456,7 +1456,13 @@ gen.hotfix_lookup = lambda client_db, no=False: (lambda t, b: {"table": t, "buil
                                                           "cacheWritten": "2026-12-15 00:08:01"})
 gen.refresh_hotfixes = lambda build, log: calls.append(("refresh", build))
 gen.hotfixes_fresh = lambda build, checked, log: calls.append(("fresh", build, checked))
-gen.build = lambda log, meta=None, teaches=None: {k: dict(v) for k, v in main_recipes.items()}
+def main_build(log, meta=None, teaches=None):
+    built = {k: dict(v) for k, v in main_recipes.items()}
+    built[818] = {"skill": [185], "learn": 25}   # the old Basic Campfire, as Wowhead lists it (#725)
+    return built
+
+
+gen.build = main_build
 gen.SOURCE_KEEP = {}
 mtmp = tempfile.mkdtemp()
 mout = os.path.join(mtmp, "RecipeData.lua")
@@ -1475,6 +1481,10 @@ finally:
 check("main --check: no refresh, the comparison only",
       check_calls == [("fresh", cbuild, "2026-12-15 00:08:01")], repr(check_calls))
 check("main without --check: the refresh, no comparison", calls == [("refresh", cbuild)], repr(calls))
+with open(mout, encoding="utf-8") as f:
+    mtext = f.read()
+check("main leaves out a recipe the client files under no category (#725)",
+      "[818]=" not in mtext and "[2329]=" in mtext, mtext[-300:])
 
 applied = "with Blizzard's server hotfixes applied (#668)"
 check("the header claims the hotfixes only when they were read",
