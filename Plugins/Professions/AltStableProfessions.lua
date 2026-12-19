@@ -2068,10 +2068,19 @@ local LAY = { CHARS_W = 220, CHAR_H = 34, CHARS_HEAD = 24, GAP = 8, SCROLL_W = 1
               CHECK_OFF = "|TInterface\\Buttons\\UI-CheckBox-Check:14:14:0:0:32:32:0:32:0:32:60:60:60|t " }
 AT.LAY = LAY
 -- The header (#728): the profession strip, framed, with a divider before the
--- secondary professions: 4 + 12 x 26 + 11 x 4 + 8 + 4 = 372. The name and the
+-- secondary professions. Its spacing (AT.StripGeometry): 7 inside, 4 between,
+-- 8 for the divider, 378 in all (GPT: room to breathe); compact, 3, 2 and 4,
+-- 344, where the search box would be left under 60 (a panel clamped to a
+-- small screen; Codex on #729). STRIP_VPAD above and below. The name and the
 -- count: NAME_GAP between them (a dot), the name gone under NAME_MIN.
-LAY.STRIP_PAD, LAY.STRIP_DIV, LAY.NAME_GAP, LAY.NAME_MIN = 4, 8, 14, 60
-LAY.STRIP_W = 2 * LAY.STRIP_PAD + #PROFESSIONS * PICK + (#PROFESSIONS - 1) * 4 + LAY.STRIP_DIV
+LAY.STRIP_VPAD, LAY.NAME_GAP, LAY.NAME_MIN, LAY.SEARCH_MIN, LAY.IDLE = 6, 14, 60, 30, 0.82
+
+function AT.StripGeometry(compact)
+    local pad, gap, div = 7, 4, 8
+    if compact then pad, gap, div = 3, 2, 4 end
+    return { pad = pad, gap = gap, div = div,
+             width = 2 * pad + #PROFESSIONS * PICK + (#PROFESSIONS - 1) * gap + div }
+end
 
 local function C(key, fallback) return (AltStable.C and AltStable.C[key]) or fallback end
 
@@ -3228,16 +3237,22 @@ end
 -- under NAME_MIN), then the count, cut to the room. x from the panel's left.
 function AT.HeaderFit(width, wide, menuRight, nameTextW, statusTextW)
     local fit = { row = wide and 1 or 2 }
+    local searchRight = width - PAD - LAY.FILTERS_W - 10
+    local geo = AT.StripGeometry(false)
     if wide then
         local left = PAD + LAY.CHARS_W + LAY.GAP
         local right = width - PAD - PANE_W - LAY.BAR_ROOM
-        fit.stripLeft = math.max(left, math.floor(left + (right - left - LAY.STRIP_W) / 2))
+        fit.stripLeft = math.max(left, math.floor(left + (right - left - geo.width) / 2))
     else
         fit.stripLeft = PAD
+        -- Too narrow for a 60 search box: the strip tightens (Codex on #729).
+        if searchRight - (PAD + geo.width) - 8 < 60 then geo = AT.StripGeometry(true) end
     end
-    fit.stripEnd = fit.stripLeft + LAY.STRIP_W
-    local searchRight = width - PAD - LAY.FILTERS_W - 10
-    fit.searchW = math.max(60, math.min(200, searchRight - fit.stripEnd - 8))
+    fit.geo, fit.compact = geo, geo.pad < 7
+    fit.stripEnd = fit.stripLeft + geo.width
+    -- Never over the strip: what is left, 200 at most; under SEARCH_MIN, none.
+    fit.searchW = math.min(200, searchRight - fit.stripEnd - 8)
+    if fit.searchW < LAY.SEARCH_MIN then fit.searchW = 0 end
     fit.searchLeft = searchRight - fit.searchW
     local roomLeft, roomRight = PAD, PAD + LAY.CHARS_W
     if not wide then roomLeft, roomRight = (menuRight or PAD) + 8, width - PAD end
@@ -3278,9 +3293,11 @@ function AT.Layout()
         local fit = AT.HeaderFit(PanelWidth(), AT.wide, AT.charSelRight,
                                  math.ceil(AT.profLabel:GetUnboundedStringWidth() or 0) + 2,
                                  math.ceil(statusFS:GetUnboundedStringWidth() or 0) + 2)
-        searchBox:SetWidth(fit.searchW)
+        searchBox:SetShown(fit.searchW > 0)
+        if fit.searchW > 0 then searchBox:SetWidth(fit.searchW) end
         AT.strip:ClearAllPoints()
-        AT.strip:SetPoint("TOPLEFT", panel, "TOPLEFT", fit.stripLeft, -(TOP_PICK - LAY.STRIP_PAD))
+        AT.strip:SetPoint("TOPLEFT", panel, "TOPLEFT", fit.stripLeft, -(TOP_PICK - LAY.STRIP_VPAD))
+        AT.PlaceIcons(fit.geo)
         AT.LayoutName(fit)
         AT.toolbar = fit
     end
@@ -3407,13 +3424,36 @@ function AT.Layout()
     end
 end
 
+-- The icons in the strip, at its spacing; the divider in the gap before the
+-- first secondary profession.
+function AT.PlaceIcons(geo)
+    local strip = AT.strip
+    strip:SetSize(geo.width, PICK + 2 * LAY.STRIP_VPAD)
+    local x = geo.pad
+    for i, p in ipairs(PROFESSIONS) do
+        if p.secondary and i > 1 and not PROFESSIONS[i - 1].secondary then
+            strip.div:ClearAllPoints()
+            strip.div:SetPoint("TOP", strip, "TOPLEFT", x + (geo.div - geo.gap) / 2, -LAY.STRIP_VPAD - 3)
+            x = x + geo.div
+        end
+        local b = AT.pick[i]
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", strip, "TOPLEFT", x, -LAY.STRIP_VPAD)
+        x = x + PICK + geo.gap
+    end
+end
+
 local function LayoutPicker(ownersBy)
     for i, p in ipairs(PROFESSIONS) do
         local b = AT.pick[i]
         local n = #ownersBy[p.line].list
+        local on = AT.line == p.line and (AT.search or "") == ""
         b.icon:SetDesaturated(n == 0)
         b.icon:SetAlpha(n == 0 and 0.45 or 1)
-        b.sel:SetShown(AT.line == p.line and (AT.search or "") == "")
+        -- The others a little dimmer, so the selected one stands out (GPT on #729).
+        local v = on and 1 or LAY.IDLE
+        b.icon:SetVertexColor(v, v, v)
+        b.sel:SetShown(on)
     end
 end
 
@@ -3596,26 +3636,18 @@ local function BuildPanel(mainFrame)
     -- primary ones, a divider, the secondary ones. No counts on the icons:
     -- the tooltip says how many alts have it.
     local strip = CreateFrame("Frame", nil, panel, "BackdropTemplate")
-    strip:SetSize(LAY.STRIP_W, PICK + 2 * LAY.STRIP_PAD)
-    strip:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD, -(TOP_PICK - LAY.STRIP_PAD))
+    strip:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD, -(TOP_PICK - LAY.STRIP_VPAD))
     strip:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
     strip:SetBackdropColor(1, 1, 1, 0.04)
     strip:SetBackdropBorderColor(unpack(LAY.EDGE))
     AT.strip = strip
     AT.pick = {}
-    local sx = LAY.STRIP_PAD
+    strip.div = strip:CreateTexture(nil, "ARTWORK")
+    strip.div:SetColorTexture(unpack(LAY.EDGE))
+    strip.div:SetSize(1, PICK - 6)
     for i, p in ipairs(PROFESSIONS) do
-        if p.secondary and i > 1 and not PROFESSIONS[i - 1].secondary then
-            strip.div = strip:CreateTexture(nil, "ARTWORK")
-            strip.div:SetColorTexture(unpack(LAY.EDGE))
-            strip.div:SetSize(1, PICK - 6)
-            strip.div:SetPoint("TOP", strip, "TOPLEFT", sx + 2, -LAY.STRIP_PAD - 3)
-            sx = sx + LAY.STRIP_DIV
-        end
         local b = CreateFrame("Button", nil, strip)
         b:SetSize(PICK, PICK)
-        b:SetPoint("TOPLEFT", strip, "TOPLEFT", sx, -LAY.STRIP_PAD)
-        sx = sx + PICK + 4
         b.icon = b:CreateTexture(nil, "ARTWORK")
         b.icon:SetAllPoints()
         b.icon:SetTexture(p.icon)
@@ -3649,6 +3681,7 @@ local function BuildPanel(mainFrame)
         b:SetScript("OnLeave", RowOnLeave)
         AT.pick[i] = b
     end
+    AT.PlaceIcons(AT.StripGeometry(false))
 
     -- The addon's own buttons (Theme.lua), or plain ones where it isn't loaded.
     local function MakeButton(w, h)
