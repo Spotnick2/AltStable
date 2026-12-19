@@ -1495,6 +1495,12 @@ def reference_rows(recipes, meta):
             "station": str(r["station"]) if r.get("station") else "",
             "tools": " ".join(str(c) for c in r.get("tools", [])),
             "toolitems": " ".join(str(i) for i in r.get("toolitems", [])),
+            # For LibForeverRecipes too (AltStable#697, its #20): an item whose own
+            # required skill is not `learn`, as "item:rank" pairs, and the cooldown
+            # label the recipe is filed under, exactly as written (synced: its
+            # spelling is an id). Empty for none.
+            "ilearn": " ".join("%d:%d" % (item, rank) for item, rank in r.get("ilearn", [])),
+            "cd": r.get("cd", ""),
         })
     rows.sort(key=lambda x: (x["profession"], int(x["learn"]) if x["learn"] != "?" else 99999,
                              x["name"], x["id"]))
@@ -1502,7 +1508,7 @@ def reference_rows(recipes, meta):
 
 
 REFERENCE_COLUMNS = ["id", "profession", "learn", "colors", "makes", "source", "status", "items", "reagents",
-                     "station", "tools", "toolitems", "name"]
+                     "station", "tools", "toolitems", "ilearn", "cd", "name"]
 
 
 def render_reference_tsv(rows):
