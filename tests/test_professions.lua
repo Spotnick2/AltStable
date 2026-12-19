@@ -1197,7 +1197,7 @@ do
     local function kind(d, k)
         local out = {}
         for _, l in ipairs(d.lines) do
-            if l.kind == k then out[#out + 1] = plain(l[1]) .. "=" .. plain(l[2] or "") end
+            if l.kind == k then out[#out + 1] = plain(l[1]) .. "=" .. plain(l[2] or "") .. (l.status and (" " .. plain(l.status)) or "") end
         end
         return table.concat(out, "; ")
     end
@@ -1212,19 +1212,26 @@ do
     local d = pane(nil)
     eq("All characters: the combined stock, have / need",
        kind(d, "mat"), "item 2449=3 / 1; item 765=5 / 1; item 3371=1 / 1")
-    check("  labelled", has(d, "Combined stock of your alts"))
-    check("  and what it makes", has(d, "Combined stock: 1 craft's worth"))
+    check("  headed All characters, Have / Need over the counts", has(d, "Materials · All characters")
+          and has(d, "Materials · All characters").cols.right == "Have / Need")
+    local sum = has(d, "Materials for 1 craft")
+    check("  and what it makes, in green", sum and sum[3] < 0.5 and sum[4] == 1)
     eq("  enough is green", colorOf(d, "item 3371"), "ff40ff40")
     check("  no warning: one who knows it can gather it all", not has(d, "Enough between your alts"))
     eq("Known by: each with its rank and standing",
-       kind(d, "char"), "Alder=120  needs mail; Birch=60  needs mail; Umber=30")
+       kind(d, "char"), "Alder=120 needs mail; Birch=60 needs mail; Umber=30")
     local alder
     for _, l in ipairs(d.lines) do if l.kind == "char" and plain(l[1]) == "Alder" then alder = l end end
     check("  the tooltip says who can mail what", alder and alder.tip and plain(alder.tip[1]):find("Birch has 5", 1, true),
           alder and alder.tip and alder.tip[1])
     d = pane(A)
     eq("Alder selected: Alder's own bags and bank", kind(d, "mat"), "item 2449=3 / 1; item 765=0 / 1; item 3371=1 / 1")
-    check("  labelled", has(d, "Alder's bags and bank"))
+    check("  headed with Alder", has(d, "Materials · Alder"))
+    -- Birch's old bank is what Alder's "needs mail" leans on: still said
+    -- (Codex on #727).
+    held[B][765].bankStale = true
+    check("  another alt's stale bank, which a status cites, is still said", has(pane(A), "over a week old"))
+    held[B][765].bankStale = nil
     check("  and what it makes", has(d, "Materials for 0 crafts"))
     eq("  none is red", colorOf(d, "item 765"), "ffff4040")
     -- Birch's 2 in the bags and 3 in the bank: one short of 6 is "some".
@@ -1253,7 +1260,7 @@ do
     AltStable.Barriers = function(from, to) return from ~= to, false end
     d = pane(nil)
     check("enough between the alts, nobody can gather it: a warning", has(d, "Enough between your alts"))
-    eq("  each crafter short", kind(d, "char"), "Alder=120  short; Birch=60  short; Umber=30")
+    eq("  each crafter short", kind(d, "char"), "Alder=120 short; Birch=60 short; Umber=30")
     AltStable.Barriers = heldBarriers
 end
 -- 2331 is known by Alder, but the stable has 1 Mageroyal of the 2 it needs.
@@ -1286,6 +1293,23 @@ do
     eq("    with nobody selected, any full owner's", search("missing"), "3101,2331")
     eq("  Craftable: what she knows and has the reagents for", search("craftable", B), "2329")
     eq("    with nobody selected, anyone's", search("craftable"), "3100,2329")
+    -- The pane keeps to her stock there too (Codex on #727): Birch lacks
+    -- Blacksmithing, and holds no Copper Bar however many Alder has.
+    do
+        local bracers
+        for _, r in ipairs(T.BuildRows({ line = 171, search = "copper", focus = B })) do
+            if r.id == 3100 then bracers = r end
+        end
+        local d = bracers and T.DetailLines(bracers)
+        local mat, head
+        for _, l in ipairs(d and d.lines or {}) do
+            if l.kind == "mat" and l.item == 2449 then mat = l[2] end
+            if l.kind == "section" and tostring(l[1]):find("Materials", 1, true) then head = l[1] end
+        end
+        check("a search into a profession she lacks: still Birch's stock",
+              head and head:find("Birch", 1, true) and mat and mat:find("0 / 1", 1, true),
+              tostring(head) .. " " .. tostring(mat))
+    end
     -- A recipe on two lines (Leatherworking and Tailoring): Birch knows it as a
     -- Tailor, so it shows once, on her Tailoring row.
     WoW.spellNames[7000] = "Copper Belt"
@@ -2497,18 +2521,38 @@ do
     end
 
     local d = detail(B)
-    eq("the pane names what it makes, in its quality's colour", d.title, "|cff1eff00Elixir of Lesser Agility|r")
+    eq("the pane is headed by the recipe's name (GPT on #727)", d.title, "Elixir of Lesser Agility")
+    local makes
+    for _, l in ipairs(d.lines) do if l[1] == "Makes" then makes = l[2] end end
+    eq("  what it makes, in its quality's colour", makes, "|cff1eff00Elixir of Lesser Agility|r")
+    -- How many a craft makes (GPT on #727).
+    do
+        local rec = AltStableRecipeData.recipes[2331]
+        rec.yield = 3
+        RecipesChanged()
+        local m3
+        for _, l in ipairs(detail(B).lines) do if l[1] == "Makes" then m3 = plain(l[2]) end end
+        eq("  three a craft: x3", m3, "Elixir of Lesser Agility  ×3")
+        rec.yield, rec.yieldrange = nil, { 1, 3 }
+        RecipesChanged()
+        for _, l in ipairs(detail(B).lines) do if l[1] == "Makes" then m3 = plain(l[2]) end end
+        eq("  one to three: the range", m3, "Elixir of Lesser Agility  ×1–3")
+        rec.yieldrange = nil
+        RecipesChanged()
+    end
     check("  with its link, to shift-click into chat", d.link and d.link:find("item:2455", 1, true))
     eq("  and its icon", d.icon, 134830)
     eq("the level to use it, against the alt in focus: Birch is below it", field(d, "Use"), "level 15  (Birch is 10)")
-    check("  in red", (d.lines[1][2] or ""):find("|cffff4040", 1, true))
+    local useLine
+    for _, l in ipairs(d.lines) do if l[1] == "Use" then useLine = l end end
+    check("  in red", useLine and (useLine[2] or ""):find("|cffff4040", 1, true))
     eq("  Alder is not: just the level", field(detail(A), "Use"), "level 15")
     eq("  with nobody in focus: just the level", field(detail(nil), "Use"), "level 15")
     eq("the head: profession, the skill to learn it, its source", d.sub, "Alchemy 50 · Drop")
     eq("the colour thresholds", field(d, "Difficulty"), "50  80  100  120")
-    eq("where the focused alt stands", field(d, "Birch"), "60, orange")
-    eq("  Alder", field(detail(A), "Alder"), "120, grey")
-    eq("  nothing without a focus", field(detail(nil), "Alder"), nil)
+    eq("where the selected alt stands, on one line", field(d, "Your skill"), "60 · always a skill-up")
+    eq("  Alder", field(detail(A), "Your skill"), "120 · no skill-ups")
+    eq("  nothing without a focus", field(detail(nil), "Your skill"), nil)
     eq("the recipe item that teaches it", field(d, "Recipe"), "Recipe: Elixir of Lesser Agility")
     eq("who knows it, with the rank", group(d, "Known by (1)"), "Alder 120")
     eq("who can learn it", group(d, "Can learn (1)"), "Birch 60")
@@ -2518,7 +2562,7 @@ do
     check("  before the characters", (function()
         local m, k
         for i, l in ipairs(d.lines) do
-            if plain(l[1]) == "Materials" then m = i end
+            if plain(l[1]):find("Materials", 1, true) == 1 then m = i end
             if plain(l[1]):find("Known by", 1, true) then k = i end
         end
         return m and k and m < k
@@ -2668,6 +2712,34 @@ do
     check("  a character's row has its class icon", charLine and charLine.icon:IsShown()
           and tostring(charLine.icon:GetTexture()):find("UI-Classes-Circles", 1, true),
           charLine and tostring(charLine.icon:GetTexture()))
+    -- A crafter row with a tooltip takes the mouse (Codex on #727: the tip
+    -- table itself was handed to EnableMouse).
+    do
+        local heldIH, heldHeld = AltStable.ItemHolders, held
+        AltStable.ItemHolders = holdersStub
+        for k in pairs(held) do held[k] = nil end
+        AT.Refresh()
+        local crafter
+        for _, p in ipairs(pane.lines) do
+            if p:IsShown() and p.line and p.line.kind == "char" and p.line.tip then crafter = p end
+        end
+        check("a crafter row with a tooltip takes the mouse", crafter and crafter:IsMouseEnabled())
+        -- A material's tooltip redraws when its counts change under the mouse.
+        local mat
+        for _, p in ipairs(pane.lines) do if p:IsShown() and p.line and p.line.kind == "mat" then mat = p end end
+        WoW.tooltipLines = {}
+        mat:GetScript("OnEnter")(mat)
+        local before = plain(table.concat(WoW.tooltipLines, " / "))
+        held[A] = { [mat.line.item] = { bags = 7 } }
+        WoW.tooltipLines = {}
+        AT.Refresh()
+        local after = plain(table.concat(WoW.tooltipLines, " / "))
+        check("  a material's tooltip redraws with the new counts", not before:find("Alder", 1, true)
+              and after:find("Alder", 1, true), before .. " -> " .. after)
+        GameTooltip:Hide()
+        held[A] = nil
+        AltStable.ItemHolders = heldIH
+    end
     pane.body.GetHeight = nil
     rawset(_G, "CLASS_ICON_TCOORDS", nil)
     AT.Refresh()
@@ -2692,7 +2764,7 @@ do
         rec.station = 1
         RecipesChanged()
         eq("no description: no line before the level", field(detail(B), "Use"), "level 15  (Birch is 10)")
-        check("  the level still first", plain(detail(B).lines[1][1]) == "Use")
+        check("  what it makes still first", plain(detail(B).lines[1][1]) == "Makes")
         WoW.spellDescriptions = { [2331] = "Makes an elixir that raises Agility." }
         d = detail(B)
         eq("the spell's description comes first", plain(d.lines[1][1]), "Makes an elixir that raises Agility.")
@@ -2704,7 +2776,7 @@ do
         WoW.spellDescriptions, WoW.uncachedSpells, WoW.spellRequests = nil, { [2331] = true }, {}
         AT.Refresh()
         check("  (the pane is open on it)", pane:IsShown() and AT.selected and AT.selected.id == 2331)
-        eq("not loaded: no description yet", plain(pane.lines[1].l:GetText()), "Use")
+        eq("not loaded: no description yet", plain(pane.lines[1].l:GetText()), "Makes")
         AT.Refresh()
         local loads = 0
         for _, id in ipairs(WoW.spellRequests) do if id == 2331 then loads = loads + 1 end end
@@ -2712,7 +2784,7 @@ do
         WoW.flushTimers()   -- nothing queued from before: only the event may redraw now
         WoW.spellDescriptions, WoW.uncachedSpells = { [2331] = "Makes an elixir that raises Agility." }, nil
         WoW.flushTimers()
-        eq("  (no redraw yet: still without it)", plain(pane.lines[1].l:GetText()), "Use")
+        eq("  (no redraw yet: still without it)", plain(pane.lines[1].l:GetText()), "Makes")
         eq("its text for another recipe: no redraw", AT.OnSpellText(2330), false)
         eq("its text in: the open pane redraws", AT.OnSpellText(2331), true)
         WoW.flushTimers()
@@ -2754,7 +2826,7 @@ do
         d = detail(B)
         eq("turned off: no station in the pane", field(d, "Station"), nil)
         eq("  no tools", field(d, "Tools"), nil)
-        eq("  no description: the level is first again", plain(d.lines[1][1]), "Use")
+        eq("  no description: what it makes is first again", plain(d.lines[1][1]), "Makes")
         text = hoverRow()
         check("  none on the row's tooltip", not text:find("Station|", 1, true) and not text:find("Tools|", 1, true), text)
         AltStable.SetConfigValue("professionsRecipeNeeds", nil)
@@ -2774,6 +2846,23 @@ do
     -- here is cut to 150.
     do
         eq("  (the floor's body)", AT.MIN_PANEL_H - 68 - 10 - 46 - 4, 272)
+        -- At any height, the rows drawn are one run with nothing skipped
+        -- (Codex on #727: a heading that didn't fit, a row after it that did).
+        do
+            local gapAt
+            for v = 20, 260 do
+                pane.body.GetHeight = function() return v end
+                AT.paneOffset = 0
+                AT.Refresh()
+                local seenHidden, first = false, nil
+                for i = 1, #pane.shown do
+                    local s = pane.lines[i]:IsShown()
+                    if s and seenHidden and first then gapAt = gapAt or v end
+                    if s then first = first or i elseif first then seenHidden = true end
+                end
+            end
+            eq("the rows drawn are one run at every height", gapAt, nil)
+        end
         local VIEW = 150
         local body = pane.body
         body.GetHeight = function() return VIEW end

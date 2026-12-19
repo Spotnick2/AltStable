@@ -34,7 +34,7 @@ local function ToLib(spell, r)
     local x = { spell = spell, line = r.skill and r.skill[1], learn = r.learn, makes = r.makes,
                 reagents = Copy(r.reagents), items = Copy(r.items), ilearn = Copy(r.ilearn),
                 favor = r.favor, cd = r.cd, station = r.station, tools = Copy(r.tools),
-                toolitems = Copy(r.toolitems) }
+                toolitems = Copy(r.toolitems), yield = r.yield, yieldrange = Copy(r.yieldrange) }
     if r.colors then x.orange, x.yellow, x.green, x.grey = r.colors[1], r.colors[2], r.colors[3], r.colors[4] end
     if r.src then
         local has, letters = {}, {}
