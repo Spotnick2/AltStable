@@ -3,5 +3,5 @@
 -- English). Do not edit by hand: rerun the generator and commit the result.
 AltStableRecipeNames = {
 stations = {[1]="Anvil",[3]="Forge",[4]="Cooking Fire",[543]="Black Forge",[623]="Black Anvil",[663]="Alchemy Lab",[843]="the Jaedenar Corrupt Moonwell",[883]="Moonwell",[1362]="Icebellow Anvil",[2248]="Fermenter",[2249]="Tanning Rack",[2250]="Spinning Wheel",[2257]="Iron Oven",[2259]="Molten Foundry",[2261]="Master Forge",[2264]="Sewing Machine",[2265]="Loom",[2266]="Arcane Forge",[2267]="Anarchist's Workbench",[2284]="Sacred Moonstone"},
-tools = {[12]="Philosopher's Stone",[14]="Arclight Spanner",[15]="Gyromatic Micro-Adjustor",[162]="Blacksmith Hammer",[165]="Mining Pick",[373]="Runed Copper Rod",[374]="Runed Silver Rod",[375]="Runed Golden Rod",[376]="Runed Truesilver Rod",[377]="Runed Arcanite Rod"},
+tools = {[12]="Philosopher's Stone",[14]="Arclight Spanner",[15]="Gyromatic Micro-Adjustor",[162]="Blacksmith Hammer",[373]="Runed Copper Rod",[374]="Runed Silver Rod",[375]="Runed Golden Rod",[376]="Runed Truesilver Rod",[377]="Runed Arcanite Rod"},
 }

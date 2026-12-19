@@ -410,6 +410,10 @@ SLA_ROWS = [
     ",,90002,164,90002,1,0,0,0,0,0,0,1,0,2593,2938,0,0,0,0",          # made up: one SoD row...
     ",,90003,165,90002,1,0,0,0,0,0,0,1,0,2450,2938,0,0,0,0",          # ...and one ordinary row
     ",,1420,129,3275,1,0,0,1,60,30,0,1,0,2530,2942,0,0,0,0",          # Linen Bandage: learned by itself at 1
+    ",,8676,185,818,1,0,0,3,75,25,0,1,0,0,0,0,0,0,0",                  # the old Basic Campfire: no category (#725)
+    ",,7316,333,13262,1,0,0,1,60,20,0,1,0,0,2940,0,0,0,0",            # Disenchant: no category either
+    ",,90004,165,90004,1,0,0,0,0,0,0,1,0,0,2938,0,0,0,0",             # made up: one row with none...
+    ",,90005,165,90004,1,0,0,0,0,0,0,1,0,2450,2938,0,0,0,0",          # ...and one with a category
 ]
 TSC_HEADER = "ID,Name_lang,HordeName_lang,ParentTradeSkillCategoryID,SkillLineID,OrderIndex,Flags"
 TSC_ROWS = [
@@ -567,6 +571,20 @@ client = gen.load_client(cdb, lambda m: None)
 season = client["season"]
 check("load_client names the build it read", client["build"] == "1.60.1.70532", repr(client["build"]))
 check("an SoD recipe is in the set", 429348 in season, repr(season))
+unc = client["uncategorized"]
+check("no trade-skill category on any row: uncategorized (#725)", {818, 13262} <= unc, repr(unc))
+check("  one categorised row keeps a spell out", 90004 not in unc and 2329 not in unc, repr(unc))
+held_u = {2329: {"skill": [171]}, 818: {"skill": [185]}}
+check("the uncategorized drop removes it", gen.drop_season(held_u, None, unc, "uncategorized") == [818]
+      and sorted(held_u) == [2329], repr(held_u))
+saved_keep = gen.KEEP
+gen.KEEP = {818: {"name": "Basic Campfire", "skill": [185], "learn": 25}}
+try:
+    check("  a KEEP entry the client makes uncategorized is an error",
+          "KEEP" in (error_of(lambda: gen.drop_season({818: {}}, None, unc, "uncategorized")) or ""))
+finally:
+    gen.KEEP = saved_keep
+check("KEEP no longer has Smelt Obsidian-Infused Thorium Bar (#725)", 1213638 not in gen.KEEP)
 check("a recipe under a child of an SoD category is in the set", 90001 in season, repr(season))
 check("a Vanilla and a Forever recipe are not", not ({2329, 1250794} & season), repr(season))
 check("a recipe with one ordinary row as well is kept", 90002 not in season, repr(season))
@@ -1089,6 +1107,8 @@ check("a crafting spell the pages miss is a gap",
       repr(gen.client_gaps({1: {}}, gclient, never={3})))
 check("  Season of Discovery and never-shipped ones are not",
       gen.client_gaps({1: {}, 4: {}, 5: {}}, gclient, never={3}) == ([], []))
+check("  nor an uncategorized one (#725: the old Basic Campfire has reagents)",
+      gen.client_gaps({1: {}, 4: {}}, dict(gclient, uncategorized={5}), never={3}) == ([], []))
 check("a never-shipped entry the pages now list is stale",
       gen.client_gaps({1: {}, 3: {}, 4: {}, 5: {}}, gclient, never={3}) == ([], [3]))
 abil = [{"Spell": "10", "SkillLine": "171"}, {"Spell": "11", "SkillLine": "2942"},
@@ -1436,7 +1456,13 @@ gen.hotfix_lookup = lambda client_db, no=False: (lambda t, b: {"table": t, "buil
                                                           "cacheWritten": "2026-12-15 00:08:01"})
 gen.refresh_hotfixes = lambda build, log: calls.append(("refresh", build))
 gen.hotfixes_fresh = lambda build, checked, log: calls.append(("fresh", build, checked))
-gen.build = lambda log, meta=None, teaches=None: {k: dict(v) for k, v in main_recipes.items()}
+def main_build(log, meta=None, teaches=None):
+    built = {k: dict(v) for k, v in main_recipes.items()}
+    built[818] = {"skill": [185], "learn": 25}   # the old Basic Campfire, as Wowhead lists it (#725)
+    return built
+
+
+gen.build = main_build
 gen.SOURCE_KEEP = {}
 mtmp = tempfile.mkdtemp()
 mout = os.path.join(mtmp, "RecipeData.lua")
@@ -1455,6 +1481,10 @@ finally:
 check("main --check: no refresh, the comparison only",
       check_calls == [("fresh", cbuild, "2026-12-15 00:08:01")], repr(check_calls))
 check("main without --check: the refresh, no comparison", calls == [("refresh", cbuild)], repr(calls))
+with open(mout, encoding="utf-8") as f:
+    mtext = f.read()
+check("main leaves out a recipe the client files under no category (#725)",
+      "[818]=" not in mtext and "[2329]=" in mtext, mtext[-300:])
 
 applied = "with Blizzard's server hotfixes applied (#668)"
 check("the header claims the hotfixes only when they were read",

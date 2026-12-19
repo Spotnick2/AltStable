@@ -23,9 +23,8 @@
 -- Season of Discovery recipes are left out: the client files them under their own
 -- TradeSkillCategory, and Forever does not offer them.
 AltStableRecipeData = {
-source = "wowhead forever 2026-12-15",
+source = "wowhead forever 2026-12-19",
 recipes = {
-[818]={skill={185},learn=25,colors={25,25,50,75},reagents={4470,1},toolitems={4471}},
 [2149]={skill={165},learn=1,colors={1,40,55,70},makes=2302,reagents={2318,2,2320,1}},
 [2152]={skill={165},learn=1,colors={1,30,45,60},makes=2304,reagents={2318,1}},
 [2153]={skill={165},learn=15,colors={15,45,60,75},makes=2303,src={6},reagents={2318,4,2320,1}},
@@ -671,7 +670,6 @@ recipes = {
 [12908]={skill={202},learn=240,colors={240,260,270,280},makes=10727,src={6},reagents={10559,2,9061,4,3860,6,6037,6,10560,1},station=1,tools={162,14}},
 [13028]={skill={185},learn=215,colors={215,215,235,255},makes=10841,reagents={3821,1,159,1},station=4},
 [13240]={skill={202},learn=205,makes=10577,reagents={10577,1,3860,1,10505,3},station=1,tools={162,14}},
-[13262]={skill={333},learn=1,colors={1,20,40,60}},
 [13378]={skill={333},learn=105,colors={105,130,150,170},src={6},reagents={10998,1,10940,1},tools={373}},
 [13380]={skill={333},learn=110,colors={110,135,155,175},src={2},items={11038},reagents={10998,1,10940,3},tools={373}},
 [13419]={skill={333},learn=110,colors={110,135,155,175},src={2,5},items={11039},reagents={10998,1},tools={374}},
@@ -1254,7 +1252,6 @@ recipes = {
 [28480]={skill={197},learn=300,colors={300,315,330,345},makes=22756,src={5},items={22774},reagents={14048,4,19726,2,12803,2,14227,2}},
 [28481]={skill={197},learn=300,colors={300,315,330,345},makes=22757,src={5},items={22773},reagents={14048,4,14342,2,12803,2,14227,2}},
 [28482]={skill={197},learn=300,colors={300,315,330,345},makes=22758,src={5},items={22772},reagents={14048,2,12803,4,14227,2}},
-[43308]={skill={356},learn=1,colors={1,1,1,1}},
 [44950]={skill={197},learn=250,colors={250,250,252,255},makes=34087,items={34261},reagents={14048,4,2997,1,2605,2,14341,1}},
 [44953]={skill={165},learn=285,makes=34086,items={34262},reagents={2840,1,2997,1,8170,4,14341,1}},
 [44958]={skill={197},learn=250,colors={250,250,252,255},makes=34085,items={34319},reagents={14048,4,2997,1,2604,2,14341,1}},
@@ -1265,7 +1262,6 @@ recipes = {
 [470349]={skill={129},learn=300,colors={300,315,327,340},makes=232433,src={5},items={232434},reagents={14530,2}},
 [1213622]={skill={333},learn=300,colors={300,320,340,360},src={5},items={249536},favor=240,reagents={20725,2,14344,5,13180,2,12735,1},tools={377}},
 [1213626]={skill={333},learn=300,colors={300,320,340,360},src={5},items={249534},favor=240,reagents={20725,2,14344,5,12753,1},tools={377}},
-[1213638]={skill={186},learn=315,colors={315,315,322,330},items={234278},reagents={12655,2,22203,2},station=3},
 [1219577]={skill={333},learn=300,colors={300,320,340,360},src={4},items={274391},reagents={20725,2,16204,18,7082,2},tools={377}},
 [1219578]={skill={333},learn=300,colors={300,320,340,360},src={4},items={274392},reagents={20725,2,16204,18,7080,2},tools={377}},
 [1219579]={skill={333},learn=300,colors={300,320,340,360},src={5},items={274393},favor=240,reagents={14344,6,16204,18,7082,1,7080,1},tools={377}},
@@ -1287,9 +1283,6 @@ recipes = {
 [1230643]={skill={333},learn=20,colors={20,20,20,20},makes=279976,src={4,6},reagents={4470,1,10940,1}},
 [1230656]={skill={202},learn=20,colors={20,20,20,20},makes=279950,src={4,6},reagents={4359,1,4361,1}},
 [1231583]={skill={171},learn=250,colors={250,290,310,330},makes=241650,src={6},items={241651},reagents={8925,1,13466,1,730,1}},
-[1235230]={skill={186},learn=1,colors={1,1,1,1},tools={165}},
-[1235236]={skill={182},learn=1,colors={1,1,1,1}},
-[1235244]={skill={202},learn=1,colors={1,1,1,1},tools={14}},
 [1244421]={skill={171},learn=250,colors={250,260,265,270},makes=246948,src={4,5},items={236754},reagents={3819,4,8846,1,3372,1}},
 [1244431]={skill={129},learn=1,colors={1,55,75,95},makes=118,src={6},reagents={3371,1,2678,1,2447,1}},
 [1244432]={skill={129},learn=55,colors={55,85,105,125},makes=858,src={6},reagents={3371,1,2678,2,2450,1}},
@@ -2218,5 +2211,5 @@ recipes = {
 [1328948]={skill={333},learn=280,colors={280,280,290,300},src={5},items={289560},favor=180,reagents={11178,2,11176,8,11175,2,12361,1},tools={376}},
 },
 stations = {[1]="Anvil",[3]="Forge",[4]="Cooking Fire",[543]="Black Forge",[623]="Black Anvil",[663]="Alchemy Lab",[843]="the Jaedenar Corrupt Moonwell",[883]="Moonwell",[1362]="Icebellow Anvil",[2248]="Fermenter",[2249]="Tanning Rack",[2250]="Spinning Wheel",[2257]="Iron Oven",[2259]="Molten Foundry",[2261]="Master Forge",[2264]="Sewing Machine",[2265]="Loom",[2266]="Arcane Forge",[2267]="Anarchist's Workbench",[2284]="Sacred Moonstone"},
-tools = {[12]="Philosopher's Stone",[14]="Arclight Spanner",[15]="Gyromatic Micro-Adjustor",[162]="Blacksmith Hammer",[165]="Mining Pick",[373]="Runed Copper Rod",[374]="Runed Silver Rod",[375]="Runed Golden Rod",[376]="Runed Truesilver Rod",[377]="Runed Arcanite Rod"},
+tools = {[12]="Philosopher's Stone",[14]="Arclight Spanner",[15]="Gyromatic Micro-Adjustor",[162]="Blacksmith Hammer",[373]="Runed Copper Rod",[374]="Runed Silver Rod",[375]="Runed Golden Rod",[376]="Runed Truesilver Rod",[377]="Runed Arcanite Rod"},
 }
