@@ -134,7 +134,7 @@ local SECTIONS = {
         id    = "rep",
         label = "Reputations",
         icon  = IC("reputations"),
-        headerHeight = 32,   -- 64 while a stacked-text label is shown (HeaderHeightFor)
+        headerHeight = 32,
         preferW = 999,
         preferH = 410,
         -- Faction columns are added per build: only those some character has
@@ -817,11 +817,6 @@ end
 -- Helpers
 ------------------------------------------------------------
 
-local function StackChars(text)
-    local t = {}
-    for i = 1, #text do t[i] = text:sub(i,i) end
-    return table.concat(t, "\n")
-end
 
 -- AltStableDB is flat, keyed by guid: that is what Scanner, Core and Config all
 -- write and read. The AltTracker-era "db.characters" sub-table this used to fall
@@ -1894,7 +1889,6 @@ local function LayoutHeaders(widths)
         local btn = headerButtons[i]
         if not btn then return end
         btn:ClearAllPoints(); btn:SetPoint("LEFT", x, 0); btn:SetWidth(w)
-        if btn.kind == "stacked" then btn.label:SetWidth(w) end
         if headerDividers[i] then
             headerDividers[i]:ClearAllPoints()
             headerDividers[i]:SetPoint("LEFT", divX, 0)
@@ -2047,9 +2041,11 @@ AltStable.AddRepStandingLegend = AddRepStandingLegend
 --
 -- One builder for every header, the frozen Name one included. Each header is
 -- one of three KINDS, which decide only how it looks:
---   text    - a label (Name, Lvl, Guild, Gold...)
---   icon    - a gear, profession or faction icon, or the Class/Race glyph
---   stacked - a faction with no icon: its short name, one letter per line
+--   text     - a label (Name, Lvl, Guild, Gold...), or a faction with no icon:
+--              its short name across, in the small font (#534; it used to be
+--              stacked a letter per line)
+--   icon     - a gear, profession or faction icon, or the Class/Race glyph
+--   iconText - a cooldown's icon and name side by side
 -- Every kind shows the same states: hover is a neutral fill; sorted is a faint
 -- accent fill, an accent underline and an arrow for the direction. A header
 -- that does not sort (gear slots) has neither, only its tooltip.
@@ -2095,7 +2091,6 @@ end
 
 -- The kind, and for an icon header its icon and source (resolved once, here).
 local function HeaderKind(col)
-    if col.vertical and not col.repIcon then return "stacked" end
     -- A cooldown (#543): its icon and its name, side by side.
     if col.cdIcon then return "iconText", col.cdIcon, "game" end
     local icon, source = HeaderIcon(col)
@@ -2300,18 +2295,10 @@ local function ConfigureHeader(btn, col)
     end
 
     tex:Hide(); lbl:Show()
-    if kind == "stacked" then
-        lbl:SetFontObject(GameFontHighlightSmall)
-        lbl:SetPoint("TOP", btn, "TOP", 0, -2); lbl:SetPoint("BOTTOM", btn, "BOTTOM", 0, 2)
-        lbl:SetWidth(col.width); lbl:SetJustifyH("CENTER"); lbl:SetJustifyV("TOP")
-        lbl:SetNonSpaceWrap(true)
-        lbl:SetText(StackChars(col.verticalLabel or col.label))
-    else
-        lbl:SetFontObject(GameFontHighlight)
-        lbl:SetPoint("LEFT", 2, 0); lbl:SetPoint("RIGHT", -10, 0)
-        lbl:SetJustifyH(col.align or "LEFT"); lbl:SetJustifyV("MIDDLE")
-        lbl:SetText(col.label)
-    end
+    lbl:SetFontObject(col.headerText and GameFontHighlightSmall or GameFontHighlight)
+    lbl:SetPoint("LEFT", 2, 0); lbl:SetPoint("RIGHT", -10, 0)
+    lbl:SetJustifyH(col.align or "LEFT"); lbl:SetJustifyV("MIDDLE")
+    lbl:SetText(col.headerText or col.label)
 end
 
 local function ClearHeaders()
@@ -3713,7 +3700,7 @@ local function SwitchSectionNow(section)
     BuildScrollableColsForSection(section)
     -- This tab's own sort (#160), checked against the columns it now has.
     if not section._isPlugin then LoadSortFor(section) end
-    AdjustHeaderHeight(AltStable.HeaderHeightFor(scrollableCols, section.headerHeight or HEADER_HEIGHT))
+    AdjustHeaderHeight(section.headerHeight or HEADER_HEIGHT)
     BuildHeaders()
     UpdateScroll()
     local needed=CountVisibleRows()
@@ -8324,7 +8311,7 @@ local function RebuildDataDrivenColumns()
     if ColumnSignature() ~= before or activeSection.transposed then
         -- The faction the rows were sorted by may be the column that went.
         ResetSortIfInvalid()
-        AdjustHeaderHeight(AltStable.HeaderHeightFor(scrollableCols, activeSection.headerHeight or HEADER_HEIGHT))
+        AdjustHeaderHeight(activeSection.headerHeight or HEADER_HEIGHT)
         BuildHeaders()
     end
 end

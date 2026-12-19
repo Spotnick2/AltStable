@@ -4295,23 +4295,31 @@ do
         if pool[i]:IsShown() then check("a header past the section's columns is hidden", false) end
     end
 
-    -- A stacked faction header (no icon: its short name, a letter per line)
-    -- reused for a text column. High Order has no icon; on Reputations it is
-    -- the fourth column, and Summary's fourth is iLvl.
+    -- A faction header with no icon (its short name across, #534) reused for
+    -- a text column. Cenarion Scouts has no icon, and a short name that isn't
+    -- its full one; on Reputations it is the fourth column, and Summary's
+    -- fourth is iLvl. The kit has no font objects (both would be nil), so two
+    -- stand-ins tell the fonts apart for this block.
     local savedDB = AltStableDB
-    local stackedField = AltStable.RepField(2779)
-    AltStableDB = { s = { guid = "s", name = "Stack Test", realm = "R", level = 10, [stackedField] = 5 } }
+    local savedFonts = { GameFontHighlight, GameFontHighlightSmall }
+    GameFontHighlight, GameFontHighlightSmall = { name = "GameFontHighlight" }, { name = "GameFontHighlightSmall" }
+    local textField = AltStable.RepField(2719)
+    AltStableDB = { s = { guid = "s", name = "Stack Test", realm = "R", level = 10, [textField] = 5 } }
     Open("rep")
     local repCols, rep = Headers()
-    eq("Reputations' fourth column is the faction with no icon", repCols[4].field, stackedField)
-    check("  its header is stacked letters", rep[4].label:CanNonSpaceWrap())
-    eq("  a taller header strip for them", select(6, T.ColumnLayout()):GetHeight(), 64)
-    eq("the Name header fills the taller strip", T.NameHeader():GetHeight(), 64)
+    eq("Reputations' fourth column is the faction with no icon", repCols[4].field, textField)
+    eq("  its header reads its short name across", rep[4].label:GetText(), "Cen. Scouts")
+    check("  not a letter per line", not rep[4].label:CanNonSpaceWrap()
+          and not (rep[4].label:GetText() or ""):find("\n", 1, true))
+    eq("  in the small font", rep[4].label:GetFontObject(), GameFontHighlightSmall)
+    eq("  its column as wide as the name needs", rep[4]:GetWidth(), AltStable.REP_TEXT_W)
+    eq("  the header strip stays its usual height", select(6, T.ColumnLayout()):GetHeight(), 32)
+    eq("the Name header matches it", T.NameHeader():GetHeight(), 32)
     Open("summary")
     local _, sum2 = Headers()
     eq("  the same slot is reused for iLvl", sum2[4], rep[4])
-    check("  which no longer breaks its word letter by letter", not sum2[4].label:CanNonSpaceWrap())
-    eq("  nor keeps the stacked label's fixed width", sum2[4].label:GetWidth(), 0)
+    eq("  back in the normal font", sum2[4].label:GetFontObject(), GameFontHighlight)
+    GameFontHighlight, GameFontHighlightSmall = savedFonts[1], savedFonts[2]
     eq("  and reads its own label", sum2[4].label:GetText(), "iLvl")
     eq("the Name header shrinks back with the strip", T.NameHeader():GetHeight(),
        select(6, T.ColumnLayout()):GetHeight())
