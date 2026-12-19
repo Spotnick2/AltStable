@@ -2364,7 +2364,9 @@ local function DrawStar(tex, row)
     local star, can = StarState(row)
     if star then
         tex:SetAtlas(star == "on" and "auctionhouse-icon-favorite" or "auctionhouse-icon-favorite-off")
-        tex:SetAlpha((star == "on" and can) and 1 or (star == "on" and 0.7 or 0.45))
+        -- An empty star at 0.65: at 0.45 it was nearly invisible on the
+        -- banded rows (GPT on #724).
+        tex:SetAlpha((star == "on" and can) and 1 or (star == "on" and 0.7 or 0.65))
         tex:Show()
     else
         tex:Hide()
@@ -2717,13 +2719,21 @@ local function LayoutChars()
             else
                 b.icon:SetTexture(LAY.ALL_ICON)
             end
+            -- One line, centred on the icon: the heading already counts them
+            -- ("Your cooks (8)", GPT on #724).
             b.name:SetText("All characters")
-            b.sub:SetText(n == 1 and "1 character" or (n .. " characters"))
+            b.name:ClearAllPoints()
+            b.name:SetPoint("LEFT", b.icon, "RIGHT", 6, 0)
+            b.name:SetPoint("RIGHT", b.cd, "LEFT", -4, 0)
+            b.sub:SetText("")
             b.cd:SetText("")
             b.sel:SetShown(AT.focus == nil)
         else
             local o = data.owner
             SetClassIcon(b.icon, o.class)
+            b.name:ClearAllPoints()
+            b.name:SetPoint("TOPLEFT", b.icon, "TOPRIGHT", 6, -1)
+            b.name:SetPoint("RIGHT", b.cd, "LEFT", -4, 0)
             b.name:SetText(ColorName(o))
             b.sub:SetText(AT.CharLine(data))
             local cd = data.cooldown

@@ -2907,7 +2907,7 @@ do
         return table.concat(out, "; ")
     end
     eq("All characters first, selected, then each one: the skill whatever its scan",
-       rowsShown(), "All characters=3 characters*; Alder=120/150 · 3 known; Birch=60/75 · 1 known; Umber=30 · not scanned")
+       rowsShown(), "All characters=*; Alder=120/150 · 3 known; Birch=60/75 · 1 known; Umber=30 · not scanned")
     local function rowOf(name)
         for _, b in ipairs(AT.charRows) do
             if b:IsShown() and b.data and plain(b.name:GetText()) == name then return b end
@@ -3005,6 +3005,21 @@ do
     local edge = AT.charsPane._backdropBorder
     check("  the side panes' border is silver, not gold", edge and edge[3] > edge[2] - 0.1 and edge[2] > 0.7 and edge[1] < 0.9,
           edge and table.concat(edge, ","))
+
+    -- An empty star stays visible on the bands (GPT on #724).
+    local heldFocus = AT.focus
+    AT.PickCharacter(AT.cardData[1])
+    local starTex
+    for _, r in ipairs(AT.rowsPool) do
+        local t = r:IsShown() and r.star and r.star:IsShown() and r.star.tex
+        if t and t._atlas == "auctionhouse-icon-favorite-off" then starTex = t; break end
+    end
+    check("an empty star at 0.65", starTex and math.abs(starTex:GetAlpha() - 0.65) < 1e-6, starTex and starTex:GetAlpha())
+    AT.focus = heldFocus
+    AT.Refresh()
+    local allRow = AT.charRows[1]
+    local p1 = { allRow.name:GetPoint(1) }
+    check("All characters: one line, centred on its icon", p1[1] == "LEFT" and (allRow.sub:GetText() or "") == "", tostring(p1[1]))
 
     -- The menu keeps a running cooldown (Codex on #724).
     AT.cardData[1].cooldown = { label = "Transmute", left = 3 * 3600 + 20 * 60 }
