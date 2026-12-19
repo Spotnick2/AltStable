@@ -3081,14 +3081,14 @@ function winSize.Start()
     FinishWindowAnimation()
     winSize.PinCorner()
     -- The grip sizes from the top-left, whichever corner is held.
-    local right = frame:GetPoint(1) == "TOPRIGHT"
+    local anchor = { frame:GetPoint(1) }
     winSize.PinTo(false)
     local minW, minH = winSize.Floor()
     local maxW, maxH = ScreenLimit()
     maxW, maxH = math.max(maxW or minW, minW), math.max(maxH or minH, minH)
     if frame.SetResizable then frame:SetResizable(true) end
     if frame.SetResizeBounds then frame:SetResizeBounds(minW, minH, maxW, maxH) end
-    winSize.from = { frame:GetWidth(), frame:GetHeight(), right = right }
+    winSize.from = { frame:GetWidth(), frame:GetHeight(), anchor = anchor }
     frame:StartSizing("BOTTOMRIGHT")
 end
 
@@ -3100,12 +3100,20 @@ function winSize.Stop()
     winSize.from = nil
     frame:StopMovingOrSizing()
     local w, h = frame:GetWidth(), frame:GetHeight()
+    if math.abs(w - from[1]) <= winSize.EDGE then
+        -- A click, or the height dragged and the width hardly: the right edge
+        -- wasn't put anywhere, and may be at the screen's by the clamp alone
+        -- (Codex on #720). The anchor it had, offsets too: both corners hold
+        -- the top.
+        frame:ClearAllPoints()
+        frame:SetPoint(unpack(from.anchor, 1, 5))
+    else
+        winSize.ChooseCorner()
+    end
     if math.abs(w - from[1]) < 1 and math.abs(h - from[2]) < 1 then
-        winSize.PinTo(from.right)   -- a click: the corner it held
         winSize.CheckLayout()   -- a first layout the held grip put off
         return
     end
-    winSize.ChooseCorner()
     w, h = math.floor(w + 0.5), math.floor(h + 0.5)   -- as saved
     winSize.Remember(w, h)
     wantW, wantH = w, h
