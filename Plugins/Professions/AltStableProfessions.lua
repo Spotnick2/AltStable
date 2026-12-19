@@ -2073,7 +2073,7 @@ AT.LAY = LAY
 -- 344, where the search box would be left under 60 (a panel clamped to a
 -- small screen; Codex on #729). STRIP_VPAD above and below. The name and the
 -- count: NAME_GAP between them (a dot), the name gone under NAME_MIN.
-LAY.STRIP_VPAD, LAY.NAME_GAP, LAY.NAME_MIN, LAY.SEARCH_MIN, LAY.IDLE = 6, 14, 60, 30, 0.82
+LAY.STRIP_VPAD, LAY.NAME_GAP, LAY.NAME_MIN, LAY.SEARCH_MIN, LAY.IDLE = 6, 14, 60, 60, 0.82
 
 function AT.StripGeometry(compact)
     local pad, gap, div = 7, 4, 8
@@ -3250,7 +3250,9 @@ function AT.HeaderFit(width, wide, menuRight, nameTextW, statusTextW)
     end
     fit.geo, fit.compact = geo, geo.pad < 7
     fit.stripEnd = fit.stripLeft + geo.width
-    -- Never over the strip: what is left, 200 at most; under SEARCH_MIN, none.
+    -- Never over the strip: what is left, 200 at most; under SEARCH_MIN, none:
+    -- the template keeps 16 on the left and 20 on the right, and a narrower
+    -- box had no room for the words (Codex on #729).
     fit.searchW = math.min(200, searchRight - fit.stripEnd - 8)
     if fit.searchW < LAY.SEARCH_MIN then fit.searchW = 0 end
     fit.searchLeft = searchRight - fit.searchW
@@ -3294,7 +3296,14 @@ function AT.Layout()
                                  math.ceil(AT.profLabel:GetUnboundedStringWidth() or 0) + 2,
                                  math.ceil(statusFS:GetUnboundedStringWidth() or 0) + 2)
         searchBox:SetShown(fit.searchW > 0)
-        if fit.searchW > 0 then searchBox:SetWidth(fit.searchW) end
+        if fit.searchW > 0 then searchBox:SetWidth(fit.searchW)
+        elseif (AT.search or "") ~= "" then
+            -- No box to clear it with: the search goes too, or it would keep
+            -- filtering out of sight (Codex on #729). Redrawn next frame.
+            AT.search, AT.scrollRow = "", 0
+            searchBox:SetText("")
+            AT.RequestRefresh()
+        end
         AT.strip:ClearAllPoints()
         AT.strip:SetPoint("TOPLEFT", panel, "TOPLEFT", fit.stripLeft, -(TOP_PICK - LAY.STRIP_VPAD))
         AT.PlaceIcons(fit.geo)

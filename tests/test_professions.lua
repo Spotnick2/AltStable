@@ -3370,6 +3370,12 @@ do
         end
         f = HF(470, false, 562, 100, 60)
         eq("  no room at all: no search box", f.searchW, 0)
+        f = HF(500, false, 562, 100, 60)
+        eq("  500: too narrow to type in (template insets 16 + 20): none", f.searchW, 0)
+        for w = 400, 1500 do
+            local g = HF(w, w >= 976, 562, 100, 60)
+            if g.searchW > 0 and g.searchW < 60 then check("a search box shown is 60 or wider, at " .. w, false); break end
+        end
         f = HF(802, false, 562, 200, 60)
         eq("  a long name is cut to the room", f.nameW, 222 - 60 - 14)
         f = HF(802, false, 562, 100, 300)
@@ -3416,9 +3422,25 @@ do
     AT.Layout()
     eq("535: Cooking closer in the compact strip", select(4, AT.pick[10]:GetPoint(1)), 3 + 9 * 28 + 4)
     check("  the search box still there", AT.searchBox:IsShown())
-    panel._GetWidth = 470
-    AT.Layout()
-    check("470: no room for the search box: hidden, not over the strip", not AT.searchBox:IsShown())
+    do
+        local heldFilter = AT.filter
+        AT.filter, AT.search = "all", ""
+        AT.Refresh()
+        local all = #AT.rows
+        AT.search = (AT.rows[1] and AT.rows[1].name or "x"):lower()
+        AT.Refresh()
+        local searched = #AT.rows
+        check("  (a search that narrows the list)", searched > 0 and searched < all, searched .. " of " .. all)
+        AT._pending = false   -- an earlier test's request, its timer dropped
+        panel._GetWidth = 470
+        AT.Layout()
+        check("470: no room for the search box: hidden, not over the strip", not AT.searchBox:IsShown())
+        WoW.flushTimers()
+        check("  the search it held is cleared, the list redrawn", AT.search == "" and #AT.rows ~= searched,
+              AT.search .. " " .. #AT.rows .. " " .. searched)
+        AT.filter = heldFilter
+        AT.Refresh()
+    end
     panel._GetWidth = 1060
     AT.Layout()
     eq("  back: the icons spaced again", select(4, AT.pick[10]:GetPoint(1)), 7 + 9 * 30 + 8)
