@@ -2873,9 +2873,12 @@ do
     local c = AT.Columns(L.TABLE_MIN)
     eq("at its least the table's columns fit it: Recipe 150, Source 90",
        c.recipeW .. "," .. c.sourceW .. "," .. (c.knownX + L.KNOWN_W), "150,90,380")
+    local mid = AT.Columns(450)
+    eq("  a little wider, Source grows first", mid.recipeW .. "," .. mid.sourceW, "150,160")
     local wide = AT.Columns(700)
-    check("  wider, Recipe takes 40% of the room and Source the rest",
-          wide.recipeW == math.floor((700 - 38 - 34 - 50 - 18) * 0.4) and wide.knownX + L.KNOWN_W == 700)
+    check("  wider still, Source stops at 200 and Recipe takes the rest (seen in game)",
+          wide.sourceW == 200 and wide.recipeW == 700 - 38 - 34 - 50 - 18 - 200 and wide.knownX + L.KNOWN_W == 700,
+          wide.recipeW .. "," .. wide.sourceW)
 
     readModelState()
     -- The names the redraws below cache ("Spell N" from the stub) go with them.
@@ -2961,6 +2964,29 @@ do
     check("at 802 with a recipe open the table keeps its least",
           AT.cols.sourceW >= 90 and AT.cols.knownX + L.KNOWN_W <= 802 - 10 - 22 - 308,
           AT.cols.sourceW .. " " .. AT.cols.knownX)
+
+    -- A screen too small for the floor (Codex on #724): at 600 with a recipe
+    -- open the table has 260, under its least: Recipe and Skill alone.
+    panel._GetWidth = 600
+    AT.Refresh()
+    local w
+    for _, r in ipairs(AT.rowsPool) do if r:IsShown() then w = r; break end end
+    check("under the least: Source and Known by step aside, their headings too",
+          AT.cols.compact and w and not w.source:IsShown() and not w.known:IsShown()
+          and not AT.heads.source:IsShown() and not AT.heads.known:IsShown() and AT.heads.skill:IsShown())
+    check("  Recipe and Skill within the table", AT.cols.skillX + L.SKILL_W <= 600 - 10 - 22 - 308, AT.cols.skillX)
+    AT.selected = nil
+    AT.Refresh()
+    for _, r in ipairs(AT.rowsPool) do if r:IsShown() then w = r; break end end
+    check("  closed, they come back", not AT.cols.compact and w.source:IsShown() and w.known:IsShown())
+
+    -- The menu keeps a running cooldown (Codex on #724).
+    AT.cardData[1].cooldown = { label = "Transmute", left = 3 * 3600 + 20 * 60 }
+    local entries = AT.CharMenuEntries()
+    check("the menu's entry has its running cooldown", plain(entries[3].text):find("Transmute 3h 20m", 1, true), plain(entries[3].text))
+    AT.cardData[1].cooldown = { label = "Transmute", left = 0 }
+    check("  or that it is ready", plain(AT.CharMenuEntries()[3].text):find("Transmute ready", 1, true))
+    AT.cardData[1].cooldown = nil
 
     -- A search spans every profession: the label says so.
     AT.selected = nil

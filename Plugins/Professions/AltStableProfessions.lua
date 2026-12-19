@@ -1986,7 +1986,7 @@ local TOP_ROWS = TOP_HEAD + HEAD_H
 -- the characters pane, that table and an open recipe side by side.
 local LAY = { CHARS_W = 220, CHAR_H = 34, CHARS_HEAD = 24, GAP = 8, SCROLL_W = 12,
               LEAD = STAR + 2 + ICON + 6, SKILL_W = 34, KNOWN_W = 50, COL_GAP = 6,
-              RECIPE_MIN = 150, TABLE_MIN = 380, FILTERS_W = 84, SEL_W = 170,
+              RECIPE_MIN = 150, SOURCE_MAX = 200, TABLE_MIN = 380, FILTERS_W = 84, SEL_W = 170,
               ALL_ICON = "Interface\\AddOns\\AltStable\\Media\\Icons\\roster.tga",
               ARROW = " |TInterface\\Buttons\\Arrow-Down-Up:12:12:0:-3|t",
               CHECK_ON  = "|TInterface\\Buttons\\UI-CheckBox-Check:14:14:0:0:32:32:0:32:0:32:255:255:255|t ",
@@ -2527,11 +2527,22 @@ function AT.TableLeft()
     return PAD + (AT.wide and (LAY.CHARS_W + LAY.GAP) or 0)
 end
 
--- The columns for a table `tw` wide (#723): Skill and Known by fixed, Recipe
--- 40% of what is left (150 at least), Source the rest. x from the row's left.
+-- The columns for a table `tw` wide (#723): Skill and Known by fixed, Source
+-- up to 200, Recipe the rest (150 at least), so Skill, Source and Known by
+-- stay together on the right as in the mockup: Source taking the room set
+-- Known by far from it, seen in game. x from the row's left.
 function AT.Columns(tw)
-    local rest = math.max(0, (tonumber(tw) or 0) - LAY.LEAD - LAY.SKILL_W - LAY.KNOWN_W - 3 * LAY.COL_GAP)
-    local recipeW = math.max(LAY.RECIPE_MIN, math.floor(rest * 0.4))
+    tw = tonumber(tw) or 0
+    -- Under its least (a screen too small for the 802 floor, FitToScreen; Codex
+    -- on #724): Recipe and Skill alone, as before #723 - Source and Known by
+    -- step aside, and an open recipe's details say both in full.
+    if tw < LAY.TABLE_MIN then
+        local recipeW = math.max(0, tw - LAY.LEAD - LAY.COL_GAP - LAY.SKILL_W)
+        return { compact = true, recipeW = recipeW, skillX = LAY.LEAD + recipeW + LAY.COL_GAP,
+                 sourceX = 0, sourceW = 0, knownX = 0 }
+    end
+    local rest = math.max(0, tw - LAY.LEAD - LAY.SKILL_W - LAY.KNOWN_W - 3 * LAY.COL_GAP)
+    local recipeW = math.max(LAY.RECIPE_MIN, rest - LAY.SOURCE_MAX)
     local sourceW = math.max(0, rest - recipeW)
     local skillX = LAY.LEAD + recipeW + LAY.COL_GAP
     local sourceX = skillX + LAY.SKILL_W + LAY.COL_GAP
@@ -2719,8 +2730,11 @@ function AT.CharMenuEntries()
     out[#out + 1] = { id = "__all", text = (AT.focus == nil and LAY.CHECK_ON or LAY.CHECK_OFF) .. "All characters" }
     for _, c in ipairs(AT.cardData or {}) do
         local g = c.owner.guid
+        -- With its running cooldown, as its row has it (Codex on #724).
+        local cd = c.cooldown
         out[#out + 1] = { id = g, text = (AT.focus == g and LAY.CHECK_ON or LAY.CHECK_OFF) .. ColorName(c.owner)
-                          .. "  |cff888888" .. AT.CharLine(c) .. "|r" }
+                          .. "  |cff888888" .. AT.CharLine(c) .. "|r"
+                          .. (cd and ("  |cffffd100" .. cd.label .. "|r " .. (cd.left <= 0 and "|cff1eff00ready|r" or Countdown(cd.left))) or "") }
     end
     return out
 end
@@ -2777,6 +2791,8 @@ function AT.Layout()
         w.source:SetWidth(col.sourceW)
         w.known:ClearAllPoints()
         w.known:SetPoint("LEFT", w, "LEFT", col.knownX, 0)
+        w.source:SetShown(not col.compact)
+        w.known:SetShown(not col.compact)
         w.row = r
         -- With no star, the button stays to hover: its tooltip says how to star.
         DrawStar(w.star.tex, r)
@@ -2810,7 +2826,7 @@ function AT.Layout()
         for key, fs in pairs(AT.heads) do
             fs:ClearAllPoints()
             fs:SetPoint("TOPLEFT", panel, "TOPLEFT", left + x[key], -TOP_HEAD - 2)
-            fs:SetShown(n > 0)
+            fs:SetShown(n > 0 and not (col.compact and (key == "source" or key == "known")))
         end
     end
     if emptyFS then
