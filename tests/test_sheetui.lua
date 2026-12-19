@@ -4298,7 +4298,8 @@ do
     -- A faction header with no icon (its short name across, #534) reused for
     -- a text column. Cenarion Scouts has no icon, and a short name that isn't
     -- its full one; on Reputations it is the fourth column, and Summary's
-    -- fourth is iLvl. The kit has no font objects (both would be nil), so two
+    -- fourth is iLvl.
+    -- WowTestKit #152: the kit has no font objects (both would be nil), so two
     -- stand-ins tell the fonts apart for this block.
     local savedDB = AltStableDB
     local savedFonts = { GameFontHighlight, GameFontHighlightSmall }
