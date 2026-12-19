@@ -140,8 +140,10 @@ send or copy."
 ### Who knows this recipe?
 
 The **Recipe Book** tab shows which character knows which recipe, the skill it needs and where
-it comes from (trainer, vendor, quest or drop). Filter for the recipes you know, the ones you're
-missing, or the ones nobody has yet; the tab opens on the filter you last picked. Recipes the
+it comes from (trainer, vendor, quest or drop). Filter for the recipes you know, the ones an alt is
+**Missing**, or the ones **Unknown to all** your alts; the tab opens on the filter you last picked.
+Hover a filter for what it lists. A recipe nobody is recorded as knowing says **No known owner
+recorded** while an alt's profession isn't scanned yet, and its tooltip names that alt. Recipes the
 profession quartermasters sell for Merchant's Favor show their price, and the **Favor** filter
 lists them: with an alt picked and **Missing**, it's what that alt could buy.
 
@@ -156,7 +158,7 @@ more. A recipe only a trainer teaches shows an estimate, as the game's data does
 Recipe items in the game (at a vendor, in the auction house) can also show who already knows
 them, who has the skill to learn them and whose skill is too low, one character per line with its
 skill. Crafted items show who can make them, under **Can craft**. **Options, General, Item
-tooltips** turns these lines on or off (the same setting as the Recipe Book tab's box), and lays
+tooltips** turns these lines on or off, and lays
 them out one per line or side by side, with a preview. **Show who can craft an item on its
 tooltip**, under it, turns off the Can craft lines alone.
 

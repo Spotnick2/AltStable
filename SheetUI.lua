@@ -6407,16 +6407,16 @@ local function CreateFrameIfNeeded()
         end
         Y = Y - 34
 
-        -- Recipe tooltips (#542): the Recipe Book's lines on a recipe item. Its
-        -- box is the tab's own "On item tooltips" (one setting, shown in both);
-        -- who wants it (#271) and the layout under it.
+        -- Recipe tooltips (#542): the Recipe Book's lines on a recipe item; who
+        -- wants it (#271) and the layout under it. Only here since #534 (the
+        -- tab had a copy of the box among its filters).
         local recipes = MakeOptCheckRow("professionsTooltips", "Show who knows a recipe, and who can learn it", Y)
         recipes:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:AddLine("Recipe tooltips", 1, 1, 1)
             GameTooltip:AddLine("On a recipe's tooltip, the Recipe Book's lines: who knows it, whose skill "
                 .. "meets it, whose is too low. On a crafted item, who can craft it (its own box "
-                .. "below). The same setting as the Recipe Book tab's \"On item tooltips\" box.",
+                .. "below).",
                 nil, nil, nil, true)
             GameTooltip:Show()
         end)

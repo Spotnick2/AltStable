@@ -1119,11 +1119,12 @@ end
 
 -- What "nobody" may honestly be called for a line's owners: "Nobody knows" only
 -- when every owner - hidden ones too, who are not in the list and may know it -
--- has a complete scan.
+-- has a complete scan. Otherwise no owner is RECORDED (#534's wording); the
+-- row's tooltip names the alts not scanned yet.
 local function NobodyText(owners, hidden)
     local all = #owners > 0 and (hidden or 0) == 0
     for _, o in ipairs(owners) do if o.state ~= "full" then all = false end end
-    return all and "Nobody knows" or "Nobody recorded"
+    return all and "Nobody knows" or "No known owner recorded"
 end
 
 -- A class-coloured name, and a list of them capped at four and "+N": a line on
@@ -1865,7 +1866,10 @@ local CARD_W, CARD_H = 150, 46
 local TOP_PICK = 8
 local TOP_FILTER = TOP_PICK + PICK + 8
 local TOP_CARDS = TOP_FILTER + 26
-local TOP_ROWS = TOP_CARDS + CARD_H + 10
+-- The column headings (#534) between the alt cards and the rows.
+local TOP_HEAD = TOP_CARDS + CARD_H + 8
+local HEAD_H = 16
+local TOP_ROWS = TOP_HEAD + HEAD_H
 
 local function C(key, fallback) return (AltStable.C and AltStable.C[key]) or fallback end
 
@@ -1875,15 +1879,18 @@ local function ClassRGB(class)
     return 0.9, 0.9, 0.9
 end
 
+-- The Known by cell: the first owner's first name and how many more,
+-- "Karuzo +7" (#534's mock-up: four full names ran off a crowded row). The
+-- row's tooltip has them all, each with its skill.
 local function KnownByText(row)
     if row.nobody then return "|cff888888" .. row.nobody .. "|r" end
-    local parts = {}
-    for i, o in ipairs(row.knownBy) do
-        if i > 4 then parts[#parts + 1] = "+" .. (#row.knownBy - 4); break end
-        parts[#parts + 1] = ColorName(o)
-    end
-    return table.concat(parts, ", ")
+    local first = row.knownBy[1]
+    if not first then return "" end
+    local name = ColorName({ class = first.class, name = (first.name or "?"):match("^(%S+)") or first.name })
+    local more = #row.knownBy - 1
+    return more > 0 and (name .. " |cffaaaaaa+" .. more .. "|r") or name
 end
+AT.KnownByText = KnownByText   -- on AT, not _test: see OnSpellText
 
 local function Countdown(left)
     if left <= 0 then return "ready" end
@@ -2407,6 +2414,13 @@ function AT.Layout()
         w:Show()
     end
     for i = n + 1, #AT.rowsPool do AT.rowsPool[i]:Hide() end
+    -- The headings over a list that has rows; Source and Known by step aside
+    -- for the detail pane as their cells do.
+    if AT.heads then
+        for key, fs in pairs(AT.heads) do
+            fs:SetShown(n > 0 and (not open or (key ~= "source" and key ~= "known")))
+        end
+    end
 end
 
 local function CardsFit()
@@ -2574,8 +2588,20 @@ function AT.OnWheel(delta, overCards, overPane)
     end
 end
 
-local FILTERS = { { "all", "All" }, { "known", "Known" }, { "missing", "Missing" }, { "nobody", "Nobody" },
-                  { "craftable", "Craftable" }, { "wishlist", "Wishlist" } }
+-- Each with its hover text: Missing and Unknown to all sound alike and are
+-- not (#534). Missing is about one alt's scanned profession; Unknown to all is
+-- about the whole account, where an alt not scanned yet may still know it.
+local FILTERS = {
+    { "all", "All", "Every recipe of this profession." },
+    { "known", "Known", "Recipes your alts know; the selected alt's alone when one is picked." },
+    { "missing", "Missing", "Recipes an alt does not know, among those with this profession scanned; "
+        .. "the selected alt's when one is picked. Not the same as Unknown to all." },
+    { "nobody", "Unknown to all", "Recipes none of your alts is recorded as knowing. An alt whose "
+        .. "profession is not scanned yet may still know one: the row's tooltip names it." },
+    { "craftable", "Craftable", "Recipes an alt knows and has the reagents for, counting what your "
+        .. "other alts can mail it." },
+    { "wishlist", "Wishlist", "Recipes starred for an alt." },
+}
 
 -- The filter last picked (#385), so a player who only wants what their alts
 -- know picks Known once. Per account and not synced, like the tooltip
@@ -2586,6 +2612,11 @@ local function SavedFilter()
         if def[1] == f then return f end
     end
     return "all"
+end
+
+-- A filter button: as wide as its words, 58 at least ("Unknown to all", #534).
+function AT.FilterButtonWidth(textW)
+    return math.max(58, math.ceil((tonumber(textW) or 0) + 12))
 end
 
 local function PickFilter(key)
@@ -2656,20 +2687,29 @@ local function BuildPanel(mainFrame)
     AT.filterButtons = {}
     local x = PAD
     for _, f in ipairs(FILTERS) do
-        local key, label = f[1], f[2]
+        local key, label, tip = f[1], f[2], f[3]
         local b = CreateFrame("Button", nil, panel)
         b:SetHeight(18)
         b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         b.text:SetPoint("CENTER")
         b.text:SetText(label)
-        b:SetWidth(58)
+        -- As wide as its word, 58 at least: "Unknown to all" is longer.
+        b:SetWidth(AT.FilterButtonWidth(b.text:GetStringWidth()))
         b:SetPoint("TOPLEFT", panel, "TOPLEFT", x, -TOP_FILTER)
         b.sel = b:CreateTexture(nil, "BACKGROUND")
         b.sel:SetAllPoints()
         b.sel:SetColorTexture(1, 0.82, 0, 0.18)
         b:SetScript("OnClick", function() PickFilter(key) end)
+        b.tip = tip
+        b:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+            GameTooltip:AddLine(label, 1, 1, 1)
+            GameTooltip:AddLine(tip, nil, nil, nil, true)
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", RowOnLeave)
         AT.filterButtons[key] = b
-        x = x + 62
+        x = x + b:GetWidth() + 4
     end
     local drops = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
     drops:SetSize(18, 18)
@@ -2692,20 +2732,25 @@ local function BuildPanel(mainFrame)
     favorLbl:SetText("Favor")
     favorLbl:SetTextColor(unpack(C("TEXT_DIM", { 0.7, 0.7, 0.7 })))
 
-    -- The item-tooltip lines, on by default; the one setting this plugin has,
-    -- kept in its panel as Warband keeps its own.
-    local tips = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
-    tips:SetSize(18, 18)
-    tips:SetPoint("LEFT", favorLbl, "RIGHT", 16, 0)
-    tips:SetChecked(TooltipsOn())
-    AT.tipsCheck = tips
-    tips:SetScript("OnClick", function(self)
-        AltStable.SetConfigValue("professionsTooltips", self:GetChecked() and true or false)
-    end)
-    local tipsLbl = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    tipsLbl:SetPoint("LEFT", tips, "RIGHT", 2, 0)
-    tipsLbl:SetText("On item tooltips")
-    tipsLbl:SetTextColor(unpack(C("TEXT_DIM", { 0.7, 0.7, 0.7 })))
+    -- The item-tooltip lines are a lasting preference, not a way to browse:
+    -- they live in Options > General > Item tooltips alone (#534; this panel
+    -- had a copy of the box among its filters, #542).
+
+    -- The column headings (#534), at the rows' own columns (GetRow).
+    AT.heads = {}
+    local function Head(key, text, x, w, justify)
+        local fs = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        fs:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD + x, -TOP_HEAD - 2)
+        if w then fs:SetWidth(w) end
+        fs:SetJustifyH(justify or "LEFT")
+        fs:SetText(text)
+        fs:Hide()
+        AT.heads[key] = fs
+    end
+    Head("recipe", "Recipe", STAR + 2 + ICON + 6)
+    Head("skill", "Skill", 240, 34, "RIGHT")
+    Head("source", "Source", 284)
+    Head("known", "Known by", 400)
 
     statusFS = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     statusFS:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD, -TOP_FILTER - 3)
@@ -2794,8 +2839,6 @@ function AT.Activate(mainFrame)
     AT.isActive = true
     for _, k in ipairs(GRID_PARTS) do if mainFrame[k] then mainFrame[k]:Hide() end end
     panel:Show()
-    -- The same setting as Options > Item tooltips (#542): shown as it is now.
-    if AT.tipsCheck then AT.tipsCheck:SetChecked(TooltipsOn()) end
     AT.Refresh()
 end
 

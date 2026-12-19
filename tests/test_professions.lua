@@ -1031,7 +1031,7 @@ eq("  so is one whose sources lack a vendor", T.SourceText({ src = { 2 }, favor 
 eq("  and unknown is still unknown", T.SourceText({}), "?")
 
 local rows = T.BuildRows({ line = 171, filter = "nobody" })
-eq("with an unscanned owner, nobody-knows is only 'recorded'", rows[1] and rows[1].nobody, "Nobody recorded")
+eq("with an unscanned owner, nobody-knows is only 'recorded'", rows[1] and rows[1].nobody, "No known owner recorded")
 AltStableDB[U] = nil
 rows = T.BuildRows({ line = 171, filter = "nobody" })
 eq("with every owner complete, it can say 'Nobody knows'", rows[1] and rows[1].nobody, "Nobody knows")
@@ -1043,7 +1043,7 @@ local visibleOwners, hiddenOwners = T.Owners(171)
 eq("a hidden owner is left out of the list", #visibleOwners, 1)
 eq("  and counted", hiddenOwners, 1)
 rows = T.BuildRows({ line = 171, filter = "nobody" })
-eq("with a hidden owner, nobody-knows is only 'recorded'", rows[1] and rows[1].nobody, "Nobody recorded")
+eq("with a hidden owner, nobody-knows is only 'recorded'", rows[1] and rows[1].nobody, "No known owner recorded")
 AltStable.IsCharacterHidden = realHidden
 -- #680: an owner on another ruleset, with Show only this ruleset's
 -- characters on, is left out the same way: out of the list, still counted.
@@ -1514,7 +1514,7 @@ eq("Alder knows Minor Healing", T.Verdict(vBy.Alder, 2330), "known")
 eq("Birch meets Lesser Agility", T.Verdict(vBy.Birch, 2331), "meets")
 eq("Birch is too low for 2332", T.Verdict(vBy.Birch, 2332), "low")
 eq("an unscanned owner gets no verdict", T.Verdict(vBy.Umber, 2331), "unscanned")
-eq("nobody-text with a hidden owner", T.NobodyText({ vBy.Alder }, 1), "Nobody recorded")
+eq("nobody-text with a hidden owner", T.NobodyText({ vBy.Alder }, 1), "No known owner recorded")
 eq("nobody-text with every owner complete", T.NobodyText({ vBy.Alder, vBy.Birch }, 0), "Nobody knows")
 
 -- Meets the skill: only for a complete scan, only when not known.
@@ -1741,14 +1741,25 @@ eq("  nor is one the tab doesn't have", T.SavedFilter(), "all")
 AltStableConfig.professionsFilter = "known"
 local main = CreateFrame("Frame", nil, UIParent)
 local ok, err = pcall(function() plugin.OnActivate(main) end)
--- The tab's "On item tooltips" box is Options' recipe box too (#542): it
--- shows the setting whenever the tab opens.
-check("the tab's tooltip box shows the setting (on, unset)", AT.tipsCheck and AT.tipsCheck:GetChecked())
-AltStable.SetConfigValue("professionsTooltips", false)
-plugin.OnActivate(main)
-check("  turned off in Options, it is unticked when the tab opens", AT.tipsCheck and not AT.tipsCheck:GetChecked())
-AltStable.SetConfigValue("professionsTooltips", nil)
-plugin.OnActivate(main)
+-- The item-tooltip box is a lasting preference: Options > Item tooltips has
+-- it, the tab's filters no longer do (#534).
+check("the tab has no item-tooltip box of its own", AT.tipsCheck == nil)
+-- The filters say what they list: Missing and Unknown to all apart (#534).
+eq("the Nobody filter reads Unknown to all", AT.filterButtons.nobody.text:GetText(), "Unknown to all")
+check("  its button is as wide as its words", AT.filterButtons.nobody:GetWidth()
+      >= AT.filterButtons.nobody.text:GetStringWidth() + 12)
+eq("  a short one keeps 58", AT.filterButtons.all:GetWidth(), 58)
+local _, _, _, nx = AT.filterButtons.nobody:GetPoint(1)
+local _, _, _, mx = AT.filterButtons.missing:GetPoint(1)
+eq("  the next starts after it", select(4, AT.filterButtons.craftable:GetPoint(1)),
+   nx + AT.filterButtons.nobody:GetWidth() + 4)
+eq("  and Unknown to all after Missing", nx, mx + AT.filterButtons.missing:GetWidth() + 4)
+AT.filterButtons.missing:GetScript("OnEnter")(AT.filterButtons.missing)
+check("  Missing's hover tells it from Unknown to all",
+      (WoW.tooltipText and WoW.tooltipText() or AT.filterButtons.missing.tip):find("Not the same as Unknown to all", 1, true) ~= nil)
+AT.filterButtons.missing:GetScript("OnLeave")(AT.filterButtons.missing)
+check("  Unknown to all's says an unscanned alt may still know one",
+      AT.filterButtons.nobody.tip:find("not scanned yet may still know", 1, true) ~= nil)
 eq("a saved Known opens the tab on Known (#385)", AT.filter, "known")
 eq("  and lists only what the alts know", ids(AT.rows or {}), "2329,2330,2331")
 AT.filterButtons.all:GetScript("OnClick")(AT.filterButtons.all)
@@ -2251,7 +2262,7 @@ do
     eq("an item anyone can use has no level line", field(detail(B), "Use"), nil)
     WoW.items[2455].minLevel = 15
     local d2 = detail(nil, 2332)
-    eq("a recipe nobody knows says so", has(d2, "Nobody recorded"), true)
+    eq("a recipe nobody knows says so", has(d2, "No known owner recorded"), true)
 
     -- Not in the client's cache yet: asked for once, and said to be loading.
     WoW.items[2455] = nil
@@ -2281,6 +2292,24 @@ do
     end
     local w = shownRow(2331)
     check("  the list has its Source and Known-by columns", w and w.source:IsShown() and w.known:IsShown())
+    -- Headings over the columns (#534), at the cells' own places.
+    local H = AT.heads
+    eq("headings: Recipe, Skill, Source, Known by",
+       H.recipe:GetText() .. "," .. H.skill:GetText() .. "," .. H.source:GetText() .. "," .. H.known:GetText(),
+       "Recipe,Skill,Source,Known by")
+    check("  all shown over a list", H.recipe:IsShown() and H.skill:IsShown() and H.source:IsShown() and H.known:IsShown())
+    local function hx(fs) return select(4, fs:GetPoint(1)) end
+    local function cx(fs) return select(4, fs:GetPoint(1)) end
+    eq("  Skill over its cells", hx(H.skill) - 10, cx(w.skill))
+    eq("  Source over its cells", hx(H.source) - 10, cx(w.source))
+    eq("  Known by over its cells", hx(H.known) - 10, cx(w.known))
+    eq("  Skill right-aligned like its numbers", H.skill:GetJustifyH(), "RIGHT")
+    local _, _, _, _, hy = H.recipe:GetPoint(1)
+    local top = -math.huge
+    for _, r in ipairs(AT.rowsPool) do
+        if r:IsShown() then top = math.max(top, select(5, r:GetPoint(1))) end
+    end
+    check("  above the first row, within a row's height of it", hy > top and hy - top <= 20, hy .. " vs " .. top)
     w:GetScript("OnClick")(w)
     check("a click on a row opens the pane", pane:IsShown())
     eq("  on that recipe", plain(pane.title:GetText()), "Elixir of Lesser Agility")
@@ -2288,6 +2317,8 @@ do
     check("  the row is marked", w and w.sel:IsShown())
     check("  another is not", shownRow(2329) and not shownRow(2329).sel:IsShown())
     check("  the list drops Source and Known by", w and not w.source:IsShown() and not w.known:IsShown())
+    check("  and their headings", not AT.heads.source:IsShown() and not AT.heads.known:IsShown()
+          and AT.heads.recipe:IsShown() and AT.heads.skill:IsShown())
     local _, rel = w:GetPoint(2)
     eq("  and ends where the pane starts", rel, pane)
     local lineTexts = {}
@@ -2676,4 +2707,24 @@ do
     T.ResetState()
 end
 
+-- The Known by cell (#534): the first owner's first name and how many more;
+-- the row's tooltip has them all.
+do
+    local K = AT.KnownByText
+    local function plainK(t) return (t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+    eq("one owner: the first name", plainK(K({ knownBy = { { name = "Karuzo Macphisto", class = "MAGE" } } })), "Karuzo")
+    eq("eight: the first and +7", plainK(K({ knownBy = {
+        { name = "Karuzo Macphisto" }, { name = "B b" }, { name = "C c" }, { name = "D d" },
+        { name = "E e" }, { name = "F f" }, { name = "G g" }, { name = "H h" } } })), "Karuzo +7")
+    eq("a name with no surname whole", plainK(K({ knownBy = { { name = "Elegia" }, { name = "B b" } } })), "Elegia +1")
+    eq("nobody: the row's own words", plainK(K({ nobody = "No known owner recorded", knownBy = {} })),
+       "No known owner recorded")
+    eq("an empty list draws nothing", K({ knownBy = {} }), "")
+end
+
+-- A filter button is as wide as its words, 58 at least (#534: "Unknown to all").
+eq("a filter button fits its words", AT.FilterButtonWidth(77), 89)
+eq("  58 at least", AT.FilterButtonWidth(40), 58)
+
 WoW.finish("test_professions", passed, failed)
+
