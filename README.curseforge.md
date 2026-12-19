@@ -95,17 +95,17 @@ If your WoW accounts share a Battle.net account, they find each other and sync a
 whenever both are online with AltStable, even across factions and rulesets. Nothing to set up.
 Playing both at once? They can stay in step as you play.
 
-## New in 1.27
+## New in 1.28
 
-**Make the window yours.** Resize the tabs that support it by dragging the corner, each keeping
-its own size, and choose how much of the world shows through the tables. While AltStable shows off your character, the crowd's
-floating names step aside.
+**A new Recipe Book.** Your characters on the left, the recipes in the middle, and the recipe you
+click on the right: what it makes, the materials you have and need, what your other characters
+could mail you, and who can craft it right now. It opens on the profession you last picked.
 
-**Just this ruleset.** One switch hides your characters on other rulesets everywhere, tooltips
-and totals included.
+**A sharper Armory.** Each slot shows its item and enchant beside it, as on Blizzard's Armory, and
+the Audit tab counts the enchants still missing.
 
-**Your raid rankings.** With AltStable Companion 1.6.0, the Raids tab shows each alt's Warcraft
-Logs scores. And posting with TSM works again alongside the Warband Bank.
+**A cleaner window all round:** our own buttons, tooltips beside what they describe, and nothing
+spilling past the edge while you resize.
 
 ## Getting started
 
