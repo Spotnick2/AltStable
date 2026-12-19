@@ -1484,6 +1484,7 @@ local function BuildDisplayList()
             table.insert(allChars, char)
         end
     end
+    viewStrip.listed = activeSection.cdFields and #allChars or nil   -- for the footer
     -- One reading of the clock for the sort and the count it is recorded at: a
     -- cooldown coming up between two readings would leave the recorded count
     -- ahead of the order, and the clock would skip the re-sort (Codex review of #544).
@@ -1682,8 +1683,12 @@ local function UpdateTotalsBar()
         avgIlvlStr = string.format("|cffaaaaaa%d|r avg iLvl", math.floor(totalIlvl / ilvlCount + 0.5))
     end
 
+    -- The Cooldowns view lists only who has a cooldown or a profession with
+    -- one: beside the count of everyone, 5 rows of 13 looked like a fault (#702).
+    local listed = viewStrip.on and viewStrip.listed
+    local listedStr = (listed and listed ~= totalChars) and ("(" .. listed .. " listed)  ") or ""
     totalsBar.left:SetText(
-        accentHex .. totalChars .. "|r |cffaaaaaa chars  " ..
+        accentHex .. totalChars .. "|r |cffaaaaaa chars  " .. listedStr ..
         accentHex .. totalLevel .. "|r |cffaaaaaa total levels|r")
     -- Time played (#378), the characters it knows; like gold, the ones not
     -- read yet are counted, not taken as nothing.
@@ -5627,6 +5632,7 @@ local function CreateFrameIfNeeded()
         card:SetScript("OnSizeChanged", Fit)
 
         local function Cap(t) t = tostring(t or ""); return (t:gsub("^%l", string.upper)) end
+        local NOTE = note:GetText()
         optionsPanel.setLookCard = function(look)
             for _, r in ipairs(rows) do r:SetShown(not look) end
             card:SetShown(look and true or false)
@@ -5634,6 +5640,11 @@ local function CreateFrameIfNeeded()
                 what:SetText(("%s  \194\183  %s glass  \194\183  %s accent"):format(
                     look.preset == "pearl" and "Pearl" or Cap(look.preset),
                     Cap(SUITE_TINT_TEXT[look.tint] or look.tint), Cap(look.accent)))
+                -- Picked over there since this window was built: the line above
+                -- is what it wears, and looked like the pick had not taken (#702).
+                local next = AltStable.SuitePendingLook()
+                note:SetText((next and ("|cffffd100Picked in Glass UI: %s glass, %s accent. Reload to see it here.|r "):format(
+                    SUITE_TINT_TEXT[next.tint] or next.tint, next.accent) or "") .. NOTE)
                 Fit()
             else
                 optFlow.Use(lookFlow, area)

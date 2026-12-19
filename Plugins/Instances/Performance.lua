@@ -646,6 +646,7 @@ local function CellTooltip(self)
     end
     GameTooltip:AddLine(d.charName, AltStable.GetClassRGB(d.class))
     local t = d.t
+    local what   -- what Best and Median are, where the tooltip shows them
     if d.noZone then
         GameTooltip:AddLine("No rankings in this raid.", 0.6, 0.6, 0.6)
     else
@@ -658,6 +659,7 @@ local function CellTooltip(self)
     elseif d.boss then
         local b = d.b
         if b then
+            what = "Best and Median are Warcraft Logs percentiles: of the best kill, and of the middle one."
             TipLine("Best %", b.best and math.floor(b.best))
             TipLine("Median %", b.median and math.floor(b.median))
             TipLine(P.AmountLabel(d.role), P.Thousands(b.amount))
@@ -669,6 +671,7 @@ local function CellTooltip(self)
             GameTooltip:AddLine("Not ranked on this boss.", 0.6, 0.6, 0.6)
         end
     else
+        what = "Warcraft Logs percentiles averaged over the bosses: of the best kill on each, and of the middle one."
         TipLine("Best Perf. Avg", t.bestAvg and math.floor(t.bestAvg))
         TipLine("Median Perf. Avg", t.medianAvg and math.floor(t.medianAvg))
         TipLine("Kills", t.kills)
@@ -677,6 +680,7 @@ local function CellTooltip(self)
                     .. (t.allStars.rank and ("  (rank " .. P.Thousands(t.allStars.rank) .. ")") or ""))
         end
     end
+    if what then GameTooltip:AddLine(what, 0.6, 0.6, 0.6, true) end
     if t and t.fetched then GameTooltip:AddLine("Updated " .. P.Ago(t.fetched), 0.6, 0.85, 1) end
     if d.borrowed then
         GameTooltip:AddLine("Borrowed: another player's logs (for testing)", 1, 0.5, 0.3)
@@ -1178,6 +1182,7 @@ function P.Refresh()
         if newest then text = text .. dot .. "Updated " .. P.Ago(newest) end
     end
     statsFS:SetText(text)
+    SI.footerRule = nil   -- Raid Lockouts' own
     statsBar:Show()
 
     if nCols == 0 then

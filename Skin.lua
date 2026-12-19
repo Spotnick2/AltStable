@@ -216,6 +216,18 @@ function AltStable.SuiteLook()
     return { preset = following.preset, tint = following.tint, accent = following.accent }
 end
 
+-- The look picked in Glass UI since, as { tint, accent }, or nil when it is the
+-- one this session wears.
+function AltStable.SuitePendingLook()
+    if not following then return nil end
+    local look = SuiteCall("Look")
+    if type(look) ~= "table" then return nil end
+    local tint = SUITE_SKINS[look.tint] and look.tint or following.tint
+    local accent = type(look.accent) == "string" and look.accent or following.accent
+    if tint == following.tint and accent == following.accent then return nil end
+    return { tint = tint, accent = accent }
+end
+
 -- The suite's accent while following, else nil. Never starts the session's
 -- decision: the accent is read early and often, the decision has its moment.
 function AltStable.SuiteAccentRGB()

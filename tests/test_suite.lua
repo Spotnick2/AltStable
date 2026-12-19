@@ -301,6 +301,19 @@ do
     local what = C.what:GetText() or ""
     check("  naming what the window is wearing", what:find("Pearl", 1, true) and what:find("Smoked", 1, true)
           and what:find("Ice", 1, true), what)
+    -- Another look picked in Glass UI since: the card says what it wears and
+    -- what a reload brings (#702).
+    local plainNote = C.note:GetText() or ""
+    check("  nothing picked since: no word of one", plainNote:find("Picked in", 1, true) == nil, plainNote)
+    local look = S.Look
+    S.Look = function() return { tint = "clear", accent = "gold" } end
+    T.RefreshSkinRow()
+    check("  another picked since: named, until a reload", (C.note:GetText() or ""):find(
+          "Picked in Glass UI: clear glass, gold accent. Reload to see it here.", 1, true) ~= nil, C.note:GetText())
+    eq("    beside what it still wears", C.what:GetText(), what)
+    S.Look = look
+    T.RefreshSkinRow()
+    eq("  picked back: the note as it was", C.note:GetText(), plainNote)
     local hiddenRows = 0
     for _, r in ipairs(C.rows) do if not r:IsShown() then hiddenRows = hiddenRows + 1 end end
     eq("  in place of the skin, glass, look and accent rows", hiddenRows, #C.rows)

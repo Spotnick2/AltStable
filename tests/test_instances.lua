@@ -689,12 +689,33 @@ do
             T.Refresh()
             eq("three below 60: the count in words", T.EmptyText(), "None of your 3 tracked characters is level 60 yet.")
             check("  the footer counts every tracked character, not the columns",
-                  (T.StatsText() or ""):find("Characters tracked:|r 3 (0 shown)", 1, true) ~= nil, T.StatsText())
+                  (T.StatsText() or ""):find("Characters tracked:|r 3 (0 eligible)", 1, true) ~= nil, T.StatsText())
+            local tip = T.SI.footerTip
+            WoW.tooltipLines = {}
+            tip:GetScript("OnEnter")(tip)
+            check("  and says who gets a column on hover (#702)",
+                  table.concat(WoW.tooltipLines, " "):find("at level 60, and for any with a raid lockout", 1, true) ~= nil,
+                  table.concat(WoW.tooltipLines, " "))
+            tip:GetScript("OnLeave")(tip)
             AltStableDB = { ["Player-Max-1"] = { guid = "Player-Max-1", name = "Max Alt", class = "MAGE", level = 60 } }
             T.Refresh()
             eq("a level-60 column takes the word away", T.EmptyText(), nil)
             check("  a column with no save: the footer says so in words",
                   (T.StatsText() or ""):find("^No active raid lockouts%.%s+|cffffd100Characters tracked:|r 1$") ~= nil, T.StatsText())
+            WoW.tooltipLines = {}
+            tip:GetScript("OnEnter")(tip)
+            eq("  everyone has a column: no rule to explain", #WoW.tooltipLines, 0)
+            -- Past the 40-column cap: eligible is counted before it.
+            local lots = {}
+            for i = 1, 42 do
+                local g = "Player-Max-" .. i
+                lots[g] = { guid = g, name = "Max " .. i, class = "MAGE", level = 60 }
+            end
+            lots["Player-Low-1"] = { guid = "Player-Low-1", name = "Low Alt", class = "MAGE", level = 18 }
+            AltStableDB = lots
+            T.Refresh()
+            check("  more than the cap: both counts", (T.StatsText() or ""):find(
+                  "Characters tracked:|r 43 (42 eligible, 40 shown)", 1, true) ~= nil, T.StatsText())
             AltStableDB = held
             T.Refresh()
         end
