@@ -36,7 +36,7 @@ externals:
     tag: r3
   Plugins/Professions/Libs/LibForeverRecipes-1.0:
     url: https://github.com/Spotnick2/LibForeverRecipes
-    tag: r10
+    tag: r11
 
 # LibDataBroker-1.1 is hard-embedded in Libs/ (#466). Its CurseForge page asks
 # addons that do so to add a "tools used" entry for libdatabroker-1-1 (not an
