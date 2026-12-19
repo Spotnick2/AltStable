@@ -162,6 +162,35 @@ local function SuiteBody(tint)
              wash = skin.wash / AltStable.SKINS.clear.wash }
 end
 
+-- Our options, from the Settings button on Glass UI's page. That page is in
+-- Blizzard's Settings window (HIGH) and its Reload button is on DIALOG, so the
+-- sheet (MEDIUM) opened under both (#702). Settings closes first; closing it
+-- hides that button too.
+--
+-- `true`: not back to the Game Menu, whose reopening from our click the client
+-- blocks (measured: PORTING-TBC-TO-FOREVER.md, "Closing the Settings window").
+-- With unapplied settings Close() would raise Blizzard's discard prompt, a
+-- StaticPopup, from our click: asked for beforehand, and nothing opens.
+function AltStable.OpenConfigFromSuite()
+    local panel = rawget(_G, "SettingsPanel")
+    if panel and panel:IsShown() then
+        local why
+        if InCombatLockdown() then
+            why = "close Game Options first: it can't be closed for you in combat."
+        elseif panel:HasUnappliedSettings() then
+            why = "Game Options has changes you haven't applied. Apply or undo them, then try again."
+        else
+            panel:Close(true)
+            if panel:IsShown() then why = "close Game Options first." end
+        end
+        if why then
+            if AltStable.Print then AltStable.Print(why) end
+            return
+        end
+    end
+    AltStable.OpenConfig()
+end
+
 function AltStable.SuiteStart()
     if suiteStarted then return end
     suiteStarted = true
@@ -169,7 +198,7 @@ function AltStable.SuiteStart()
     if not suite then return end
 
     local state = { api = 1, live = false, minor = AltStable.GlassMinor and AltStable.GlassMinor(),
-                    options = AltStable.OpenConfig }
+                    options = AltStable.OpenConfigFromSuite }
     local ok, answer = pcall(suite.Theme, SUITE_ADDON)
     if ok and type(answer) == "table" and type(answer.preset) == "string" then
         local built, why = false, "build-failed"
