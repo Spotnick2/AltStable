@@ -3628,20 +3628,41 @@ do
             m.gearid_offhand, m.gearname_offhand = nil, nil
             m.gearid_trinket1, m.gearname_trinket1 = 10, "Heart of the Primeval"
             m.gearid_legs, m.gearname_legs = 10, ""            -- an item with no name stored
+            m.gearid_ranged, m.gearname_ranged = 10, "Bloodseeker of the Endless Hunt"
 
             -- The threshold: names NAME_MIN wide once the doll, its icons and
             -- marks, the figure and the stats column are placed.
             -- The kit's mock takes SetHitRectInsets without keeping it: spied here.
             local insets = {}
-            for _, key in ipairs({ "head", "hands" }) do
+            for _, key in ipairs({ "head", "hands", "wrist", "ranged" }) do
                 local b = T.DetailSlotFrame(key)
                 b.SetHitRectInsets = function(self, l, r, t, bo) insets[key] = { l, r, t, bo } end
             end
-            local function hit(key) local v = insets[key] or {}; return v[1], v[2] end
+            local function hit(key) local v = insets[key] or {}; return v[1], v[2], v[3], v[4] end
             d:SetWidth(945); T.Refresh()
             check("945px is still the compact doll", not T.DetailFrame().wide)
             d:SetWidth(946); T.Refresh()
             check("946px is wide", T.DetailFrame().wide)
+            -- At the narrowest wide panel, the last weapon's words and hit
+            -- rect stop before the stats column's backing (8px left of its
+            -- text): the cells are centred, words and all (Codex on #701).
+            do
+                local rg = T.DetailSlotFrame("ranged")
+                local _, _, _, gx0 = rg:GetPoint(1)
+                local _, _, _, ndx = rg.nameText:GetPoint(1)
+                local backL = (T.DetailColumn().x or 0) - 8
+                local textR = gx0 + rg:GetWidth() + ndx + rg.nameText:GetWidth()
+                check("at 946px the ranged weapon's words stop before the stats backing",
+                      textR <= backL, ("%s vs %s"):format(textR, backL))
+                local _, hr = hit("ranged")
+                check("  and so does its hit rect", gx0 + rg:GetWidth() - (hr or 0) <= backL,
+                      ("%s vs %s"):format(gx0 + rg:GetWidth() - (hr or 0), backL))
+            end
+            -- Short: the eight rows can't keep the full stride, so the item
+            -- levels would meet the next icon - the compact doll instead.
+            d:SetHeight(400); d:SetWidth(1400); T.Refresh()
+            check("a short wide panel gets the compact doll", not T.DetailFrame().wide)
+            d:SetHeight(800)
             d:SetWidth(1400); T.Refresh()
             check("1400px is wide", T.DetailFrame().wide)
 
@@ -3671,10 +3692,26 @@ do
                 check("  and close together", ox - mx <= mh:GetWidth() + 4 + 12 + 150 + 10,
                       tostring(ox - mx))
             end
-            -- Centred: the middle weapon's cell straddles the figure's centre.
+            -- Centred: the cells, words and all, straddle the figure's centre.
             check("  the row centred under the figure",
-                  math.abs(((mx + gx) / 2 + T.DetailSlotFrame("mainhand"):GetWidth() / 2)
-                      - (box.centre or 0)) <= 2, tostring(mx) .. ".." .. tostring(gx))
+                  math.abs((mx + gx + (ox - mx)) / 2 - (box.centre or 0)) <= 2,
+                  tostring(mx) .. ".." .. tostring(gx))
+            -- Each item level clear of the next icon down, at the full stride.
+            do
+                local prev
+                for _, key in ipairs({ "hands", "waist", "legs", "feet", "ring1", "ring2", "trinket1" }) do
+                    local b = T.DetailSlotFrame(key)
+                    local _, _, _, _, y = b:GetPoint(1)
+                    if prev then
+                        local _, _, _, _, ily = prev.ilvl:GetPoint(1)
+                        local _, py = select(4, prev:GetPoint(1))
+                        local labelBottom = py - prev:GetHeight() + (ily or 0) - (prev.ilvl:GetHeight() or 0)
+                        check(("  %s's item level clears the next icon"):format(key), labelBottom >= y,
+                              ("%s vs %s"):format(labelBottom, y))
+                    end
+                    prev = b
+                end
+            end
 
             -- Icons outside, names inside, nothing over the figure box.
             local head = T.DetailSlotFrame("head")
@@ -3688,7 +3725,7 @@ do
             local _, _, _, _, ily = head.ilvl:GetPoint(1)
             check("  its item level clear of the border below", (ily or 0) <= -2, tostring(ily))
             local p, rel, rp, dx = head.nameText:GetPoint(1)
-            check("  right of the icon, past the ! column", p == "LEFT" and rel == head and rp == "RIGHT"
+            check("  right of the icon, past the ! column", p == "TOPLEFT" and rel == head and rp == "TOPRIGHT"
                   and dx >= 14, tostring(p) .. tostring(dx))
             local headX = pt("head")
             check("  and clear of the figure box",
@@ -3696,7 +3733,7 @@ do
                   ("%s vs %s"):format(headX + head:GetWidth() + dx + head.nameText:GetWidth(), box.left))
             local hands = T.DetailSlotFrame("hands")
             p, rel, rp, dx = hands.nameText:GetPoint(1)
-            check("a right slot's name is left of its icon", p == "RIGHT" and rp == "LEFT" and dx <= -14)
+            check("a right slot's name is left of its icon", p == "TOPRIGHT" and rp == "TOPLEFT" and dx <= -14)
             eq("  right-aligned", hands.nameText:GetJustifyH(), "RIGHT")
             check("  clear of the figure box",
                   hx + dx - hands.nameText:GetWidth() >= (box.left or 0) + (box.width or 0),
@@ -3709,8 +3746,37 @@ do
             local wrist = T.DetailSlotFrame("wrist")
             eq("an enchant is shown under the name", wrist.enchText:GetText(), "Stamina +2")
             check("  in green", select(2, wrist.enchText:GetTextColor()) > 0.9)
-            eq("  the name sits above the icon's middle", (wrist.nameText:GetPoint(1)), "BOTTOMLEFT")
-            eq("  the enchant below it", (wrist.enchText:GetPoint(1)), "TOPLEFT")
+            do
+                local ep, erel, erp, _, ey = wrist.enchText:GetPoint(1)
+                check("  the enchant hangs under the name", ep == "TOPLEFT" and erel == wrist.nameText
+                      and erp == "BOTTOMLEFT" and ey == -2)
+                -- The pair centred on the icon by their heights.
+                local blockH = wrist.nameText:GetStringHeight() + 2 + wrist.enchText:GetStringHeight()
+                local _, _, _, _, ny = wrist.nameText:GetPoint(1)
+                eq("  the block centred on the icon", ny, (blockH - wrist:GetHeight()) / 2)
+            end
+            -- A two-line name with an enchant is taller than the icon: the
+            -- hit rect reaches over it, up and down (Codex on #701).
+            -- The stub's text is one 10px line: two lines of name and an
+            -- enchant line, as the client measures them, stubbed here.
+            m.gearname_wrist = "Vestments of the Atal'ai Prophet of the Sunken Temple"
+            wrist.nameText.GetStringHeight = function() return 28 end
+            wrist.enchText.GetStringHeight = function() return 14 end
+            T.Refresh()
+            do
+                local blockH = wrist.nameText:GetStringHeight() + 2 + wrist.enchText:GetStringHeight()
+                local over = math.ceil((blockH - wrist:GetHeight()) / 2)
+                local _, _, t, bo = hit("wrist")
+                check("  the block is taller than the icon", over > 0, tostring(over))
+                check("  and the hit rect reaches over its top and bottom", t == -over and bo == -over,
+                      ("%s/%s vs %s"):format(tostring(t), tostring(bo), over))
+                check("  never more than the gap to the next row",
+                      over <= (48 - wrist:GetHeight()) / 2, tostring(over))
+            end
+            m.gearname_wrist = "Convert's Bindings"
+            wrist.nameText.GetStringHeight = nil
+            wrist.enchText.GetStringHeight = nil
+            T.Refresh()
             check("a slot without one shows no enchant line", not head.enchText:IsShown())
             eq("a weapon's enchant too", T.DetailSlotFrame("mainhand").enchText:GetText(), "Crusader")
             check("an empty slot has no words", not T.DetailSlotFrame("offhand").nameText:IsShown())
@@ -3733,13 +3799,17 @@ do
             -- Compact again: no words, plain hit rects, trinkets back below.
             d:SetWidth(900); T.Refresh()
             check("compact: no names", not head.nameText:IsShown() and not wrist.enchText:IsShown())
-            l, r = hit("head")
-            check("  and the hit rect is the icon", l == 0 and r == 0)
+            local t, bo
+            l, r, t, bo = hit("head")
+            check("  and the hit rect is the icon", l == 0 and r == 0 and t == 0 and bo == 0)
+            l, r, t, bo = hit("wrist")
+            check("  the tall one's too", l == 0 and r == 0 and t == 0 and bo == 0)
             local _, t2y = pt("trinket1")
             check("  the trinkets back in the bottom row", t2y == select(2, pt("mainhand")))
 
-            T.DetailSlotFrame("head").SetHitRectInsets = nil
-            T.DetailSlotFrame("hands").SetHitRectInsets = nil
+            for _, key in ipairs({ "head", "hands", "wrist", "ranged" }) do
+                T.DetailSlotFrame(key).SetHitRectInsets = nil
+            end
             for k in pairs(m) do m[k] = nil end
             for k, v in pairs(held) do m[k] = v end
             T.Refresh()

@@ -2390,7 +2390,11 @@ local function RenderDetailSlots(char, figureCx, topY, figureHalf, bottomY, size
         cell = math.min(math.floor((2 * figureHalf + 2 * gutter) / bottomN),
                         size + 4 + FLAG_W + WEAPON_NAME_W + NAME_GAP)
     end
-    local bottomX = figureCx - (bottomN * cell - (cell - size)) / 2
+    -- Compact: the icons centred. Wide: the CELLS, words and all - centring
+    -- only the icons left every word to their right, and a named ranged
+    -- weapon ran into the stats column on a narrow wide panel (Codex on #701).
+    local bottomX = wide and (figureCx - bottomN * cell / 2)
+        or (figureCx - (bottomN * cell - (cell - size)) / 2)
     local weaponNameW = wide and math.max(40, cell - size - 4 - FLAG_W - NAME_GAP) or 0
 
     -- Marked from the audit's level on (Options), as the Audit tab lists
@@ -2455,17 +2459,23 @@ local function RenderDetailSlots(char, figureCx, topY, figureHalf, bottomY, size
             b.nameText:SetWidth(textW); b.enchText:SetWidth(textW)
             b.nameText:SetJustifyH(right and "RIGHT" or "LEFT")
             b.enchText:SetJustifyH(right and "RIGHT" or "LEFT")
-            if ench then
-                b.nameText:SetPoint("BOTTOM" .. p, b, rp, dx, 1)
-                b.enchText:SetPoint("TOP" .. p, b, rp, dx, -1)
-                b.enchText:SetText(ench)
-            else
-                b.nameText:SetPoint(p, b, rp, dx, 0)
-            end
             b.nameText:SetText(name)
             b.nameText:SetTextColor(QualityRGB(char["gearq_" .. slot.key]))
+            if ench then b.enchText:SetText(ench) end
+            -- The name and its enchant as one block, centred on the icon by
+            -- their measured heights: a two-line name with an enchant is
+            -- taller than the icon, and the block's top has to stay inside
+            -- the hit rect (Codex on #701). The wide doll runs only at the
+            -- full stride (RenderDetail), so the block, two lines and an
+            -- enchant at most, never reaches the next row.
+            local nameH = b.nameText:GetStringHeight() or 0
+            local blockH = nameH + (ench and (2 + (b.enchText:GetStringHeight() or 0)) or 0)
+            b.nameText:SetPoint("TOP" .. p, b, "TOP" .. rp, dx, (blockH - size) / 2)
+            if ench then b.enchText:SetPoint("TOP" .. p, b.nameText, "BOTTOM" .. p, 0, -2) end
+            -- The hit rect reaches over the block, across and up and down.
             local reach = off + textW
-            b:SetHitRectInsets(right and -reach or 0, right and 0 or -reach, 0, 0)
+            local over = math.max(0, math.ceil((blockH - size) / 2))
+            b:SetHitRectInsets(right and -reach or 0, right and 0 or -reach, -over, -over)
         else
             b:SetHitRectInsets(0, 0, 0, 0)
         end
@@ -2594,6 +2604,11 @@ local function RenderDetail(char)
         + DETAIL_FIGURE_W + GROUP_GAP + COLUMN_W
     local nameW = math.min(NAME_MAX, math.floor((detail:GetWidth() - fixedW) / 2))
     if nameW < NAME_MIN then nameW = nil end
+    -- And tall enough for its eight rows at the full stride: shrunk, the
+    -- item level under each icon met the next one, and two lines of name
+    -- with an enchant no longer fit a row (Codex on #701). A short panel
+    -- gets the compact doll, whose six rows still fit.
+    if nameW and figureH < 8 * SLOT_STEP then nameW = nil end
     detail.wide = nameW ~= nil
 
     local sideRows = 0
