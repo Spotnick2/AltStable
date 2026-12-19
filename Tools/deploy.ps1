@@ -88,6 +88,27 @@ $libs = @(@{ Name = "LibGlass"; Major = "LibGlass-1.0"; EnvName = "LIBGLASS" },
           @{ Name = "LibMailbox"; Major = "LibMailbox-1.0"; EnvName = "LIBMAILBOX" },
           @{ Name = "LibTaxiTime"; Major = "LibTaxiTime-1.0"; EnvName = "LIBTAXITIME" })
 foreach ($lib in $libs) { $lib.Env = Get-LibPath $lib.EnvName }
+
+# LibForeverRecipes-1.0 (#697) has no deploy.ps1 of its own: what its XML
+# loads, the XML and LICENSE, and nothing else, go into the Professions
+# plugin's Libs\LibForeverRecipes-1.0 (emptied first), as ParsePartout's
+# deploy does. Every file is checked here, before anything is copied, so a
+# missing checkout or file leaves the installed addon as it was.
+$recipesRoot = Get-CheckoutRoot -RepoRoot $RepoRoot -Name "LibForeverRecipes" `
+    -EnvValue (Get-LibPath "LIBFOREVERRECIPES") -Marker "LibForeverRecipes-1.0.xml"
+$recipesXml = Join-Path $recipesRoot "LibForeverRecipes-1.0.xml"
+if (-not (Test-Path -LiteralPath $recipesXml -PathType Leaf)) {
+    throw "LibForeverRecipes checkout not found at $recipesRoot (clone github.com/Spotnick2/LibForeverRecipes there, or set `$env:LIBFOREVERRECIPES); nothing was deployed"
+}
+$recipesText = (Get-Content -LiteralPath $recipesXml -Raw) -replace '(?s)<!--.*?-->', ''
+$recipesScripts = @([regex]::Matches($recipesText, '<Script\s+file="([^"]+)"') | ForEach-Object { $_.Groups[1].Value })
+if ($recipesScripts.Count -eq 0) { throw "LibForeverRecipes-1.0.xml at $recipesRoot loads no script; nothing was deployed" }
+$recipesFiles = @("LibForeverRecipes-1.0.xml", "LICENSE") + $recipesScripts
+foreach ($f in $recipesFiles) {
+    if (-not (Test-Path -LiteralPath (Join-Path $recipesRoot $f) -PathType Leaf)) {
+        throw "LibForeverRecipes at $recipesRoot is missing $f; nothing was deployed"
+    }
+}
 foreach ($lib in $libs) {
     $lib.Root = Get-CheckoutRoot -RepoRoot $RepoRoot -Name $lib.Name -EnvValue $lib.Env -Marker "$($lib.Major).xml"
     if (-not (Test-Path -LiteralPath (Join-Path $lib.Root "Tools\deploy.ps1"))) {
@@ -163,6 +184,15 @@ foreach ($lib in $libs) {
     & pwsh -NoProfile -File (Join-Path $lib.Root "Tools\deploy.ps1") -Addon AltStable -AddOnsPath $AddOnsPath
     if ($LASTEXITCODE -ne 0) { throw "$($lib.Name) deploy refused; AltStable was not touched" }
 }
+$recipesTo = Join-Path $AddOnsPath "AltStableProfessions\Libs\LibForeverRecipes-1.0"
+if (Test-Path -LiteralPath $recipesTo) { Remove-Item -LiteralPath $recipesTo -Recurse -Force }
+foreach ($f in $recipesFiles) {
+    $out = Join-Path $recipesTo $f
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $out) | Out-Null
+    Copy-Item -LiteralPath (Join-Path $recipesRoot $f) -Destination $out -Force
+}
+$recipesHead = (git -C $recipesRoot rev-parse --short HEAD 2>$null)
+Write-Host "  AltStableProfessions\Libs\LibForeverRecipes-1.0 ($($recipesScripts.Count) scripts, $recipesHead)" -ForegroundColor DarkGray
 
 Write-Host "Deploying AltStable ..." -ForegroundColor Cyan
 

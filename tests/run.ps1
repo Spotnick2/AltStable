@@ -42,7 +42,9 @@ try {
     # (tests/libshowcase.lua), and LibAccountSync-1.0 from
     # $env:LIBACCOUNTSYNC, else ..\LibAccountSync (tests/libaccountsync.lua), and
     # LibMailbox-1.0 from $env:LIBMAILBOX, else ..\LibMailbox (tests/libmailbox.lua), and
-    # LibTaxiTime-1.0 from $env:LIBTAXITIME, else ..\LibTaxiTime (tests/libtaxitime.lua).
+    # LibTaxiTime-1.0 from $env:LIBTAXITIME, else ..\LibTaxiTime (tests/libtaxitime.lua), and
+    # LibForeverRecipes-1.0 from $env:LIBFOREVERRECIPES, else ..\LibForeverRecipes
+    # (tests/libforeverrecipes.lua; its external is the Professions plugin's, #697).
     # They take them as they are; CI loads the
     # .pkgmeta pins. Running against something else is fine (a library change
     # before a pin bump) but must not pass for a check of what ships.
@@ -54,7 +56,9 @@ try {
                        @{ Name = "LibShowcase"; Major = "LibShowcase-1.0"; Env = $env:LIBSHOWCASE },
                        @{ Name = "LibAccountSync"; Major = "LibAccountSync-1.0"; Env = $env:LIBACCOUNTSYNC },
                        @{ Name = "LibMailbox"; Major = "LibMailbox-1.0"; Env = $env:LIBMAILBOX },
-                       @{ Name = "LibTaxiTime"; Major = "LibTaxiTime-1.0"; Env = $env:LIBTAXITIME })) {
+                       @{ Name = "LibTaxiTime"; Major = "LibTaxiTime-1.0"; Env = $env:LIBTAXITIME },
+                       @{ Name = "LibForeverRecipes"; Major = "LibForeverRecipes-1.0"; Env = $env:LIBFOREVERRECIPES
+                          Path = "Plugins/Professions/Libs/LibForeverRecipes-1.0" })) {
         $marker = "$($lib.Major).xml"
         $root = Get-CheckoutRoot -RepoRoot $RepoRoot -Name $lib.Name -EnvValue $lib.Env -Marker $marker
         if (-not $lib.Env -and (Test-Path -LiteralPath (Join-Path $root $marker))) {
@@ -62,8 +66,9 @@ try {
         }
         # This library's own external block: its pin, not the first in the file.
         $pin = $null; $inBlock = $false
+        $key = if ($lib.Path) { $lib.Path } else { "Libs/$($lib.Major)" }
         foreach ($line in $pkgmeta) {
-            if ($line -match '^  (\S+):\s*$') { $inBlock = ($Matches[1] -eq "Libs/$($lib.Major)"); continue }
+            if ($line -match '^  (\S+):\s*$') { $inBlock = ($Matches[1] -eq $key); continue }
             if ($line -match '^\S') { $inBlock = $false }
             if ($inBlock -and $line -match '^\s+(commit|tag):\s*(\S+)\s*$') { $pin = $Matches[2]; break }
         }

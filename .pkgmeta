@@ -12,8 +12,10 @@ enable-nolib-creation: no
 # LibShowcase-1.0, the camera showcase extracted from SheetUI.lua, and
 # LibAccountSync-1.0, the own-account sync extracted from Core.lua (#198), and
 # LibMailbox-1.0, the mailbox reader shared with GlassMail (ScanMail), and
-# LibTaxiTime-1.0, the flight points (the Flight Paths column, #601), are the
-# externals: each pinned to a TAG, bumped only in a release made anyway.
+# LibTaxiTime-1.0, the flight points (the Flight Paths column, #601), and
+# LibForeverRecipes-1.0, the recipes (#697), are the externals: each pinned to
+# a TAG, bumped only in a release made anyway. LibForeverRecipes goes into the
+# Professions plugin, which is load-on-demand: its data loads only with it.
 # Comments on their own lines only - the packager's YAML reader keeps an inline
 # "# ..." as part of the value (measured in GlassUnitFrames' migration).
 externals:
@@ -32,6 +34,9 @@ externals:
   Libs/LibTaxiTime-1.0:
     url: https://github.com/Spotnick2/LibTaxiTime
     tag: r3
+  Plugins/Professions/Libs/LibForeverRecipes-1.0:
+    url: https://github.com/Spotnick2/LibForeverRecipes
+    tag: r10
 
 # LibDataBroker-1.1 is hard-embedded in Libs/ (#466). Its CurseForge page asks
 # addons that do so to add a "tools used" entry for libdatabroker-1-1 (not an

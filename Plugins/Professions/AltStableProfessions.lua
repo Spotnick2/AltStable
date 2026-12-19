@@ -104,38 +104,118 @@ local function Try(fn, ...)
 end
 
 ------------------------------------------------------------
--- Recipe data (RecipeData.lua, generated from Wowhead)
+-- Recipe data: LibForeverRecipes-1.0 (#697), embedded in Libs/
 ------------------------------------------------------------
+-- The library ships the recipes ParsePartout reads too, so with both loaded
+-- LibStub keeps one copy. It was RecipeData.lua, generated here; the generator
+-- (Tools/RecipeData/gen-recipes.py) still writes the TSV the library is built
+-- from, and RecipeNames.lua (station and tool names).
+--
+-- A record is adapted to the shape this file reads, once per spell and only
+-- when asked for: { skill = {line}, learn, colors = {orange, yellow, green,
+-- grey} or nil, makes, src = Wowhead source codes (sorted) or nil, items,
+-- ilearn = {item, rank, ...}, favor, reagents = {item, count, ...}, station,
+-- tools, toolitems, cd }. A full adapted copy of all of them would be a second
+-- catalogue (about 2 MiB, Codex on #697), which is what the move is for.
 
-local function Data() return (AltStableRecipeData and AltStableRecipeData.recipes) or {} end
+-- The library's source letters as the Wowhead codes SOURCE_LABELS knows.
+-- A letter it adds later reads 0: "Other", and not a trainer.
+local SRC_CODE = { c = 1, d = 2, q = 4, v = 5, t = 6, f = 16, p = 21 }
 
--- The indexes over RecipeData, built together in one walk the first time any
+-- One table, not more locals: BootstrapPlugin is at Lua 5.1's 60 upvalues.
+-- cache[spell] = adapted record, or false (the library has none);
+-- rev = the library's Revision() it was built from; cdSpells = the spells
+-- with a cooldown, from the index walk.
+local RD = { cache = {} }
+
+-- The indexes over the recipes, built together in one walk the first time any
 -- is asked for: per-line recipes with a known requirement (the tab asks for a
 -- line's catalogue on every redraw), recipe item -> recipes, crafted item ->
 -- recipes (the tooltips).
 -- itemNeed[item]: the rank a recipe item asks when it isn't its recipe's
 -- `learn` (another item or a trainer teaches it for less; Codex review of #634).
 local lineIndex, byTeach, byOutput, itemNeed
+
+local function RecipeLib()
+    return LibStub and LibStub("LibForeverRecipes-1.0", true) or nil
+end
+
+-- Another addon loading a newer copy of the library refills its data in place
+-- (its upgrade contract): everything built from the old goes, together.
+local function Fresh(lib)
+    local ok, rev = pcall(lib.Revision, lib)
+    rev = ok and rev or nil
+    if rev ~= RD.rev then
+        RD.rev, RD.cache, RD.cdSpells = rev, {}, nil
+        lineIndex, byTeach, byOutput, itemNeed = nil, nil, nil, nil
+        AT.cdCatalogue = nil
+    end
+end
+
+local function Adapt(x)
+    local r = { skill = { x.line }, learn = x.learn, makes = x.makes, reagents = x.reagents,
+                items = x.items, ilearn = x.ilearn, favor = x.favor, cd = x.cd,
+                station = x.station, tools = x.tools, toolitems = x.toolitems }
+    if x.orange then r.colors = { x.orange, x.yellow, x.green, x.grey } end
+    if x.src then
+        local src = {}
+        for c in x.src:gmatch(".") do src[#src + 1] = SRC_CODE[c] or 0 end
+        -- In code order, as the generated table had them: the library keeps
+        -- its own letter order, which put Trainer before Vendor on 112
+        -- recipes (Codex on #697).
+        table.sort(src)
+        r.src = src
+    end
+    return r
+end
+
+-- One recipe, adapted, or nil.
+local function Recipe(id)
+    local lib = id and RecipeLib()
+    if not lib then return nil end
+    Fresh(lib)
+    local r = RD.cache[id]
+    if r == nil then
+        local ok, x = pcall(lib.Recipe, lib, id)
+        r = (ok and type(x) == "table") and Adapt(x) or false
+        RD.cache[id] = r
+    end
+    return r or nil
+end
+RD.Recipe, RD.Adapt = Recipe, Adapt   -- the tests' seams, without more upvalues
+-- Everything built from the recipes, forgotten (the tests' ResetState).
+function RD.Reset()
+    lineIndex, byTeach, byOutput, itemNeed = nil, nil, nil, nil
+    RD.cache, RD.rev, RD.cdSpells = {}, nil, nil
+end
+
 local function BuildIndexes()
+    local lib = RecipeLib()
+    if lib then Fresh(lib) end
     if lineIndex then return end
     lineIndex, byTeach, byOutput, itemNeed = {}, {}, {}, {}
-    for id, r in pairs(Data()) do
-        if r.learn then
-            for _, s in ipairs(r.skill or {}) do
-                lineIndex[s] = lineIndex[s] or {}
-                table.insert(lineIndex[s], id)
-            end
+    RD.cdSpells = {}
+    local ok, each = false, nil
+    if lib then ok, each = pcall(lib.Recipes, lib) end
+    if not ok then return end
+    -- The library's own records: nothing here is kept but the indexes.
+    for id, x in each do
+        local line = x.line
+        if x.learn and line then
+            lineIndex[line] = lineIndex[line] or {}
+            table.insert(lineIndex[line], id)
         end
-        for _, item in ipairs(r.items or {}) do
+        for _, item in ipairs(x.items or {}) do
             byTeach[item] = byTeach[item] or {}
             table.insert(byTeach[item], id)
         end
-        local il = r.ilearn or {}
+        local il = x.ilearn or {}
         for i = 1, #il - 1, 2 do itemNeed[il[i]] = il[i + 1] end
-        if r.makes then
-            byOutput[r.makes] = byOutput[r.makes] or {}
-            table.insert(byOutput[r.makes], id)
+        if x.makes then
+            byOutput[x.makes] = byOutput[x.makes] or {}
+            table.insert(byOutput[x.makes], id)
         end
+        if x.cd then RD.cdSpells[#RD.cdSpells + 1] = id end
     end
 end
 
@@ -163,7 +243,7 @@ end
 local function Reagents(id)
     local o = Overrides()[id]
     if type(o) == "table" and type(o.reagents) == "table" and o.reagents[1] then return o.reagents, true end
-    local r = Data()[id]
+    local r = Recipe(id)
     if r and type(r.reagents) == "table" and r.reagents[1] then return r.reagents, false end
     return nil
 end
@@ -213,11 +293,11 @@ end
 -- recipe the window disagrees on and drops one it agrees on again (RecipeData
 -- regenerated, or the server changed back). Returns true if anything changed.
 local function ApplyWindowReagents(seen)
-    local store, data, changed = Overrides(), Data(), false
+    local store, changed = Overrides(), false
     local okb, _, build = pcall(GetBuildInfo)
     build = okb and build or nil
     for id, w in pairs(seen) do
-        local r = data[id]
+        local r = Recipe(id)
         if SameReagents(w, r and r.reagents) then
             if store[id] ~= nil then store[id] = nil; changed = true end
         else
@@ -690,7 +770,7 @@ local function Candidate()
             -- (#545) - the shared Transmute, Iron to Gold's own hour, nothing for
             -- a recipe without one - in English on every client. The localized
             -- name only for a recipe newer than the data.
-            local r = Data()[id]
+            local r = Recipe(id)
             local label
             if r then label = r.cd else label = CooldownLabel(info.name) end
             if label then
@@ -788,7 +868,7 @@ local function OnRecipeLearned(recipeID)
         if not BY_LINE[line or -1] then line = tonumber(info.professionID) end
     end
     if not BY_LINE[line or -1] then
-        local r = Data()[recipeID]
+        local r = Recipe(recipeID)
         line = r and r.skill and r.skill[1]
     end
     if not BY_LINE[line or -1] then return end   -- the next full scan will have it
@@ -1019,7 +1099,7 @@ local function OnSpellData(id, success)
 end
 
 local function RecipeIcon(id)
-    local r = Data()[id]
+    local r = Recipe(id)
     if r and r.makes and C_Item and C_Item.GetItemIconByID then
         local ok, icon = pcall(C_Item.GetItemIconByID, r.makes)
         if ok and icon then return icon end
@@ -1073,7 +1153,7 @@ end
 local function Verdict(o, id, need)
     if o.known[id] then return "known" end
     if o.state ~= "full" then return "unscanned" end
-    local r = Data()[id]
+    local r = Recipe(id)
     need = need or (r and r.learn)
     if not need then return "unknown" end
     return o.rank >= need and "meets" or "low"
@@ -1096,7 +1176,7 @@ local function ItemCrafters()
                 local o = OwnerOf(guid, c, l.line)
                 if o then
                     for id in pairs(o.known) do
-                        local r = Data()[id]
+                        local r = Recipe(id)
                         if r and r.makes then
                             local e = out[r.makes]
                             if not e then e = { crafters = {}, aliases = {}, by = {}, named = {} }; out[r.makes] = e end
@@ -1318,10 +1398,11 @@ end
 
 -- What a recipe needs besides its reagents (#642): the station it is made at
 -- (a name, or nil) and its tools (a list of names, maybe empty), from
--- RecipeData's ids and the client's English names. Nothing with the option off.
+-- the library's ids and the client's English names (RecipeNames.lua, written
+-- by the generator: the library keeps ids only). Nothing with the option off.
 local function Needs(r)
     if not NeedsOn() then return nil, {} end
-    local d = AltStableRecipeData or {}
+    local d = AltStableRecipeNames or {}
     local station = r and r.station and ((d.stations or {})[r.station] or ("station " .. r.station))
     local tools = {}
     for _, c in ipairs(r and r.tools or {}) do tools[#tools + 1] = (d.tools or {})[c] or ("tool " .. c) end
@@ -1490,9 +1571,10 @@ local function BuildRows(state)
         for _, o in ipairs(owners) do if o.guid == state.focus then focus = o end end
         local nobodyText = NobodyText(owners, entry.hidden)
         for id in pairs(Catalogue(line, owners)) do
-            local r = Data()[id]
             local name = RecipeName(id)
             local keep = search == "" or (name and name:lower():find(search, 1, true))
+            -- After the name: a search must not adapt every recipe it passes over.
+            local r = keep and Recipe(id) or nil
             if keep and state.onlyDrops and not HasNonTrainerSource(r) then keep = false end
             if keep and state.onlyFavor and not (r and r.favor) then keep = false end
             if keep then
@@ -1646,7 +1728,7 @@ local function TooltipGroups(itemID)
 
     local out = {}
     for _, id in ipairs(byTeach[itemID] or {}) do
-        local r = Data()[id]
+        local r = Recipe(id)
         local need = itemNeed[itemID] or r.learn   -- this item's, when it asks more
         local best, order, hidden = {}, {}, 0
         for _, line in ipairs(r.skill or {}) do
@@ -1697,7 +1779,7 @@ local function TooltipGroups(itemID)
     if not CraftersTooltipOn() then return out end
     local crafters, seen = {}, {}
     for _, id in ipairs(byOutput[itemID] or {}) do
-        local r = Data()[id]
+        local r = Recipe(id)
         for _, line in ipairs(r.skill or {}) do
             if BY_LINE[line] then
                 for _, o in ipairs(OwnersOf(line).list) do
@@ -1754,16 +1836,17 @@ local function CooldownCatalogue()
         if spell then e.spells[#e.spells + 1] = spell end
         if learn and (not e.learn or learn < e.learn) then e.learn = learn end
     end
-    for id, r in pairs(Data()) do
-        if r.cd then
+    BuildIndexes()
+    for _, id in ipairs(RD.cdSpells or {}) do
+        local r = Recipe(id)
+        if r and r.cd then
             for _, line in ipairs(r.skill or {}) do Add(line, r.cd, r.learn, id) end
         end
     end
     for _, ic in ipairs(ITEM_COOLDOWNS) do Add(ic.line, ic.label, ic.learn, nil, ic.item) end
-    local data = Data()
     for _, e in ipairs(list) do
         table.sort(e.spells, function(a, b)
-            local la, lb = data[a].learn or 9999, data[b].learn or 9999
+            local la, lb = Recipe(a).learn or 9999, Recipe(b).learn or 9999
             if la ~= lb then return la < lb end
             return a < b
         end)
@@ -1775,7 +1858,7 @@ local function CooldownCatalogue()
     -- Its icon: the item it is used from, or what its lowest recipe makes
     -- (Arcanite Bar for the transmutes, Gold Bar, Mooncloth).
     for _, e in ipairs(list) do
-        local first = e.spells[1] and data[e.spells[1]]
+        local first = e.spells[1] and Recipe(e.spells[1])
         e.iconItem = e.item or (first and first.makes)
     end
     AT.cdCatalogue = list
@@ -1824,12 +1907,12 @@ local function CooldownRecipeLines(char, entry)
         local v = Verdict(o, id)
         local name = RecipeName(id) or ("Recipe " .. id)
         if v == "known" then known[#known + 1] = { name, "|cff1eff00Known|r" }
-        elseif v == "meets" then meets[#meets + 1] = { name, CooldownSourceText(Data()[id]) }
+        elseif v == "meets" then meets[#meets + 1] = { name, CooldownSourceText(Recipe(id)) }
         elseif not lowest then lowest = id end
     end
     for _, l in ipairs(meets) do known[#known + 1] = l end
     if #known == 0 and lowest then
-        local r = Data()[lowest]
+        local r = Recipe(lowest)
         known[1] = { RecipeName(lowest) or ("Recipe " .. lowest),
                      (r.learn and ("needs " .. r.learn .. ", ") or "") .. CooldownSourceText(r) }
     end
@@ -2939,13 +3022,13 @@ local function BootstrapPlugin()
             ReadItemCooldowns = ReadItemCooldowns, QueueItemRead = QueueItemRead, ClearCooldowns = ClearCooldowns,
             Owners = Owners, AllOwners = AllOwners, Catalogue = Catalogue, BuildRows = BuildRows, Cards = Cards,
             MeetsSkill = MeetsSkill, DifficultyColor = DifficultyColor, HasNonTrainerSource = HasNonTrainerSource,
-            SourceText = SourceText,
+            SourceText = SourceText, RD = RD,   -- RD.Recipe, RD.Adapt: one upvalue (the limit)
             RecipeName = RecipeName, OnSpellData = OnSpellData,
             TooltipLines = TooltipLines, EnsureTooltipHook = EnsureTooltipHook,
             DropForgottenOrphans = DropForgottenOrphans, Cleanup = Cleanup, BootstrapPlugin = BootstrapPlugin,
             PROFESSIONS = PROFESSIONS, scan = scan, names = names, requested = requested,
             ResetState = function()
-                pendingLoss = nil; lineIndex, byTeach, byOutput = nil, nil, nil   -- BuildIndexes remakes itemNeed too
+                pendingLoss = nil; RD.Reset()
                 AT.cdCatalogue, AT.itemReadPending = nil, false
             end,
             Verdict = Verdict, NobodyText = NobodyText, NameList = NameList,

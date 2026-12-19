@@ -88,6 +88,13 @@ jobs:
           bash tests/fetch_libtaxitime.sh "$RUNNER_TEMP/LibTaxiTime"
           echo "LIBTAXITIME=$RUNNER_TEMP/LibTaxiTime" >> "$GITHUB_ENV"
 
+      # The Professions plugin's LibForeverRecipes-1.0 (the recipes, #697), the
+      # same way: tests/test_recipelib.lua compares it with the generator's table.
+      - name: Fetch LibForeverRecipes at the pinned ref
+        run: |
+          bash tests/fetch_libforeverrecipes.sh "$RUNNER_TEMP/LibForeverRecipes"
+          echo "LIBFOREVERRECIPES=$RUNNER_TEMP/LibForeverRecipes" >> "$GITHUB_ENV"
+
       # WoW runs Lua 5.1, so the tests do too - not whatever newer Lua is first
       # on PATH. tests/run.ps1 is the Windows entry point for the same files.
       #
@@ -185,7 +192,8 @@ jobs:
                    AltStableRoster/AltStableRoster.lua \
                    AltStableProfessions/AltStableProfessions.toc \
                    AltStableProfessions/AltStableProfessions.lua \
-                   AltStableProfessions/RecipeData.lua \
+                   AltStableProfessions/RecipeNames.lua \
+                   AltStableProfessions/Libs/LibForeverRecipes-1.0/LibForeverRecipes-1.0.xml \
                    AltStableLegacy/AltStableLegacy.toc \
                    AltStableLegacy/LegacyData.lua \
                    AltStableLegacy/AltStableLegacy.lua \
@@ -219,7 +227,8 @@ jobs:
                      '^AltStable/\.github/' '^AltStable/\.claude/' \
                      'AGENTS\.md$' 'CLAUDE\.md$' 'CHANGELOG\.md$' \
                      '^AltStable/README\.curseforge\.md$' \
-                     '^AltStable/Plugins/' '^AltStable/Media/Glass/'; do
+                     '^AltStable/Plugins/' '^AltStable/Media/Glass/' \
+                     '/RecipeData\.lua$'; do
             if grep -qE "$pat" files.txt; then
               echo "SHOULD NOT be in the package ($pat):"
               grep -E "$pat" files.txt
@@ -385,6 +394,31 @@ jobs:
             case "$f" in
               *.lua|*.xml) cmp -s <(tr -d '\r' < "unpacked/$lib/$f") <(tr -d '\r' < "$LIBTAXITIME/$f") ;;
               *) cmp -s "unpacked/$lib/$f" "$LIBTAXITIME/$f" ;;
+            esac || { echo "differs from the pinned checkout: $f"; bad=1; }
+          done < <(cd "unpacked/$lib" && find . -type f | sed 's|^\./||')
+          test "$bad" -eq 0
+
+      # LibForeverRecipes-1.0 (#697), in the Professions plugin: exactly its XML, every file the XML loads (its bundled
+      # LibStub among them) and LICENSE (it has no media), and each one the pinned commit's content.
+      - name: The package embeds exactly LibForeverRecipes, at the pin
+        run: |
+          lib=AltStableProfessions/Libs/LibForeverRecipes-1.0
+          {
+            echo "$lib/LibForeverRecipes-1.0.xml"
+            echo "$lib/LICENSE"
+            tr -d '\r' < "$LIBFOREVERRECIPES/LibForeverRecipes-1.0.xml" | perl -0pe 's/<!--.*?-->//gs' |
+              sed -n 's/.*<Script file="\([^"]*\)".*/\1/p' | tr '\\' '/' | sed "s|^|$lib/|"
+          } | sort > expected-recipes.txt
+          grep "^$lib/" files.txt | sort > actual-recipes.txt
+          if ! diff -u expected-recipes.txt actual-recipes.txt; then
+            echo "the embedded LibForeverRecipes differs from what it ships (- missing, + extra)"
+            exit 1
+          fi
+          bad=0
+          while read -r f; do
+            case "$f" in
+              *.lua|*.xml) cmp -s <(tr -d '\r' < "unpacked/$lib/$f") <(tr -d '\r' < "$LIBFOREVERRECIPES/$f") ;;
+              *) cmp -s "unpacked/$lib/$f" "$LIBFOREVERRECIPES/$f" ;;
             esac || { echo "differs from the pinned checkout: $f"; bad=1; }
           done < <(cd "unpacked/$lib" && find . -type f | sed 's|^\./||')
           test "$bad" -eq 0

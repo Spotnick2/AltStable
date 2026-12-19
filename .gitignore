@@ -6,6 +6,7 @@ Libs/LibShowcase-1.0/
 Libs/LibAccountSync-1.0/
 Libs/LibMailbox-1.0/
 Libs/LibTaxiTime-1.0/
+Plugins/Professions/Libs/LibForeverRecipes-1.0/
 
 # Packaged zips. Release artifacts belong in GitHub Releases (the packager
 # attaches them to the tag) and on CurseForge — never committed.

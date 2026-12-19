@@ -321,7 +321,7 @@ The build number is in the launcher under the Play button. Two cases, by the sha
   diffs it with the shared `forever-api-dump` skill. This repo gets an issue only when it uses a name
   the diff removed or changed, and then only that name is verified. No `/run` line, nothing bumped,
   and `tests\kit.pin` moves only when verifying that name needs the build's kit data.
-- **Except the recipe data, at every build.** `Plugins/Professions/RecipeData.lua` is generated
+- **Except the recipe data, at every build.** `Tools/RecipeData/RecipeData.lua` is generated
   from thirteen client tables (DB2, from wago.tools), and the API diff holds none of their rows: on
   70938 the diff found nothing we use while SpellReagents gave five Tailoring recipes one more
   cloth. So at a new build, same Interface or not, with `<build>` the full version
@@ -345,10 +345,18 @@ The build number is in the launcher under the Play button. Two cases, by the sha
   goes into `NEVER_SHIPPED` in the generator. **It stops too on a recipe whose source Wowhead no longer gives** (#666): check it on Wowhead, and if the old source still holds, add it to `SOURCE_KEEP`. Exit 0 means no recipe changed and there
   is nothing to do. Exit 1 lists the recipes added, removed or changed, and then a PR regenerates
   the file (the same command without `--check`) and records it in `docs/forever-api-notes.md`.
-  **Then hand the new TSV off.** Regenerating also writes the shared
+  **The addon doesn't read that file** (#697): the Professions plugin reads LibForeverRecipes-1.0,
+  built from the TSV below, and `Tools/RecipeData/RecipeData.lua` is the run's committed record.
+  `tests/test_recipelib.lua` compares the pinned library with it, field by field, so the PR that
+  regenerates it fails until LibForeverRecipes releases a revision built from the new TSV and the
+  PR bumps the pin (`.pkgmeta`'s `Plugins/Professions/Libs/LibForeverRecipes-1.0` tag) to it.
+  The generator also writes `Plugins/Professions/RecipeNames.lua` (station and tool names), which
+  ships. **Then hand the new TSV off.** Regenerating also writes the shared
   `C:\Projects\WoW\References\Forever\recipes\forever-recipes-<date>.md/.tsv`, and the TSV has a
-  second reader: LibForeverRecipes (`Spotnick2/LibForeverRecipes`, its `Tools\gen.py`), whose data
-  stays on the old TSV until it is told (#611). Run the root `wow-propagate` skill with
+  reader: LibForeverRecipes (`Spotnick2/LibForeverRecipes`, its `Tools\gen.py`), whose data
+  stays on the old TSV until it is told (#611). A run whose recipe rows are unchanged keeps the
+  old date and writes the same file name: when only the columns change (#719), write the TSV to
+  a staging folder (`--out` and `--reference` there) and publish it under its new date. Run the root `wow-propagate` skill with
   `-Data forever-recipes-<date>.tsv`: it files the `[upstream]` issue there. Until it knows that
   reader (wow-dev-tools#114), file the issue by hand:
   ```
@@ -500,7 +508,8 @@ What to look for in the zip (re-verified on `v0.2.0-beta`):
 - **five** sibling folders: `AltStable`, `AltStableWarband`, `AltStableInstances`,
   `AltStableRoster`, `AltStableProfessions` — Professions ships from v0.4.0-beta
   (four before it; the Roster made it four in v0.2.0-beta);
-- `AltStableProfessions` carries `RecipeData.lua`, not just its `.toc` and code;
+- `AltStableProfessions` carries `RecipeNames.lua` and `Libs/LibForeverRecipes-1.0` (#697), not
+  just its `.toc` and code, and no `RecipeData.lua`;
 - the tag's version in **every** `.toc`, not the raw `@project-version@` keyword;
 - no `Tools/`, `tests/`, `docs/`, `.github/` or agent files;
 - the libraries, the icons and the raid art present;

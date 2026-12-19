@@ -44,7 +44,9 @@ dofile("Search.lua")
 dofile("Plugins/Warband/WarbandTabs.lua")
 dofile("Plugins/Warband/AltStableWarband.lua")
 -- Who can craft (PR 2): the Professions plugin, on a small fixed catalogue,
--- shaped as RecipeData.lua writes it.
+-- served as LibForeverRecipes-1.0 would (tests/fakerecipes.lua, #697).
+dofile("tests/fakerecipes.lua")
+AltStableRecipeNames = { stations = {}, tools = {} }
 AltStableRecipeData = { source = "test", recipes = {
     [11000] = { skill = { 197 }, learn = 1,   makes = 2996 },    -- Bolt of Linen Cloth
     [11001] = { skill = { 171 }, learn = 275, makes = 12360 },   -- two recipes, one Arcanite Bar
