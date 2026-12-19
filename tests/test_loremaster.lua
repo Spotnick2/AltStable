@@ -779,6 +779,19 @@ do
     eq("the list opens at its top, its section pinned", drawn(),
        "Still to do (6): Open 1, Open 2, Open 3, Open 4, Open 5")
     check("  under the character's name, not at a fixed height", select(2, card.list:GetPoint(1)) == card.sub)
+    -- "RIGHT" is the list's middle: one place for every row (Codex on #710).
+    local wrong = {}
+    for i = 0, 5 do
+        local fs = i == 0 and card.head or card.lines[i]
+        local p1, r1, rp1, _, y1 = fs:GetPoint(1)
+        local p2, r2, rp2, _, y2 = fs:GetPoint(2)
+        if not (p1 == "TOPLEFT" and rp1 == "TOPLEFT" and p2 == "TOPRIGHT" and rp2 == "TOPRIGHT"
+                and r1 == card.list and r2 == card.list and y1 == y2
+                and (i == 0 and y1 == 0 or i > 0 and y1 == i * select(5, card.lines[1]:GetPoint(1)) and y1 < 0)) then
+            wrong[#wrong + 1] = i
+        end
+    end
+    eq("  each line held by both its corners, at its own height", table.concat(wrong, ","), "")
     check("  the bar says there is more", card.listBar:IsShown())
     local _, top = card.listBar:GetMinMaxValues()
     eq("    by as many steps as reach the last line", top, 6)
