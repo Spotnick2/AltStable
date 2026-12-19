@@ -1995,6 +1995,17 @@ local DETAIL_TABS = {
 }
 
 local DETAIL_FIGURE_W = 260
+
+-- The wide layout (#534): when the panel has room, each slot gets its item's
+-- name and enchant beside it, on the figure's side, and the trinkets join the
+-- right column as on Blizzard's paper doll, so the bottom row holds only the
+-- weapons. Chosen by the panel's width, no option.
+local FLAG_W, NAME_GAP = 12, 10        -- the ! column; the room before the figure box
+local NAME_MIN, NAME_MAX = 120, 190    -- below NAME_MIN wide, it is the compact doll
+local function SideOf(slot, wide)
+    if wide and (slot.key == "trinket1" or slot.key == "trinket2") then return "right" end
+    return slot.side
+end
 -- The tab buttons' size and the stride between them. Named because the column
 -- width is clamped against the row they form: a column narrower than its own
 -- tabs puts the last tab back outside the panel, which is the thing the clamp
@@ -2042,7 +2053,9 @@ local function BuildSlot(parent)
     b.border:SetColorTexture(0, 0, 0, 0)
 
     b.ilvl = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    b.ilvl:SetPoint("TOP", b, "BOTTOM", 0, 1)
+    -- Clear of the quality border, which hangs a pixel below the icon (#534:
+    -- the number touched it).
+    b.ilvl:SetPoint("TOP", b, "BOTTOM", 0, -2)
     b.ilvl:SetJustifyH("CENTER")
 
     -- The enchant at a glance (#534): a gold "!" BESIDE the icon when the
@@ -2073,6 +2086,18 @@ local function BuildSlot(parent)
     end)
     b.flag:SetScript("OnLeave", function() GameTooltip:Hide() end)
     b.flag:Hide()
+
+    -- The wide layout's words (#534, after Blizzard's Armory): the item's name
+    -- in its quality colour, at most two lines, and the enchant in green under
+    -- it. Placed and shown by RenderDetailSlots; hidden when compact.
+    b.nameText = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    b.nameText:SetWordWrap(true)
+    b.nameText:SetMaxLines(2)
+    b.nameText:Hide()
+    b.enchText = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    b.enchText:SetWordWrap(false)
+    b.enchText:SetTextColor(0.1, 1, 0.1)
+    b.enchText:Hide()
 
     b:SetScript("OnEnter", function(self)
         local spec = SlotSpec(self)
@@ -2337,21 +2362,30 @@ end
 -- `size` and `step` are passed in, not read from the constants, because a short
 -- panel has to SHRINK the whole equipment layout rather than run off the bottom
 -- of it. See SlotScale.
-local function RenderDetailSlots(char, figureCx, topY, figureHalf, bottomY, size, step)
+local function RenderDetailSlots(char, figureCx, topY, figureHalf, bottomY, size, step, nameW)
     size, step = size or SLOT_SIZE, step or SLOT_STEP
+    -- nameW given: the wide layout. The icons go to the outside, the words
+    -- between them and the figure.
+    local wide = nameW ~= nil
+    local gutter = wide and (size + 4 + FLAG_W + nameW + NAME_GAP) or (size + 8)
     -- No clamp on leftX, because it cannot go negative: the caller passes
     -- figureCx as (margin + W/2) and figureHalf as (W/2), so the width cancels
     -- and this is always margin - size - 8. A guard here would be a branch
     -- nothing can reach, which is worse than none.
-    local leftX  = figureCx - figureHalf - size - 8
-    local rightX = figureCx + figureHalf + 8
+    local leftX  = figureCx - figureHalf - gutter
+    local rightX = figureCx + figureHalf + gutter - size
 
     -- Count the bottom row first so it can be centred under the figure.
     local bottomN = 0
     for _, slot in ipairs(GEAR_SLOTS) do
-        if slot.side == "bottom" then bottomN = bottomN + 1 end
+        if SideOf(slot, wide) == "bottom" then bottomN = bottomN + 1 end
     end
-    local bottomX = figureCx - (bottomN * step - (step - size)) / 2
+    -- Compact: icons at the side columns' stride. Wide: one cell per weapon
+    -- across the doll's whole width, each an icon, its ! and its words.
+    local cell = step
+    if wide and bottomN > 0 then cell = math.floor((2 * figureHalf + 2 * gutter) / bottomN) end
+    local bottomX = figureCx - (bottomN * cell - (cell - size)) / 2
+    local weaponNameW = wide and math.max(40, cell - size - 4 - FLAG_W - NAME_GAP) or 0
 
     -- Marked from the audit's level on (Options), as the Audit tab lists
     -- them: on levelling gear a bare slot is not a finding. The checks only
@@ -2384,21 +2418,60 @@ local function RenderDetailSlots(char, figureCx, topY, figureHalf, bottomY, size
         b.flag.bang:SetShown(b.enchMissing)
         b.flag.check:SetShown(state == "on")
         b.flag:SetShown(b.enchMissing or (onAudit and state == "on"))
+        -- Compact: on the side away from the figure. Wide: between the icon
+        -- and its words, so the marks stand in one straight line whatever
+        -- the names' lengths.
+        local side = SideOf(slot, wide)
         b.flag:ClearAllPoints()
-        if slot.side == "left" then
+        if side == "right" and wide then
             b.flag:SetPoint("RIGHT", b, "LEFT", -2, 0)
-        elseif slot.side == "right" then
-            b.flag:SetPoint("LEFT", b, "RIGHT", 2, 0)
-        else
+        elseif side == "left" and not wide then
+            b.flag:SetPoint("RIGHT", b, "LEFT", -2, 0)
+        elseif side == "bottom" and not wide then
             b.flag:SetPoint("BOTTOMLEFT", b, "BOTTOMRIGHT", 1, -2)
+        else
+            b.flag:SetPoint("LEFT", b, "RIGHT", 2, 0)
         end
+
+        -- The words, wide only: the name in its quality colour, the enchant
+        -- under it. The button's hit rect reaches over them, so hovering a
+        -- name shows the item as hovering its icon does.
+        local textW = side == "bottom" and weaponNameW or nameW
+        local name = wide and id > 0 and b.itemName or nil
+        if name == "" then name = nil end
+        local ench = name and b.enchWords or nil
+        if ench == "enchanted" then ench = "Enchanted" end
+        b.nameText:ClearAllPoints(); b.enchText:ClearAllPoints()
+        if name then
+            local off = 4 + FLAG_W
+            local right = side == "right"
+            local p, rp, dx = right and "RIGHT" or "LEFT", right and "LEFT" or "RIGHT", right and -off or off
+            b.nameText:SetWidth(textW); b.enchText:SetWidth(textW)
+            b.nameText:SetJustifyH(right and "RIGHT" or "LEFT")
+            b.enchText:SetJustifyH(right and "RIGHT" or "LEFT")
+            if ench then
+                b.nameText:SetPoint("BOTTOM" .. p, b, rp, dx, 1)
+                b.enchText:SetPoint("TOP" .. p, b, rp, dx, -1)
+                b.enchText:SetText(ench)
+            else
+                b.nameText:SetPoint(p, b, rp, dx, 0)
+            end
+            b.nameText:SetText(name)
+            b.nameText:SetTextColor(QualityRGB(char["gearq_" .. slot.key]))
+            local reach = off + textW
+            b:SetHitRectInsets(right and -reach or 0, right and 0 or -reach, 0, 0)
+        else
+            b:SetHitRectInsets(0, 0, 0, 0)
+        end
+        b.nameText:SetShown(name ~= nil)
+        b.enchText:SetShown(ench ~= nil)
 
         b:ClearAllPoints()
         b:SetSize(size, size)
-        if slot.side == "left" then
+        if side == "left" then
             b:SetPoint("TOPLEFT", detail, "TOPLEFT", leftX, topY - li * step)
             li = li + 1
-        elseif slot.side == "right" then
+        elseif side == "right" then
             b:SetPoint("TOPLEFT", detail, "TOPLEFT", rightX, topY - ri * step)
             ri = ri + 1
         else
@@ -2406,7 +2479,7 @@ local function RenderDetailSlots(char, figureCx, topY, figureHalf, bottomY, size
             -- weapons used to be placed six rows down regardless of how tall
             -- the figure was, which put them across its legs.
             b:SetPoint("TOPLEFT", detail, "TOPLEFT",
-                       bottomX + bi * step, bottomY - 8)
+                       bottomX + bi * cell, bottomY - 8)
             bi = bi + 1
         end
 
@@ -2503,12 +2576,27 @@ local function RenderDetail(char)
 
     -- The side columns get the figure's own vertical extent, which is what they
     -- flank - so they can never reach the weapons row hanging below it either.
+    --
+    -- The stats column's width first (below), because the wide layout is the
+    -- room left once it and the figure are placed: names NAME_MIN wide or
+    -- more, else the compact doll.
+    local tabRow = (#detail.tabs - 1) * DETAIL_TAB_STRIDE + DETAIL_TAB_W
+    local COLUMN_W = math.max(tabRow, math.min(250,
+                              detail:GetWidth() - (360 + DETAIL_FIGURE_W) - 10))
+    local GROUP_GAP, EDGE_MIN = 40, 18
+    local fixedW = 2 * (EDGE_MIN + SLOT_SIZE + 4 + FLAG_W + NAME_GAP)
+        + DETAIL_FIGURE_W + GROUP_GAP + COLUMN_W
+    local nameW = math.min(NAME_MAX, math.floor((detail:GetWidth() - fixedW) / 2))
+    if nameW < NAME_MIN then nameW = nil end
+    detail.wide = nameW ~= nil
+
     local sideRows = 0
     do
         local li, ri = 0, 0
         for _, slot in ipairs(GEAR_SLOTS) do
-            if slot.side == "left" then li = li + 1
-            elseif slot.side == "right" then ri = ri + 1 end
+            local side = SideOf(slot, detail.wide)
+            if side == "left" then li = li + 1
+            elseif side == "right" then ri = ri + 1 end
         end
         sideRows = math.max(li, ri)
     end
@@ -2533,9 +2621,7 @@ local function RenderDetail(char)
     -- are laid out from the column's left at a fixed stride, so a column
     -- narrower than the row puts the last tab back outside - clamped column,
     -- unclamped tabs.
-    local tabRow = (#detail.tabs - 1) * DETAIL_TAB_STRIDE + DETAIL_TAB_W
-    local COLUMN_W = math.max(tabRow, math.min(250,
-                              detail:GetWidth() - (360 + DETAIL_FIGURE_W) - 10))
+    -- (COLUMN_W is computed above, before the rows.)
 
     -- And WHERE the whole composition sits, before anything is placed.
     --
@@ -2550,11 +2636,15 @@ local function RenderDetail(char)
     -- figure on both sides, so the block's real edges are a gutter wider than
     -- the figure itself - centring on the figure would centre the wrong
     -- rectangle and lean the whole thing left by that gutter.
-    local GROUP_GAP, EDGE_MIN = 40, 18
-    local slotGutter = slotSize + 8
+    -- The same gutter RenderDetailSlots lays the slots out with.
+    local slotGutter = nameW and (slotSize + 4 + FLAG_W + nameW + NAME_GAP) or (slotSize + 8)
     local groupW = slotGutter + DETAIL_FIGURE_W + slotGutter + GROUP_GAP + COLUMN_W
     local figureL = EDGE_MIN + slotGutter
     if detail:GetWidth() - groupW > figureL * 2 then
+        figureL = math.floor((detail:GetWidth() - groupW) / 2) + slotGutter
+    elseif nameW then
+        -- Wide: the room left over, split evenly. fixedW kept EDGE_MIN on
+        -- each side, so this is never under it.
         figureL = math.floor((detail:GetWidth() - groupW) / 2) + slotGutter
     end
 
@@ -2603,7 +2693,7 @@ local function RenderDetail(char)
     end
 
     local missing = RenderDetailSlots(char, figureL + DETAIL_FIGURE_W / 2, figureTop, DETAIL_FIGURE_W / 2,
-                      figureBottom, slotSize, slotStep)
+                      figureBottom, slotSize, slotStep, nameW)
 
     -- The stats column starts a fixed gap past the paper doll's right-hand
     -- slots, wherever the group ended up - so the two stay a pair. Clamped to
@@ -3584,7 +3674,7 @@ local DETAIL_TEST = {
         end
         return out
     end,
-    CHAR_STAT_GROUPS = CHAR_STAT_GROUPS, GEAR_SLOTS = GEAR_SLOTS,
+    CHAR_STAT_GROUPS = CHAR_STAT_GROUPS, GEAR_SLOTS = GEAR_SLOTS, QualityRGB = QualityRGB,
     FormatStatValue = FormatStatValue, HasStatValue = HasStatValue,
 }
 

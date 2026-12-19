@@ -2898,7 +2898,9 @@ do
         -- the geometry this block is about.
         T.DrillDown("messy")
         local d = T.DetailFrame()
-        d:SetWidth(1170)
+        -- 900: the compact doll (#534: from about 950 the names come in; the
+        -- wide layout has its own block below).
+        d:SetWidth(900)
         d:SetHeight(700)
         T.Refresh()
 
@@ -3447,7 +3449,7 @@ do
         -- the right edge. Without this, "clamped" is satisfied by a column
         -- that is always narrow, and the clamp above would pass if the whole
         -- calculation were replaced by a constant.
-        d:SetWidth(1400)
+        d:SetWidth(900)    -- compact (#534); the wide layout is tested below
         T.Refresh()
         local wide = T.DetailColumn()
         eq("on a wide frame the column keeps its full width",
@@ -3470,7 +3472,7 @@ do
             -- edge compares unlike things and reports an asymmetry that is not
             -- there, or hides one that is.
             local leftRoom  = select(4, T.DetailSlotFrame("head"):GetPoint(1)) or 0
-            local rightRoom = 1400 - (wide.right or 0)
+            local rightRoom = 900 - (wide.right or 0)
             -- Tight, because the symmetry is exact up to one floor(): a loose
             -- tolerance here passed a version that centred the FIGURE rather
             -- than the group, which leans the whole composition left by the
@@ -3540,7 +3542,7 @@ do
         -- 310 is in the list because it is the real floor: SheetUI's sidebar
         -- floors the window at 364, BuildPanel takes 30 above and 24 below, and
         -- ResizeFrameToContent deliberately does not resize for plugins.
-        d:SetWidth(1400)
+        d:SetWidth(900)    -- compact: five in the bottom row (#534)
         local ALL_SLOTS = { "head", "neck", "shoulder", "back", "chest", "wrist",
                             "hands", "waist", "legs", "feet", "ring1", "ring2",
                             "trinket1", "trinket2", "mainhand", "offhand", "ranged" }
@@ -3609,6 +3611,135 @@ do
                       tostring(midX + sz / 2), tostring(figCx)))
         end
         d:SetHeight(800)
+
+        -- The WIDE layout (#534, after Blizzard's Armory): with room, each
+        -- slot's item name and enchant sit beside it, toward the figure; the
+        -- trinkets join the right column and the bottom row is the weapons.
+        do
+            local m = AltStableDB.messy
+            local held = {}
+            for k, v in pairs(m) do held[k] = v end
+            m.level = FLOOR
+            m.gearid_head, m.gearname_head, m.gearq_head = 10, "Magister Cowl", 3
+            m.gearid_wrist, m.gearname_wrist, m.gearench_wrist = 10, "Convert's Bindings", "Stamina +2"
+            m.gearid_hands, m.gearname_hands, m.gearmod_hands = 10, "Atal'ai Gloves", "0:0:0:0:0"
+            m.gearid_chest, m.gearname_chest, m.gearmod_chest = 10, "Robe", "0:0:0:0:0"
+            m.gearid_mainhand, m.gearname_mainhand, m.gearench_mainhand = 10, "Glacial Spike", "Crusader"
+            m.gearid_offhand, m.gearname_offhand = nil, nil
+            m.gearid_trinket1, m.gearname_trinket1 = 10, "Heart of the Primeval"
+            m.gearid_legs, m.gearname_legs = 10, ""            -- an item with no name stored
+
+            -- The threshold: names NAME_MIN wide once the doll, its icons and
+            -- marks, the figure and the stats column are placed.
+            -- The kit's mock takes SetHitRectInsets without keeping it: spied here.
+            local insets = {}
+            for _, key in ipairs({ "head", "hands" }) do
+                local b = T.DetailSlotFrame(key)
+                b.SetHitRectInsets = function(self, l, r, t, bo) insets[key] = { l, r, t, bo } end
+            end
+            local function hit(key) local v = insets[key] or {}; return v[1], v[2] end
+            d:SetWidth(945); T.Refresh()
+            check("945px is still the compact doll", not T.DetailFrame().wide)
+            d:SetWidth(946); T.Refresh()
+            check("946px is wide", T.DetailFrame().wide)
+            d:SetWidth(1400); T.Refresh()
+            check("1400px is wide", T.DetailFrame().wide)
+
+            local function pt(key) local _, rel, rp, x, y = T.DetailSlotFrame(key):GetPoint(1); return x, y end
+            local box = T.DetailFigureBox()
+            local hx, hy = pt("hands")
+            local rx, ry = pt("ring2")
+            local tx, ty = pt("trinket1")
+            eq("the trinkets join the right column", tx, hx)
+            check("  below the rings", ty < ry, ("%s vs %s"):format(ty, ry))
+            local mx, my = pt("mainhand")
+            local ox, oy = pt("offhand")
+            local gx, gy = pt("ranged")
+            check("the bottom row is the three weapons, left to right", my == oy and oy == gy
+                  and mx < ox and ox < gx)
+            -- Each weapon a cell wide enough for its words, which stop before
+            -- the next icon.
+            do
+                local mh = T.DetailSlotFrame("mainhand")
+                local _, _, _, ndx = mh.nameText:GetPoint(1)
+                check("  each weapon's words end before the next icon",
+                      mx + mh:GetWidth() + (ndx or 0) + mh.nameText:GetWidth() <= ox,
+                      ("%s vs %s"):format(mx + mh:GetWidth() + (ndx or 0) + mh.nameText:GetWidth(), ox))
+                check("  with room for them", mh.nameText:GetWidth() >= 40 and ox - mx >= 3 * mh:GetWidth())
+            end
+            -- Centred: the middle weapon's cell straddles the figure's centre.
+            check("  the row centred under the figure",
+                  math.abs(((mx + gx) / 2 + T.DetailSlotFrame("mainhand"):GetWidth() / 2)
+                      - (box.centre or 0)) <= 2, tostring(mx) .. ".." .. tostring(gx))
+
+            -- Icons outside, names inside, nothing over the figure box.
+            local head = T.DetailSlotFrame("head")
+            eq("a left slot's name is shown", head.nameText:GetText(), "Magister Cowl")
+            do
+                local r, g, b = head.nameText:GetTextColor()
+                local qr, qg, qb = T.QualityRGB(3)
+                check("  in its quality colour", r == qr and g == qg and b == qb,
+                      ("%s,%s,%s"):format(tostring(r), tostring(g), tostring(b)))
+            end
+            local _, _, _, _, ily = head.ilvl:GetPoint(1)
+            check("  its item level clear of the border below", (ily or 0) <= -2, tostring(ily))
+            local p, rel, rp, dx = head.nameText:GetPoint(1)
+            check("  right of the icon, past the ! column", p == "LEFT" and rel == head and rp == "RIGHT"
+                  and dx >= 14, tostring(p) .. tostring(dx))
+            local headX = pt("head")
+            check("  and clear of the figure box",
+                  headX + head:GetWidth() + dx + head.nameText:GetWidth() <= (box.left or 0),
+                  ("%s vs %s"):format(headX + head:GetWidth() + dx + head.nameText:GetWidth(), box.left))
+            local hands = T.DetailSlotFrame("hands")
+            p, rel, rp, dx = hands.nameText:GetPoint(1)
+            check("a right slot's name is left of its icon", p == "RIGHT" and rp == "LEFT" and dx <= -14)
+            eq("  right-aligned", hands.nameText:GetJustifyH(), "RIGHT")
+            check("  clear of the figure box",
+                  hx + dx - hands.nameText:GetWidth() >= (box.left or 0) + (box.width or 0),
+                  ("%s vs %s"):format(hx + dx - hands.nameText:GetWidth(), (box.left or 0) + (box.width or 0)))
+            check("the slots stay inside the panel", headX >= 10 and (T.DetailColumn().right or 0) <= 1400)
+            check("  and the stats column clear of the right slots",
+                  (T.DetailColumn().x or 0) > hx + hands:GetWidth() + 2 + 12)
+
+            -- The enchant under the name, in green; the name lifts above it.
+            local wrist = T.DetailSlotFrame("wrist")
+            eq("an enchant is shown under the name", wrist.enchText:GetText(), "Stamina +2")
+            check("  in green", select(2, wrist.enchText:GetTextColor()) > 0.9)
+            eq("  the name sits above the icon's middle", (wrist.nameText:GetPoint(1)), "BOTTOMLEFT")
+            eq("  the enchant below it", (wrist.enchText:GetPoint(1)), "TOPLEFT")
+            check("a slot without one shows no enchant line", not head.enchText:IsShown())
+            eq("a weapon's enchant too", T.DetailSlotFrame("mainhand").enchText:GetText(), "Crusader")
+            check("an empty slot has no words", not T.DetailSlotFrame("offhand").nameText:IsShown())
+            check("nor an item with no name stored", not T.DetailSlotFrame("legs").nameText:IsShown())
+
+            -- The marks stand between the icon and its words, in one line.
+            local fp, frel, frp = T.DetailSlotFrame("chest").flag:GetPoint(1)
+            check("the ! sits right of a left icon, before the name", fp == "LEFT" and frp == "RIGHT"
+                  and frel == T.DetailSlotFrame("chest"))
+            fp, frel, frp = hands.flag:GetPoint(1)
+            check("  left of a right icon", fp == "RIGHT" and frp == "LEFT" and frel == hands)
+            check("  shown for a bare one", hands.flag:IsShown() and hands.flag.bang:IsShown())
+
+            -- Hovering a name is hovering its item: the hit rect reaches it.
+            local l, r = hit("head")
+            check("the left slot's hit rect reaches over its name", l == 0 and (r or 0) <= -(head.nameText:GetWidth()))
+            l, r = hit("hands")
+            check("  the right slot's leftwards", (l or 0) <= -(hands.nameText:GetWidth()) and r == 0)
+
+            -- Compact again: no words, plain hit rects, trinkets back below.
+            d:SetWidth(900); T.Refresh()
+            check("compact: no names", not head.nameText:IsShown() and not wrist.enchText:IsShown())
+            l, r = hit("head")
+            check("  and the hit rect is the icon", l == 0 and r == 0)
+            local _, t2y = pt("trinket1")
+            check("  the trinkets back in the bottom row", t2y == select(2, pt("mainhand")))
+
+            T.DetailSlotFrame("head").SetHitRectInsets = nil
+            T.DetailSlotFrame("hands").SetHitRectInsets = nil
+            for k in pairs(m) do m[k] = nil end
+            for k, v in pairs(held) do m[k] = v end
+            T.Refresh()
+        end
 
         -- The STATS column has to stay inside the panel too, which is the
         -- vertical half of the clamp the tabs got. Seventeen rows and four
