@@ -1016,6 +1016,47 @@ eq("All, sorted by required skill", ids(T.BuildRows({ line = 171 })), "2329,2330
 eq("Known", ids(T.BuildRows({ line = 171, filter = "known" })), "2329,2330,2331")
 eq("Nobody", ids(T.BuildRows({ line = 171, filter = "nobody" })), "2332")
 eq("Missing: some complete owner lacks it", ids(T.BuildRows({ line = 171, filter = "missing" })), "2330,2331,2332")
+
+-- The list's order (#723, PR 2): by a heading's column, the default order
+-- breaking ties, an unknown skill last either way.
+do
+    local function R(id, line, name, learn, k, src)
+        local kb = {}
+        for i = 1, k do kb[i] = {} end
+        return { id = id, line = line, name = name, recipe = learn and { learn = learn, src = src } or nil, knownBy = kb }
+    end
+    local function Sorted(sort)
+        local rows = { R(1, 185, "Basic Campfire", 25, 0), R(2, 185, "basic campfire", 1, 8, { 6 }),
+                       R(3, 185, "Egg Nog", 35, 2, { 5 }), R(4, 171, "Zesty Potion", 10, 2, { 2 }),
+                       R(5, 185, "Mystery", nil, 1), R(6, 185, "Apple Pie", 35, 8, { 4, 5 }) }
+        return ids(AT.SortRows(rows, sort))
+    end
+    eq("by default: profession, then skill, then name", Sorted(nil), "4,2,1,6,3,5")
+    eq("Recipe: A-Z across professions, ties by the default order", Sorted({ key = "recipe" }), "6,2,1,3,5,4")
+    eq("  reversed", Sorted({ key = "recipe", desc = true }), "4,5,3,2,1,6")
+    eq("Skill: low to high, no skill last", Sorted({ key = "skill" }), "2,4,1,6,3,5")
+    eq("  reversed, no skill still last", Sorted({ key = "skill", desc = true }), "6,3,1,4,2,5")
+    eq("Known by: most first", Sorted({ key = "known", desc = true }), "2,6,4,3,5,1")
+    eq("Source: A-Z by what the cell says, no source last", Sorted({ key = "source" }), "4,6,2,3,1,5")
+    eq("  reversed, no source still last", Sorted({ key = "source", desc = true }), "3,2,6,4,1,5")
+    eq("a key that is not a column is the default", Sorted({ key = "station" }), "4,2,1,6,3,5")
+    -- Names compare by the client's UTF-8 comparator (Codex on #726): one
+    -- that folds the accent puts Élixir among the E's, where byte order put
+    -- it after Z.
+    local realSU = SortUtil
+    SortUtil = { CompareUtf8i = function(x, y)
+        x, y = x:gsub("\195\137", "e"):gsub("\195\169", "e"):lower(), y:gsub("\195\137", "e"):gsub("\195\169", "e"):lower()
+        if x < y then return -1 elseif x > y then return 1 end
+        return 0
+    end }
+    local acc = { R(1, 185, "Zest", 1, 0), R(2, 185, "\195\137lixir", 1, 0), R(3, 185, "Eagle", 1, 0), R(4, 185, "Fig", 1, 0) }
+    eq("Recipe: by the client's comparator", ids(AT.SortRows(acc, { key = "recipe" })), "3,2,4,1")
+    SortUtil = nil
+    acc = { R(1, 185, "Zest", 1, 0), R(2, 185, "\195\137lixir", 1, 0), R(3, 185, "Eagle", 1, 0) }
+    eq("  without it, byte order", ids(AT.SortRows(acc, { key = "recipe" })), "3,1,2")
+    SortUtil = realSU
+    eq("BuildRows takes the sort", ids(T.BuildRows({ line = 171, sort = { key = "skill", desc = true } })), "2332,2331,2330,2329")
+end
 eq("Missing, focused on Birch", ids(T.BuildRows({ line = 171, filter = "missing", focus = B })), "2330,2331,2332")
 eq("Known, focused on Birch", ids(T.BuildRows({ line = 171, filter = "known", focus = B })), "2329")
 eq("Missing, focused on an unscanned alt: nothing is claimed",
@@ -3020,6 +3061,66 @@ do
     local allRow = AT.charRows[1]
     local p1 = { allRow.name:GetPoint(1) }
     check("All characters: one line, centred on its icon", p1[1] == "LEFT" and (allRow.sub:GetText() or "") == "", tostring(p1[1]))
+
+    -- The headings sort (#723, PR 2): Recipe, Skill and Known by, not Source.
+    panel._GetWidth = 1060
+    AT.selected = nil
+    AT.Refresh()
+    local HB = AT.headBtn
+    check("every heading answers a click, Source too", HB.recipe and HB.skill and HB.known and HB.source
+          and HB.recipe:IsShown() and HB.source:IsShown())
+    check("  no arrow before a click", not HB.recipe.arrow:IsShown() and not HB.skill.arrow:IsShown())
+    local firstVisible = function()
+        for _, r in ipairs(AT.rowsPool) do if r:IsShown() then return r.row.id end end
+    end
+    AT.scrollRow = 2
+    HB.known:GetScript("OnClick")(HB.known)
+    check("Known by: most first, the arrow on it, from the top",
+          AT.sort.key == "known" and AT.sort.desc and HB.known.arrow:IsShown()
+          and not HB.recipe.arrow:IsShown() and AT.scrollRow == 0)
+    local kFirst = #AT.rows[1].knownBy
+    local most = true
+    for _, r in ipairs(AT.rows) do if #r.knownBy > kFirst then most = false end end
+    check("  the first row is one most know", most and firstVisible() == AT.rows[1].id)
+    eq("  pointing down", table.concat(HB.known.arrow._texCoord or {}, ","), "0,1,0,1")
+    HB.known:GetScript("OnClick")(HB.known)
+    check("  again: reversed", AT.sort.key == "known" and not AT.sort.desc)
+    eq("  pointing up", table.concat(HB.known.arrow._texCoord or {}, ","), "0,1,1,0")
+    HB.recipe:GetScript("OnClick")(HB.recipe)
+    check("another heading: its own first direction", AT.sort.key == "recipe" and not AT.sort.desc)
+    HB.source:GetScript("OnClick")(HB.source)
+    check("Source: A-Z first, its arrow up", AT.sort.key == "source" and not AT.sort.desc and HB.source.arrow:IsShown()
+          and table.concat(HB.source.arrow._texCoord or {}, ",") == "0,1,1,0")
+    HB.recipe:GetScript("OnClick")(HB.recipe)
+    local inOrder = true
+    for i = 2, #AT.rows do
+        if (AT.rows[i - 1].name or ""):lower() > (AT.rows[i].name or ""):lower() then inOrder = false end
+    end
+    check("  the rows A-Z", inOrder)
+    -- Skill twice: high to low, which the default order never is.
+    HB.skill:GetScript("OnClick")(HB.skill)
+    HB.skill:GetScript("OnClick")(HB.skill)
+    local lf, ll = AT.rows[1].recipe.learn, AT.rows[#AT.rows].recipe.learn
+    check("Skill twice: the list high to low", AT.sort.desc and lf > ll, lf .. " " .. ll)
+    -- A new order starts at the top (the fixture is too short to stay scrolled).
+    local realRefresh = AT.Refresh
+    AT.Refresh = function() end
+    AT.scrollRow = 5
+    AT.SortBy("recipe")
+    AT.Refresh = realRefresh
+    eq("  a new order starts from the top", AT.scrollRow, 0)
+    AT.Refresh()
+    -- Another profession, by its button (Codex on #726: the line set by hand
+    -- was the one already shown).
+    local held = AT.line
+    local other
+    for i, p in ipairs(T.PROFESSIONS) do if p.line ~= held then other = i; break end end
+    AT.pick[other]:GetScript("OnClick")(AT.pick[other])
+    check("another profession keeps the sort", AT.line == T.PROFESSIONS[other].line and AT.line ~= held
+          and AT.sort and AT.sort.key == "recipe" and HB.recipe.arrow:IsShown(), tostring(AT.line))
+    AT.line = held
+    AT.sort = nil
+    AT.Refresh()
 
     -- The menu keeps a running cooldown (Codex on #724).
     AT.cardData[1].cooldown = { label = "Transmute", left = 3 * 3600 + 20 * 60 }
