@@ -86,8 +86,8 @@ spec.loader.exec_module(mc)
 # Slugs must match the addon's Slug(), or a cutout is filed under a
 # name the scene will never look up.
 # ------------------------------------------------------------------
-eq("a surname becomes one slug", mc.slug("Karuzo Sumner"), "karuzo-sumner")
-eq("case is flattened", mc.slug("KARUZO Sumner"), "karuzo-sumner")
+eq("a surname becomes one slug", mc.slug("Karvel Selwyn"), "karvel-selwyn")
+eq("case is flattened", mc.slug("KARVEL Selwyn"), "karvel-selwyn")
 eq("punctuation collapses", mc.slug("Kel'Thuzad  Bob"), "kel-thuzad-bob")
 eq("edges are trimmed", mc.slug("  Bob  "), "bob")
 

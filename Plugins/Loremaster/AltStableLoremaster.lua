@@ -687,12 +687,12 @@ end
 
 ------------------------------------------------------------
 -- Column headers: first names. Where two collide, the first name's initial
--- and the surname, "K. Macphisto" / "K. Mistwalker" (#534's mock-up): a
+-- and the surname, "K. Marrowind" / "K. Mistbrooke" (#534's mock-up): a
 -- surname initial alone, as the Raids tab's narrower columns do, left two
--- "Karuzo M" side by side. A character with no surname keeps its first name.
--- Labels that still match (Karuzo Sumner and Kalizo Sumner are both
--- "K. Sumner") take the whole first name and a surname initial, "Karuzo S" /
--- "Kalizo S", and if even those match, the whole name. Two characters with the
+-- "Karvel M" side by side. A character with no surname keeps its first name.
+-- Labels that still match (Karvel Selwyn and Kalmor Selwyn are both
+-- "K. Selwyn") take the whole first name and a surname initial, "Karvel S" /
+-- "Kalmor S", and if even those match, the whole name. Two characters with the
 -- very same name stay alike: the header's tooltip tells them apart (Codex on
 -- #691). Those two steps use the whole first name, not the nine characters a
 -- lone first name is cut to: "Stormwarda" and "Stormwarde" differ at the tenth

@@ -536,11 +536,11 @@ local function FirstName(n)
     return (type(n) == "string" and n:match("^(%S+)")) or n
 end
 -- Keep our surname when the incoming name is BARE - a peer still reading only
--- UnitName's first return sends "Kaleid" for a character we hold as "Kaleid
--- Sumner". That is the half their client dropped, not a change they made.
+-- UnitName's first return sends "Kalden" for a character we hold as "Kalden
+-- Selwyn". That is the half their client dropped, not a change they made.
 --
 -- Deliberately not "keep the longer one": a genuine rename to a shorter
--- surname ("Kaleid Sumner" -> "Kaleid Fox") would then be reverted forever,
+-- surname ("Kalden Selwyn" -> "Kalden Fox") would then be reverted forever,
 -- and we would re-broadcast the stale name. Only the exactly-bare case is
 -- treated as a client artefact; every other difference is the peer's to tell
 -- us about.
@@ -570,10 +570,10 @@ local function ValidateIncoming(c, sender)
 
     -- The FIRST name should never change for a given GUID. Not the whole
     -- string: 1.60.1.70009 moved the surname into UnitName's second return, so
-    -- a client reading only the first sends "Kaleid" for the character this
-    -- one has on disk as "Kaleid Sumner" - and rejecting that means a
+    -- a client reading only the first sends "Kalden" for the character this
+    -- one has on disk as "Kalden Selwyn" - and rejecting that means a
     -- character stops updating until every client has the same addon build.
-    -- A genuine mismatch (Kaleid -> Zoruka) still fails.
+    -- A genuine mismatch (Kalden -> Zorwen) still fails.
     if existing.name and c.name and FirstName(existing.name) ~= FirstName(c.name) then
         Print("|cffff0000Rejected|r data for GUID " .. c.guid ..
               " from " .. (sender or "unknown") ..
@@ -648,7 +648,7 @@ AltStable.AUTH_AUTO, AltStable.AUTH_ASK, AltStable.AUTH_NEVER = AUTH_AUTO, AUTH_
 --
 -- Case: WoW whisper targets are case-insensitive, and the rest of the addon
 -- (IsWhitelisted, RemoveFromWhitelist, IsPeerOnline) compares with :lower().
--- A gate that did not once stored `/alts deny karuzo` under a key the handler
+-- A gate that did not once stored `/alts deny karvel` under a key the handler
 -- never read: it printed "refusing" and went on serving them.
 --
 -- Realm: on Forever the realms are its rulesets (PvE, PvP, RP, RP-PvP, Hardcore) over
@@ -2623,7 +2623,7 @@ end
 -- and distinct per character: between 1.0 and 4.0 seconds.
 --
 -- The whole name, surname included. Two characters sharing a first name is
--- exactly what Forever surnames produce, so seeding from "Kaleid" alone hands
+-- exactly what Forever surnames produce, so seeding from "Kalden" alone hands
 -- both clients the same delay - the collision this exists to prevent.
 local function ReplyDelay(name, now)
     local seed = 0
@@ -3127,7 +3127,7 @@ end
 -- The character is the one the message NAMES. The library proves the account
 -- ours, but its idea of which character sent it lags a character switch:
 -- Battle.net goes on showing the old character for a while, so a druid's
--- answers were credited to the Drakuza just logged off, who read Online and
+-- answers were credited to the Draveka just logged off, who read Online and
 -- then "0m ago" long after leaving. For the same reason no other message
 -- counts, and neither does the library's peer list (where a message can go:
 -- for an account Battle.net shows blank it keeps the last binding while the
@@ -4755,9 +4755,9 @@ frame:SetScript("OnEvent", function(self, event, ...)
     -- Peer-online re-request
     --
     -- Fixes the worst failure mode of pull-only login sync:
-    -- if Memphisto logs in before Drakuzo, Memphisto's REQ at
-    -- PLAYER_LOGIN goes nowhere (Drakuzo isn't listening yet),
-    -- and Memphisto would never re-attempt — leaving Memphisto
+    -- if Merrowind logs in before Draveko, Merrowind's REQ at
+    -- PLAYER_LOGIN goes nowhere (Draveko isn't listening yet),
+    -- and Merrowind would never re-attempt — leaving Merrowind
     -- with stale data forever.
     --
     -- When the server tells us a friend/guildie has come online,
@@ -5530,7 +5530,7 @@ end
 
 -- Split "<cmd> <target>" where the target may contain spaces.
 --
--- Forever characters have a surname, so a name is two words: "Karuzo Elegia".
+-- Forever characters have a surname, so a name is two words: "Karvel Eldwyn".
 -- The old pattern captured the target as a single %S+ token and was anchored
 -- at both ends, so a three-token line matched NEITHER that nor the one-token
 -- fallback - cmd came back empty and the command silently did nothing.
@@ -5695,7 +5695,7 @@ SlashCmdList["ALTSTABLE"] = function(args)
     -- one line; a second keyword to disambiguate it would cost more.
     --
     -- Names go in exactly as typed: a Forever character is two words
-    -- ("Karuzo Elegia") and a cross-realm peer keeps its "-Realm" suffix.
+    -- ("Karvel Eldwyn") and a cross-realm peer keeps its "-Realm" suffix.
     -- ParseSlashArgs preserves both, and GetSyncTargets whispers the entry
     -- verbatim, so anything else would break routing.
     ----------------------------------------------------

@@ -2,8 +2,8 @@
 -- /fp steps as online - who does AltStable hear from on our other account,
 -- across a character switch? (Last Online, #337/#338)
 --
--- Seen in game on 70938: after Drakuza logged off to a druid on the same
--- account, the sheet on the other account went on reading Drakuza Online, then
+-- Seen in game on 70938: after Draveka logged off to a druid on the same
+-- account, the sheet on the other account went on reading Draveka Online, then
 -- "0m ago" long after; after a /reload there, the druid (still in game) read
 -- "2m ago": nothing was heard from it at all. To measure, on BOTH clients
 -- (every line is saved to AltStableProbeDB.log, read after a /reload):
@@ -129,7 +129,7 @@ Probe:Command("online", function() Wrap(); last = { bnet = "", diag = "", online
 Probe:Steps("online", {
     title = "Last Online: who is heard from across a character switch",
     rev = 1,
-    { text = "Run this on the account that stays logged in (Kaleidria's). The other account must be "
+    { text = "Run this on the account that stays logged in (Kaldenira's). The other account must be "
           .. "in game too, with the probe deployed (same AddOns folder). Open the AltStable sheet (/alts) "
           .. "and leave it open. Press Next when the other account's character reads Online, or after 30 s." },
     { text = "On the OTHER account: log out to the character list and log in another character there. "

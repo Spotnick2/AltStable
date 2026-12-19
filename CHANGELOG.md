@@ -54,10 +54,10 @@ characters' Warcraft Logs rankings for the Raids tab's Performance view. Get it 
 ### Changed
 
 - **Recipes come from LibForeverRecipes**
-  ([#697](https://github.com/Spotnick2/AltStable/issues/697)), the recipe library shared with
-  Parse Partout: with both loaded, the game keeps one copy of the recipes instead of two.
+  ([#697](https://github.com/Spotnick2/AltStable/issues/697)), a shared recipe library: other
+  addons that use it share one copy of the recipes with AltStable instead of loading their own.
 - **The Recipe Book's list** ([#534](https://github.com/Spotnick2/AltStable/issues/534)). Known by
-  reads "Karuzo +7", with everyone in the tooltip. **Nobody** is now **Unknown to all**, and each
+  shows one character's name and "+7" for the others, with everyone in the tooltip. **Nobody** is now **Unknown to all**, and each
   filter says on hover what it lists. Recipes that give no more skill-ups are a lighter grey, so a
   max-level character's list no longer looks disabled.
 - **Our own buttons** instead of the game's red ones, in Find an item, Export, What's new, Options
@@ -79,7 +79,7 @@ characters' Warcraft Logs rankings for the Raids tab's Performance view. Get it 
   name under the title bar.
 - **Reputations**: faction headers without a tabard icon read across ("Thunder Bluff"), not one
   letter per line.
-- **Loremaster**: two characters with the same first name read "K. Macphisto" and "K. Mistwalker".
+- **Loremaster**: two characters with the same first name read "A. Ashwood" and "A. Brightwater".
   **View quests** keeps the section you're in pinned above the list, scrolls by whole lines and
   has a scrollbar.
 - **Raids**: with nobody at level 60 it says so ("None of your 12 tracked characters is level 60
@@ -2424,7 +2424,7 @@ one, with one exception noted under Sync.
 - **Surnames are back.** Client 1.60.1.70009 moved the surname into `UnitName`'s
   second return, so characters scanned on it were stored under their first name
   alone, and a persisted record then rejected its own updates ("name changed:
-  Kaleid Sumner -> Kaleid"). Names are read whole again, and a record missing its
+  Alder Ashwood -> Alder"). Names are read whole again, and a record missing its
   surname gains one back on the next sync. **Both sides need this build** — a
   peer still on v0.1.0-beta applies the old strict rule and will reject the
   repaired name ([#56](https://github.com/Spotnick2/AltStable/issues/56)).

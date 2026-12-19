@@ -99,9 +99,9 @@ check("  with both lifecycle hooks",
 ------------------------------------------------------------
 -- make-cutout.py:  re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
 
-eq("a surname becomes one dash", T.Slug("Kaleid Sumner"), "kaleid-sumner")
-eq("case is folded", T.Slug("MORPHISTO Ruskador"), "morphisto-ruskador")
-eq("punctuation collapses", T.Slug("Zoruka   O'Brien"), "zoruka-o-brien")
+eq("a surname becomes one dash", T.Slug("Kalden Selwyn"), "kalden-selwyn")
+eq("case is folded", T.Slug("MORVELLAN Redwater"), "morvellan-redwater")
+eq("punctuation collapses", T.Slug("Zorwen   O'Brien"), "zorwen-o-brien")
 eq("a bare first name survives", T.Slug("Solo"), "solo")
 eq("leading and trailing runs are trimmed", T.Slug("  Edge  "), "edge")
 eq("a nameless record has no slug", T.Slug(nil), nil)
@@ -112,11 +112,11 @@ eq("  and neither does an empty one", T.Slug(""), nil)
 ------------------------------------------------------------
 
 AltStableCutoutManifest = {
-    ["kaleid-sumner"] = { file = "Interface\\AddOns\\AltStable\\Media\\Cutouts\\kaleid-sumner.tga",
+    ["kalden-selwyn"] = { file = "Interface\\AddOns\\AltStable\\Media\\Cutouts\\kalden-selwyn.tga",
                           w = 144, h = 512, texw = 256, texh = 512 },
 }
 
-local withArt = { guid = "a", name = "Kaleid Sumner", class = "HUNTER", level = 16 }
+local withArt = { guid = "a", name = "Kalden Selwyn", class = "HUNTER", level = 16 }
 local without = { guid = "b", name = "Nobody Here",   class = "MAGE",   level = 60 }
 
 check("a captured character finds its portrait", T.CutoutFor(withArt) ~= nil)
@@ -126,15 +126,15 @@ eq("  and neither does a nameless record", T.CutoutFor({ guid = "c" }), nil)
 -- An entry the renderer could not draw must not count as a portrait either, or
 -- the "N of M have a portrait" hint disappears exactly when every card is a
 -- fallback.
-AltStableCutoutManifest = { ["kaleid-sumner"] = { w = 144, h = 512, texw = 256, texh = 512 } }
+AltStableCutoutManifest = { ["kalden-selwyn"] = { w = 144, h = 512, texw = 256, texh = 512 } }
 eq("an entry with no file is not a portrait", T.CutoutFor(withArt), nil)
-AltStableCutoutManifest = { ["kaleid-sumner"] = { file = "", w = 1, h = 1, texw = 1, texh = 1 } }
+AltStableCutoutManifest = { ["kalden-selwyn"] = { file = "", w = 1, h = 1, texw = 1, texh = 1 } }
 eq("  nor is an empty file path", T.CutoutFor(withArt), nil)
 
 AltStableCutoutManifest = nil
 eq("no manifest at all is not an error", T.CutoutFor(withArt), nil)
 AltStableCutoutManifest = {
-    ["kaleid-sumner"] = { file = "x", w = 144, h = 512, texw = 256, texh = 512 },
+    ["kalden-selwyn"] = { file = "x", w = 144, h = 512, texw = 256, texh = 512 },
 }
 
 ------------------------------------------------------------
@@ -1653,7 +1653,7 @@ end
 -- refreshed without erroring - the failure a plugin usually has on first load.
 
 AltStableDB = {
-    a = { guid = "a", name = "Kaleid Sumner", class = "HUNTER", level = 16 },
+    a = { guid = "a", name = "Kalden Selwyn", class = "HUNTER", level = 16 },
     b = { guid = "b", name = "Nobody Here",   class = "MAGE",   level = 60 },
 }
 local main = WoW.makeFrame()
@@ -4741,16 +4741,16 @@ do
     local savedDB, savedManifest = AltStableDB, AltStableCutoutManifest
     local CAT, VOID = 143626, 1132
     AltStableDB = {
-        ["pet-hunter"] = { guid = "pet-hunter", name = "Kaleid Sumner", class = "HUNTER",
+        ["pet-hunter"] = { guid = "pet-hunter", name = "Kalden Selwyn", class = "HUNTER",
             level = 20, race = "NightElf", gender = "Female", sexID = 1,
             pet_display = CAT, pet_npc = 251245, pet_name = "Tarthosuk" },
-        ["pet-lock"] = { guid = "pet-lock", name = "Morphisto Ruskador", class = "WARLOCK",
+        ["pet-lock"] = { guid = "pet-lock", name = "Morvellan Redwater", class = "WARLOCK",
             level = 18, race = "Gnome", gender = "Male", sexID = 0,
             pet_display = VOID, pet_npc = 1860, pet_name = "Hathnos" },
     }
     AltStableCutoutManifest = {
-        ["kaleid-sumner"]      = { file = "k.tga", w = 100, h = 512, texw = 128, texh = 512 },
-        ["morphisto-ruskador"] = { file = "m.tga", w = 100, h = 512, texw = 128, texh = 512 },
+        ["kalden-selwyn"]      = { file = "k.tga", w = 100, h = 512, texw = 128, texh = 512 },
+        ["morvellan-redwater"] = { file = "m.tga", w = 100, h = 512, texw = 128, texh = 512 },
     }
     WoW.modelBoxes = {
         [CAT]  = { -3.686, -1.6145, -0.0317, 1.0157, 1.3213, 1.6881 },
@@ -6665,7 +6665,7 @@ do
                     [1225456] = "Performance Bonus", [1225499] = "Gourmand", [1317256] = "Unknown" }
     C_Spell.GetSpellName = function(id) return names[id] end
     local TEXT = "v1;c4;1187:3:110291.3.5.136848.3.1225435;1188:1:110301.1.5.136855.1.1225478;1189:0:"
-    AltStableDB = { [guid] = { guid = guid, name = "Drucida", class = "MAGE", realm = "R", level = 14, race = "Troll",
+    AltStableDB = { [guid] = { guid = guid, name = "Drumond", class = "MAGE", realm = "R", level = 14, race = "Troll",
                                raceName = "Troll", lastUpdate = 100, legacyTalents = TEXT },
                     none = { guid = "none", name = "None", class = "ROGUE", realm = "R", level = 10, race = "Human",
                              raceName = "Human", lastUpdate = 100 } }

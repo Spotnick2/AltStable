@@ -80,7 +80,7 @@ time = function() return NOW end
 local function World()
     WoW.player.guid = ME
     AltStableDB = {
-        [ME]  = { name = "Kaleid", class = "HUNTER", gearid_ring1 = 200, gearid_ring2 = 200, gearid_head = 0 },
+        [ME]  = { name = "Kalden", class = "HUNTER", gearid_ring1 = 200, gearid_ring2 = 200, gearid_head = 0 },
         [ALT] = { name = "Brom", class = "WARRIOR" },
         [HID] = { name = "Hidden", class = "MAGE" },
     }
@@ -103,7 +103,7 @@ local function World()
     }
     -- Nobody's recipes until the crafting section says so.
     AltStableProfessionsDB = {}
-    -- The bags Warband rescans when its tab opens: what Kaleid's record says.
+    -- The bags Warband rescans when its tab opens: what Kalden's record says.
     WoW.containers = { [0] = { size = 1, { itemID = 101, stackCount = 2, hyperlink = "|Hitem:101|h" } } }
     WoW.items = {
         [101] = { name = "Linen Cloth", classID = 7, quality = 1, icon = 1 },
@@ -414,7 +414,7 @@ do
     wb.backBtn:GetScript("OnClick")(wb.backBtn)
     eq("Back: the focus goes", wb.focus, nil)
     check("  and the button with it", not wb.backBtn:IsShown())
-    eq("  the saved view: Personal, Kaleid's own (bags, and the mail coming)", ShownIDs(), "101,103")
+    eq("  the saved view: Personal, Kalden's own (bags, and the mail coming)", ShownIDs(), "101,103")
     AltStableConfig.warbandScope = nil
 
     -- Warband already up: no re-click (it would rescan and rebuild).
@@ -560,7 +560,7 @@ do
     AltStable.ShowSearch("thorns"); WoW.flushTimers()
     Enter()
     check("a worn-only item keeps the search open", Window():IsShown())
-    eq("  and says who wears it", Window().status:GetText(), "Worn by Kaleid.")
+    eq("  and says who wears it", Window().status:GetText(), "Worn by Kalden.")
     local held = AltStable.ItemMapsFor
     AltStable.ItemMapsFor = nil
     Type("linen")
@@ -763,18 +763,18 @@ do
         local ev = Items.events
         ev:GetScript("OnEvent")(ev, event, text, who, "", "", who, "", 0, 0, "", 0, 1, guid)
     end
-    Echo("CHAT_MSG_PARTY", "|cffffffff|Hitem:102::::|h[Wool Cloth]|h|r", "Kaleid", ME)
+    Echo("CHAT_MSG_PARTY", "|cffffffff|Hitem:102::::|h[Wool Cloth]|h|r", "Kalden", ME)
     eq("another item's echo: still sending", Said(), "Sending Linen Cloth to party...")
     -- Someone else linking the same item isn't our send (Codex review of #561).
     Echo("CHAT_MSG_PARTY", "mine too |Hitem:101::::|h[Linen Cloth]|h", "Brom", ALT)
     eq("a party member linking the same item: still sending", Said(), "Sending Linen Cloth to party...")
-    Echo("CHAT_MSG_PARTY", "|Hitem:101::::|h[Linen Cloth]|h", "Kaleid", nil)
+    Echo("CHAT_MSG_PARTY", "|Hitem:101::::|h[Linen Cloth]|h", "Kalden", nil)
     eq("  no sender to tell by: still sending", Said(), "Sending Linen Cloth to party...")
-    Echo("CHAT_MSG_PARTY", "look |cffffffff|Hitem:101::::|h[Linen Cloth]|h|r", "Kaleid", ME)
+    Echo("CHAT_MSG_PARTY", "look |cffffffff|Hitem:101::::|h[Linen Cloth]|h|r", "Kalden", ME)
     eq("its echo, said by this character: sent", Said(), "Sent to party: Linen Cloth.")
     AltStable.NotifyItemDataChanged()
     eq("  still said after a refresh of the data", Said(), "Sent to party: Linen Cloth.")
-    Echo("CHAT_MSG_PARTY", "|Hitem:101|h[Linen Cloth]|h", "Kaleid", ME)
+    Echo("CHAT_MSG_PARTY", "|Hitem:101|h[Linen Cloth]|h", "Kalden", ME)
     eq("  heard once", Said(), "Sent to party: Linen Cloth.")
     WoW.flushTimers()
     check("  the word goes a moment later", not PopUp())
@@ -784,7 +784,7 @@ do
     RightClick(); menu.pick("PARTY")
     local realSecret = rawget(_G, "issecretvalue")
     rawset(_G, "issecretvalue", function() return true end)
-    Echo("CHAT_MSG_PARTY", "|Hitem:101|h[Linen Cloth]|h", "Kaleid", ME)
+    Echo("CHAT_MSG_PARTY", "|Hitem:101|h[Linen Cloth]|h", "Kalden", ME)
     rawset(_G, "issecretvalue", realSecret)
     eq("a secret echo isn't compared", Said(), "Sending Linen Cloth to party...")
     WoW.flushTimers()
@@ -879,20 +879,20 @@ do
     -- A refresh while it is open keeps it (Codex review of #561).
     AltStable.NotifyItemDataChanged(); Type("linen"); S._test.Rerun()
     check("  still open after a refresh and a rerun", PopUp() and Pop().mode == "name")
-    pbox:SetText("  Kaleid Sumner ")
+    pbox:SetText("  Kalden Selwyn ")
     pbox:GetScript("OnTextChanged")(pbox, true)
-    eq("  a name typed stays (not read-only)", pbox:GetText(), "  Kaleid Sumner ")
+    eq("  a name typed stays (not read-only)", pbox:GetText(), "  Kalden Selwyn ")
     pbox:GetScript("OnEnterPressed")(pbox)
-    eq("Enter whispers the name, trimmed", LastSent() and LastSent().target, "Kaleid Sumner")
+    eq("Enter whispers the name, trimmed", LastSent() and LastSent().target, "Kalden Selwyn")
     eq("  the link", LastSent() and LastSent().text, "|Hitem:101|h[Linen Cloth]|h")
     check("  the box goes", not pbox:IsShown())
-    eq("  said as sending", Said(), "Sending Linen Cloth to Kaleid Sumner...")
+    eq("  said as sending", Said(), "Sending Linen Cloth to Kalden Selwyn...")
     Echo("CHAT_MSG_WHISPER_INFORM", "|Hitem:101::::|h[Linen Cloth]|h", "Brom Ironfoot", ME)
-    eq("  a whisper of it to someone else: still sending", Said(), "Sending Linen Cloth to Kaleid Sumner...")
+    eq("  a whisper of it to someone else: still sending", Said(), "Sending Linen Cloth to Kalden Selwyn...")
     Echo("CHAT_MSG_WHISPER_INFORM", "|Hitem:101::::|h[Linen Cloth]|h", nil, ME)
-    eq("  no recipient to tell by: still sending", Said(), "Sending Linen Cloth to Kaleid Sumner...")
-    Echo("CHAT_MSG_WHISPER_INFORM", "|cffffffff|Hitem:101::::|h[Linen Cloth]|h|r", "kaleid sumner-Realm", ME)
-    eq("  whispered to them (either case, a realm added): sent", Said(), "Sent to Kaleid Sumner: Linen Cloth.")
+    eq("  no recipient to tell by: still sending", Said(), "Sending Linen Cloth to Kalden Selwyn...")
+    Echo("CHAT_MSG_WHISPER_INFORM", "|cffffffff|Hitem:101::::|h[Linen Cloth]|h|r", "kalden selwyn-Realm", ME)
+    eq("  whispered to them (either case, a realm added): sent", Said(), "Sent to Kalden Selwyn: Linen Cloth.")
     -- Someone not online: the system message chat would show (hidden in
     -- presentation mode) says so here.
     rawset(_G, "ERR_CHAT_PLAYER_NOT_FOUND_S", "No player named '%s' is currently playing.")
@@ -920,7 +920,7 @@ do
     pbox:GetScript("OnEnterPressed")(pbox)
     eq("no name: nothing sent", #WoW.chatSent, sent)
     RightClick(); menu.pick("whisper")
-    pbox:SetText("Kaleid Sumner")
+    pbox:SetText("Kalden Selwyn")
     pbox:GetScript("OnEscapePressed")(pbox)
     eq("Escape: nothing sent", #WoW.chatSent, sent)
     check("  the popup goes", not PopUp())
@@ -1071,7 +1071,7 @@ end
 if PT then
     Crafting()
     local c = AltStable.ItemCrafters()
-    eq("a known recipe's item has its crafter", c[2996] and c[2996].crafters[1].name, "Kaleid")
+    eq("a known recipe's item has its crafter", c[2996] and c[2996].crafters[1].name, "Kalden")
     eq("  with the profession's name", c[2996] and c[2996].crafters[1].line, "Tailoring")
     eq("two recipes of one item: one crafter", c[12360] and #c[12360].crafters, 1)
     eq("  known from a partial scan", c[12360] and c[12360].crafters[1].name, "Brom")
@@ -1097,7 +1097,7 @@ if PT then
 
     Type("linen")
     eq("held and craft-only together, held first", RowIDs(), "101,2996")
-    eq("  a held item's line adds no crafters it hasn't got", strip(S.WhoLine(S.rows[1])), "Brom 8, Kaleid 2")
+    eq("  a held item's line adds no crafters it hasn't got", strip(S.WhoLine(S.rows[1])), "Brom 8, Kalden 2")
 
     -- A recipe learned with the profession window closed: the search hears it.
     Type("belt")
@@ -1105,7 +1105,7 @@ if PT then
     PT.OnRecipeLearned(11005)
     WoW.flushTimers()
     eq("a recipe learned with the window closed shows", RowIDs(), "4240")
-    eq("  with who learned it", strip(S.CraftersText(S.rows[1])), "Kaleid (Tailoring)")
+    eq("  with who learned it", strip(S.CraftersText(S.rows[1])), "Kalden (Tailoring)")
 
     -- A snapshot received by sync, the Professions tab not open.
     Type("copper ring")
@@ -1184,14 +1184,14 @@ end
 do
     local fs = UIParent:CreateFontString(nil, "OVERLAY")
     local e = { holders = {
-        { name = "Kaleidria Kashmere", class = "HUNTER", total = 71 },
-        { name = "Elegia Mortalis", class = "PALADIN", total = 56 },
-        { name = "Karuzo Macphisto", class = "PRIEST", total = 49 },
-        { name = "Cowruzo Banks", class = "WARRIOR", total = 3 } },
+        { name = "Kaldenira Kaswynne", class = "HUNTER", total = 71 },
+        { name = "Eldwyn Morwenna", class = "PALADIN", total = 56 },
+        { name = "Karvel Marrowind", class = "PRIEST", total = 49 },
+        { name = "Corbent Bower", class = "WARRIOR", total = 3 } },
       crafters = {
-        { name = "Drakuza Memphisto", class = "MAGE", line = "First Aid" },
-        { name = "Drucida Komakino", class = "DRUID", line = "First Aid" },
-        { name = "Kalizo Mistwalker", class = "SHAMAN", line = "First Aid" } } }
+        { name = "Draveka Merrowind", class = "MAGE", line = "First Aid" },
+        { name = "Drumond Kolbrand", class = "DRUID", line = "First Aid" },
+        { name = "Kalmor Mistbrooke", class = "SHAMAN", line = "First Aid" } } }
     local function W(h, c) fs:SetText(S.WhoLine(e, h, c)); return fs:GetUnboundedStringWidth() end
     local full, two, oneCrafter, shortest = W(3, 2), W(2, 2), W(2, 1), W(1, 1)
     check("(each step is shorter)", full > two and two > oneCrafter and oneCrafter > shortest)
@@ -1369,13 +1369,13 @@ do
 
     -- The character filter: one character's part, with their own total.
     S.OpenFilterMenu("char")
-    eq("the characters listed, hidden left out", Texts(), "All characters,Brom,Kaleid")
+    eq("the characters listed, hidden left out", Texts(), "All characters,Brom,Kalden")
     menu.pick(ME)
     eq("a character alone is a search: what they have", RowIDs(), "103,200,101,301")
-    eq("  the button says who", fb.char.label:GetText(), "Kaleid")
+    eq("  the button says who", fb.char.label:GetText(), "Kalden")
     Type("linen"); WoW.flushTimers()
     eq("  their own total", S.rows[1] and S.rows[1].total, 2)
-    eq("  their line", S.WhoLine(S.rows[1]):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""), "Kaleid 2")
+    eq("  their line", S.WhoLine(S.rows[1]):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""), "Kalden 2")
     eq("  Enter opens theirs, not the top holder's", S.RevealTarget(S.rows[1]).guid, ME)
     Type(""); WoW.flushTimers()
 

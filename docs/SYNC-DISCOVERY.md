@@ -60,8 +60,8 @@ rulesets and across factions, both directions - where whispers and channels stop
 - **Transport of origin**: a request is answered the way it came (Battle.net, or a plain whisper -
   `WHISPER_DIRECT`), a resync goes the way the failed stream came, and a whitelisted own account not
   yet heard over Battle.net keeps its whisper. Capability is forgotten with its binding.
-- First in-game successes: Karuzo Mortalis (PvE) <-> Karuzo Test (PvP2), and Memphisto Mortalis
-  (Horde) <-> Karuzo Mortalis (Alliance), both ways, nothing whitelisted. Reviewed by Codex twice
+- First in-game successes: Karvel Morwenna (PvE) <-> Karvel Test (PvP2), and Merrowind Morwenna
+  (Horde) <-> Karvel Morwenna (Alliance), both ways, nothing whitelisted. Reviewed by Codex twice
   more (gpt-6-astra, high): the two P2s on #142, then the blank-presence design (one P1 - a gap in
   the friends list granting ownership - reproduced and fixed).
 - **Capability**: ordinary traffic moves to Battle.net only once that peer has been HEARD over it;
@@ -264,18 +264,18 @@ measured says no. Another Forever addon (read for technique only) bridges Horde 
 way through Battle.net FRIENDS, whose clients relay. `/fp as bnet me` / `send <id>` (`/asprobe bnet` at the time) measure the own-account case. If it
 delivers, it crosses rulesets AND factions, which nothing else here does.
 
-**MEASURED, 2026-09-30 23:39 (70124): it delivers - across rulesets.** Karuzo Test (account #1,
-ClassicBetaPvP2) looked up Karuzo Mortalis (#12, ClassicBetaPvE) with
+**MEASURED, 2026-09-30 23:39 (70124): it delivers - across rulesets.** Karvel Test (account #1,
+ClassicBetaPvP2) looked up Karvel Morwenna (#12, ClassicBetaPvE) with
 `C_BattleNet.GetGameAccountInfoByGUID(guid)`: online, `gameAccountID=3`, and
 `GetAccountInfoByGUID` showed OUR OWN Battle.net account (same `bnetAccountID`, same BattleTag).
-`SendGameData(3, ...)` returned `0 (Success)`; Mortalis got it as `BN_CHAT_MSG_ADDON`
+`SendGameData(3, ...)` returned `0 (Success)`; Morwenna got it as `BN_CHAT_MSG_ADDON`
 (`prefix, text, "WHISPER", senderID=8`) and answered `SendGameData(8, ...)`, which arrived.
 
 - **Game account ids are local handles.** The same character was 7 on its own client and 3 on the
   other; `SendGameData(7)` typed on the other side returned `6 (TargetRequired)`. Never store or
   exchange an id; look it up on the sending client, or reply to `senderID`.
-- **The GUID lookup needs the GUID and the character online.** Mortalis's own scan found nothing:
-  its database had never seen Karuzo Test. `/fp as bnet ids` measures discovery with no GUID
+- **The GUID lookup needs the GUID and the character online.** Morwenna's own scan found nothing:
+  its database had never seen Karvel Test. `/fp as bnet ids` measures discovery with no GUID
   (walk the small local ids, keep our own `bnetAccountID`).
 - **Across factions:** measured since, in game with #58: Horde <-> Alliance syncs both ways.
 - **Also measured:** a `/reload` keeps channel membership; a logout drops it.
@@ -389,18 +389,18 @@ session, with two clients running:
    Everything in the cross-realm half rests on this, and both the client format and our own
    realm-stripping are unverified.
 
-**Measured on 70124** (2026-09-30; Malas Belgarden on account #1 and Karuzo Mortalis on #12, both
-Alliance on ClassicBetaPvE; Karuzo Test, Alliance on ClassicBetaPvP2; Memphisto Mortalis, Horde on
+**Measured on 70124** (2026-09-30; Maron Bellwater on account #1 and Karvel Morwenna on #12, both
+Alliance on ClassicBetaPvE; Karvel Test, Alliance on ClassicBetaPvP2; Merrowind Morwenna, Horde on
 ClassicBetaPvE - read from both accounts' `AltStableProbe.lua`):
 
-- **2 - same faction, same ruleset, across accounts: YES.** Karuzo's ping reached Malas; Malas
-  answered on the channel AND by whisper to the `sender` string, and both reached Karuzo (7, same
+- **2 - same faction, same ruleset, across accounts: YES.** Karvel's ping reached Maron; Maron
+  answered on the channel AND by whisper to the `sender` string, and both reached Karvel (7, same
   ruleset).
-- **2 - across rulesets, and across factions: NOT YET TESTED.** Karuzo Test (PvP2, 23:15) and
-  Memphisto Mortalis (Horde, 23:16) each heard only their own ping - but no other character was in
-  the channel to hear them (the owner confirmed Karuzo Mortalis was offline by then). Silence with
+- **2 - across rulesets, and across factions: NOT YET TESTED.** Karvel Test (PvP2, 23:15) and
+  Merrowind Morwenna (Horde, 23:16) each heard only their own ping - but no other character was in
+  the channel to hear them (the owner confirmed Karvel Morwenna was offline by then). Silence with
   no listener proves nothing; rerun with one online.
-- **7 - a whisper by BARE NAME does not cross rulesets.** Karuzo Test (PvP2) and Karuzo Mortalis
+- **7 - a whisper by BARE NAME does not cross rulesets.** Karvel Test (PvP2) and Karvel Morwenna
   (PvE), both online, whispered each other's full name, and the first name: "No player named" every
   time, no PING received either way (23:28-23:29). `Name Surname-Server` is the next form to try -
   it is how every other WoW version routes across realms; the probe now sends it for every server

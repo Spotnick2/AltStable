@@ -29,8 +29,8 @@ AltStable.RELEASES = {
             {
                 title = "Changed",
                 items = {
-                    "• |cffffd100Recipes come from LibForeverRecipes|r (#697), the recipe library shared with Parse Partout: with both loaded, the game keeps one copy of the recipes instead of two.",
-                    "• |cffffd100The Recipe Book's list|r (#534). Known by reads \"Karuzo +7\", with everyone in the tooltip. Nobody is now Unknown to all, and each filter says on hover what it lists. Recipes that give no more skill-ups are a lighter grey, so a max-level character's list no longer looks disabled.",
+                    "• |cffffd100Recipes come from LibForeverRecipes|r (#697), a shared recipe library: other addons that use it share one copy of the recipes with AltStable instead of loading their own.",
+                    "• |cffffd100The Recipe Book's list|r (#534). Known by shows one character's name and \"+7\" for the others, with everyone in the tooltip. Nobody is now Unknown to all, and each filter says on hover what it lists. Recipes that give no more skill-ups are a lighter grey, so a max-level character's list no longer looks disabled.",
                     "• |cffffd100Our own buttons|r instead of the game's red ones, in Find an item, Export, What's new, Options and the Armory (#702, #534).",
                     "• |cffffd100The Armory's stats column|r has its sections under headings, with banded rows. Rested XP shows in the game's rested blue, and unspent Legacy points in gold.",
                     "• |cffffd100Tooltips open by what they describe|r (#702): a character's beside its row, a recipe's beside its name. A tooltip also follows the row under a resting mouse when the list scrolls or changes.",
@@ -38,7 +38,7 @@ AltStable.RELEASES = {
                     "• |cffffd100The window put against the right edge of the screen stays there|r on every tab (#702).",
                     "• |cffffd100The Warband Bank's toolbar is one row|r: Single || Combined, the ruleset and faction menus, and the search. Counts in tooltips left it: it's Show who has this item and how many in Options > General > Item tooltips. Warband, Loremaster and Legacy no longer repeat the tab's name under the title bar.",
                     "• |cffffd100Reputations|r: faction headers without a tabard icon read across (\"Thunder Bluff\"), not one letter per line.",
-                    "• |cffffd100Loremaster|r: two characters with the same first name read \"K. Macphisto\" and \"K. Mistwalker\". View quests keeps the section you're in pinned above the list, scrolls by whole lines and has a scrollbar.",
+                    "• |cffffd100Loremaster|r: two characters with the same first name read \"A. Ashwood\" and \"A. Brightwater\". View quests keeps the section you're in pinned above the list, scrolls by whole lines and has a scrollbar.",
                     "• |cffffd100Raids|r: with nobody at level 60 it says so (\"None of your 12 tracked characters is level 60 yet\"), and with nobody saved, \"No active raid lockouts\".",
                     "• |cffffd100Footers and scores say what they count|r: \"13 chars (5 listed)\", the Raids footer's rule on hover, and what the Performance view's Best and Median are.",
                     "• |cffffd100The sidebar's tooltips|r sit level with their button, and Rested XP stays on one line.",

@@ -608,24 +608,24 @@ do
     local realUnitName = UnitName
 
     -- 70009: two returns.
-    UnitName = function(u) if u == "player" then return "Kaleid", "Sumner" end end
-    eq("the surname is joined back on", nameAPI.PlayerFullName(), "Kaleid Sumner")
+    UnitName = function(u) if u == "player" then return "Kalden", "Selwyn" end end
+    eq("the surname is joined back on", nameAPI.PlayerFullName(), "Kalden Selwyn")
 
     -- 69977 and earlier: one string, already whole.
-    UnitName = function(u) if u == "player" then return "Kaleid Sumner" end end
-    eq("an older client's whole name is left alone", nameAPI.PlayerFullName(), "Kaleid Sumner")
+    UnitName = function(u) if u == "player" then return "Kalden Selwyn" end end
+    eq("an older client's whole name is left alone", nameAPI.PlayerFullName(), "Kalden Selwyn")
 
     -- A character with no surname is not given an empty one.
-    UnitName = function(u) if u == "player" then return "Kaleid", "" end end
-    eq("no surname means no trailing space", nameAPI.PlayerFullName(), "Kaleid")
-    UnitName = function(u) if u == "player" then return "Kaleid" end end
-    eq("  nor does a missing second return", nameAPI.PlayerFullName(), "Kaleid")
+    UnitName = function(u) if u == "player" then return "Kalden", "" end end
+    eq("no surname means no trailing space", nameAPI.PlayerFullName(), "Kalden")
+    UnitName = function(u) if u == "player" then return "Kalden" end end
+    eq("  nor does a missing second return", nameAPI.PlayerFullName(), "Kalden")
 
     -- A whole name in the first return with something in the second: the
     -- second is NOT the missing half, and appending it would invent a name.
-    UnitName = function(u) if u == "player" then return "Kaleid Sumner", "Mortalis" end end
+    UnitName = function(u) if u == "player" then return "Kalden Selwyn", "Morwenna" end end
     eq("a whole name is never extended by the second return",
-       nameAPI.PlayerFullName(), "Kaleid Sumner")
+       nameAPI.PlayerFullName(), "Kalden Selwyn")
 
     -- Nothing to read: nil, not the string "nil" and not an error.
     UnitName = function() return nil end

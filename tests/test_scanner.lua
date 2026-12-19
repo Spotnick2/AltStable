@@ -362,10 +362,10 @@ do
        dir .. "inv_misc_tournaments_tabard_human")
 end
 
--- Measured on Kaleid (Horde, level 14): a "Horde" header that is a faction in
+-- Measured on Kalden (Horde, level 14): a "Horde" header that is a faction in
 -- its own right, an "Other" grouping header with factionID 0, and two Forever
 -- factions under it.
-local function kaleidList()
+local function kaldenList()
     return {
         { name = "Horde", factionID = 67, reaction = 5, isHeader = true, isHeaderWithRep = true },
         { name = "Darkspear Trolls", factionID = 530, reaction = 4, isHeader = false },
@@ -379,7 +379,7 @@ local function kaleidList()
 end
 
 WoW.reset()
-WoW.factions = kaleidList()
+WoW.factions = kaldenList()
 -- GetFactionDataByID answers for factions never met, at a starting standing.
 WoW.factionByID = { [2740] = { name = "Kirin Tor", factionID = 2740, reaction = 1 } }
 local rep = {}
@@ -392,7 +392,7 @@ eq("a faction known only by ID (never met) is not recorded", rep.rep_2740, nil)
 
 -- A collapsed header hides its factions from the list; the scan must still
 -- see them, and leave the header collapsed as the player had it.
-WoW.factions = kaleidList()
+WoW.factions = kaldenList()
 WoW.factions[5].isCollapsed = true
 rep = {}
 AltStable.ScanReputations(rep)
@@ -403,7 +403,7 @@ check("  and an expanded one stays expanded", not WoW.factions[1].isCollapsed)
 -- A standing that disappears from the list is cleared, but an empty list (not
 -- loaded yet) must not wipe everything.
 rep = { rep_76 = 4, rep_530 = 8 }
-WoW.factions = { kaleidList()[1], kaleidList()[3] }
+WoW.factions = { kaldenList()[1], kaldenList()[3] }
 AltStable.ScanReputations(rep)
 eq("a faction no longer listed is cleared", rep.rep_530, nil)
 eq("  one still listed is kept", rep.rep_76, 4)
@@ -421,7 +421,7 @@ AltStable.ScanReputations(rep)
 eq("a tracked faction listed as a header-with-rep is recorded", rep.rep_529, 6)
 
 -- Old TBC slug fields are not written any more.
-WoW.factions = kaleidList()
+WoW.factions = kaldenList()
 rep = {}
 AltStable.ScanReputations(rep)
 check("no TBC slug fields are written", rep.aldor == nil and rep.thrallmar == nil)
@@ -638,8 +638,8 @@ end
 ------------------------------------------------------------
 -- The scan stores the WHOLE name, surname included (#56)
 --
--- Live symptom on 1.60.1.70009: the sheet listed "Kaleid" where every other
--- client, the whitelist and the sync sender all say "Kaleid Sumner", because
+-- Live symptom on 1.60.1.70009: the sheet listed "Kalden" where every other
+-- client, the whitelist and the sync sender all say "Kalden Selwyn", because
 -- the surname arrives in UnitName's second return now and the scan read only
 -- the first. The stub models the split, so this fails without the fix.
 ------------------------------------------------------------
@@ -856,7 +856,7 @@ do
                     { label = "Thunder Bluff", field = "rep_81", type = "rep", width = 22 } }
     local colsB = { colsA[1], colsA[2],
                     { label = "Timbermaw Hold", field = "rep_576", type = "rep", width = 22 } }
-    local char = { guid = "Player-Rows-1", name = "Kaleid", rep_76 = 4, rep_81 = 5, rep_576 = 3 }
+    local char = { guid = "Player-Rows-1", name = "Kalden", rep_76 = 4, rep_81 = 5, rep_576 = 3 }
     local pools = {}
 
     local pool = AltStable.RowPoolFor(pools, "rep", colsA)
@@ -1150,7 +1150,7 @@ do
     local orgCol
     for i, c in ipairs(h) do if c == "Orgrimmar" then orgCol = i end end
     check("Orgrimmar has an export column", orgCol ~= nil)
-    local r = cols(row({ name = "Kaleid", realm = "Elegia", class = "MAGE", level = 14,
+    local r = cols(row({ name = "Kalden", realm = "Eldwyn", class = "MAGE", level = 14,
                          rep_76 = 4, rep_2778 = 5 }))
     eq("a row has a cell for every header column", #r, #h)
     eq("  and the standing lands in its faction's column", orgCol and r[orgCol], "N")
@@ -1187,13 +1187,13 @@ end
 
 dofile("Core.lua")
 
-local cmd, target = AltStable.ParseSlashArgs("sync Karuzo Elegia")
+local cmd, target = AltStable.ParseSlashArgs("sync Karvel Eldwyn")
 eq("two-word name: command parses", cmd, "sync")
-eq("  and the whole name survives", target, "Karuzo Elegia")
+eq("  and the whole name survives", target, "Karvel Eldwyn")
 
-cmd, target = AltStable.ParseSlashArgs("sync Karuzo")
+cmd, target = AltStable.ParseSlashArgs("sync Karvel")
 eq("one-word name still works", cmd, "sync")
-eq("  target", target, "Karuzo")
+eq("  target", target, "Karvel")
 
 cmd, target = AltStable.ParseSlashArgs("sync")
 eq("bare command", cmd, "sync")
@@ -1203,9 +1203,9 @@ cmd, target = AltStable.ParseSlashArgs("")
 eq("empty input yields empty command", cmd, "")
 eq("  and no target", target, nil)
 
-cmd, target = AltStable.ParseSlashArgs("  SYNC   Karuzo Elegia  ")
+cmd, target = AltStable.ParseSlashArgs("  SYNC   Karvel Eldwyn  ")
 eq("command is lowercased", cmd, "sync")
-eq("  surrounding space is trimmed", target, "Karuzo Elegia")
+eq("  surrounding space is trimmed", target, "Karvel Eldwyn")
 
 cmd, target = AltStable.ParseSlashArgs("whitelist Second Surname-RealmName")
 eq("cross-realm target keeps its realm suffix", target, "Second Surname-RealmName")
@@ -1218,7 +1218,7 @@ local function oldParse(args)
     return c and c:lower() or "", t
 end
 eq("the old pattern returned an empty command (silent no-op)",
-   (oldParse("sync Karuzo Elegia")), "")
+   (oldParse("sync Karvel Eldwyn")), "")
 
 ------------------------------------------------------------
 -- /alts whitelist
@@ -1300,11 +1300,11 @@ check("clearing twice is not an error", acct:find("was set", 1, true) ~= nil, ac
 AltStableConfig = { whitelist = {} }
 AltStableDB = {}
 
-local msg = Slash("whitelist Karuzo Elegia")
-eq("whitelist add stores the two-word name", AltStableConfig.whitelist[1], "Karuzo Elegia")
+local msg = Slash("whitelist Karvel Eldwyn")
+eq("whitelist add stores the two-word name", AltStableConfig.whitelist[1], "Karvel Eldwyn")
 check("  and says so", msg:find("Added", 1, true) ~= nil, msg)
 
-msg = Slash("whitelist Karuzo Elegia")
+msg = Slash("whitelist Karvel Eldwyn")
 eq("a duplicate does not grow the list", #AltStableConfig.whitelist, 1)
 check("  and says it is already there", msg:find("already", 1, true) ~= nil, msg)
 
@@ -1314,14 +1314,14 @@ eq("a cross-realm peer keeps its realm suffix",
 
 msg = Slash("whitelist")
 check("bare whitelist lists every peer",
-      msg:find("Karuzo Elegia", 1, true) ~= nil
+      msg:find("Karvel Eldwyn", 1, true) ~= nil
       and msg:find("Second Surname-RealmName", 1, true) ~= nil, msg)
 
 msg = Slash("whitelist remove")
 eq("a nameless remove does not add \"remove\" as a peer", #AltStableConfig.whitelist, 2)
 check("  and prints usage", msg:find("Usage", 1, true) ~= nil, msg)
 
-msg = Slash("whitelist remove Karuzo Elegia")
+msg = Slash("whitelist remove Karvel Eldwyn")
 eq("remove drops the named entry", #AltStableConfig.whitelist, 1)
 eq("  and leaves the other one", AltStableConfig.whitelist[1], "Second Surname-RealmName")
 

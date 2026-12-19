@@ -292,12 +292,12 @@ CHAT_MSG_ADDON  ->  sender = "Example Surname"                (full name, space-
 the realm used to be:
 
 ```
-UnitName("player")  ->  "Karuzo Elegia", nil
-UnitName("party1")  ->  "Zoruka", "Mortalis"     <- surname, NOT a realm
+UnitName("player")  ->  "Karvel Eldwyn", nil
+UnitName("party1")  ->  "Zorwen", "Morwenna"     <- surname, NOT a realm
 ```
 
 So `local name, realm = UnitName(unit)` followed by `name.."-"..realm` builds
-`"Zoruka-Mortalis"`, which anything downstream will read as realm-qualified.
+`"Zorwen-Morwenna"`, which anything downstream will read as realm-qualified.
 
 **New playable race: Skyborne.** One race key with two faction-dependent
 display names — "High Order Skyborne" and "Windshaper Skyborne" both report

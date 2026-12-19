@@ -211,10 +211,10 @@ local function firstChars(s, n)
     return s:sub(1, i - 1)
 end
 
--- First names are NOT unique on Forever, so a column of "Kaleid" over another
--- "Kaleid" is useless. Where the shown names would collide, as much of the
--- surname as fits is appended - one character first ("Kaleid S"), more when
--- that still collides ("Kaleid St" / "Kaleid Su"). Two characters whose names
+-- First names are NOT unique on Forever, so a column of "Kalden" over another
+-- "Kalden" is useless. Where the shown names would collide, as much of the
+-- surname as fits is appended - one character first ("Kalden S"), more when
+-- that still collides ("Kalden Se" / "Kalden St"). Two characters whose names
 -- are identical stay identical; nothing this narrow could separate them, which
 -- is what the full-name tooltip on each header is for.
 local function headerNames(chars, maxBytes)

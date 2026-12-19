@@ -927,8 +927,8 @@ function AltStable.ScanCharacter()
 
     local guid = UnitGUID("player")
     -- Both halves of the name: on 1.60.1.70009 the surname is UnitName's
-    -- second return, and taking only the first stored "Kaleid" for a character
-    -- every other client (and the whitelist) calls "Kaleid Sumner".
+    -- second return, and taking only the first stored "Kalden" for a character
+    -- every other client (and the whitelist) calls "Kalden Selwyn".
     local name = API.PlayerFullName()
     local realm = GetRealmName()
 
@@ -960,7 +960,7 @@ function AltStable.ScanCharacter()
     -- (docs/AUDIT.md, A3). Same rule as the faction below.
     char.name = name or char.name
     -- So does a realm: GetRealmName() has returned "" for the logged-in
-    -- character (Karuzo, 2026-11-20 19:16), and storing it put the character
+    -- character (Karvel, 2026-11-20 19:16), and storing it put the character
     -- under the sheet's "Unknown" ruleset - and its tooltips' matching - until
     -- the next good scan, and sent it to every peer.
     if type(realm) == "string" and realm:find("%S") then char.realm = realm end

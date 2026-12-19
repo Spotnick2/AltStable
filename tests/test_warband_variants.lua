@@ -64,7 +64,7 @@ local function reset()
     WoW.reset()
     WoW.items[AXE] = { name = "Scalping Tomahawk", classID = 2, quality = 2, icon = 1 }
     WoW.items[LINEN] = { name = "Linen Cloth", classID = 7, quality = 1, icon = 2 }
-    AltStableDB = { [ME] = { guid = ME, name = "Kaleid", class = "MAGE", realm = "PvE" } }
+    AltStableDB = { [ME] = { guid = ME, name = "Kalden", class = "MAGE", realm = "PvE" } }
     AltStableWarbandDB = {}
     AltStableConfig = { warbandScope = "warband", warbandRuleset = "all", warbandFaction = "both" }
     T.NewSession()
@@ -225,7 +225,7 @@ end
 
 -- A round trip to another record.
 local G = "Player-1-0000000G"
-AltStableDB[G] = { guid = G, name = "Elegia", class = "PRIEST", realm = "PvE" }
+AltStableDB[G] = { guid = G, name = "Eldwyn", class = "PRIEST", realm = "PvE" }
 T.DeserializePlayer(G, blob)
 local g = AltStableWarbandDB[G]
 eq("a round trip carries the bags' detail", T.VariantsOf(g, "bags") and T.VariantsOf(g, "bags")[HEALING], 1)

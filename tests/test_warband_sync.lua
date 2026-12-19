@@ -232,7 +232,7 @@ A.db[X].lastUpdate = WoW.now    -- A as B now holds it
 ------------------------------------------------------------
 -- (a) the first name changed: rejected, its inventory with it; the watermark still moves
 WoW.now = WoW.now + 10
-A.db[X].name = "Zoruka Surname"; A.db[X].lastUpdate = WoW.now
+A.db[X].name = "Zorwen Surname"; A.db[X].lastUpdate = WoW.now
 A.wb[X] = { bags = { [2318] = 50 }, bank = {}, stamp = WoW.now, bagsStamp = WoW.now, bankStamp = held }
 use(B); before = snap(B)
 local wmBefore = T.GetPeerWatermark(A.name)

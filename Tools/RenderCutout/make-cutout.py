@@ -14,7 +14,7 @@ Usage
 -----
     python Tools/RenderCutout/make-cutout.py                 # newest pair
     python Tools/RenderCutout/make-cutout.py --all           # every capture, by character
-    python Tools/RenderCutout/make-cutout.py --name Kaleid   # name the output
+    python Tools/RenderCutout/make-cutout.py --name Kalden   # name the output
     python Tools/RenderCutout/make-cutout.py --keep-png      # also leave a PNG
 
 The client gives back no partial alpha at all, so the raw cutout has hard,
@@ -498,8 +498,8 @@ def renormalise(folder, wtf=WTF):
     rather than another. If a character has been captured at more than one
     screen height, "their" height is a guess, and a guess written here is worse
     than no measurement: it is stamped nativeUnit and never revisited. This
-    roster has two such characters already (Karuzo Sumner and Morphisto
-    Ruskador, captured at both 1200 and 2160), so it is not a hypothetical.
+    roster has two such characters already (Karvel Selwyn and Morvellan
+    Redwater, captured at both 1200 and 2160), so it is not a hypothetical.
     """
     # Every DISTINCT screen height per character. One means recovery is certain;
     # more than one means it cannot be.

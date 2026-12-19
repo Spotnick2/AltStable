@@ -5489,7 +5489,7 @@ do
         check("  then Other faction" .. D .. "Horde with 39: 20 and 19",
               has(t, "Other faction" .. D .. "Horde|39") and has(t, "Sylvanas Windrunner|20") and has(t, "Cairne Bloodhoof|19"), t)
         check("  untagged, the heading says why", not has(t, "(Horde)"), t)
-        check("  lore names, not a player's characters", not has(t, "Karuzo") and not has(t, "Kaleidria"), t)
+        check("  lore names, not a player's characters", not has(t, "Karvel") and not has(t, "Kaldenira"), t)
         eq("  the example character's line", F.who:GetText(), "Jaina Proudmoore \194\183 Alliance \194\183 PvE")
         check("  and the Total last, 60", has(t, "Total|60") and t:find("Total|60", 1, true) > t:find("Horde|39", 1, true), t)
         check("  the boxes are back in use", F.faction:IsEnabled() and F.ruleset:IsEnabled())
