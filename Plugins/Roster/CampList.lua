@@ -347,9 +347,7 @@ function L.ConfirmDelete()
 end
 
 local function Button(parent, w, text, onClick)
-    local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-    b:SetSize(w, 22)
-    b:SetText(text)
+    local b = AltStable.MakeButton(parent, w, 22, text)
     b:SetScript("OnClick", onClick)
     return b
 end
@@ -531,7 +529,13 @@ end
 local function BuildPicker()
     if picker then return end
     local panel = Roster.panel
-    pickerCatcher = CreateFrame("Button", nil, panel)
+    -- Made on the panel's PARENT, not the panel: the panel clips (#534), and
+    -- the picker is 588 wide. The Armory asks for 796 or more, but the screen
+    -- clamp (FitToScreen) can give it less, and a clipped picker lost its
+    -- sides and its close button (#718 review). Still anchored to the panel,
+    -- closed by Deactivate and hidden with the window, as before.
+    local host = panel:GetParent() or panel
+    pickerCatcher = CreateFrame("Button", nil, host)
     pickerCatcher:SetAllPoints(panel)
     pickerCatcher:SetFrameStrata("FULLSCREEN_DIALOG")
     pickerCatcher:RegisterForClicks("AnyUp")
@@ -543,7 +547,7 @@ local function BuildPicker()
 
     local gridW = PICK_COLS * THUMB_W + (PICK_COLS - 1) * THUMB_GAP
     local gridH = PICK_ROWS * THUMB_H + (PICK_ROWS - 1) * THUMB_GAP
-    picker = CreateFrame("Frame", nil, panel, "BackdropTemplate")
+    picker = CreateFrame("Frame", nil, host, "BackdropTemplate")
     picker:SetFrameStrata("FULLSCREEN_DIALOG")
     picker:SetFrameLevel(pickerCatcher:GetFrameLevel() + 5)
     picker:SetSize(gridW + 2 * PICK_PAD, gridH + 40 + 34 + 44)
@@ -840,8 +844,7 @@ local function Build()
         if list:IsShown() then L.PaintRows() end
     end)
 
-    plusBtn = CreateFrame("Button", nil, list, "UIPanelButtonTemplate")
-    plusBtn:SetSize(26, SEARCH_H)
+    plusBtn = AltStable.MakeButton(list, 26, SEARCH_H)
     plusBtn:SetPoint("TOPRIGHT", -PAD, -PAD)
     plusBtn:SetText("+")
     -- Disabled at the camp limit (#427), and the tooltip saying why is the
@@ -849,6 +852,7 @@ local function Build()
     plusBtn:SetMotionScriptsWhileDisabled(true)
     plusBtn:SetScript("OnClick", function() L.OpenDialog(nil) end)
     plusBtn:SetScript("OnEnter", function(self)
+        self:Paint(true)
         if GameTooltip then
             GameTooltip:SetOwner(self, "ANCHOR_LEFT"); GameTooltip:ClearLines()
             GameTooltip:AddLine("New camp", 1, 1, 1)
@@ -858,9 +862,6 @@ local function Build()
             end
             GameTooltip:Show()
         end
-    end)
-    plusBtn:SetScript("OnLeave", function(self)
-        if GameTooltip and GameTooltip:IsOwned(self) then GameTooltip:Hide() end
     end)
 
     scroll = CreateFrame("ScrollFrame", nil, list, "UIPanelScrollFrameTemplate")
@@ -891,8 +892,7 @@ local function Build()
     local tl = toggle:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     tl:SetPoint("RIGHT", -34, 0)
     tl:SetText("CAMPS")
-    toggleBtn = CreateFrame("Button", nil, toggle, "UIPanelButtonTemplate")
-    toggleBtn:SetSize(24, 20)
+    toggleBtn = AltStable.MakeButton(toggle, 24, 20)
     toggleBtn:SetPoint("RIGHT", -4, 0)
     toggleBtn:SetScript("OnClick", function()
         AltStable.SetConfigValue("rosterCampListHidden", not ListHidden())

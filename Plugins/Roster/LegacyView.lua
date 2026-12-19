@@ -91,6 +91,16 @@ function LV.HasRow(char, def)
     return LT() ~= nil and LT().Get(char) ~= nil
 end
 
+-- Points left to spend at the last reading: spent below what the character
+-- had (LegacyTalents: the cap is its budget then, not a later maximum). The
+-- Character tab shows the Points value in gold for it (#534 step 4).
+function LV.Unspent(char)
+    local r = LT() and LT().Get(char)
+    if not r then return false end
+    local spent, cap = LT().Points(r)
+    return (tonumber(cap) or 0) > (tonumber(spent) or 0)
+end
+
 function LV.Label(char, def)
     if def.legacyTree then return LT().TreeName(LT().TREES[def.legacyTree]) end
     return def.label or ""
@@ -288,7 +298,8 @@ function LV.Draw(index)
         tab:ClearAllPoints()
         tab:SetPoint("TOPLEFT", win, "TOPLEFT", x, -58)
         x = x + w + 4
-        if tab.SetEnabled then tab:SetEnabled(i ~= index) end
+        tab:SetEnabled(i ~= index)
+        tab:SetSelected(i == index)
     end
     win:SetWidth(math.max(CANVAS + 40, x - 4 + 20))
     if not model then return end
@@ -347,8 +358,7 @@ local function Build()
     close:SetPoint("TOPRIGHT", -5, -5)
     win.tabs = {}
     for i = 1, 3 do
-        local tab = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
-        tab:SetHeight(20)                  -- its width and place: LV.Draw
+        local tab = AltStable.MakeButton(win, 60, 20)   -- its width and place: LV.Draw
         tab:SetScript("OnClick", function() LV.Draw(i) end)
         win.tabs[i] = tab
     end
@@ -387,12 +397,12 @@ end
 ------------------------------------------------------------
 
 function LV.MakeButton(parent)
-    local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-    b:SetSize(44, 16)
-    b:SetText("View")
+    local b = AltStable.MakeButton(parent, 44, 16, "View", "GameFontNormalSmall")
     if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(true) end
     b:SetScript("OnClick", function(self) LV.View(self.guid) end)
+    -- The button's own OnLeave repaints it and hides the tooltip it owns.
     b:SetScript("OnEnter", function(self)
+        self:Paint(true)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText("Legacy talents")
         local char = type(AltStableDB) == "table" and AltStableDB[self.guid]
@@ -401,7 +411,6 @@ function LV.MakeButton(parent)
             or why, 1, 1, 1, true)
         GameTooltip:Show()
     end)
-    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
     b:Hide()
     return b
 end

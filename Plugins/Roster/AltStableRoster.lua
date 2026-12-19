@@ -756,6 +756,21 @@ end
 -- Whether a row is worth drawing. A character with no spell power has no
 -- stat_sp at all, and a row of "-" for every stat the class does not use is
 -- noise; but zero gold is a real answer and has to survive.
+-- A value's colour, where the colour says something (#534 step 4): rested XP
+-- in the game's rested-bar blue, Legacy points left to spend in gold. Set on
+-- every draw: the font strings are reused across characters. Last Online and
+-- Gold carry their own colour codes.
+local RESTED_BLUE = { 0.25, 0.5, 1 }
+local function StatValueColor(char, def)
+    if def.key == "restPercent" and (tonumber(char.restPercent) or 0) > 0 then
+        return RESTED_BLUE
+    end
+    if def.legacyPoints and Roster.LegacyView and Roster.LegacyView.Unspent(char) then
+        return AltStable.C.ACCENT
+    end
+    return AltStable.C.TEXT_VALUE
+end
+
 local function HasStatValue(char, def)
     if not char then return false end
     if def.talent or def.talentOther then
@@ -971,6 +986,14 @@ local function BuildPanel(mainFrame)
         panel:SetPoint("TOPLEFT", mainFrame, "TOPLEFT", sidebarW + 1, -titleH)
     end
     panel:SetPoint("BOTTOMRIGHT", mainFrame, "BOTTOMRIGHT", 0, footerH + 2)
+    -- What is laid out past the window's edge isn't drawn there (#534, as #714
+    -- for the other plugins): while the window is dragged smaller the layout
+    -- waits for the release (#698), and a character page drew its right
+    -- column, weapons and Audit panel over the game world until then. The
+    -- camp list's dialog (320 wide) fits inside; the backdrop picker (588)
+    -- is made on mainFrame instead, since the screen clamp can make the panel
+    -- narrower than the 796 it asks for (CampList.lua, BuildPicker).
+    panel:SetClipsChildren(true)
     panel:Hide()
     Roster.panel = panel        -- for the camp list (CampList.lua, #152)
     -- The sheet opened again on this tab: what changed while it was closed (#435).
@@ -1024,8 +1047,9 @@ local function BuildPanel(mainFrame)
 
     -- Grid <-> Scene, and the backdrop picker. The picker only appears in scene
     -- view, because fourteen arrows over an empty grid are just clutter.
-    viewBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    viewBtn:SetSize(VIEW_BTN_W, BAR_H)
+    -- The addon's own buttons (AltStable.MakeButton, #713), not the game's
+    -- red ones (#534).
+    viewBtn = AltStable.MakeButton(panel, VIEW_BTN_W, BAR_H)
     viewBtn:SetPoint("TOPRIGHT", -8, -BAR_TOP)
     viewBtn:SetText("Scene")
     viewBtn:SetScript("OnClick", function() Roster.ToggleView() end)
@@ -1035,10 +1059,10 @@ local function BuildPanel(mainFrame)
     campBar:SetPoint("TOPLEFT", 8, -BAR_TOP)
     campBar:SetSize(CAMP_BAR_W, BAR_H)
     campBar:Hide()
-    local campPrev = CreateFrame("Button", nil, campBar, "UIPanelButtonTemplate")
-    campPrev:SetSize(22, 20); campPrev:SetText("<"); campPrev:SetPoint("LEFT", 0, 0)
-    local campNext = CreateFrame("Button", nil, campBar, "UIPanelButtonTemplate")
-    campNext:SetSize(22, 20); campNext:SetText(">"); campNext:SetPoint("RIGHT", 0, 0)
+    local campPrev = AltStable.MakeButton(campBar, 22, 20, "<")
+    campPrev:SetPoint("LEFT", 0, 0)
+    local campNext = AltStable.MakeButton(campBar, 22, 20, ">")
+    campNext:SetPoint("RIGHT", 0, 0)
     campLabel = campBar:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     campLabel:SetPoint("LEFT", campPrev, "RIGHT", 6, 0)
     campLabel:SetPoint("RIGHT", campNext, "LEFT", -6, 0)
@@ -1063,10 +1087,10 @@ local function BuildPanel(mainFrame)
     sceneBar:SetSize(SCENE_BAR_W, BAR_H)
     sceneBar:Hide()
 
-    local prev = CreateFrame("Button", nil, sceneBar, "UIPanelButtonTemplate")
-    prev:SetSize(22, 20); prev:SetText("<"); prev:SetPoint("LEFT", 0, 0)
-    local next_ = CreateFrame("Button", nil, sceneBar, "UIPanelButtonTemplate")
-    next_:SetSize(22, 20); next_:SetText(">"); next_:SetPoint("LEFT", 200, 0)
+    local prev = AltStable.MakeButton(sceneBar, 22, 20, "<")
+    prev:SetPoint("LEFT", 0, 0)
+    local next_ = AltStable.MakeButton(sceneBar, 22, 20, ">")
+    next_:SetPoint("LEFT", 200, 0)
 
     sceneLabel = sceneBar:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     sceneLabel:SetPoint("LEFT", prev, "RIGHT", 6, 0)
@@ -2177,10 +2201,8 @@ local function BuildDetail()
     -- disagreement this whole phase exists to remove. Opaque, it could not
     -- have shown; that is why it was there.
 
-    local back = CreateFrame("Button", nil, detail, "UIPanelButtonTemplate")
-    back:SetSize(70, BAR_H)
+    local back = AltStable.MakeButton(detail, 70, BAR_H, "< Back")
     back:SetPoint("TOPLEFT", 8, -BAR_TOP)
-    back:SetText("< Back")
     back:SetScript("OnClick", function() Roster.Back() end)
     detail.back = back
 
@@ -2243,20 +2265,12 @@ local function BuildDetail()
     -- line each.
     detail.tabs = {}
     for _, def in ipairs(DETAIL_TABS) do
-        local b = CreateFrame("Button", nil, detail, "UIPanelButtonTemplate")
-        b:SetSize(DETAIL_TAB_W, BAR_H)
-        b:SetText(def.label)
+        local b = AltStable.MakeButton(detail, DETAIL_TAB_W, BAR_H, def.label)
         b.id = def.id
         b:SetScript("OnClick", function() Roster.SetDetailTab(def.id) end)
-        -- The active marker is a TEXTURE, not a text colour.
-        --
-        -- The active tab is disabled, and UIPanelButtonTemplate swaps in its
-        -- DISABLED font object when a button is disabled - which reapplies that
-        -- object's colour and throws away a SetTextColor set on the current font
-        -- string. So the accent tint below is a hint that the template is
-        -- entitled to overrule, and on a client where it does, the only signal
-        -- left was "greyed out", which reads as unavailable rather than "you are
-        -- here". A texture we own cannot be overruled.
+        -- The active tab is selected (the button's lit look, white label) AND
+        -- underlined in gold, the brief's "active gold underline" (#534): the
+        -- selected look follows the accent, the underline stays gold.
         b.activeMark = b:CreateTexture(nil, "OVERLAY")
         b.activeMark:SetColorTexture(unpack(AltStable.C.ACCENT))
         b.activeMark:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 4, 1)
@@ -2368,8 +2382,13 @@ local function BuildDetail()
         local g = { header = detail:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"),
                     rows = {} }
         g.header:SetText(group.header)
-        g.header:SetTextColor(unpack(AltStable.C.TEXT_DIM))
+        -- Brighter than the labels under it, and a hairline under it (#534
+        -- step 4). Sublevel 3: above the column's backing (1 and 2).
+        g.header:SetTextColor(unpack(AltStable.C.TEXT_NORM))
         g.header:SetJustifyH("LEFT")
+        g.rule = detail:CreateTexture(nil, "BACKGROUND", nil, 3)
+        g.rule:SetColorTexture(1, 1, 1, 0.08)
+        g.rule:Hide()
         for _, def in ipairs(group.defs) do
             local row = { def = def }
             row.label = detail:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
@@ -2379,6 +2398,10 @@ local function BuildDetail()
             row.value = detail:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
             row.value:SetJustifyH("RIGHT")
             row.value:SetTextColor(unpack(AltStable.C.TEXT_VALUE))
+            -- Every second drawn row of a section, as on the Audit rows.
+            row.band = detail:CreateTexture(nil, "BACKGROUND", nil, 3)
+            row.band:SetColorTexture(1, 1, 1, 0.04)
+            row.band:Hide()
             if (def.legacyPoints or def.legacyTree) and Roster.LegacyView then
                 row.hit = Roster.LegacyView.MakeHit(detail)
             end
@@ -2822,8 +2845,9 @@ local function RenderDetail(char)
     -- on the argument that the side columns need six rows whatever the figure
     -- does, and it produced exactly the bug the column clamp above fixes: the
     -- floor won on a short panel, figureBottom went past the bottom edge, and
-    -- the weapons row went with it. Nothing here sets SetClipsChildren, so those
-    -- seven item buttons drew over the game world and took the mouse there.
+    -- the weapons row went with it. Those seven item buttons drew over the game
+    -- world and took the mouse there; the panel clips now (#534), which hides
+    -- them, but a control cut off by the clip still can't be reached.
     --
     -- The two goals genuinely conflict on a short panel and the weapons row
     -- wins, for the same reason as before: overlapping side icons are ugly, and
@@ -2871,9 +2895,10 @@ local function RenderDetail(char)
     -- SheetUI's ResizeFrameToContent early-outs for plugins - so a frame too
     -- narrow to hold both the paper doll and a 250px column beside it is
     -- reachable. The two goals conflict there, and FITTING INSIDE THE PANEL
-    -- WINS: `detail` sets no SetClipsChildren, so a control laid out past the
-    -- right edge draws over the game world, and the tabs are the first thing out
-    -- there a player can click. Sitting clear of the figure is cosmetic.
+    -- WINS: a control laid out past the right edge drew over the game world
+    -- before the panel clipped (#534), and now it is cut off - either way the
+    -- tabs are the first thing out there a player could not use. Sitting clear
+    -- of the figure is cosmetic.
     --
     -- So the column NARROWS rather than moving out. An earlier version clamped
     -- the POSITION twice instead, `min(max(620, V), max(0, V))`, which is just
@@ -2993,16 +3018,10 @@ local function RenderDetail(char)
         if b.id == "audit" then
             b:SetText(missing > 0 and ("Audit |cffffd100(%d)|r"):format(missing) or "Audit")
         end
+        -- Enabled first: SetSelected repaints with the enabled state it finds.
         b:SetEnabled(not active)
+        b:SetSelected(active)
         b.activeMark:SetShown(active)
-        -- Attempted as well, because when the template does NOT overrule it the
-        -- label reading in the accent colour is the clearer of the two signals.
-        -- Never the only one: see activeMark above.
-        local fs = b.GetFontString and b:GetFontString()
-        if fs then
-            if active then fs:SetTextColor(unpack(AltStable.C.ACCENT))
-            else fs:SetTextColor(unpack(AltStable.C.TEXT_NORM)) end
-        end
         b:Show()
     end
 
@@ -3024,10 +3043,10 @@ local function RenderDetail(char)
     --
     -- And the column is CLAMPED to the panel, the vertical half of the clamp the
     -- tabs above already had. Seventeen rows and four headers is about 421px
-    -- measured from figureTop, the loop only ever decremented y, and `detail`
-    -- sets no SetClipsChildren - so a fully-statted character on a short
-    -- inherited frame drew its last rows below the panel edge and over the game
-    -- world. Sixteen rows already did; the Bonus Hit row made it one worse,
+    -- measured from figureTop and the loop only ever decremented y, so a
+    -- fully-statted character on a short inherited frame drew its last rows
+    -- below the panel edge and over the game world (the panel clips since #534,
+    -- which would only cut them off silently). Sixteen rows already did; the Bonus Hit row made it one worse,
     -- which is how it came up.
     --
     -- Compressed first, hidden second. Squeezing the rows keeps everything
@@ -3049,23 +3068,35 @@ local function RenderDetail(char)
         lineH = math.max(lineH, detailRows[1].rows[1].label:GetHeight() or 0)
     end
     local rowH  = math.max(STAT_ROW_H, lineH)
-    local headH = rowH + 2
+    -- 3px more under each heading for its hairline, but only while the column
+    -- fits as it is: a squeezed one keeps the plain stride, hairline inside
+    -- it, so a short panel shows exactly what it did before (Codex on #715:
+    -- the taller headings cost a section at 400px).
+    local headH = rowH + 5
     local gapH  = STAT_SECTION_GAP
     -- The audit's cut rows share the notice: on that tab the stats are hidden.
     local hidden, mightTruncate = auditHidden, false
     if onChar then
         -- What the column needs at full size, counting only what will be drawn.
-        local needed = 0
-        for _, group in ipairs(detailRows) do
-            local shown = 0
-            for _, row in ipairs(group.rows) do
-                if HasStatValue(char, row.def) then shown = shown + 1 end
+        local function Need(hh)
+            local needed = 0
+            for _, group in ipairs(detailRows) do
+                local shown = 0
+                for _, row in ipairs(group.rows) do
+                    if HasStatValue(char, row.def) then shown = shown + 1 end
+                end
+                if shown > 0 then needed = needed + hh + shown * rowH + gapH end
             end
-            if shown > 0 then needed = needed + headH + shown * rowH + gapH end
+            return needed
         end
         -- The room between the column's top and the panel's bottom edge. y is a
         -- negative offset from the top, so -y is the distance already spent.
         local room = detail:GetHeight() + y - 4
+        local needed = Need(headH)
+        if needed > room then
+            headH = rowH + 2
+            needed = Need(headH)
+        end
         mightTruncate = needed > room
         if mightTruncate and needed > 0 then
             local scale = room / needed
@@ -3113,29 +3144,42 @@ local function RenderDetail(char)
         -- heading introducing nothing - the same rule as the empty-section case
         -- just above, reached by running out of panel instead of out of stats.
         if not any or not onChar or (y - headH - rowH) < floorY then
-            group.header:Hide()
+            group.header:Hide(); group.rule:Hide()
             if group.button then group.button:Hide() end
             for _, row in ipairs(group.rows) do
                 if any and onChar and HasStatValue(char, row.def) then
                     hidden = hidden + 1
                 end
-                row.label:Hide(); row.value:Hide()
+                row.label:Hide(); row.value:Hide(); row.band:Hide()
                 if row.hit then row.hit:Hide() end
             end
         else
             group.header:ClearAllPoints()
-            group.header:SetPoint("TOPLEFT", detail, "TOPLEFT", x, y)
+            group.header:SetPoint("TOPLEFT", detail, "TOPLEFT", x + 2, y)
             group.header:Show()
+            -- In the heading's own stride, 2 above the first row: squeezing
+            -- cannot move it into the text on either side.
+            group.rule:ClearAllPoints()
+            group.rule:SetPoint("TOPLEFT", detail, "TOPLEFT", x + 2, y - headH + 2)
+            group.rule:SetSize(COLUMN_W - 2, 1)
+            group.rule:Show()
             if group.button then group.place(group.button, char.guid, x + COLUMN_W, y) end
             y = y - headH
+            local drawn = 0
             for _, row in ipairs(group.rows) do
                 if row.hit then row.hit:Hide() end
                 if not HasStatValue(char, row.def) then
-                    row.label:Hide(); row.value:Hide()
+                    row.label:Hide(); row.value:Hide(); row.band:Hide()
                 elseif (y - rowH) < floorY then
                     hidden = hidden + 1
-                    row.label:Hide(); row.value:Hide()
+                    row.label:Hide(); row.value:Hide(); row.band:Hide()
                 else
+                    drawn = drawn + 1
+                    row.band:ClearAllPoints()
+                    row.band:SetPoint("TOPLEFT", detail, "TOPLEFT", x, y)
+                    row.band:SetSize(COLUMN_W, rowH)
+                    row.band:SetShown(drawn % 2 == 0)
+                    row.value:SetTextColor(unpack(StatValueColor(char, row.def)))
                     row.label:ClearAllPoints()
                     row.label:SetPoint("TOPLEFT", detail, "TOPLEFT", x + 6, y)
                     row.value:ClearAllPoints()
@@ -3865,6 +3909,7 @@ local DETAIL_TEST = {
         return (detail.name:GetText() or "") .. " | " .. (detail.sub:GetText() or "")
             .. " | " .. (detail.ilvl:GetText() or "")
     end,
+    DetailStatGroups = function() return detailRows or {} end,
     DetailStats = function()
         local out = {}
         for _, g in ipairs(detailRows or {}) do
