@@ -891,12 +891,14 @@ function AT_SI.Refresh()
     local hdrTop   = -(PAD_Y + TITLE_H)
 
     -- No columns yet (nobody level 60, nobody saved): the raids still show,
-    -- art and all (owner's call), with a word where the columns will go.
+    -- art and all (owner's call), with a word where the columns will go that
+    -- says why, from the real count (#534).
     if nCols == 0 then
         emptyFS:ClearAllPoints()
         emptyFS:SetPoint("LEFT", panel, "TOPLEFT", colX0 + 10, hdrTop - HEADER_H / 2)
         emptyFS:SetText((#allChars == 0) and "No characters tracked yet."
-                        or "Your level-60 characters show here.")
+            or (#allChars == 1) and "Your tracked character is not level 60 yet."
+            or ("None of your %d tracked characters is level 60 yet."):format(#allChars))
         emptyFS:Show()
     else
         emptyFS:Hide()
@@ -1029,11 +1031,22 @@ function AT_SI.Refresh()
                 local lk = findLockout(lookup[chars[i].guid], raid)
                 if lk and lk.expires > now then resetExpires = lk.expires; break end
             end
+            -- Saved only by characters past the column cap: their reset is
+            -- still known, so the earliest of theirs, not a dash (Codex on #692).
+            if not resetExpires then
+                for _, mine in pairs(lookup) do
+                    local lk = findLockout(mine, raid)
+                    if lk and lk.expires > now and (not resetExpires or lk.expires < resetExpires) then
+                        resetExpires = lk.expires
+                    end
+                end
+            end
             local rc = getResetCell(rr)
             rc:ClearAllPoints()
             rc:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X + NAME_COL_W, y)
             rc:SetSize(RESET_COL_W, rh)
-            rc.text:SetText(resetExpires and resetLabel(resetExpires) or "")
+            -- A dash when nobody is saved there (#534's mock-up), not a blank.
+            rc.text:SetText(resetExpires and resetLabel(resetExpires) or "|cff666666\226\128\148|r")
             rc.expires = resetExpires
             rc.raidName = raid.display
             rc:Show()
@@ -1127,8 +1140,14 @@ function AT_SI.Refresh()
     local defeated = (sumTotal > 0) and (sumProg .. "/" .. sumTotal .. pct) or "—"
     -- #allChars is what "tracked" means; nCols is how many of them fit as columns.
     local shownNote = (nCols < #allChars) and (" (" .. nCols .. " shown)") or ""
-    statsFS:SetText(("|cffffd100Active saves:|r %d       |cffffd100Bosses defeated:|r %s       |cffffd100Characters tracked:|r %d%s")
-        :format(activeSaves, defeated, #allChars, shownNote))
+    -- Nobody saved anywhere: say so in words rather than "0" and "-" (#534).
+    if activeSaves == 0 then
+        statsFS:SetText(("No active raid lockouts.       |cffffd100Characters tracked:|r %d%s")
+            :format(#allChars, shownNote))
+    else
+        statsFS:SetText(("|cffffd100Active saves:|r %d       |cffffd100Bosses defeated:|r %s       |cffffd100Characters tracked:|r %d%s")
+            :format(activeSaves, defeated, #allChars, shownNote))
+    end
     statsBar:Show()
 
     -- Size the shared window to our content. Width fits the frozen columns +
