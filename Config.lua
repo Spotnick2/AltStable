@@ -133,10 +133,9 @@ local function EnsureDefaults()
     if AltStableConfig.rosterPets == nil then
         AltStableConfig.rosterPets = false
     end
-    -- Enchant words beside the Roster's paper-doll slots (#94): off unless asked for.
-    if AltStableConfig.rosterEnchants == nil then
-        AltStableConfig.rosterEnchants = false
-    end
+    -- rosterEnchants (#94, the enchant words beside the paper doll's slots) is
+    -- no longer read: a mark in the slot's corner replaced them (#534). Kept
+    -- in the settings sync's list below, so an older client's line still reads.
     -- Automatic portraits (#124): a toast and a countdown when the look
     -- changes. Off unless asked for.
     if AltStableConfig.portraitAuto == nil then

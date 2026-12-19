@@ -3178,6 +3178,91 @@ function AltStable.BuildBackingOption(page, P, Y)
 end
 
 ------------------------------------------------------------
+-- Options > the Armory: from which level gear missing an enchant is marked
+-- (#534). auditMinLevel had no control since AltTracker's options went; its
+-- default is the level cap (Config.lua). Built outside the options builder,
+-- as the Backing slider is. Returns the next Y.
+--
+--   Enchants    2 ───────────●── 60     Reset
+------------------------------------------------------------
+function AltStable.AuditLevelCap()
+    return (AltStable.API and AltStable.API.LevelCap and AltStable.API.LevelCap()) or 60
+end
+
+function AltStable.AuditLevel()
+    local cap = AltStable.AuditLevelCap()
+    local set = AltStableConfig and tonumber(AltStableConfig.auditMinLevel)
+    return set and math.max(2, math.min(cap, math.floor(set + 0.5))) or cap
+end
+
+function AltStable.BuildAuditLevelOption(page, P, Y)
+    local cap = AltStable.AuditLevelCap()
+    local label = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    label:SetPoint("TOPLEFT", P, Y)
+    label:SetText("Enchants")
+    label:SetTextColor(unpack(AltStable.C.TEXT_NORM))
+
+    local slider = CreateFrame("Slider", nil, page, "OptionsSliderTemplate")
+    slider:SetPoint("TOPLEFT", P + 70, Y + 4)
+    slider:SetWidth(270); slider:SetHeight(16)
+    -- From 2, as the audit's floor is (AuditFloor in the Roster plugin).
+    slider:SetMinMaxValues(2, cap)
+    slider:SetValueStep(1)
+    if slider.Low  then slider.Low:SetText("2") end
+    if slider.High then slider.High:SetText(tostring(cap)) end
+
+    local function Text(v) return ("Mark missing enchants from level %d"):format(v) end
+    local updating = false
+    local function Show(self)
+        updating = true
+        self:SetValue(AltStable.AuditLevel())
+        updating = false
+    end
+    local function Set(v)
+        v = math.max(2, math.min(cap, math.floor((tonumber(v) or cap) + 0.5)))
+        AltStable.SetConfigValue("auditMinLevel", v)
+        if AltStable.RefreshSheet then AltStable.RefreshSheet() end
+        return v
+    end
+    slider:SetScript("OnShow", Show)
+    slider:SetScript("OnValueChanged", function(self, value)
+        if updating then return end
+        local v = Set(value)
+        if GameTooltip:IsOwned(self) then GameTooltip:SetText(Text(v), 1, 1, 1) end
+    end)
+    slider:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(Text(AltStable.AuditLevel()), 1, 1, 1)
+        GameTooltip:AddLine("Below it, a bare slot on levelling gear is not marked.",
+            nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    slider:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    Show(slider)
+
+    local reset = CreateFrame("Button", nil, page, "BackdropTemplate")
+    reset:SetSize(58, 20)
+    reset:SetPoint("LEFT", slider, "RIGHT", 16, 0)
+    AltStable.ApplyBackdrop(reset, 0.12, 0.12, 0.12, 1)
+    local resetLbl = reset:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    resetLbl:SetAllPoints(); resetLbl:SetJustifyH("CENTER"); resetLbl:SetText("Reset")
+    reset:SetScript("OnClick", function()
+        Set(cap)
+        Show(slider)
+    end)
+
+    local hint = page:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    hint:SetPoint("TOPLEFT", P + 70, Y - 22)
+    hint:SetPoint("TOPRIGHT", -P, Y - 22)
+    hint:SetJustifyH("LEFT"); hint:SetWordWrap(true)
+    hint:SetTextColor(unpack(AltStable.C.TEXT_HELP))
+    hint:SetText("The Armory marks enchanted gear with a green +, and gear missing "
+        .. "an enchant with an amber - from this level on (its Audit tab lists them).")
+    AltStable._test.OptAuditLevel = { slider = slider, reset = reset, hint = hint }
+    return Y - 60
+end
+
+------------------------------------------------------------
 -- Docked as a drawer (#446): Warband's tab on the bank window.
 --
 -- The window itself goes in the drawer, not a copy of it: parented to a clip
@@ -5930,15 +6015,10 @@ local function CreateFrameIfNeeded()
     OptDesc(optPetsCheck, "Hunter pets and warlock demons, in the Roster scene.")
     Y = Y - 36
 
-    -- Off unless asked for (#94): words over the figure are clutter to some.
-    local optEnchantsCheck = MakeOptCheckRow("rosterEnchants",
-        "Show enchants beside gear slots", Y,
-        function(checked)
-            AltStable.SetConfigValue("rosterEnchants", checked)
-            if AltStable.RefreshSheet then AltStable.RefreshSheet() end
-        end,
-        function() return AltStableConfig and AltStableConfig.rosterEnchants == true end)
-    Y = Y - 22
+    -- From which level a bare slot is a missing enchant (#534): the Armory's
+    -- amber mark and its Audit tab. The words beside the slots it replaced
+    -- (#94) are the tooltip's now.
+    Y = AltStable.BuildAuditLevelOption(optionsFrame, P, Y - 6)
 
     Y = Y - 8
     OptSection("PORTRAITS")
