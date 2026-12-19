@@ -1,5 +1,105 @@
 # Changelog
 
+## v1.28.0 - 2026-12-19
+
+The **Recipe Book** is rebuilt in three panes: your characters, the recipes, and the open recipe
+with its materials and who can make it. The **Armory**'s character page lays out the gear the
+way Blizzard's does, with each item's name and enchant beside its slot and an **Audit** tab for
+the slots still missing one. Across the window, our own buttons replace the game's red ones,
+tooltips open beside what they describe, and nothing is drawn past the window's edge. Built for
+client 1.60.1.71542, the live build. v1.28.0 syncs with everything v1.27.0 does.
+
+### AltStable Companion
+
+The Armory's character portraits come from **AltStable Companion**, a free Windows app that turns
+your `/alts portrait` captures into the transparent cutouts the scene draws (and can enhance them).
+It can also keep your characters in a Google Sheet in your own Google Drive, and fetch your
+characters' Warcraft Logs rankings for the Raids tab's Performance view. Get it from
+[AltStable Companion releases](https://github.com/Spotnick2/AltStableCompanion/releases).
+**Companion v1.6.0** is still the current version: nothing in this release needs a newer one.
+
+### New
+
+- **The Recipe Book in three panes** ([#723](https://github.com/Spotnick2/AltStable/issues/723)).
+  - **Your characters** with the profession, on the left: "Your enchanters (4)", each with their
+    skill, how many recipes they know and a running cooldown. Click one to see the list through
+    their eyes; **All characters** goes back. On a narrower window they're a menu beside the
+    filters.
+  - **The recipes**, under headings that sort the list: click **Recipe**, **Skill**, **Source**
+    or **Known by**, and again to reverse.
+  - **The recipe you click**, on the right: what it makes and how many a craft gives, the selected
+    character's skill and whether it still gives skill-ups, and the materials, with have / need
+    for that character or for everyone. Short of a craft, it says what's missing and how many your
+    other characters could mail. Below, who knows it, who has the skill to learn it and whose skill
+    is too low, each crafter with "has all", "needs mail" or "short" (from recorded bags, banks and
+    what your other characters could mail).
+  - **Filters** holds **Not from a trainer** and **Bought with Merchant's Favor**, with a count on
+    the button while one is on.
+- **The Recipe Book's header** ([#728](https://github.com/Spotnick2/AltStable/issues/728)). The
+  profession's name and its recipe count head the characters pane; the professions sit in one strip
+  over the list, the selected one in a gold frame, Cooking, First Aid and Fishing after a divider.
+  **The profession you pick is remembered**: the tab opens on it next time.
+- **The Armory's wide paper doll** ([#534](https://github.com/Spotnick2/AltStable/issues/534)).
+  With room, each slot shows its item's name in its quality's colour and its enchant in green, the
+  trinkets in the right column and the weapons below, as on Blizzard's Armory. A gold **!** beside a
+  slot means it takes an enchant and has none, Forever's necklace and off-hand enchants included.
+- **The Armory's Audit tab** ([#534](https://github.com/Spotnick2/AltStable/issues/534)) counts
+  what's missing, "Audit (6)", and sums it up as "Enchantments 7 / 9" with a bar, then lists
+  **Missing enchants**, **Can't check** and **Enchanted**. **Options** > **Characters** >
+  **Enchants** sets the level from which missing enchants are marked (the level cap by default).
+- **A character's menu shows itself** ([#702](https://github.com/Spotnick2/AltStable/issues/702)):
+  three dots at the end of the name under the mouse. Click them, or right-click the name as before.
+- **Find an item** has a scrollbar when there are more results than rows.
+
+### Changed
+
+- **Recipes come from LibForeverRecipes**
+  ([#697](https://github.com/Spotnick2/AltStable/issues/697)), the recipe library shared with
+  Parse Partout: with both loaded, the game keeps one copy of the recipes instead of two.
+- **The Recipe Book's list** ([#534](https://github.com/Spotnick2/AltStable/issues/534)). Known by
+  reads "Karuzo +7", with everyone in the tooltip. **Nobody** is now **Unknown to all**, and each
+  filter says on hover what it lists. Recipes that give no more skill-ups are a lighter grey, so a
+  max-level character's list no longer looks disabled.
+- **Our own buttons** instead of the game's red ones, in Find an item, Export, What's new, Options
+  and the Armory ([#702](https://github.com/Spotnick2/AltStable/issues/702),
+  [#534](https://github.com/Spotnick2/AltStable/issues/534)).
+- **The Armory's stats column** has its sections under headings, with banded rows. Rested XP shows
+  in the game's rested blue, and unspent Legacy points in gold.
+- **Tooltips open by what they describe**
+  ([#702](https://github.com/Spotnick2/AltStable/issues/702)): a character's beside its row, a
+  recipe's beside its name. A tooltip also follows the row under a resting mouse when the list
+  scrolls or changes.
+- **Titles stay readable over a bright scene**, each on a soft dark patch. The **Backing** value
+  shows beside its slider all the time.
+- **The window put against the right edge of the screen stays there** on every tab
+  ([#702](https://github.com/Spotnick2/AltStable/issues/702)).
+- **The Warband Bank's toolbar is one row**: Single | Combined, the ruleset and faction menus, and
+  the search. **Counts in tooltips** left it: it's **Show who has this item and how many** in
+  Options > General > Item tooltips. Warband, Loremaster and Legacy no longer repeat the tab's
+  name under the title bar.
+- **Reputations**: faction headers without a tabard icon read across ("Thunder Bluff"), not one
+  letter per line.
+- **Loremaster**: two characters with the same first name read "K. Macphisto" and "K. Mistwalker".
+  **View quests** keeps the section you're in pinned above the list, scrolls by whole lines and
+  has a scrollbar.
+- **Raids**: with nobody at level 60 it says so ("None of your 12 tracked characters is level 60
+  yet"), and with nobody saved, "No active raid lockouts".
+- **Footers and scores say what they count**: "13 chars (5 listed)", the Raids footer's rule on
+  hover, and what the Performance view's Best and Median are.
+- **The sidebar's tooltips** sit level with their button, and **Rested XP** stays on one line.
+
+### Fixed
+
+- **A tab's first open after a `/reload`** was laid out for the previous tab's window, leaving
+  part of it empty until a resize ([#702](https://github.com/Spotnick2/AltStable/issues/702)).
+- **Nothing is drawn past the window's edge** while you drag it smaller: the Recipe Book, Warband,
+  Loremaster and the Armory used to spill over the world until you let go.
+- **The footer's line** showed over the Recipe Book, Warband, Raids and Options, which have no
+  footer.
+- **Find an item** stayed behind the sheet after Maximize while AltStable presented your character.
+- **AltStable's Settings button on Glass UI's page** opened the options under Game Options. It
+  closes Game Options first now.
+
 ## v1.27.0 - 2026-12-17
 
 **Resize the window** by its corner, with a size kept for each tab, and set how much of the scene

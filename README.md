@@ -140,21 +140,29 @@ send or copy."
 ### Who knows this recipe?
 
 The **Recipe Book** tab shows which character knows which recipe, the skill it needs and where
-it comes from (trainer, vendor, quest or drop). Filter for the recipes you know, the ones an alt is
+it comes from (trainer, vendor, quest or drop). Pick a profession in the strip at the top; the tab
+opens on the one you last picked. On the left, **your characters** with that profession, each with
+their skill and how many recipes they know: click one to see the list through their eyes, and
+**All characters** to go back (on a narrower window they're a menu beside the filters). Click a
+column's heading to sort the list by it, and again to reverse it.
+
+Filter for the recipes you know, the ones an alt is
 **Missing**, or the ones **Unknown to all** the characters shown; the tab opens on the filter you
-last picked. Hover a filter for what it lists. A recipe nobody shown is recorded as knowing says
+last picked. Hover a filter for what it lists. **Filters** holds two more: **Not from a trainer**
+and **Bought with Merchant's Favor**. A recipe nobody shown is recorded as knowing says
 **No known owner recorded** while an alt's profession isn't scanned yet or a character isn't shown
 (hidden, or on another ruleset), and its tooltip says which. Recipes the
-profession quartermasters sell for Merchant's Favor show their price, and the **Favor** filter
-lists them: with an alt picked and **Missing**, it's what that alt could buy.
+profession quartermasters sell for Merchant's Favor show their price, and the Merchant's Favor
+filter lists them: with an alt picked and **Missing**, the ones that alt hasn't learned yet, whatever
+Favor it has.
 
 The skill shown is the lowest way to learn the recipe, from the game's own data. When two recipe
 items teach it, or an item and a trainer, it's the lower of the two, so one item's tooltip can ask
 more. A recipe only a trainer teaches shows an estimate, as the game's data doesn't say.
 
-![The Recipe Book tab for Cooking: each recipe with its skill level, its source and which characters know it, and a progress card per cook](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/professions.jpg)
+![The Recipe Book tab for Cooking: the eight cooks on the left, the recipes with their skill, source and how many know them in the middle, and Charred Wolf Meat open on the right with its materials and each cook's status](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/professions.jpg)
 
-*The Recipe Book tab: who knows each recipe, and where to get the ones nobody has.*
+*The Recipe Book tab: your cooks, their recipes, and the one you clicked, with who can make it.*
 
 Recipe items in the game (at a vendor, in the auction house) can also show who already knows
 them, who has the skill to learn them and whose skill is too low, one character per line with its
@@ -163,13 +171,22 @@ tooltips** turns these lines on or off, and lays
 them out one per line or side by side, with a preview. **Show who can craft an item on its
 tooltip**, under it, turns off the Can craft lines alone.
 
-Click a recipe for its details in a pane beside the list: what the recipe does (when the game
-describes it, as for an enchant), the crafted item and the level it needs, the skill thresholds,
-the **station** it's made at and the **tools** it needs, where the recipe comes from, who knows it
-and its reagents. Hovering a recipe shows its station and tools too. Forever adds stations of its
+Click a recipe for its details in a pane on the right: what the recipe does (when the game
+describes it, as for an enchant), what it makes and how many a craft gives, the skill thresholds,
+the **station** it's made at and the **tools** it needs, and the selected character's skill with
+whether it still gives skill-ups. **Materials** shows have / need for that character, or for
+everyone with **All characters**; short of a craft, it says what's missing and how many your other
+characters could mail. Below, who knows it, who has the skill to learn it (a specialization,
+reputation or quest it also asks for isn't checked) and whose skill is too low, each crafter marked
+**has all**, **needs mail** or **short**, from their recorded bags and banks. Hovering a recipe shows its station and
+tools too. Forever adds stations of its
 own: the Sewing Machine, Spinning Wheel, Iron Oven, Anarchist's Workbench and Fermenter. **Show a
 recipe's station, tools and description in the Recipe Book**, in Options > General, turns them
 off.
+
+![The Recipe Book tab for Enchanting with the Craftable filter: Enchant Bracer - Inferior Stamina open on the right, with its description, its tool, the Mote of Magic it needs and each enchanter's status](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/professions-enchanting.jpg)
+
+*Craftable: the recipes your enchanters can make with what they hold or can be mailed.*
 
 ### Which recipes do my alts still want?
 

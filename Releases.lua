@@ -5,6 +5,58 @@
 AltStable = AltStable or {}
 AltStable.RELEASES = {
     {
+        version = "1.28.0",
+        date = "2026-12-19",
+        summary = {
+            "The Recipe Book is rebuilt in three panes: your characters, the recipes, and the open recipe with its materials and who can make it. The Armory's character page lays out the gear the way Blizzard's does, with each item's name and enchant beside its slot and an Audit tab for the slots still missing one. Across the window, our own buttons replace the game's red ones, tooltips open beside what they describe, and nothing is drawn past the window's edge.",
+        },
+        sections = {
+            {
+                title = "New",
+                items = {
+                    "• |cffffd100The Recipe Book in three panes|r (#723).",
+                    "    – Your characters with the profession, on the left: \"Your enchanters (4)\", each with their skill, how many recipes they know and a running cooldown. Click one to see the list through their eyes; All characters goes back. On a narrower window they're a menu beside the filters.",
+                    "    – The recipes, under headings that sort the list: click Recipe, Skill, Source or Known by, and again to reverse.",
+                    "    – The recipe you click, on the right: what it makes and how many a craft gives, the selected character's skill and whether it still gives skill-ups, and the materials, with have / need for that character or for everyone. Short of a craft, it says what's missing and how many your other characters could mail. Below, who knows it, who has the skill to learn it and whose skill is too low, each crafter with \"has all\", \"needs mail\" or \"short\" (from recorded bags, banks and what your other characters could mail).",
+                    "    – Filters holds Not from a trainer and Bought with Merchant's Favor, with a count on the button while one is on.",
+                    "• |cffffd100The Recipe Book's header|r (#728). The profession's name and its recipe count head the characters pane; the professions sit in one strip over the list, the selected one in a gold frame, Cooking, First Aid and Fishing after a divider. The profession you pick is remembered: the tab opens on it next time.",
+                    "• |cffffd100The Armory's wide paper doll|r (#534). With room, each slot shows its item's name in its quality's colour and its enchant in green, the trinkets in the right column and the weapons below, as on Blizzard's Armory. A gold ! beside a slot means it takes an enchant and has none, Forever's necklace and off-hand enchants included.",
+                    "• |cffffd100The Armory's Audit tab|r (#534) counts what's missing, \"Audit (6)\", and sums it up as \"Enchantments 7 / 9\" with a bar, then lists Missing enchants, Can't check and Enchanted. Options > Characters > Enchants sets the level from which missing enchants are marked (the level cap by default).",
+                    "• |cffffd100A character's menu shows itself|r (#702): three dots at the end of the name under the mouse. Click them, or right-click the name as before.",
+                    "• |cffffd100Find an item|r has a scrollbar when there are more results than rows.",
+                },
+            },
+            {
+                title = "Changed",
+                items = {
+                    "• |cffffd100Recipes come from LibForeverRecipes|r (#697), the recipe library shared with Parse Partout: with both loaded, the game keeps one copy of the recipes instead of two.",
+                    "• |cffffd100The Recipe Book's list|r (#534). Known by reads \"Karuzo +7\", with everyone in the tooltip. Nobody is now Unknown to all, and each filter says on hover what it lists. Recipes that give no more skill-ups are a lighter grey, so a max-level character's list no longer looks disabled.",
+                    "• |cffffd100Our own buttons|r instead of the game's red ones, in Find an item, Export, What's new, Options and the Armory (#702, #534).",
+                    "• |cffffd100The Armory's stats column|r has its sections under headings, with banded rows. Rested XP shows in the game's rested blue, and unspent Legacy points in gold.",
+                    "• |cffffd100Tooltips open by what they describe|r (#702): a character's beside its row, a recipe's beside its name. A tooltip also follows the row under a resting mouse when the list scrolls or changes.",
+                    "• |cffffd100Titles stay readable over a bright scene|r, each on a soft dark patch. The Backing value shows beside its slider all the time.",
+                    "• |cffffd100The window put against the right edge of the screen stays there|r on every tab (#702).",
+                    "• |cffffd100The Warband Bank's toolbar is one row|r: Single || Combined, the ruleset and faction menus, and the search. Counts in tooltips left it: it's Show who has this item and how many in Options > General > Item tooltips. Warband, Loremaster and Legacy no longer repeat the tab's name under the title bar.",
+                    "• |cffffd100Reputations|r: faction headers without a tabard icon read across (\"Thunder Bluff\"), not one letter per line.",
+                    "• |cffffd100Loremaster|r: two characters with the same first name read \"K. Macphisto\" and \"K. Mistwalker\". View quests keeps the section you're in pinned above the list, scrolls by whole lines and has a scrollbar.",
+                    "• |cffffd100Raids|r: with nobody at level 60 it says so (\"None of your 12 tracked characters is level 60 yet\"), and with nobody saved, \"No active raid lockouts\".",
+                    "• |cffffd100Footers and scores say what they count|r: \"13 chars (5 listed)\", the Raids footer's rule on hover, and what the Performance view's Best and Median are.",
+                    "• |cffffd100The sidebar's tooltips|r sit level with their button, and Rested XP stays on one line.",
+                },
+            },
+            {
+                title = "Fixed",
+                items = {
+                    "• |cffffd100A tab's first open after a /reload|r was laid out for the previous tab's window, leaving part of it empty until a resize (#702).",
+                    "• |cffffd100Nothing is drawn past the window's edge|r while you drag it smaller: the Recipe Book, Warband, Loremaster and the Armory used to spill over the world until you let go.",
+                    "• |cffffd100The footer's line|r showed over the Recipe Book, Warband, Raids and Options, which have no footer.",
+                    "• |cffffd100Find an item|r stayed behind the sheet after Maximize while AltStable presented your character.",
+                    "• |cffffd100AltStable's Settings button on Glass UI's page|r opened the options under Game Options. It closes Game Options first now.",
+                },
+            },
+        },
+    },
+    {
         version = "1.27.0",
         date = "2026-12-17",
         summary = {
@@ -261,35 +313,6 @@ AltStable.RELEASES = {
                 items = {
                     "• |cffffd100EllesmereUI's character window tabs|r (#607): with its tabs along the bottom of the character window, AltStable dragged the whole row to the window's top right, even with AltStable's tab turned off. AltStable now leaves a UI's own tab layout alone, and moves the game's side tabs only while its drawer is out.",
                     "• |cffffd100Gold earned since a character's last full scan|r could be left out of a sync. Any change to your gold now counts as a change.",
-                },
-            },
-        },
-    },
-    {
-        version = "1.19.0",
-        date = "2026-12-01",
-        summary = {
-            "AltStable beside the game's own windows: a tab on the bank, the character window, the profession window and the Legacy window slides AltStable out beside it. Also how your gold moved this session, today and this week, the same item clicks everywhere, and fixes for the window's size in the camera presentation and the scale slider.",
-        },
-        sections = {
-            {
-                title = "New",
-                items = {
-                    "• |cffffd100AltStable beside the game's windows|r (#446, #445, #442): a tab with AltStable's icon under each window's own side tabs. Click it and AltStable slides out beside the window like a drawer: the bank opens the Warband Bank, the character window the Account Summary, the profession window Skills, and the Legacy window Legacy Challenges. Click again, or AltStable's ×, to slide it back in.",
-                    "    – A drawer you left out comes back with its window, on each character.",
-                    "    – One at a time: another window's tab moves it there. With two of these windows open at once, there's no drawer, since the game puts the second window where it would be. The tab then opens AltStable as a normal window, as it does when there's no room beside the window.",
-                    "    – Options > General > Game windows has a box for each window's tab.",
-                    "• |cffffd100How your gold moved|r (#507): the gold tooltip (the bags' money, and the LibDataBroker entry) adds This session, Today and This week (since the weekly reset) under the total, green for a gain and red for a loss. The history starts with this version and stays on this computer.",
-                    "• |cffffd100The same item clicks everywhere|r (#584): Shift-click links an item in chat, Ctrl-click opens the dressing room, and right-click opens a menu to link it, send it to your guild, party or raid, whisper it, or copy it. That now works in the Warband Bank, on the sheet's gear and the Armory's paper doll, on a recipe's item in the Recipe Book and on the next Legacy reward, as it did in Find an item. Their hover ends with a grey reminder.",
-                },
-            },
-            {
-                title = "Fixed",
-                items = {
-                    "• |cffffd100Gear on the sheet|r showed an item with a random suffix (\"of Healing\") as its plain item, and without its enchant (#584).",
-                    "• |cffffd100The camera presentation|r showed the window larger than with the game UI up, at a WoW UI scale under 1 (#593). AltStable's scale changed in Options while presented is now kept when the game UI comes back (#595).",
-                    "• |cffffd100The scale slider|r in Options could hardly be dragged, since the window resized under it at each step. It now applies when you let go.",
-                    "• |cffffd100Find an item|r could stop with a \"C stack overflow\" error while it looked up item names.",
                 },
             },
         },
