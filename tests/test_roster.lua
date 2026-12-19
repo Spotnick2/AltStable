@@ -4028,12 +4028,16 @@ do
             T.Refresh()
 
             -- Every height from 180 to 800, one check each: nothing drawn
-            -- outside the panel, the notice included. The notice used to
-            -- overflow at three heights (321, 333, 345) where the last row
-            -- drawn ended a section and a full section gap came off y; since
-            -- #534 step 4 a squeezed column's gaps are 3px shorter, at most 7,
-            -- under the 14px reserved for the notice, so no height reaches
-            -- that any more and its final clamp is a safety, not a fix.
+            -- outside the panel, the notice included. The heights listed in
+            -- the loop below are kept for their own messages.
+            --
+            -- 321, 333 and 345 are not decoration. They are the heights where
+            -- the last row that fits is the last row of a SECTION, so the loop
+            -- takes a section gap off y before the notice is placed - and the
+            -- notice lands below the floor the rows honoured. A sweep of every
+            -- height from 180 to 800 with the notice's own clamp removed puts it
+            -- outside the panel at exactly these three and nowhere else, so
+            -- without them the clamp is a line no test can justify.
             do
                 local bad = {}
                 for h = 180, 800 do
@@ -4183,17 +4187,19 @@ do
             eq("  keeping every row", #T.DetailStatRowYs(), tall)
 
             -- The reserve for the notice is taken only when truncation is
-            -- POSSIBLE, not always. 437 is the height where the column fits
-            -- exactly: an unconditional reserve would take 14px it does not
-            -- need, drop the last row and then announce the drop it caused. A
-            -- sweep says 437-440 is the whole band where that shows (425-428
-            -- before the headings' hairlines, #534 step 4), so this is the
-            -- assertion that keeps the condition on the reserve.
-            d:SetHeight(437)
-            T.DrillDown("loaded")
-            eq("a column that fits exactly reserves nothing and drops nothing",
-               T.DetailStatsMore(), nil)
-            eq("  keeping every row at the boundary", #T.DetailStatRowYs(), tall)
+            -- POSSIBLE, not always. The column fits exactly twice: at 437 with
+            -- the hairlines' taller headings, and at 425 in the plain stride a
+            -- column takes when the taller one does not fit (#534 step 4). An
+            -- unconditional reserve would take 14px it does not need, drop the
+            -- last row and then announce the drop it caused; a sweep says
+            -- 425-428 and 437-440 are the whole bands where that shows.
+            for _, h in ipairs({ 425, 437 }) do
+                d:SetHeight(h)
+                T.DrillDown("loaded")
+                eq(("a column that fits exactly at %dpx reserves nothing and drops nothing"):format(h),
+                   T.DetailStatsMore(), nil)
+                eq("  keeping every row at the boundary", #T.DetailStatRowYs(), tall)
+            end
 
             -- And when it genuinely cannot fit, it SAYS how many went. A row
             -- quietly not drawn is a stat the player has no way to know exists.
@@ -6737,23 +6743,43 @@ do
     end
     check("  and each tree's", stats:find("Professions=3", 1, true) and stats:find("Adventure=1", 1, true)
           and stats:find("Resourcefulness=0", 1, true), stats)
-    -- Codex's case for step 4 (#534): a level-60 warrior with Legacy talents
-    -- and sixteen stats, near the compact roster's 400px panel. Before the
-    -- hairlines every row fitted from 406px; with their 3px a heading given
-    -- back out of the squeezed gaps it is 405 (440 without the give-back).
+    -- Codex on #715: at the compact roster's 400px panel, a level-60 warrior
+    -- with Talents, Legacy, Health, Armor, five attributes, Attack Power, Melee
+    -- Crit and Defense. A squeezed column keeps the plain heading stride, so
+    -- it shows exactly what it did before the hairlines: every row from 428px,
+    -- and at 400 the Combat section with Attack Power, "+2 more" (the taller
+    -- headings had cost the section: "+3 more").
     do
         local capped = { guid = "capped", name = "Capped", class = "WARRIOR", realm = "R", level = 60,
             race = "Human", raceName = "Human", ilvl = 61.5, money = 573920, lastUpdate = time() - 3600,
-            legacyTalents = TEXT, stat_hp = 3210, stat_mana = 4870, stat_armor = 812,
+            legacyTalents = TEXT, stat_hp = 3210, stat_armor = 812,
             stat_str = 42, stat_agi = 53, stat_sta = 290, stat_int = 493, stat_spi = 446,
-            stat_ap = 32, stat_sp = 728, stat_defense = 300, stat_crit = 12.5, stat_hitpct = 3 }
+            stat_ap = 32, stat_defense = 300, stat_crit = 12.5 }
         AltStableDB.capped = capped
+        local savedTalents = AltStableRosterDB.talents.capped
+        AltStableRosterDB.talents.capped = { stamp = 3, active = 1,
+            trees = { { name = "Arms" }, { name = "Fury" }, { name = "Protection" } },
+            specs = { { pts = { 31, 20, 0 } } } }
         T.DrillDown("capped")
         local full = #T.DetailStatRowYs()
-        T.DetailFrame():SetHeight(405)
+        local function heads()
+            local t = {}
+            for _, g in ipairs(T.DetailStatGroups()) do
+                if g.header:IsShown() then t[#t + 1] = g.header:GetText() end
+            end
+            return table.concat(t, ",")
+        end
+        check("  the fixture has Talents and Legacy", heads():find("Talents,Legacy", 1, true) ~= nil, heads())
+        T.DetailFrame():SetHeight(428)
         T.DrillDown("capped")
-        eq("a 405px panel holds a capped character's stats and Legacy", T.DetailStatsMore(), nil)
+        eq("a 428px panel holds a capped character's talents, Legacy and stats", T.DetailStatsMore(), nil)
         eq("  every row of them", #T.DetailStatRowYs(), full)
+        T.DetailFrame():SetHeight(400)
+        T.DrillDown("capped")
+        eq("at 400px the Combat section stays", heads(), "Status,Talents,Legacy,Resources,Attributes,Combat")
+        check("  two rows cut, said", (T.DetailStatsMore() or ""):find("+2 more", 1, true) ~= nil,
+              tostring(T.DetailStatsMore()))
+        AltStableRosterDB.talents.capped = savedTalents
         T.DetailFrame():SetHeight(900)
         AltStableDB.capped = nil
         T.DrillDown(guid)

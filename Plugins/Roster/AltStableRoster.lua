@@ -3073,32 +3073,41 @@ local function RenderDetail(char)
         lineH = math.max(lineH, detailRows[1].rows[1].label:GetHeight() or 0)
     end
     local rowH  = math.max(STAT_ROW_H, lineH)
-    local headH = rowH + 5       -- 3 of it for the heading's hairline
+    -- 3px more under each heading for its hairline, but only while the column
+    -- fits as it is: a squeezed one keeps the plain stride, hairline inside
+    -- it, so a short panel shows exactly what it did before (Codex on #715:
+    -- the taller headings cost a section at 400px).
+    local headH = rowH + 5
     local gapH  = STAT_SECTION_GAP
     -- The audit's cut rows share the notice: on that tab the stats are hidden.
     local hidden, mightTruncate = auditHidden, false
     if onChar then
         -- What the column needs at full size, counting only what will be drawn.
-        local needed = 0
-        for _, group in ipairs(detailRows) do
-            local shown = 0
-            for _, row in ipairs(group.rows) do
-                if HasStatValue(char, row.def) then shown = shown + 1 end
+        local function Need(hh)
+            local needed = 0
+            for _, group in ipairs(detailRows) do
+                local shown = 0
+                for _, row in ipairs(group.rows) do
+                    if HasStatValue(char, row.def) then shown = shown + 1 end
+                end
+                if shown > 0 then needed = needed + hh + shown * rowH + gapH end
             end
-            if shown > 0 then needed = needed + headH + shown * rowH + gapH end
+            return needed
         end
         -- The room between the column's top and the panel's bottom edge. y is a
         -- negative offset from the top, so -y is the distance already spent.
         local room = detail:GetHeight() + y - 4
+        local needed = Need(headH)
+        if needed > room then
+            headH = rowH + 2
+            needed = Need(headH)
+        end
         mightTruncate = needed > room
         if mightTruncate and needed > 0 then
             local scale = room / needed
             rowH  = math.max(lineH, math.floor(rowH * scale))
-            headH = math.max(lineH + 5, math.floor(headH * scale))
-            -- The hairlines' 3px each come back out of the gaps when the
-            -- column is squeezed, so a 400px panel still holds every stat
-            -- (Codex, step 4 plan); at full height the spacing stays.
-            gapH  = math.max(2, math.floor(gapH * scale) - 3)
+            headH = math.max(lineH + 2, math.floor(headH * scale))
+            gapH  = math.max(2, math.floor(gapH * scale))
         end
     end
     -- The notice needs room too, and it is the thing that ANNOUNCES the
@@ -3194,9 +3203,8 @@ local function RenderDetail(char)
 
     -- Clamped as well as reserved for. `y` has had a section gap taken off it
     -- since the last row was placed, so it can sit a little below the floor the
-    -- rows honoured. Since the squeezed gaps lost 3px (#534 step 4) no height
-    -- gets there - a gap is at most 7, under the 14 reserved - but that holds
-    -- only while the arithmetic does, and this line makes it true regardless.
+    -- rows honoured - and the reserve above only holds while the arithmetic that
+    -- produced it does. This is the line that makes it true regardless.
     detail.statsMore:ClearAllPoints()
     detail.statsMore:SetPoint("TOPLEFT", detail, "TOPLEFT", x + 6,
                               math.max(y, bottomY + noticeH))
