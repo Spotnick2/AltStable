@@ -126,7 +126,11 @@ local SRC_CODE = { c = 1, d = 2, q = 4, v = 5, t = 6, f = 16, p = 21 }
 -- cache[spell] = adapted record, or false (the library has none);
 -- rev = the library's Revision() it was built from; cdSpells = the spells
 -- with a cooldown, from the index walk.
-local RD = { cache = {} }
+-- cache holds at most CAP adapted recipes, then starts over (Codex on #721:
+-- browsing every profession would otherwise rebuild a second catalogue). CAP
+-- is above the largest profession (Tailoring, 512 at r10; test_recipelib
+-- checks it), so one profession's list never thrashes it.
+local RD = { cache = {}, count = 0, CAP = 600 }
 
 -- The indexes over the recipes, built together in one walk the first time any
 -- is asked for: per-line recipes with a known requirement (the tab asks for a
@@ -146,7 +150,7 @@ local function Fresh(lib)
     local ok, rev = pcall(lib.Revision, lib)
     rev = ok and rev or nil
     if rev ~= RD.rev then
-        RD.rev, RD.cache, RD.cdSpells = rev, {}, nil
+        RD.rev, RD.cache, RD.count, RD.cdSpells = rev, {}, 0, nil
         lineIndex, byTeach, byOutput, itemNeed = nil, nil, nil, nil
         AT.cdCatalogue = nil
     end
@@ -178,7 +182,8 @@ local function Recipe(id)
     if r == nil then
         local ok, x = pcall(lib.Recipe, lib, id)
         r = (ok and type(x) == "table") and Adapt(x) or false
-        RD.cache[id] = r
+        if RD.count >= RD.CAP then RD.cache, RD.count = {}, 0 end
+        RD.cache[id], RD.count = r, RD.count + 1
     end
     return r or nil
 end
@@ -186,7 +191,7 @@ RD.Recipe, RD.Adapt = Recipe, Adapt   -- the tests' seams, without more upvalues
 -- Everything built from the recipes, forgotten (the tests' ResetState).
 function RD.Reset()
     lineIndex, byTeach, byOutput, itemNeed = nil, nil, nil, nil
-    RD.cache, RD.rev, RD.cdSpells = {}, nil, nil
+    RD.cache, RD.count, RD.rev, RD.cdSpells = {}, 0, nil, nil
 end
 
 local function BuildIndexes()
@@ -1821,6 +1826,9 @@ end
 -- spells (by learn, then ID), item }, by profession, then label. Built once,
 -- kept on AT (BootstrapPlugin is at Lua 5.1's 60 upvalues: no new local for it).
 local function CooldownCatalogue()
+    -- A newer library copy drops the kept one first (Codex on #721).
+    local lib = RecipeLib()
+    if lib then Fresh(lib) end
     if AT.cdCatalogue then return AT.cdCatalogue end
     local byKey, list = {}, {}
     local function Add(line, label, learn, spell, item)
@@ -1846,7 +1854,7 @@ local function CooldownCatalogue()
     for _, ic in ipairs(ITEM_COOLDOWNS) do Add(ic.line, ic.label, ic.learn, nil, ic.item) end
     for _, e in ipairs(list) do
         table.sort(e.spells, function(a, b)
-            local la, lb = Recipe(a).learn or 9999, Recipe(b).learn or 9999
+            local la, lb = (Recipe(a) or {}).learn or 9999, (Recipe(b) or {}).learn or 9999
             if la ~= lb then return la < lb end
             return a < b
         end)
@@ -1912,7 +1920,8 @@ local function CooldownRecipeLines(char, entry)
     end
     for _, l in ipairs(meets) do known[#known + 1] = l end
     if #known == 0 and lowest then
-        local r = Recipe(lowest)
+        -- {} for a recipe a newer library dropped, under an entry made before.
+        local r = Recipe(lowest) or {}
         known[1] = { RecipeName(lowest) or ("Recipe " .. lowest),
                      (r.learn and ("needs " .. r.learn .. ", ") or "") .. CooldownSourceText(r) }
     end

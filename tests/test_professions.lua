@@ -2826,6 +2826,8 @@ do
     eq("too low: the lowest, what it needs, where", Lines(low, TR), "Transmute: Arcanite=needs 275, Vendor")
     eq("an item: no recipe lines", Lines(tan, SH), "")
     eq("no profession: none", Lines(none, TR), "")
+    -- An entry kept from before a newer library dropped its recipe (Codex on #721).
+    check("a recipe the library no longer has: no error", (pcall(Lines, low, { line = TR.line, label = TR.label, spells = { 999999 } })))
 
     for id in pairs(added) do R[id] = nil end
     T.ResetState()
@@ -2880,6 +2882,22 @@ do
     local r2 = RD.Recipe(2329)
     check("a newer library (Revision moved) drops what was built from the old",
           r2 ~= nil and r2 ~= r1 and AT.cdCatalogue == nil)
+    -- The catalogue itself asks first, so a kept one never outlives its library.
+    local cat1 = AltStable.CooldownCatalogue()
+    RecipesChanged()
+    check("the cooldown catalogue is rebuilt after a newer library (Codex on #721)", AltStable.CooldownCatalogue() ~= cat1)
+
+    -- The cache is bounded: past CAP it starts over (Codex on #721).
+    T.ResetState()
+    local cap = RD.CAP
+    RD.CAP = 2
+    RD.Recipe(2329); RD.Recipe(2331)
+    local r3 = RD.Recipe(2332)
+    local held = 0
+    for _ in pairs(RD.cache) do held = held + 1 end
+    check("the cache holds at most CAP recipes", held <= 2 and RD.count <= 2, tostring(held))
+    check("  and the one past it is still served", r3 ~= nil and RD.Recipe(2332) == r3)
+    RD.CAP = cap
 
     -- A search adapts the recipes whose name matches, not every one it passes.
     T.ResetState()

@@ -94,6 +94,15 @@ for _, spell in ipairs(spells) do
 end
 eq("every field of every recipe agrees", differ, 0)
 
+-- One profession's list fits the plugin's cache, so it never starts over
+-- in the middle of one (Codex on #721).
+local perLine, most = {}, 0
+for _, w in pairs(want.recipes) do
+    local line = w.skill and w.skill[1]
+    if line then perLine[line] = (perLine[line] or 0) + 1; most = math.max(most, perLine[line]) end
+end
+check("the largest profession (" .. most .. ") fits the cache (" .. RD.CAP .. ")", most > 0 and most < RD.CAP)
+
 -- The station and tool names the plugin ships are the table's.
 local function Names(t)
     local keys, out = {}, {}

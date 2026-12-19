@@ -275,8 +275,15 @@ if (Test-Path $pluginRoot) {
         }
         $name = [IO.Path]::GetFileNameWithoutExtension($toc.Name)
         $pluginDest = Join-Path $AddOnsPath $name
+        # The Professions plugin's library comes from its pin (above), never
+        # from a gitignored copy in the checkout, which would overwrite it
+        # (Codex on #721).
+        $pluginExclude = @(".*")
+        if ($name -eq "AltStableProfessions") {
+            $pluginExclude += (Join-Path (Join-Path $dir.FullName "Libs") "LibForeverRecipes-1.0")
+        }
         $pluginArgs = @($dir.FullName, $pluginDest, "/E", "/NFL", "/NDL", "/NJH",
-                        "/NJS", "/NP", "/XD", ".*", "/XF") + $excludeFiles
+                        "/NJS", "/NP", "/XD") + $pluginExclude + @("/XF") + $excludeFiles
         robocopy @pluginArgs | Out-Null
         if ($LASTEXITCODE -ge 8) { throw "robocopy failed for $name (code $LASTEXITCODE)" }
         Remove-DevLeftovers $pluginDest
