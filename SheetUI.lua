@@ -8025,8 +8025,12 @@ local function CreateFrameIfNeeded()
             AltStable.C.BG_FOOTER[1], AltStable.C.BG_FOOTER[2],
             AltStable.C.BG_FOOTER[3], AltStable.C.BG_FOOTER[4])
     end
-    -- top border line
-    local totLine=frame:CreateTexture(nil,"OVERLAY"); totLine:SetHeight(1)
+    -- top border line. The bar's own, so it goes when a tab hides the bar
+    -- (Recipe Book, Warband, Raids, Options): on the window it stayed, a
+    -- line across the plugin's panes just above the bottom (#723, seen in
+    -- game).
+    local totLine=totalsBar:CreateTexture(nil,"OVERLAY"); totLine:SetHeight(1)
+    totalsBar.line = totLine
     totLine:SetPoint("BOTTOMLEFT",totalsBar,"TOPLEFT",0,0)
     totLine:SetPoint("BOTTOMRIGHT",totalsBar,"TOPRIGHT",0,0)
     totLine:SetColorTexture(unpack(AltStable.C.SEP))

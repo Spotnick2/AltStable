@@ -55,13 +55,21 @@ local LOSS_CONFIRM = 5
 -- the icon are taken FROM the column (Columns.lua), not repeated here: the
 -- cd_<label>@ prefix only shows up in the grid when it matches the column's
 -- label exactly.
+-- noun: the characters pane's heading, "Your cooks (8)" (#723); none is
+-- "Your characters".
 local LINES = {
-    { line = 171, label = "Alchemy" },       { line = 164, label = "Blacksmithing" },
-    { line = 333, label = "Enchanting" },    { line = 202, label = "Engineering" },
-    { line = 165, label = "Leatherworking" },{ line = 197, label = "Tailoring" },
-    { line = 186, label = "Mining" },        { line = 182, label = "Herbalism" },
-    { line = 393, label = "Skinning" },      { line = 185, label = "Cooking" },
-    { line = 129, label = "First Aid" },     { line = 356, label = "Fishing" },
+    { line = 171, label = "Alchemy", noun = "alchemists" },
+    { line = 164, label = "Blacksmithing", noun = "blacksmiths" },
+    { line = 333, label = "Enchanting", noun = "enchanters" },
+    { line = 202, label = "Engineering", noun = "engineers" },
+    { line = 165, label = "Leatherworking", noun = "leatherworkers" },
+    { line = 197, label = "Tailoring", noun = "tailors" },
+    { line = 186, label = "Mining", noun = "miners" },
+    { line = 182, label = "Herbalism", noun = "herbalists" },
+    { line = 393, label = "Skinning", noun = "skinners" },
+    { line = 185, label = "Cooking", noun = "cooks" },
+    { line = 129, label = "First Aid" },
+    { line = 356, label = "Fishing", noun = "anglers" },
 }
 
 local PROFESSIONS, BY_LINE = {}, {}
@@ -72,7 +80,7 @@ local function BuildProfessions()
     end
     for i, l in ipairs(LINES) do
         local col = columns[l.label]
-        PROFESSIONS[i] = { line = l.line, label = l.label,
+        PROFESSIONS[i] = { line = l.line, label = l.label, noun = l.noun,
                            field = col and col.field, icon = col and col.profIcon
                                    or "Interface\\Icons\\INV_Misc_QuestionMark" }
         BY_LINE[l.line] = PROFESSIONS[i]
@@ -90,7 +98,7 @@ local function CoreSkill(char, line)
 end
 
 local AT = { isActive = false, search = "", filter = "all", onlyDrops = false, onlyFavor = false,
-             rowsPool = {}, cards = {} }
+             rowsPool = {}, charRows = {} }
 
 local function Print(msg)
     DEFAULT_CHAT_FRAME:AddMessage("|cff00ccff[AltStable Professions]|r " .. msg)
@@ -1961,17 +1969,34 @@ end
 -- The panel
 ------------------------------------------------------------
 
-local panel, emptyFS, statusFS, searchBox, strip
+local panel, emptyFS, statusFS, searchBox, chars
 local PAD, ROW_H, ICON, STAR = 10, 20, 16, 14
 local PICK = 26
-local CARD_W, CARD_H = 150, 46
 local TOP_PICK = 8
 local TOP_FILTER = TOP_PICK + PICK + 8
-local TOP_CARDS = TOP_FILTER + 26
--- The column headings (#534) between the alt cards and the rows.
-local TOP_HEAD = TOP_CARDS + CARD_H + 8
+-- The three panes (#723) start under the tab row: the characters, the table
+-- (its headings, then its rows) and the open recipe's details.
+local TOP_HEAD = TOP_FILTER + 26
 local HEAD_H = 16
 local TOP_ROWS = TOP_HEAD + HEAD_H
+-- The layout's measures (#723, agreed with Codex), in one table: the file is
+-- near Lua 5.1's 200 locals. The table's columns at their least: the star and
+-- icon (LEAD, 38), Recipe 150, Skill 34, Source 84, Known by 50, and the gaps:
+-- 6, 12 after Skill (it read as one heading with Source), 6: 380. WIDE_W (set
+-- beside PANE_W) is the least panel width that holds the characters pane,
+-- that table, the list's scroll bar (BAR_ROOM) and an open recipe side by side.
+-- EDGE: the side panes' border, Pearl silver; gold is for what is selected.
+-- DIM2: secondary text, lighter than the game's disabled grey (GPT on #724).
+local LAY = { CHARS_W = 220, CHAR_H = 34, CHARS_HEAD = 24, GAP = 8, SCROLL_W = 12, BAR_ROOM = 18,
+              LEAD = STAR + 2 + ICON + 6, SKILL_W = 34, KNOWN_W = 50, COL_GAP = 6, SKILL_GAP = 12,
+              EDGE = { 0.78, 0.80, 0.85, 0.28 }, DIM2 = { 0.74, 0.74, 0.74 },
+              ALL_ATLAS = "socialqueuing-icon-group",
+              RECIPE_MIN = 150, SOURCE_MAX = 200, TABLE_MIN = 380, FILTERS_W = 84, SEL_W = 170,
+              ALL_ICON = "Interface\\AddOns\\AltStable\\Media\\Icons\\roster.tga",
+              ARROW = " |TInterface\\Buttons\\Arrow-Down-Up:12:12:0:-3|t",
+              CHECK_ON  = "|TInterface\\Buttons\\UI-CheckBox-Check:14:14:0:0:32:32:0:32:0:32:255:255:255|t ",
+              CHECK_OFF = "|TInterface\\Buttons\\UI-CheckBox-Check:14:14:0:0:32:32:0:32:0:32:60:60:60|t " }
+AT.LAY = LAY
 
 local function C(key, fallback) return (AltStable.C and AltStable.C[key]) or fallback end
 
@@ -1981,16 +2006,22 @@ local function ClassRGB(class)
     return 0.9, 0.9, 0.9
 end
 
--- The Known by cell: the first owner's first name and how many more,
--- "Karuzo +7" (#534's mock-up: four full names ran off a crowded row). The
--- row's tooltip has them all, each with its skill.
+-- The Known by cell (#723): how many of the profession's shown characters
+-- know it, of how many, "2/8" - the details pane counts the same row.owners.
+-- Green when all of them do; "-" when nobody shown has the profession (never
+-- green); a "?" after it while one whose scan is incomplete may know it too
+-- (Verdict's "unscanned" for this recipe, Codex on #723). The row's tooltip
+-- names them.
 local function KnownByText(row)
-    if row.nobody then return "|cff888888" .. row.nobody .. "|r" end
-    local first = row.knownBy[1]
-    if not first then return "" end
-    local name = ColorName({ class = first.class, name = (first.name or "?"):match("^(%S+)") or first.name })
-    local more = #row.knownBy - 1
-    return more > 0 and (name .. " |cffaaaaaa+" .. more .. "|r") or name
+    local owners = row.owners or {}
+    local n, k = #owners, #(row.knownBy or {})
+    if n == 0 then return "|cff888888-|r" end
+    local maybe = false
+    for _, o in ipairs(owners) do
+        if Verdict(o, row.id) == "unscanned" then maybe = true; break end
+    end
+    local color = (k == n) and "|cff40ff40" or (k == 0 and "|cff888888" or "|cffffffff")
+    return color .. k .. "/" .. n .. "|r" .. (maybe and " |cff888888?|r" or "")
 end
 AT.KnownByText = KnownByText   -- on AT, not _test: see OnSpellText
 
@@ -2116,7 +2147,7 @@ local function StarOnEnter(self)
     end
     local f = StarTarget(row)
     if not f then
-        GameTooltip:AddLine("Pick an alt's card above to star recipes for it.", 0.7, 0.7, 0.7, true)
+        GameTooltip:AddLine("Pick a character to star recipes for it.", 0.7, 0.7, 0.7, true)
     elseif can then
         GameTooltip:AddLine((state == "on" and "Click: no longer wanted by " or "Click: wanted by ") .. ColorName(f),
             0.7, 0.7, 0.7, true)
@@ -2131,11 +2162,11 @@ end
 ------------------------------------------------------------
 -- The detail pane (#269): a recipe's whole story beside the list, open while
 -- a row is selected (a click on it; again, or the pane's close, shuts it).
--- While it is open the list drops its Source and Known-by columns: the pane
--- says both in full.
+-- The table keeps its four columns beside it: it narrows (#723).
 ------------------------------------------------------------
 
-local PANE_W, PANE_LABEL_W, PANE_HEAD = 300, 84, 8 + 28 + 10
+local PANE_W, PANE_LABEL_W, PANE_HEAD = 330, 84, 8 + 28 + 10
+LAY.WIDE_W = 2 * PAD + LAY.CHARS_W + LAY.GAP + LAY.TABLE_MIN + LAY.BAR_ROOM + PANE_W
 local QUALITY_HEX = { [0] = "9d9d9d", [1] = "ffffff", [2] = "1eff00", [3] = "0070dd", [4] = "a335ee",
                       [5] = "ff8000", [6] = "e6cc80", [7] = "00ccff" }
 
@@ -2262,11 +2293,12 @@ local function PaneOnLeave() GameTooltip:Hide() end
 local function BuildPane()
     pane = CreateFrame("Frame", nil, panel, "BackdropTemplate")
     pane:SetWidth(PANE_W)
-    pane:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD - 12, -TOP_ROWS)
-    pane:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -PAD - 12, PAD)
+    -- At the panel's edge: the list's scroll bar is on its left, by the list (#723).
+    pane:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD, -TOP_HEAD)
+    pane:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -PAD, PAD)
     pane:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
     pane:SetBackdropColor(1, 1, 1, 0.04)
-    pane:SetBackdropBorderColor(1, 0.82, 0, 0.25)
+    pane:SetBackdropBorderColor(unpack(LAY.EDGE))
     if pane.SetClipsChildren then pane:SetClipsChildren(true) end
 
     -- Icon and name: hover for the item, shift-click to link it.
@@ -2332,7 +2364,9 @@ local function DrawStar(tex, row)
     local star, can = StarState(row)
     if star then
         tex:SetAtlas(star == "on" and "auctionhouse-icon-favorite" or "auctionhouse-icon-favorite-off")
-        tex:SetAlpha((star == "on" and can) and 1 or (star == "on" and 0.7 or 0.45))
+        -- An empty star at 0.65: at 0.45 it was nearly invisible on the
+        -- banded rows (GPT on #724).
+        tex:SetAlpha((star == "on" and can) and 1 or (star == "on" and 0.7 or 0.65))
         tex:Show()
     else
         tex:Hide()
@@ -2435,6 +2469,9 @@ local function GetRow(i)
     if row then return row end
     row = CreateFrame("Button", nil, panel)
     row:SetHeight(ROW_H)
+    -- The alternating band of the sheet's rows (Skin.lua), under the selection.
+    row.stripe = row:CreateTexture(nil, "BACKGROUND", nil, -1)
+    row.stripe:SetAllPoints()
     row.sel = row:CreateTexture(nil, "BACKGROUND")
     row.sel:SetAllPoints()
     row.sel:SetColorTexture(1, 0.82, 0, 0.12)
@@ -2450,21 +2487,20 @@ local function GetRow(i)
     row.icon = row:CreateTexture(nil, "ARTWORK")
     row.icon:SetSize(ICON, ICON)
     row.icon:SetPoint("LEFT", row, "LEFT", STAR + 2, 0)
+    -- The cells' places and widths are the table's (AT.Layout, #723).
     row.name = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     row.name:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
-    row.name:SetWidth(210 - STAR - 2)
     row.name:SetJustifyH("LEFT")
+    row.name:SetWordWrap(false)
     row.skill = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    row.skill:SetPoint("LEFT", row, "LEFT", 240, 0)
-    row.skill:SetWidth(34)
+    row.skill:SetWidth(LAY.SKILL_W)
     row.skill:SetJustifyH("RIGHT")
-    row.source = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    row.source:SetPoint("LEFT", row, "LEFT", 284, 0)
-    row.source:SetWidth(110)
+    row.source = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    row.source:SetTextColor(unpack(LAY.DIM2))
     row.source:SetJustifyH("LEFT")
+    row.source:SetWordWrap(false)
     row.known = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    row.known:SetPoint("LEFT", row, "LEFT", 400, 0)
-    row.known:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+    row.known:SetWidth(LAY.KNOWN_W)
     row.known:SetJustifyH("LEFT")
     row:SetScript("OnEnter", RowOnEnter)
     row:SetScript("OnLeave", RowOnLeave)
@@ -2479,8 +2515,286 @@ local function VisibleRows()
     return math.max(1, math.floor((h - TOP_ROWS - PAD) / ROW_H))
 end
 
+-- The panel's width, or the preferred one before it has a size (a test stub).
+local function PanelWidth()
+    local w = panel and tonumber(panel:GetWidth()) or 0
+    if w < 200 then w = AT.PREFERRED_PANEL_W or 1060 end
+    return w
+end
+
+-- The stage (#723): the characters as a pane from WIDE_W, as a menu under it.
+-- By the panel's width alone, so opening a recipe never moves the left side.
+function AT.Wide(width)
+    return (tonumber(width) or 0) >= LAY.WIDE_W
+end
+
+function AT.ApplyStage()
+    AT.wide = AT.Wide(PanelWidth())
+    if chars then chars:SetShown(AT.wide) end
+    if AT.charSel then AT.charSel:SetShown(not AT.wide) end
+end
+
+-- The table's left edge: beside the characters pane, or the panel's.
+function AT.TableLeft()
+    return PAD + (AT.wide and (LAY.CHARS_W + LAY.GAP) or 0)
+end
+
+-- The columns for a table `tw` wide (#723): Skill and Known by fixed, Source
+-- up to 200, Recipe the rest (150 at least), so Skill, Source and Known by
+-- stay together on the right as in the mockup: Source taking the room set
+-- Known by far from it, seen in game. x from the row's left.
+function AT.Columns(tw)
+    tw = tonumber(tw) or 0
+    -- Under its least (a screen too small for the 802 floor, FitToScreen; Codex
+    -- on #724): Recipe and Skill alone, as before #723 - Source and Known by
+    -- step aside, and an open recipe's details say both in full.
+    if tw < LAY.TABLE_MIN then
+        local recipeW = math.max(0, tw - LAY.LEAD - LAY.COL_GAP - LAY.SKILL_W)
+        return { compact = true, recipeW = recipeW, skillX = LAY.LEAD + recipeW + LAY.COL_GAP,
+                 sourceX = 0, sourceW = 0, knownX = 0 }
+    end
+    local rest = math.max(0, tw - LAY.LEAD - LAY.SKILL_W - LAY.KNOWN_W - 2 * LAY.COL_GAP - LAY.SKILL_GAP)
+    local recipeW = math.max(LAY.RECIPE_MIN, rest - LAY.SOURCE_MAX)
+    local sourceW = math.max(0, rest - recipeW)
+    local skillX = LAY.LEAD + recipeW + LAY.COL_GAP
+    local sourceX = skillX + LAY.SKILL_W + LAY.SKILL_GAP
+    return { recipeW = recipeW, skillX = skillX, sourceX = sourceX, sourceW = sourceW,
+             knownX = sourceX + sourceW + LAY.COL_GAP }
+end
+
+------------------------------------------------------------
+-- The characters pane (#723): "All characters", then each character with the
+-- profession, a row each, scrolled by the wheel over it. A row: the class
+-- icon, the name, and under it the skill and what it knows. A click shows
+-- that character's recipes (the focus); "All characters" everyone's. Under
+-- WIDE_W the same list is a menu (AT.charSel).
+------------------------------------------------------------
+
+local function CharEntries()
+    local list = { { all = true } }
+    for _, c in ipairs(AT.cardData or {}) do list[#list + 1] = c end
+    return list
+end
+
+local function CharsVisible()
+    local h = chars and tonumber(chars:GetHeight()) or 0
+    if h < 100 then h = 400 end
+    return math.max(1, math.floor((h - LAY.CHARS_HEAD - 4) / LAY.CHAR_H))
+end
+
+-- Clamped only while the pane shows: under the menu it keeps its place for
+-- when the window widens again (Codex on #723).
+local function ScrollChars(delta)
+    if not AT.wide then return end
+    local maxStart = math.max(0, #CharEntries() - CharsVisible())
+    AT.charStart = math.max(0, math.min((AT.charStart or 0) - delta, maxStart))
+end
+
+-- A character's skill and what it knows: the rank whatever its scan, "?"
+-- when none is recorded (a learned profession is 1 at least; Codex on #723).
+function AT.CharLine(data)
+    local o = data.owner
+    local rank, max = tonumber(o.rank) or 0, tonumber(o.max) or 0
+    local skill = rank > 0 and (rank .. (max > 0 and ("/" .. max) or "")) or "?"
+    local what
+    if o.state == "unscanned" then what = "not scanned"
+    elseif o.state == "partial" then what = "partial, " .. data.known .. " known"
+    else what = data.known .. " known" end
+    return skill .. " · " .. what
+end
+
+function AT.CharHeading()
+    local p = BY_LINE[AT.line]
+    return "Your " .. (p and p.noun or "characters") .. " (" .. #(AT.cardData or {}) .. ")"
+end
+
+-- A click on a character (or "All characters", no owner): its recipes.
+-- The selected one stays selected; "All characters" is the way back.
+function AT.PickCharacter(data)
+    AT.focus = (type(data) == "table" and data.owner) and data.owner.guid or nil
+    AT.Refresh()
+end
+
+local function CharOnEnter(self)
+    local data = self.data
+    if not data then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    if data.all then
+        GameTooltip:AddLine("All characters", 1, 1, 1)
+        GameTooltip:AddLine("Every character's recipes. Pick one to see its own.", 0.7, 0.7, 0.7, true)
+        GameTooltip:Show()
+        return
+    end
+    local o = data.owner
+    GameTooltip:AddLine(ColorName(o))
+    GameTooltip:AddLine(AT.CharLine(data), 1, 1, 1)
+    if o.state == "unscanned" then
+        GameTooltip:AddLine("Not scanned: open its profession window on it.", 0.7, 0.7, 0.7, true)
+    elseif o.state == "partial" then
+        GameTooltip:AddLine("Partial: not every recipe of it is recorded yet.", 0.7, 0.7, 0.7, true)
+    end
+    if data.cooldown then
+        local cd = data.cooldown
+        GameTooltip:AddDoubleLine(cd.label, cd.left <= 0 and "|cff1eff00ready|r" or Countdown(cd.left), 1, 0.82, 0, 1, 1, 1)
+    end
+    -- Played on another account: its stars are set there, and a row shows
+    -- none to click (#365).
+    local char = AltStableDB and AltStableDB[o.guid]
+    if not (type(char) == "table" and char.scannedHere) then
+        GameTooltip:AddLine("Stars: on its own account", 0.7, 0.7, 0.7, true)
+    end
+    GameTooltip:Show()
+end
+
+local function SetClassIcon(tex, class)
+    local coords = rawget(_G, "CLASS_ICON_TCOORDS")
+    local t = type(coords) == "table" and coords[class]
+    if t then
+        tex:SetTexture("Interface\\TargetingFrame\\UI-Classes-Circles")
+        tex:SetTexCoord(t[1], t[2], t[3], t[4])
+    else
+        tex:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
+        tex:SetTexCoord(0, 1, 0, 1)
+    end
+end
+
+local function CharRow(slot)
+    local b = AT.charRows[slot]
+    if b then return b end
+    b = CreateFrame("Button", nil, chars)
+    b:SetHeight(LAY.CHAR_H)
+    b:SetPoint("TOPLEFT", chars, "TOPLEFT", 4, -(LAY.CHARS_HEAD + (slot - 1) * LAY.CHAR_H))
+    b:SetPoint("RIGHT", chars, "RIGHT", -4, 0)
+    b.sel = b:CreateTexture(nil, "BACKGROUND")
+    b.sel:SetAllPoints()
+    b.sel:SetColorTexture(1, 0.82, 0, 0.16)
+    b.sel:Hide()
+    b.hl = b:CreateTexture(nil, "HIGHLIGHT")
+    b.hl:SetAllPoints()
+    b.hl:SetColorTexture(1, 1, 1, 0.06)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetSize(24, 24)
+    b.icon:SetPoint("LEFT", b, "LEFT", 4, 0)
+    b.cd = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    b.cd:SetTextColor(unpack(LAY.DIM2))
+    b.cd:SetPoint("TOPRIGHT", b, "TOPRIGHT", -4, -4)
+    b.cd:SetJustifyH("RIGHT")
+    b.name = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    b.name:SetPoint("TOPLEFT", b.icon, "TOPRIGHT", 6, -1)
+    b.name:SetPoint("RIGHT", b.cd, "LEFT", -4, 0)
+    b.name:SetJustifyH("LEFT")
+    b.name:SetWordWrap(false)
+    b.sub = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    b.sub:SetTextColor(unpack(LAY.DIM2))
+    b.sub:SetPoint("BOTTOMLEFT", b.icon, "BOTTOMRIGHT", 6, 1)
+    b.sub:SetPoint("RIGHT", b, "RIGHT", -4, 0)
+    b.sub:SetJustifyH("LEFT")
+    b.sub:SetWordWrap(false)
+    b:SetScript("OnClick", function(self) AT.PickCharacter(self.data) end)
+    b:SetScript("OnEnter", CharOnEnter)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    AT.charRows[slot] = b
+    return b
+end
+
+local function LayoutChars()
+    if not chars then return end
+    chars.title:SetText(AT.CharHeading())
+    if not AT.wide then return end
+    local list = CharEntries()
+    ScrollChars(0)
+    local visible, n = CharsVisible(), #(AT.cardData or {})
+    local shown = 0
+    for slot = 1, visible do
+        local data = list[(AT.charStart or 0) + slot]
+        if not data then break end
+        shown = slot
+        local b = CharRow(slot)
+        b.data = data
+        if data.all then
+            local ct = rawget(_G, "C_Texture")
+            b.icon:SetTexCoord(0, 1, 0, 1)
+            if type(ct) == "table" and ct.GetAtlasInfo and ct.GetAtlasInfo(LAY.ALL_ATLAS) then
+                b.icon:SetAtlas(LAY.ALL_ATLAS)
+            else
+                b.icon:SetTexture(LAY.ALL_ICON)
+            end
+            -- One line, centred on the icon: the heading already counts them
+            -- ("Your cooks (8)", GPT on #724).
+            b.name:SetText("All characters")
+            b.name:ClearAllPoints()
+            b.name:SetPoint("LEFT", b.icon, "RIGHT", 6, 0)
+            b.name:SetPoint("RIGHT", b.cd, "LEFT", -4, 0)
+            b.sub:SetText("")
+            b.cd:SetText("")
+            b.sel:SetShown(AT.focus == nil)
+        else
+            local o = data.owner
+            SetClassIcon(b.icon, o.class)
+            b.name:ClearAllPoints()
+            b.name:SetPoint("TOPLEFT", b.icon, "TOPRIGHT", 6, -1)
+            b.name:SetPoint("RIGHT", b.cd, "LEFT", -4, 0)
+            b.name:SetText(ColorName(o))
+            b.sub:SetText(AT.CharLine(data))
+            local cd = data.cooldown
+            b.cd:SetText(cd and (cd.left <= 0 and "|cff1eff00ready|r" or Countdown(cd.left)) or "")
+            b.sel:SetShown(AT.focus == o.guid)
+        end
+        b:Show()
+        AltStable.RefreshHover(b, CharOnEnter, data)
+    end
+    for i = shown + 1, #AT.charRows do
+        local b = AT.charRows[i]
+        b:Hide()
+        b.data = nil
+        AltStable.RefreshHover(b)
+    end
+end
+
+-- The menu the pane becomes under WIDE_W: the same entries, the picked one ticked.
+function AT.CharMenuEntries()
+    local out = { { title = true, text = AT.CharHeading() } }
+    out[#out + 1] = { id = "__all", text = (AT.focus == nil and LAY.CHECK_ON or LAY.CHECK_OFF) .. "All characters" }
+    for _, c in ipairs(AT.cardData or {}) do
+        local g = c.owner.guid
+        -- With its running cooldown, as its row has it (Codex on #724).
+        local cd = c.cooldown
+        out[#out + 1] = { id = g, text = (AT.focus == g and LAY.CHECK_ON or LAY.CHECK_OFF) .. ColorName(c.owner)
+                          .. "  |cff888888" .. AT.CharLine(c) .. "|r"
+                          .. (cd and ("  |cffffd100" .. cd.label .. "|r " .. (cd.left <= 0 and "|cff1eff00ready|r" or Countdown(cd.left))) or "") }
+    end
+    return out
+end
+
+function AT.PickFromMenu(id)
+    if id == "__all" then return AT.PickCharacter(nil) end
+    for _, c in ipairs(AT.cardData or {}) do
+        if c.owner.guid == id then return AT.PickCharacter(c) end
+    end
+end
+
+-- The search box takes what the profession strip leaves, 200 at most, and
+-- the profession's name shows only where it fits between them: a screen too
+-- small for the 802 floor put the box over First Aid and Fishing (Codex on
+-- #724). x from the panel's left.
+function AT.ToolbarFit(width)
+    local stripEnd = PAD + #PROFESSIONS * (PICK + 4)
+    local searchRight = width - PAD - LAY.FILTERS_W - 10
+    local searchW = math.max(60, math.min(200, searchRight - stripEnd - 8))
+    local labelW = searchRight - searchW - 12 - (stripEnd + 8)
+    return { searchW = searchW, searchLeft = searchRight - searchW, stripEnd = stripEnd, label = labelW >= 60 }
+end
+
 function AT.Layout()
     if not panel or not panel:IsShown() then return end
+    AT.ApplyStage()
+    if searchBox then
+        local fit = AT.ToolbarFit(PanelWidth())
+        searchBox:SetWidth(fit.searchW)
+        if AT.profLabel then AT.profLabel:SetShown(fit.label) end
+        AT.toolbar = fit
+    end
+    LayoutChars()
     local rows = AT.rows or {}
     local visible = VisibleRows()
     local maxStart = math.max(0, #rows - visible)
@@ -2498,24 +2812,48 @@ function AT.Layout()
     end
     local n = 0
     local open = pane and pane:IsShown() and AT.selected
+    -- The table: from its left edge to the pane, or to the scroll bar's room.
+    local left = AT.TableLeft()
+    local width = PanelWidth()
+    local col = AT.Columns(open and (width - left - PAD - PANE_W - LAY.BAR_ROOM) or (width - left - PAD - LAY.SCROLL_W))
+    AT.cols = col
+    -- The list's scroll bar beside the list: between it and an open recipe,
+    -- not past the recipe, where it read as the details' own (GPT on #724).
+    if AT.scrollBar then
+        local right = open and -(PAD + PANE_W + 4) or -4
+        AT.scrollBar:ClearAllPoints()
+        AT.scrollBar:SetPoint("TOPRIGHT", panel, "TOPRIGHT", right, -TOP_ROWS)
+        AT.scrollBar:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", right, PAD)
+    end
     for slot = 1, visible do
         local r = rows[AT.scrollRow + slot]
         if not r then break end
         n = n + 1
         local w = GetRow(n)
         w:ClearAllPoints()
-        w:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD, -(TOP_ROWS + (slot - 1) * ROW_H))
+        w:SetPoint("TOPLEFT", panel, "TOPLEFT", left, -(TOP_ROWS + (slot - 1) * ROW_H))
         if open then
-            w:SetPoint("RIGHT", pane, "LEFT", -8, 0)
+            w:SetPoint("RIGHT", pane, "LEFT", -LAY.BAR_ROOM, 0)
         else
-            w:SetPoint("RIGHT", panel, "RIGHT", -PAD - 12, 0)
+            w:SetPoint("RIGHT", panel, "RIGHT", -PAD - LAY.SCROLL_W, 0)
         end
+        w.name:SetWidth(col.recipeW)
+        w.skill:ClearAllPoints()
+        w.skill:SetPoint("LEFT", w, "LEFT", col.skillX, 0)
+        w.source:ClearAllPoints()
+        w.source:SetPoint("LEFT", w, "LEFT", col.sourceX, 0)
+        w.source:SetWidth(col.sourceW)
+        w.known:ClearAllPoints()
+        w.known:SetPoint("LEFT", w, "LEFT", col.knownX, 0)
+        w.source:SetShown(not col.compact)
+        w.known:SetShown(not col.compact)
+        local sr, sg, sb, sa = 1, 1, 1, ((AT.scrollRow + slot) % 2 == 0) and 0.035 or 0
+        if AltStable.SkinRowStripe then sr, sg, sb, sa = AltStable.SkinRowStripe(AT.scrollRow + slot) end
+        w.stripe:SetColorTexture(sr, sg, sb, sa or 1)
         w.row = r
         -- With no star, the button stays to hover: its tooltip says how to star.
         DrawStar(w.star.tex, r)
         w.sel:SetShown(open and open.id == r.id and open.line == r.line or false)
-        w.source:SetShown(not open)
-        w.known:SetShown(not open)
         w.icon:SetTexture(RecipeIcon(r.id))
         local label = r.name or ("#" .. r.id)
         if (AT.search or "") ~= "" then label = label .. "  |cff888888" .. BY_LINE[r.line].label .. "|r" end
@@ -2539,92 +2877,20 @@ function AT.Layout()
         w:Hide()
         AltStable.RefreshHover(w); AltStable.RefreshHover(w.star)
     end
-    -- The headings over a list that has rows; Source and Known by step aside
-    -- for the detail pane as their cells do.
+    -- The headings over a list that has rows, at its cells' places.
     if AT.heads then
+        local x = { recipe = LAY.LEAD, skill = col.skillX, source = col.sourceX, known = col.knownX }
         for key, fs in pairs(AT.heads) do
-            fs:SetShown(n > 0 and (not open or (key ~= "source" and key ~= "known")))
+            fs:ClearAllPoints()
+            fs:SetPoint("TOPLEFT", panel, "TOPLEFT", left + x[key], -TOP_HEAD - 2)
+            fs:SetShown(n > 0 and not (col.compact and (key == "source" or key == "known")))
         end
     end
-end
-
-local function CardsFit()
-    local width = panel and panel:GetWidth()
-    if not width or width < 200 then width = 600 end
-    return math.max(1, math.floor((width - 2 * PAD) / (CARD_W + 6)))
-end
-
--- Sideways through the alt cards, a card at a time.
-local function ScrollCards(delta)
-    local fit = CardsFit()
-    local maxStart = math.max(0, #(AT.cardData or {}) - fit)
-    AT.cardStart = math.max(0, math.min((AT.cardStart or 0) - delta, maxStart))
-end
-
-local function LayoutCards()
-    local cards = AT.cardData or {}
-    local fit = CardsFit()
-    ScrollCards(0)
-    for i = 1, fit do
-        local data = cards[AT.cardStart + i]
-        local card = AT.cards[i]
-        if not card then
-            card = CreateFrame("Button", nil, panel, "BackdropTemplate")
-            card:SetSize(CARD_W, CARD_H)
-            card:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
-            card.l1 = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-            card.l1:SetPoint("TOPLEFT", card, "TOPLEFT", 6, -5)
-            card.l1:SetPoint("RIGHT", card, "RIGHT", -6, 0)
-            card.l1:SetJustifyH("LEFT")
-            card.l2 = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-            card.l2:SetPoint("TOPLEFT", card.l1, "BOTTOMLEFT", 0, -2)
-            card.l2:SetPoint("RIGHT", card, "RIGHT", -6, 0)
-            card.l2:SetJustifyH("LEFT")
-            card.l3 = card:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-            card.l3:SetPoint("TOPLEFT", card.l2, "BOTTOMLEFT", 0, -2)
-            card.l3:SetPoint("RIGHT", card, "RIGHT", -6, 0)
-            card.l3:SetJustifyH("LEFT")
-            card:SetScript("OnClick", function(self)
-                local g = self.data and self.data.owner.guid
-                AT.focus = (AT.focus ~= g) and g or nil
-                AT.Refresh()
-            end)
-            AT.cards[i] = card
-        end
-        if data then
-            local o = data.owner
-            card.data = data
-            card:ClearAllPoints()
-            card:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD + (i - 1) * (CARD_W + 6), -TOP_CARDS)
-            local focused = AT.focus == o.guid
-            card:SetBackdropColor(1, 1, 1, focused and 0.12 or 0.04)
-            card:SetBackdropBorderColor(1, 0.82, 0, focused and 0.9 or 0.15)
-            card.l1:SetText(ColorName(o) .. "  |cffffffff" .. o.rank .. (o.max > 0 and ("/" .. o.max) or "") .. "|r")
-            if o.state == "unscanned" then
-                card.l2:SetText("|cff888888not scanned - open the window|r")
-            elseif o.state == "partial" then
-                card.l2:SetText(data.known .. " known |cff888888(partial)|r")
-            else
-                card.l2:SetText(data.known .. "/" .. data.total .. " known")
-            end
-            -- Selected, but played on another account: its stars are set
-            -- there, and a row shows none to click (#365). Said while it is
-            -- selected, before a cooldown.
-            local char = AltStableDB and AltStableDB[o.guid]
-            if focused and not (type(char) == "table" and char.scannedHere) then
-                card.l3:SetText("|cff888888Stars: on its own account|r")
-            elseif data.cooldown then
-                local cd = data.cooldown
-                card.l3:SetText(cd.label .. ": " .. (cd.left <= 0 and "|cff1eff00ready|r" or Countdown(cd.left)))
-            else
-                card.l3:SetText("")
-            end
-            card:Show()
-        else
-            card:Hide()
-        end
+    if emptyFS then
+        emptyFS:ClearAllPoints()
+        emptyFS:SetPoint("TOPLEFT", panel, "TOPLEFT", left, -TOP_ROWS)
+        emptyFS:SetPoint("RIGHT", panel, "RIGHT", -PAD - LAY.SCROLL_W, 0)
     end
-    for i = fit + 1, #AT.cards do AT.cards[i]:Hide() end
 end
 
 local function LayoutPicker(ownersBy)
@@ -2672,9 +2938,26 @@ function AT.Refresh()
         if selRow then LayoutPane(selRow) else pane:Hide() end
     end
     LayoutPicker(ownersBy)
-    LayoutCards()
-    for key, b in pairs(AT.filterButtons) do b.sel:SetShown(AT.filter == key) end
+    -- The active tab: underlined, its words gold (#723).
+    for key, b in pairs(AT.filterButtons) do
+        local on = AT.filter == key
+        b.sel:SetShown(on)
+        b.text:SetTextColor(1, on and 0.82 or 1, on and 0 or 1)
+    end
     local p = BY_LINE[AT.line]
+    -- The profession shown, or all of them while a search runs (#723).
+    if AT.profLabel then
+        AT.profLabel:SetText((AT.search or "") ~= "" and "All professions" or p.label)
+    end
+    if AT.filtersButton then
+        local on = (AT.onlyDrops and 1 or 0) + (AT.onlyFavor and 1 or 0)
+        AT.filtersButton:SetText((on > 0 and ("Filters (" .. on .. ")") or "Filters") .. LAY.ARROW)
+    end
+    if AT.charSel then
+        local f
+        for _, c in ipairs(AT.cardData) do if c.owner.guid == AT.focus then f = c.owner end end
+        AT.charSel:SetText((f and ColorName(f) or "All characters") .. LAY.ARROW)
+    end
     if #AT.cardData == 0 and (AT.search or "") == "" then
         emptyFS:SetText("Nobody has " .. p.label .. " - or they have not opened its window yet.")
         emptyFS:Show()
@@ -2697,14 +2980,14 @@ function AT.RequestRefresh()
     C_Timer.After(0, function() AT._pending = false; if AT.isActive then AT.Refresh() end end)
 end
 
--- One wheel handler for the whole panel: over the card strip it moves the
--- cards sideways, anywhere else it scrolls the list. (A second wheel-enabled
--- frame for the strip sat under the panel and never got the wheel; review of
--- #132.)
-function AT.OnWheel(delta, overCards, overPane)
-    if overCards then
-        ScrollCards(delta)
-        LayoutCards()
+-- One wheel handler for the whole panel: over the characters pane it scrolls
+-- them (#723), over the open recipe its details, anywhere else the list. (A
+-- second wheel-enabled frame sat under the panel and never got the wheel;
+-- review of #132.)
+function AT.OnWheel(delta, overChars, overPane)
+    if overChars then
+        ScrollChars(delta)
+        AT.Layout()
     elseif overPane then
         AT.ScrollPane(delta)
     else
@@ -2717,7 +3000,7 @@ end
 -- not (#534). Missing is about one alt's scanned profession; Unknown to all is
 -- about the whole account, where an alt not scanned yet may still know it.
 local FILTERS = {
-    { "all", "All", "Every recipe of this profession." },
+    { "all", "All recipes", "Every recipe of this profession." },
     { "known", "Known", "Recipes your alts know; the selected alt's alone when one is picked." },
     { "missing", "Missing", "Recipes an alt does not know, among those with this profession scanned; "
         .. "the selected alt's when one is picked. Not the same as Unknown to all." },
@@ -2743,6 +3026,23 @@ end
 -- A filter button: as wide as its words, 58 at least ("Unknown to all", #534).
 function AT.FilterButtonWidth(textW)
     return math.max(58, math.ceil((tonumber(textW) or 0) + 12))
+end
+
+-- The Filters menu's entries and picks (#723): what the two checkboxes were.
+-- Not from a trainer: a recipe with another source too. Favor: bought with
+-- Merchant's Favor (#270), with Missing and an alt picked what it could buy.
+function AT.FilterOptionEntries()
+    return { { title = true, text = "Filters" },
+             { id = "drops", text = (AT.onlyDrops and LAY.CHECK_ON or LAY.CHECK_OFF) .. "Not from a trainer" },
+             { id = "favor", text = (AT.onlyFavor and LAY.CHECK_ON or LAY.CHECK_OFF) .. "Bought with Merchant's Favor" } }
+end
+
+function AT.PickOption(id)
+    if id == "drops" then AT.onlyDrops = not AT.onlyDrops
+    elseif id == "favor" then AT.onlyFavor = not AT.onlyFavor
+    else return end
+    AT.scrollRow = 0
+    AT.Refresh()
 end
 
 local function PickFilter(key)
@@ -2789,7 +3089,7 @@ local function BuildPanel(mainFrame)
         b.count = b:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
         b.count:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 1, -1)
         b:SetScript("OnClick", function()
-            AT.line, AT.focus, AT.scrollRow, AT.cardStart = p.line, nil, 0, 0
+            AT.line, AT.focus, AT.scrollRow, AT.charStart = p.line, nil, 0, 0
             if searchBox then searchBox:SetText("") end
             AT.Refresh()
         end)
@@ -2804,14 +3104,48 @@ local function BuildPanel(mainFrame)
         AT.pick[i] = b
     end
 
+    -- The addon's own buttons (Theme.lua), or plain ones where it isn't loaded.
+    local function MakeButton(w, h)
+        local b = AltStable.MakeButton and AltStable.MakeButton(panel, w, h, "", "GameFontHighlightSmall")
+        if not b then
+            b = CreateFrame("Button", nil, panel)
+            b:SetSize(w, h)
+            b:SetNormalFontObject("GameFontHighlightSmall")
+        end
+        if b.Paint then b:Paint() end
+        return b
+    end
+
+    -- The secondary options (#723): under Filters, a menu that stays open
+    -- while they are ticked. The count on the button says how many are on.
+    local filters = MakeButton(LAY.FILTERS_W, 22)
+    filters:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD, -TOP_PICK - 2)
+    filters:SetText("Filters" .. LAY.ARROW)
+    filters:SetScript("OnClick", function(self)
+        if AltStable.ShowMenu then
+            AltStable.ShowMenu(AT.FilterOptionEntries(), AT.PickOption, AT.FilterOptionEntries, { anchor = self })
+        end
+    end)
+    AT.filtersButton = filters
+
     searchBox = CreateFrame("EditBox", nil, panel, "SearchBoxTemplate")
-    searchBox:SetSize(170, 20)
-    searchBox:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD, -TOP_PICK - 3)
+    searchBox:SetSize(200, 20)
+    searchBox:SetPoint("RIGHT", filters, "LEFT", -10, 0)
+    -- It spans every profession: its hint says so (#723).
+    if searchBox.Instructions then searchBox.Instructions:SetText("Search all professions") end
+    AT.searchBox = searchBox
     searchBox:HookScript("OnTextChanged", function(self)
         AT.search = self:GetText() or ""
         AT.scrollRow = 0
         AT.Refresh()
     end)
+
+    -- The profession shown, beside the strip (#723).
+    AT.profLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    AT.profLabel:SetPoint("LEFT", panel, "TOPLEFT", PAD + #PROFESSIONS * (PICK + 4) + 8, -TOP_PICK - PICK / 2)
+    AT.profLabel:SetPoint("RIGHT", searchBox, "LEFT", -12, 0)
+    AT.profLabel:SetJustifyH("LEFT")
+    AT.profLabel:SetWordWrap(false)
 
     -- Filters
     AT.filterButtons = {}
@@ -2826,9 +3160,12 @@ local function BuildPanel(mainFrame)
         -- As wide as its word, 58 at least: "Unknown to all" is longer.
         b:SetWidth(AT.FilterButtonWidth(b.text:GetStringWidth()))
         b:SetPoint("TOPLEFT", panel, "TOPLEFT", x, -TOP_FILTER)
-        b.sel = b:CreateTexture(nil, "BACKGROUND")
-        b.sel:SetAllPoints()
-        b.sel:SetColorTexture(1, 0.82, 0, 0.18)
+        -- The active tab's underline (#723).
+        b.sel = b:CreateTexture(nil, "ARTWORK")
+        b.sel:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 4, -1)
+        b.sel:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -4, -1)
+        b.sel:SetHeight(2)
+        b.sel:SetColorTexture(1, 0.82, 0, 1)
         b:SetScript("OnClick", function() PickFilter(key) end)
         b.tip = tip
         b:SetScript("OnEnter", function(self)
@@ -2841,26 +3178,14 @@ local function BuildPanel(mainFrame)
         AT.filterButtons[key] = b
         x = x + b:GetWidth() + 4
     end
-    local drops = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
-    drops:SetSize(18, 18)
-    drops:SetPoint("TOPLEFT", panel, "TOPLEFT", x + 10, -TOP_FILTER)
-    drops:SetScript("OnClick", function(self) AT.onlyDrops = self:GetChecked() and true or false; AT.scrollRow = 0; AT.Refresh() end)
-    local dropsLbl = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    dropsLbl:SetPoint("LEFT", drops, "RIGHT", 2, 0)
-    dropsLbl:SetText("Not from a trainer")
-    dropsLbl:SetTextColor(unpack(C("TEXT_DIM", { 0.7, 0.7, 0.7 })))
-
-    -- Bought with Merchant's Favor (#270): with Missing and an alt in focus,
-    -- what that alt could buy at a quartermaster.
-    local favor = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
-    favor:SetSize(18, 18)
-    favor:SetPoint("LEFT", dropsLbl, "RIGHT", 16, 0)
-    favor:SetScript("OnClick", function(self) AT.onlyFavor = self:GetChecked() and true or false; AT.scrollRow = 0; AT.Refresh() end)
-    AT.favorCheck = favor
-    local favorLbl = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    favorLbl:SetPoint("LEFT", favor, "RIGHT", 2, 0)
-    favorLbl:SetText("Favor")
-    favorLbl:SetTextColor(unpack(C("TEXT_DIM", { 0.7, 0.7, 0.7 })))
+    -- Under WIDE_W the characters pane is this menu, after the tabs (#723).
+    local sel = MakeButton(LAY.SEL_W, 20)
+    sel:SetPoint("TOPLEFT", panel, "TOPLEFT", x + 10, -TOP_FILTER + 1)
+    sel:SetScript("OnClick", function(self)
+        if AltStable.ShowMenu then AltStable.ShowMenu(AT.CharMenuEntries(), AT.PickFromMenu, nil, { anchor = self }) end
+    end)
+    sel:Hide()
+    AT.charSel = sel
 
     -- The item-tooltip lines are a lasting preference, not a way to browse:
     -- they live in Options > General > Item tooltips alone (#534; this panel
@@ -2877,36 +3202,47 @@ local function BuildPanel(mainFrame)
         fs:Hide()
         AT.heads[key] = fs
     end
-    Head("recipe", "Recipe", STAR + 2 + ICON + 6)
-    Head("skill", "Skill", 240, 34, "RIGHT")
-    Head("source", "Source", 284)
-    Head("known", "Known by", 400)
+    -- Placed by AT.Layout, over the cells (#723).
+    Head("recipe", "Recipe", LAY.LEAD)
+    Head("skill", "Skill", 0, LAY.SKILL_W, "RIGHT")
+    Head("source", "Source", 0)
+    Head("known", "Known by", 0)
 
     statusFS = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     statusFS:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD, -TOP_FILTER - 3)
 
     emptyFS = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    emptyFS:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD, -TOP_CARDS - 14)
+    emptyFS:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD, -TOP_ROWS)
+    emptyFS:SetJustifyH("LEFT")
     emptyFS:SetTextColor(unpack(C("TEXT_DIM", { 0.7, 0.7, 0.7 })))
     emptyFS:Hide()
 
-    -- The card strip's area, for the wheel handler to test against. No mouse
-    -- of its own: the cards on top of it take the clicks.
-    strip = CreateFrame("Frame", nil, panel)
-    strip:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, -TOP_CARDS)
-    strip:SetPoint("RIGHT", panel, "RIGHT", 0, 0)
-    strip:SetHeight(CARD_H)
+    -- The characters pane (#723), shown from WIDE_W (AT.ApplyStage).
+    chars = CreateFrame("Frame", nil, panel, "BackdropTemplate")
+    chars:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD, -TOP_HEAD)
+    chars:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", PAD, PAD)
+    chars:SetWidth(LAY.CHARS_W)
+    chars:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+    chars:SetBackdropColor(1, 1, 1, 0.04)
+    chars:SetBackdropBorderColor(unpack(LAY.EDGE))
+    if chars.SetClipsChildren then chars:SetClipsChildren(true) end
+    chars.title = chars:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    chars.title:SetPoint("TOPLEFT", chars, "TOPLEFT", 8, -6)
+    chars.title:SetPoint("RIGHT", chars, "RIGHT", -8, 0)
+    chars.title:SetJustifyH("LEFT")
+    chars.title:SetWordWrap(false)
+    AT.charsPane = chars
 
     panel:EnableMouseWheel(true)
     panel:SetScript("OnMouseWheel", function(_, delta)
-        AT.OnWheel(delta, strip:IsMouseOver(), pane and pane:IsShown() and pane:IsMouseOver())
+        AT.OnWheel(delta, chars:IsShown() and chars:IsMouseOver(), pane and pane:IsShown() and pane:IsMouseOver())
     end)
 
     -- Built last, as in Warband: the expendable part goes at the end.
     local bar = CreateFrame("Slider", nil, panel)
     AT.scrollBar = bar
     bar:SetWidth(10)
-    bar:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -4, -TOP_ROWS)
+    bar:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -4, -TOP_ROWS)  -- the list's own, right of everything
     bar:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -4, PAD)
     bar:SetOrientation("VERTICAL")
     bar:SetValueStep(1)
@@ -2948,7 +3284,10 @@ local GRID_PARTS = { "bodyScroll", "frozenScroll", "headerScroll", "frozenHeader
 -- text on its right would overlap below that. Wishlist made it six (#271),
 -- 62 more.
 -- Below the floor's height there is no room for rows under the cards.
-local PREFERRED_PANEL_W = 820
+-- #723: the three panes need WIDE_W (976) side by side, so the tab opens at
+-- 1060; under 976 the characters are a menu, and at the 802 floor the table
+-- beside an open recipe still has 434 of its 380.
+local PREFERRED_PANEL_W = 1060
 local MIN_PANEL_W, MIN_PANEL_H = 802, 400
 AT.PREFERRED_PANEL_W, AT.MIN_PANEL_W, AT.MIN_PANEL_H = PREFERRED_PANEL_W, MIN_PANEL_W, MIN_PANEL_H
 

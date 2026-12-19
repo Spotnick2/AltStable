@@ -3609,6 +3609,14 @@ do
     -- would take clicks under the plugin's footer.
     local core = f.totalsBar.core
     check("the totals bar's content hangs off one child", core ~= nil and core:GetParent() == f.totalsBar)
+    -- Its top line is the bar's: a tab that hides the bar hides it too (#723).
+    check("the totals bar's top line is its own", f.totalsBar.line and f.totalsBar.line:GetParent() == f.totalsBar)
+    if f.totalsBar.line then
+        local was = f.totalsBar:IsShown()
+        f.totalsBar:Hide()
+        check("  hidden with it", not f.totalsBar.line:IsVisible())
+        if was then f.totalsBar:Show() end
+    end
     if core then
         check("  the labels are on it", f.totalsBar.left:GetParent() == core
             and f.totalsBar.mid:GetParent() == core and f.totalsBar.right:GetParent() == core)
