@@ -1627,6 +1627,10 @@ function L.BuildPanel(mainFrame)
         panel:SetPoint("TOPLEFT", mainFrame, "TOPLEFT", sidebarW + 1, -titleH)
     end
     panel:SetPoint("BOTTOMRIGHT", mainFrame, "BOTTOMRIGHT", 0, footerH + 1)
+    -- What is laid out past the window's edge isn't drawn there (#702): while the
+    -- window is dragged smaller, until the layout on release, and for the 0.2 s a
+    -- tab grows it. This panel, not the window, whose clipping was dropped (#150).
+    panel:SetClipsChildren(true)
     local bg = Color("BG_MAIN", { 0.05, 0.05, 0.05, 0.95 })
     if not (AltStable.SkinPanelFill and AltStable.SkinPanelFill(panel, mainFrame, bg)) and AltStable.ApplyBGOnly then
         AltStable.ApplyBGOnly(panel, bg[1], bg[2], bg[3], bg[4])

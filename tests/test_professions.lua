@@ -2185,6 +2185,7 @@ do
         eq("  which filters on it", ids(AT.rows or {}), "2332")
     end
     local w = AT.rowsPool[1]
+    check("the panel draws nothing past its edge (#702)", w:GetParent()._clipsChildren == true)
     check("the row draws a lit star", w and w.star and w.star.tex:IsShown()
           and w.star.tex._atlas == "auctionhouse-icon-favorite", w and w.star and tostring(w.star.tex._atlas))
     eq("  at full strength, since a click clears it", w and w.star.tex:GetAlpha(), 1)
