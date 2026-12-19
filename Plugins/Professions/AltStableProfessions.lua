@@ -1259,7 +1259,9 @@ local function DifficultyColor(r, rank)
     if rank < c[2] then return 1, 0.5, 0.25, "orange" end
     if rank < c[3] then return 1, 1, 0, "yellow" end
     if rank < c[4] then return 0.25, 0.75, 0.25, "green" end
-    return 0.5, 0.5, 0.5, "grey"
+    -- Lighter than the game's 0.5 grey: a max-level alt's list is nearly all
+    -- grey, and at 0.5 it read as disabled (GPT on #727).
+    return 0.68, 0.68, 0.68, "grey"
 end
 
 -- Owners of every line, computed once per redraw and shared by the picker, the
@@ -2357,19 +2359,26 @@ local function MaterialLines(row, lines, plan, why)
         return
     end
     local crafts, stale, unread = math.huge, false, false
+    local short = {}   -- { item, missing, other, unknown } for each reagent short of one craft
     for _, g in ipairs(plan.reagents) do
-        local have, unknown = 0, false
+        local have, unknown, other = 0, false, 0
         -- Every holder's bank age counts: the statuses and the hover cite
         -- the others' stock even with one alt selected (Codex on #727).
         for _, h in ipairs(g.holders) do stale = stale or h.bankStale end
         if f then
-            for _, h in ipairs(g.holders) do if h.guid == f.guid then have = h.n end end
+            for _, h in ipairs(g.holders) do
+                if h.guid == f.guid then have = h.n
+                elseif not Barrier(h.guid, f.guid) then other = other + h.n end
+            end
             unknown = g.unseenSet[f.guid] and true or false
         else
             have = g.total
             unknown = (g.unseen or 0) > 0
         end
         crafts = math.min(crafts, math.floor(have / g.need))
+        if have < g.need then
+            short[#short + 1] = { item = g.item, missing = g.need - have, other = other, unknown = unknown }
+        end
         local color
         if have >= g.need then color = "|cff40ff40"
         elseif unknown then color = "|cff999999"; unread = true
@@ -2379,14 +2388,25 @@ local function MaterialLines(row, lines, plan, why)
                               kind = "mat", item = g.item, holders = g.holders }
     end
     if crafts == math.huge then crafts = 0 end
-    -- Green when there is enough for one; grey when none is recorded but some
-    -- bags aren't read; red when there is none.
-    local sr, sg, sb = 0.25, 1, 0.25
-    if crafts == 0 then
-        if unread then sr, sg, sb = 0.6, 0.6, 0.6 else sr, sg, sb = 1, 0.25, 0.25 end
+    if crafts > 0 then
+        lines[#lines + 1] = { "Materials for " .. crafts .. (crafts == 1 and " craft" or " crafts"), nil, 0.25, 1, 0.25 }
+    else
+        -- Not one craft: what is missing, and how much the alt's other
+        -- characters who can mail it hold (GPT on #727, in place of
+        -- "Materials for 0 crafts"). Grey where its bags aren't recorded.
+        for _, s in ipairs(short) do
+            local r, g, b = 1, 0.25, 0.25
+            if s.unknown then r, g, b = 0.6, 0.6, 0.6 end
+            lines[#lines + 1] = { "Missing " .. s.missing .. " " .. ItemName(s.item)
+                                  .. (s.unknown and " (bags not recorded)" or ""), nil, r, g, b }
+            if s.other > 0 then
+                local enough = s.other >= s.missing
+                lines[#lines + 1] = { s.other .. " on your other characters"
+                                      .. (enough and "" or ", not enough"), nil,
+                                      1, enough and 0.69 or 0.45, enough and 0 or 0.25 }
+            end
+        end
     end
-    lines[#lines + 1] = { "Materials for " .. crafts .. (crafts == 1 and " craft" or " crafts")
-                          .. (unread and " recorded" or ""), nil, sr, sg, sb }
     -- Enough between them, and nobody who knows it can gather it all: the
     -- rest is on another faction or ruleset (#386).
     if plan.enough and #plan.crafters > 0 and not plan.ready then

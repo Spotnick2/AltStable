@@ -1232,7 +1232,10 @@ do
     held[B][765].bankStale = true
     check("  another alt's stale bank, which a status cites, is still said", has(pane(A), "over a week old"))
     held[B][765].bankStale = nil
-    check("  and what it makes", has(d, "Materials for 0 crafts"))
+    check("  not one craft: what is missing, not \"0 crafts\"", has(d, "Missing 1 item 765") and not has(d, "0 crafts"))
+    local other = has(d, "5 on your other characters")
+    check("  and what the others hold, amber when it covers it", other and other[3] == 1 and other[4] > 0.6,
+          other and table.concat({ other[3], other[4], other[5] }, ","))
     eq("  none is red", colorOf(d, "item 765"), "ffff4040")
     -- Birch's 2 in the bags and 3 in the bank: one short of 6 is "some".
     held[A][765] = { bags = 1 }
@@ -1252,7 +1255,8 @@ do
     unseenStub = { A }
     d = pane(A)
     eq("an unread alt's shortfall is grey, not red", colorOf(d, "item 765"), "ff999999")
-    check("  said to be what is recorded", has(d, "Materials for 0 crafts recorded"))
+    local unrec = has(d, "Missing 1 item 765 (bags not recorded)")
+    check("  said to be unrecorded, in grey", unrec and unrec[3] == 0.6 and unrec[4] == 0.6)
     check("  and why", has(d, "aren't recorded yet"))
     unseenStub = nil
     -- Enough between them, and nobody who knows it can gather it all.
@@ -1261,6 +1265,8 @@ do
     d = pane(nil)
     check("enough between the alts, nobody can gather it: a warning", has(d, "Enough between your alts"))
     eq("  each crafter short", kind(d, "char"), "Alder=120 short; Birch=60 short; Umber=30")
+    check("  and with Alder selected, what is across a barrier is not \"on your other characters\"",
+          has(pane(A), "Missing 1 item 765") and not has(pane(A), "on your other characters"))
     AltStable.Barriers = heldBarriers
 end
 -- 2331 is known by Alder, but the stable has 1 Mageroyal of the 2 it needs.
@@ -1698,7 +1704,7 @@ check("below the requirement: red", cr > 0.8 and cg < 0.3, cr .. "," .. cg)
 cr, cg = T.DifficultyColor(r, 60)
 check("under yellow: orange", cr == 1 and cg == 0.5)
 cr, cg, cb = T.DifficultyColor(r, 130)
-check("at grey: grey", cr == 0.5 and cg == 0.5 and cb == 0.5)
+check("at grey: a lighter grey than the game's, still readable (GPT on #727)", cr == 0.68 and cg == 0.68 and cb == 0.68)
 
 readModelState()
 AltStableDB[A]["cd_Alchemy@Transmute"] = 1000000
