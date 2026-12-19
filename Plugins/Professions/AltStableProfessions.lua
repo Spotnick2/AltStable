@@ -2361,7 +2361,7 @@ local function MaterialLines(row, lines, plan, why)
     local crafts, stale, unread = math.huge, false, false
     local short = {}   -- { item, missing, other, unknown } for each reagent short of one craft
     for _, g in ipairs(plan.reagents) do
-        local have, unknown, other = 0, false, 0
+        local have, unknown, other, otherUnread = 0, false, 0, false
         -- Every holder's bank age counts: the statuses and the hover cite
         -- the others' stock even with one alt selected (Codex on #727).
         for _, h in ipairs(g.holders) do stale = stale or h.bankStale end
@@ -2371,13 +2371,19 @@ local function MaterialLines(row, lines, plan, why)
                 elseif not Barrier(h.guid, f.guid) then other = other + h.n end
             end
             unknown = g.unseenSet[f.guid] and true or false
+            -- An alt that could mail it, whose bags aren't recorded: what
+            -- the others hold is then only what is recorded (Codex on #727).
+            for guid in pairs(g.unseenSet) do
+                if guid ~= f.guid and not Barrier(guid, f.guid) then otherUnread = true end
+            end
         else
             have = g.total
             unknown = (g.unseen or 0) > 0
         end
         crafts = math.min(crafts, math.floor(have / g.need))
         if have < g.need then
-            short[#short + 1] = { item = g.item, missing = g.need - have, other = other, unknown = unknown }
+            short[#short + 1] = { item = g.item, missing = g.need - have, other = other, unknown = unknown,
+                                  otherUnread = otherUnread }
         end
         local color
         if have >= g.need then color = "|cff40ff40"
@@ -2400,10 +2406,15 @@ local function MaterialLines(row, lines, plan, why)
             lines[#lines + 1] = { "Missing " .. s.missing .. " " .. ItemName(s.item)
                                   .. (s.unknown and " (bags not recorded)" or ""), nil, r, g, b }
             if s.other > 0 then
-                local enough = s.other >= s.missing
-                lines[#lines + 1] = { s.other .. " on your other characters"
-                                      .. (enough and "" or ", not enough"), nil,
-                                      1, enough and 0.69 or 0.45, enough and 0 or 0.25 }
+                if s.other >= s.missing then
+                    lines[#lines + 1] = { s.other .. " on your other characters", nil, 1, 0.69, 0 }
+                elseif s.otherUnread then
+                    -- Short of it only as far as is recorded: grey, not "not enough".
+                    lines[#lines + 1] = { s.other .. " recorded on your other characters; some aren't recorded yet",
+                                          nil, 0.6, 0.6, 0.6 }
+                else
+                    lines[#lines + 1] = { s.other .. " on your other characters, not enough", nil, 1, 0.45, 0.25 }
+                end
             end
         end
     end
@@ -2486,7 +2497,8 @@ local function DetailLines(row)
         local max = tonumber(f.max) or 0
         if word and word ~= "too low" and max > 0 and (f.rank or 0) >= max then
             cr, cg, cb = 0.68, 0.68, 0.68
-            gains = "no skill-ups until the next rank (cap " .. max .. ")"
+            -- Not "until the next rank": 300 is the last (Codex on #727).
+            gains = "no skill-ups (cap " .. max .. ")"
         end
         add("Your skill", Hex(cr, cg, cb) .. ((f.rank or 0) > 0 and f.rank or "?")
             .. (gains and (" · " .. gains) or "") .. "|r")

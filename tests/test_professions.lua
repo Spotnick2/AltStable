@@ -1227,6 +1227,23 @@ do
     d = pane(A)
     eq("Alder selected: Alder's own bags and bank", kind(d, "mat"), "item 2449=3 / 1; item 765=0 / 1; item 3371=1 / 1")
     check("  headed with Alder", has(d, "Materials · Alder"))
+    -- Two needed, one with Birch, Birch's bags unread: not "not enough", only
+    -- what is recorded (Codex on #727).
+    do
+        AltStableRecipeData.recipes[2329].reagents = { 2449, 1, 765, 7, 3371, 1 }
+        RecipesChanged()
+        check("  others short, all read: not enough", has(pane(A), "5 on your other characters, not enough"))
+        unseenStub = { B }
+        check("  others short, one unread: only what is recorded",
+              has(pane(A), "5 recorded on your other characters; some aren't recorded yet")
+              and not has(pane(A), "not enough"))
+        unseenStub = { A }
+        check("  only her own bags unread: the others' count still stands",
+              has(pane(A), "5 on your other characters, not enough"))
+        unseenStub = nil
+        AltStableRecipeData.recipes[2329].reagents = { 2449, 1, 765, 1, 3371, 1 }
+        RecipesChanged()
+    end
     -- No counts (Warband off): still Alder's heading, over "Need" (Codex on #727).
     AltStable.ItemHolders = nil
     local noCount = has(pane(A), "Materials · Alder")
@@ -2571,8 +2588,7 @@ do
         for _, r in ipairs(T.BuildRows({ line = 171, focus = B })) do if r.id == 2331 then row = r end end
         local wasRank, wasMax = row.focus.rank, row.focus.max
         row.focus.rank, row.focus.max = 75, 75
-        eq("at 75/75: no skill-ups until the next rank", field(T.DetailLines(row), "Your skill"),
-           "75 · no skill-ups until the next rank (cap 75)")
+        eq("at 75/75: no skill-ups at the cap", field(T.DetailLines(row), "Your skill"), "75 · no skill-ups (cap 75)")
         row.focus.rank, row.focus.max = 40, 40
         eq("  capped under the recipe's skill: still too low to learn", field(T.DetailLines(row), "Your skill"),
            "40 · too low to learn")
