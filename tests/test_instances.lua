@@ -810,6 +810,7 @@ do
         local function room(cols) return FROZEN + cols * 58 + 12 end
 
         AltStableDB = chars(12)
+        p._GetWidth = room(12)
         asked = {}
         T.Refresh()
         eq("room for all twelve: twelve columns", T.ColScroll():GetWidth(), 12 * 58)
@@ -842,7 +843,7 @@ do
         T.HBar():SetValue(max)
         T.Refresh()
         eq("scrolled to the end", setH, max)
-        p._GetWidth = nil
+        p._GetWidth = room(12)
         T.Refresh()
         eq("room again: twelve columns", T.ColScroll():GetWidth(), 12 * 58)
         eq("  no bar", T.HBar():IsShown(), false)
@@ -859,6 +860,28 @@ do
         eq("  one request, the bar already in it", #asked, 1)
         local _, max14 = T.HBar():GetMinMaxValues()
         eq("  the bar reaches the fourteenth", max14, 9 * 58)
+
+        -- Codex on #735: a panel narrower than one column is real (the
+        -- Character window's drawer leaves 343): the part that fits, scrolling.
+        AltStableDB = chars(12)
+        p._GetWidth = 343
+        asked = {}
+        T.Refresh()
+        local part = 343 - FROZEN - 12
+        eq("a drawer under one column: the part that fits", T.ColScroll():GetWidth(), part)
+        check("  the rest sideways", T.HBar():IsShown())
+        local _, maxN = T.HBar():GetMinMaxValues()
+        eq("  the bar reaches the twelfth column", maxN, 12 * 58 - part)
+        eq("  with room for the bar asked", #asked, 2)
+        AltStableDB = chars(1)
+        asked = {}
+        T.Refresh()
+        check("one character in the drawer: its part scrolls too", T.HBar():IsShown())
+        eq("  with room for the bar asked", #asked, 2)
+        AltStableDB = chars(12)
+        p._GetWidth = 0
+        T.Refresh()
+        eq("a panel with no width yet: no limit", T.ColScroll():GetWidth(), 12 * 58)
 
         p._GetWidth = nil
         AltStable.RequestWindowSize = realReq

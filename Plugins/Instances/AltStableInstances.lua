@@ -953,21 +953,22 @@ function AT_SI.Refresh()
     -- clamps the request (a small display, a large UI or addon scale) and the
     -- tab has no grip, so columns that don't fit scroll sideways instead of
     -- sitting past the window's edge - Raid Performance's rule (Codex on #663).
-    -- A panel not laid out yet: no limit.
+    -- Only a panel not laid out yet (no width) has no limit: a narrow one is
+    -- real, as in the Character window's drawer (Codex on #735).
     local pw = panel:GetWidth() or 0
-    local roomW = (pw > colX0 + COL_W) and (pw - PAD_X - 12) or math.huge
-    local fit = math.max(1, math.floor((roomW - NAME_COL_W - RESET_COL_W) / COL_W))
-    local viewCols = math.min(wantCols, fit)
-    -- A bar the room forced that the request left no height for: ask again
-    -- with it, at the same width.
-    if nCols > viewCols and nCols <= wantCols then
-        SizeWindow(gridW, contentH + HBAR_H)
-    end
-    -- Horizontal viewport: the columns that fit, the rest scrolling.
+    local colRoom = (pw > 0) and (pw - colX0 - 12) or math.huge
+    local viewCols = math.min(wantCols, math.max(1, math.floor(colRoom / COL_W)))
+    -- Horizontal viewport: the columns that fit, the rest scrolling. Less
+    -- room than one column: the part of it that fits, scrolling too.
     local fullColsW = nCols * COL_W
-    local viewportW = viewCols * COL_W
+    local viewportW = math.min(viewCols * COL_W, math.max(1, colRoom))
     local visibleR  = colX0 + viewportW
     local maxScroll = math.max(0, fullColsW - viewportW)
+    -- A bar the room forced that the request left no height for: ask again
+    -- with it, at the same width.
+    if maxScroll > 0 and nCols <= wantCols then
+        SizeWindow(gridW, contentH + HBAR_H)
+    end
 
     colScroll:ClearAllPoints()
     colScroll:SetPoint("TOPLEFT", panel, "TOPLEFT", colX0, hdrTop)
