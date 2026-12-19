@@ -4298,12 +4298,11 @@ do
     -- A faction header with no icon (its short name across, #534) reused for
     -- a text column. Cenarion Scouts has no icon, and a short name that isn't
     -- its full one; on Reputations it is the fourth column, and Summary's
-    -- fourth is iLvl.
-    -- WowTestKit #152: the kit has no font objects (both would be nil), so two
-    -- stand-ins tell the fonts apart for this block.
+    -- fourth is iLvl. The kit's font objects (WowTestKit #152) tell the two
+    -- fonts apart.
+    check("the kit's two fonts are distinct objects", GameFontHighlight ~= nil and GameFontHighlightSmall ~= nil
+          and GameFontHighlight ~= GameFontHighlightSmall)
     local savedDB = AltStableDB
-    local savedFonts = { GameFontHighlight, GameFontHighlightSmall }
-    GameFontHighlight, GameFontHighlightSmall = { name = "GameFontHighlight" }, { name = "GameFontHighlightSmall" }
     local textField = AltStable.RepField(2719)
     AltStableDB = { s = { guid = "s", name = "Stack Test", realm = "R", level = 10, [textField] = 5 } }
     Open("rep")
@@ -4320,7 +4319,6 @@ do
     local _, sum2 = Headers()
     eq("  the same slot is reused for iLvl", sum2[4], rep[4])
     eq("  back in the normal font", sum2[4].label:GetFontObject(), GameFontHighlight)
-    GameFontHighlight, GameFontHighlightSmall = savedFonts[1], savedFonts[2]
     eq("  and reads its own label", sum2[4].label:GetText(), "iLvl")
     eq("the Name header shrinks back with the strip", T.NameHeader():GetHeight(),
        select(6, T.ColumnLayout()):GetHeight())

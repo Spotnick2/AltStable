@@ -2245,8 +2245,8 @@ for _, n in ipairs({ "GetAverageItemLevel", "GetChannelList", "GetCurrentKeyBoar
 for _, n in ipairs({ "GetInboxNumItems", "GetMacroIcons", "GetMacroItemIcons", "GetMouseFoci", "GetNumSavedInstances", "GetSavedInstanceEncounterInfo" }) do allowNil[n] = true end
 for _, n in ipairs({ "GetSavedInstanceInfo", "IsAltKeyDown", "IsMounted", "MoveViewLeftStart", "MoveViewLeftStop", "MoveViewRightStart" }) do allowNil[n] = true end
 for _, n in ipairs({ "MoveViewRightStop", "RequestRaidInfo", "ShowingCloak", "ShowingHelm", "UnitAffectingCombat", "C_AutoComplete" }) do allowNil[n] = true end
-for _, n in ipairs({ "C_FriendList", "C_Texture", "RAID_CLASS_COLORS", "CLASS_ICON_TCOORDS", "ITEM_QUALITY_COLORS", "GameFontNormal" }) do allowNil[n] = true end
-for _, n in ipairs({ "GameFontHighlight", "GameFontHighlightSmall", "GameFontDisableSmall", "ChatAlertFrame", "QuickJoinToastButton", "BankFrame" }) do allowNil[n] = true end
+for _, n in ipairs({ "C_FriendList", "C_Texture", "RAID_CLASS_COLORS", "CLASS_ICON_TCOORDS", "ITEM_QUALITY_COLORS" }) do allowNil[n] = true end
+for _, n in ipairs({ "ChatAlertFrame", "QuickJoinToastButton", "BankFrame" }) do allowNil[n] = true end
 for _, n in ipairs({ "Minimap", "CLOSE", "ERR_FRIEND_OFFLINE_S", "MAX_PLAYER_LEVEL", "NUM_BAG_SLOTS", "NUM_BANKBAGSLOTS" }) do allowNil[n] = true end
 for _, n in ipairs({ "NUM_BANKGENERIC_SLOTS", "WOW_PROJECT_ID", "WOW_PROJECT_MAINLINE" }) do allowNil[n] = true end
 -- Blizzard's bag frames (#305): test_goldtooltip builds them itself, and drops
