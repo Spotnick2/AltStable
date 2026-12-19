@@ -515,7 +515,7 @@ read-only. Each character needs one login with this version to be read.
 
 ![The Armory's character cards: one full-length portrait per character with its level, and a plain card with the class icon for characters without a portrait yet](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/roster-cards.jpg)
 
-*Character cards. A character without a portrait gets a plain card with its class icon.*
+*Character cards. A character without a portrait gets a plain card with its class icon and how to capture one (`/alts portrait`).*
 
 When none of the cards shown has a portrait, they're compact: a short class plate and the name,
 and the card view opens at a normal width, only as tall as its rows. A portrait on any card shown
@@ -524,9 +524,12 @@ the larger window.
 
 ![A character opened from the Armory: its portrait with the equipped gear around it, and its gold, rested XP, talents, Legacy talents, health, mana, attributes and combat stats](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/roster-character.jpg)
 
-*Click a character for its paper doll and stats. The Audit tab beside Char lists its enchants.*
+*Click a character for its paper doll and stats. The Audit tab beside Character lists its enchants.*
 
 A worn-down slot's border on the paper doll turns orange below 50 % durability and red below 25 %.
+A green **+** in a slot's corner means it's enchanted; hover it to see the enchant. A gold **-** marks
+a slot that takes an enchant and has none. Gold marks start at the level cap; to see them on
+levelling characters, lower **Enchants** in Options.
 
 ![A camp in the Armory: four characters around a campfire at Karazhan under a full moon, from portraits made by AltStable Companion, with the camp list beside it and the sidebar collapsed](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/roster.jpg)
 

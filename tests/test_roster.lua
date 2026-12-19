@@ -1883,6 +1883,18 @@ do
     local c = firstShown()
     check("with portraits the plain cards are portrait-tall",
           c and c:GetHeight() > c:GetWidth() + 28, c and ("%.1f x %.1f"):format(c:GetWidth(), c:GetHeight()))
+    -- Subdued (#534): the figure box's inset, the class icon dimmed, and how
+    -- to capture a portrait on the card itself.
+    do
+        local wr, wg, wb = AltStable.SkinWellColor()
+        local pc = c and c.plate._colorTexture or {}
+        check("  its stand-in is the figure box's inset, not the class colour",
+              pc[1] == wr and pc[2] == wg and pc[3] == wb, tostring(pc[1]))
+        eq("  the class icon dimmed", c and c.icon:GetAlpha(), 0.45)
+        check("  and the card says how to capture one", c and c.capture:IsShown()
+              and (c.capture:GetText() or ""):find("/alts portrait", 1, true) ~= nil,
+              c and tostring(c.capture:GetText()))
+    end
     local heldManifest = AltStableCutoutManifest
     AltStableCutoutManifest = {}
     T.Refresh()
@@ -1892,6 +1904,7 @@ do
     check("  the class plate shown, about square",
           c and c.plate:IsShown() and c.plate:GetHeight() <= c.plate:GetWidth() + 0.01,
           c and ("%.1f x %.1f"):format(c.plate:GetWidth(), c.plate:GetHeight()))
+    check("  no room for the capture lines on a compact card", c and not c.capture:IsShown())
     AltStableCutoutManifest = heldManifest
     pnl.GetWidth, pnl.GetHeight = heldW, heldH
     T.Refresh()
@@ -2591,7 +2604,7 @@ do
 
     -- The ACTIVE tab is the one you are not invited to press, and a seam that
     -- fires a disabled button's handler proves something the player cannot do.
-    check("the tab you are on cannot be pressed", T.TabClick("Char") == false)
+    check("the tab you are on cannot be pressed", T.TabClick("Character") == false)
     -- The audit is not computed on the Char tab. Refresh runs on every sync
     -- and Char is the tab you always land on, so a pass whose result is thrown
     -- away is work on a timer - and it is invisible without counting.
@@ -2629,7 +2642,7 @@ do
     end
     eq("  and the stats step aside", #T.DetailStats(), 0)
 
-    check("Char is a button too", T.TabClick("Char"))
+    check("Character is a button too", T.TabClick("Character"))
     eq("  and switches back", T.DetailTab(), "char")
     check("  bringing the stats with it", #T.DetailStats() > 0)
 
@@ -2939,43 +2952,151 @@ do
         check("  while the side columns start beside it",
               yOf("head") > fig.bottom, tostring(yOf("head")))
 
-        -- The enchant in words beside each slot (#94), behind an option that
-        -- is off by default. Toward the figure on the sides, under the item
-        -- level on the weapons row.
+        -- The stats column's own backing (#534): the figure box's inset, from
+        -- the box's top to the panel's foot, under every stat row.
+        do
+            local tx = T.DetailColumnTextures()
+            local col, fig = tx.col, T.DetailFigureBox()
+            local _, _, _, left, top = col:GetPoint(1)
+            local right = left + col:GetWidth()
+            local d = T.DetailFrame()
+            check("the stats column has its own backing", col:IsShown())
+            check("  from the figure box's top", top >= fig.top, ("%s vs %s"):format(top, fig.top))
+            check("  to the panel's foot", top - col:GetHeight() <= -d:GetHeight() + 8,
+                  ("%s vs %s"):format(top - col:GetHeight(), -d:GetHeight()))
+            check("  as wide as the rows", right >= d.columnRight and left < d.columnRight - 100,
+                  ("%s..%s, rows end %s"):format(left, right, d.columnRight))
+            check("  right of the figure box", left > fig.left + fig.width,
+                  ("%s vs %s"):format(left, fig.left + fig.width))
+            local c, s = col._colorTexture or {}, tx.stage._colorTexture or {}
+            check("  in the figure box's colour", c[1] ~= nil and c[1] == s[1] and c[2] == s[2]
+                  and c[3] == s[3] and c[4] == s[4], tostring(c[1]))
+            local _, sub = col:GetDrawLayer()
+            local _, edgeSub = tx.edge:GetDrawLayer()
+            check("  its edge drawn behind it", (edgeSub or 0) < (sub or 0),
+                  ("%s / %s"):format(tostring(edgeSub), tostring(sub)))
+        end
+
+        -- The enchant at a glance (#534): a green "+" in the corner of an
+        -- enchanted slot, a gold "-" on one that takes an enchant and has
+        -- none, from the audit's level on. No option, and no words on the doll
+        -- (they ran over the figure): the tooltip names the enchant.
         AltStableDB.messy.gearid_wrist, AltStableDB.messy.gearench_wrist = 10, "Stamina +2"
         AltStableDB.messy.gearid_hands, AltStableDB.messy.gearench_hands = 10, "Agility +5"
         AltStableDB.messy.gearid_mainhand, AltStableDB.messy.gearench_mainhand = 10, "Crusader"
+        -- A neck takes no enchant: read, empty, and still not a missing one.
+        AltStableDB.messy.gearid_neck, AltStableDB.messy.gearmod_neck = 10, "0:0:0:0:0"
         AltStableDB.messy.gearench_feet = "Left over"           -- an empty slot
-        AltStableConfig.rosterEnchants = nil
         T.Refresh()
-        check("enchant words are off by default", not T.DetailSlotFrame("wrist").ench:IsShown())
-        AltStableConfig.rosterEnchants = true
-        T.Refresh()
-        local function ench(key)
-            local e = T.DetailSlotFrame(key).ench
-            return e:IsShown() and e:GetText() or nil, e
+        local function mark(key)
+            local m = T.DetailSlotFrame(key).enchMark
+            if not m:IsShown() then return nil end
+            local _, g = m:GetTextColor()
+            return m:GetText(), (g or 0) > 0.9 and "green" or "gold"
         end
-        eq("  on, a slot shows its enchant", (ench("wrist")), "Stamina +2")
-        local _, wrist = ench("wrist")
-        local p, rel, relp = wrist:GetPoint(1)
-        eq("  a left-column slot's words sit to its right, over the figure",
-           tostring(p) .. ">" .. tostring(relp), "LEFT>RIGHT")
-        check("    anchored to the slot", rel == T.DetailSlotFrame("wrist"))
-        local _, hands = ench("hands")
-        local hp, _, hrelp = hands:GetPoint(1)
-        eq("  a right-column slot's to its left", tostring(hp) .. ">" .. tostring(hrelp), "RIGHT>LEFT")
-        local _, mh = ench("mainhand")
-        local mp, mrel, mrelp = mh:GetPoint(1)
-        eq("  a weapon's under its item level", tostring(mp) .. ">" .. tostring(mrelp), "TOP>BOTTOM")
-        check("    anchored to that label", mrel == T.DetailSlotFrame("mainhand").ilvl)
-        eq("  an empty slot shows none", (ench("feet")), nil)
-        eq("  nor a slot without an enchant", (ench("chest")), nil)
-        -- An id with no words reads "enchanted" here as in the audit: one
+        local t, c = mark("wrist")
+        eq("an enchanted slot is marked +", t, "+")
+        eq("  in green", c, "green")
+        eq("  on the right column too", (mark("hands")), "+")
+        eq("  and the weapons row", (mark("mainhand")), "+")
+        t, c = mark("chest")
+        eq("a bare chest at the audit's level is marked -", t, "-")
+        eq("  in the Audit tab's gold", c, "gold")
+        eq("an empty slot is not marked", (mark("feet")), nil)
+        eq("nor a slot that takes no enchant", (mark("neck")), nil)
+        check("no words beside the slots any more", T.DetailSlotFrame("wrist").ench == nil)
+        do
+            local p, rel = T.DetailSlotFrame("wrist").enchMark:GetPoint(1)
+            eq("  the mark sits in the slot's corner", p, "TOPRIGHT")
+            check("    of the slot itself", rel == T.DetailSlotFrame("wrist"))
+        end
+        -- The gold mark's meaning, on hover: the item's own tooltip has no
+        -- line for an enchant it lacks.
+        do
+            local b = T.DetailSlotFrame("chest")
+            GameTooltip:Hide()
+            b:GetScript("OnEnter")(b)
+            local text = table.concat(WoW.tooltipLines or {}, "|")
+            check("hovering a bare slot says No enchant", text:find("No enchant", 1, true) ~= nil, text)
+            b:GetScript("OnLeave")(b)
+            b = T.DetailSlotFrame("wrist")
+            GameTooltip:ClearLines()   -- SetOwner clears in the client; not in the stub
+            b:GetScript("OnEnter")(b)
+            text = table.concat(WoW.tooltipLines or {}, "|")
+            check("  an enchanted one does not", text:find("No enchant", 1, true) == nil, text)
+            b:GetScript("OnLeave")(b)
+        end
+        -- Below the audit's level a bare slot is not a finding, and not
+        -- marked; an enchant still is.
+        AltStableDB.messy.level = FLOOR - 1
+        T.Refresh()
+        eq("below the audit's level a bare slot is not marked", (mark("chest")), nil)
+        eq("  an enchanted one still is", (mark("wrist")), "+")
+        do
+            local b = T.DetailSlotFrame("chest")
+            GameTooltip:ClearLines()
+            b:GetScript("OnEnter")(b)
+            local text = table.concat(WoW.tooltipLines or {}, "|")
+            check("  nor does its hover say No enchant", text:find("No enchant", 1, true) == nil, text)
+            b:GetScript("OnLeave")(b)
+        end
+        -- Options' slider lowers the level (auditMinLevel).
+        local heldAudit = AltStableConfig.auditMinLevel
+        AltStableConfig.auditMinLevel = FLOOR - 1
+        T.Refresh()
+        eq("  lowered in Options, it is", (mark("chest")), "-")
+        AltStableConfig.auditMinLevel = heldAudit
+        AltStableDB.messy.level = FLOOR
+        -- An off-hand the client hasn't read yet: no mark, and queued for the
+        -- item-cache event as the Audit tab queues it, so the Character tab
+        -- gets its mark when the item arrives (Codex on #699).
+        AltStable.PendingAuditItems = nil
+        AltStableDB.messy.gearid_offhand, AltStableDB.messy.gearmod_offhand = 999998, "0:0:0:0:0"
+        T.Refresh()
+        eq("an off-hand not read yet is not marked", (mark("offhand")), nil)
+        check("  but queued from the Character tab",
+              AltStable.PendingAuditItems and AltStable.PendingAuditItems[999998] == true)
+        WoW.items[999998] = { name = "Late Shield", equipLoc = "INVTYPE_SHIELD", icon = 1 }
+        T.Refresh()   -- what GET_ITEM_INFO_RECEIVED's RefreshSheet does (Core, test_comm)
+        eq("  read, it is", (mark("offhand")), "-")
+        WoW.items[999998] = nil
+        AltStableDB.messy.gearid_offhand, AltStableDB.messy.gearmod_offhand = nil, nil
+        AltStable.PendingAuditItems = nil
+        -- With the item's own tooltip, "No enchant" comes through the shared
+        -- hover's post-call, so the client's rebuild keeps it (Codex on #699).
+        do
+            local realSet = GameTooltip.SetHyperlink
+            local function Build(tt)
+                tt:ClearLines()
+                tt:AddLine("Robe")
+                for _, fn in ipairs(WoW.tooltipPostCalls[Enum.TooltipDataType.Item] or {}) do
+                    fn(tt, { id = 10 })
+                end
+            end
+            GameTooltip.SetHyperlink = function(self) Build(self) end
+            AltStableDB.messy.gearlink_chest = "|cffffffff|Hitem:10::::|h[Robe]|h|r"
+            T.Refresh()
+            local b = T.DetailSlotFrame("chest")
+            b:GetScript("OnEnter")(b)
+            eq("a linked bare slot: the item, No enchant, the hint",
+               table.concat(WoW.tooltipLines, " / "), "Robe / No enchant / " .. AltStable.Items.HINT)
+            Build(GameTooltip)
+            eq("  rebuilt by the client: still there, once",
+               table.concat(WoW.tooltipLines, " / "), "Robe / No enchant / " .. AltStable.Items.HINT)
+            b:GetScript("OnLeave")(b)
+            GameTooltip.SetHyperlink = realSet
+            AltStableDB.messy.gearlink_chest = nil
+            T.Refresh()
+        end
+        AltStableDB.messy.level = FLOOR
+        AltStableDB.messy.gearid_neck, AltStableDB.messy.gearmod_neck = nil, nil
+        T.Refresh()
+        -- An id with no words is "enchanted" here as in the audit: one
         -- record, one answer.
         AltStableDB.messy.gearid_back, AltStableDB.messy.gearmod_back = 10, "41:0:0:0:0"
         T.Refresh()
-        eq("  an enchant id without words reads 'enchanted', as in the audit",
-           (ench("back")), "enchanted")
+        eq("  an enchant id without words is marked +, as the audit says enchanted",
+           (mark("back")), "+")
         -- And hovering a synced slot (no link) names the enchant in full.
         do
             local b = T.DetailSlotFrame("mainhand")
@@ -3081,9 +3202,6 @@ do
             T.Refresh()
         end
         AltStableDB.messy.gearid_back, AltStableDB.messy.gearmod_back = nil, nil
-        AltStableConfig.rosterEnchants = false
-        T.Refresh()
-        eq("  and switched off they go", (ench("wrist")), nil)
         AltStableDB.messy.gearid_wrist, AltStableDB.messy.gearench_wrist = nil, nil
         AltStableDB.messy.gearid_hands, AltStableDB.messy.gearench_hands = nil, nil
         AltStableDB.messy.gearid_mainhand, AltStableDB.messy.gearench_mainhand = nil, nil
@@ -3180,7 +3298,7 @@ do
             gearid_chest = 7001, gear_chest = 1, gearq_chest = 7 }
         T.Refresh()
         T.DrillDown("heir")
-        T.TabClick("Char")
+        T.TabClick("Character")
         local want = { AltStable.QualityRGB(7) }
         -- `_colorTexture` is the stub's bookkeeping for SetColorTexture, not a
         -- client method: there is no GetColorTexture, and GetVertexColor returns
@@ -3200,7 +3318,7 @@ do
         -- A worn-down item (#508): its border in the durability colour below
         -- 50 %, red below 25 %; its quality's colour above.
         local function Border()
-            T.Refresh(); T.DrillDown("heir"); T.TabClick("Char")
+            T.Refresh(); T.DrillDown("heir"); T.TabClick("Character")
             return T.DetailSlotFrame("chest").border._colorTexture or {}
         end
         local red, orange = { AltStable.DurabilityColor(20) }, { AltStable.DurabilityColor(40) }
@@ -3221,7 +3339,7 @@ do
     end
 
     do
-        T.TabClick("Char")
+        T.TabClick("Character")
         local slot = T.DetailSlotFrame("chest")
         check("a slot has an icon", slot and slot.icon ~= nil)
         check("  and the quality border sits BEHIND it",
@@ -3762,8 +3880,19 @@ do
         AltStableConfig.rosterView = "grid"
         T.Refresh()
         local grid = T.HintText() or ""
-        check("the grid hint names /alts portrait" .. label,
-              grid:find("/alts portrait", 1, true) ~= nil, grid)
+        -- The how-to is the hint's tooltip now (#534); the hint says where.
+        local function Tip()
+            local l = T.HintLink()
+            GameTooltip:Hide()
+            l:GetScript("OnEnter")(l)
+            local s = table.concat(WoW.tooltipLines or {}, "|")
+            l:GetScript("OnLeave")(l)
+            return s
+        end
+        check("the grid hint points to the how-to" .. label,
+              grid:find("how to add one", 1, true) ~= nil, grid)
+        check("  whose tooltip names /alts portrait" .. label,
+              Tip():find("/alts portrait", 1, true) ~= nil, Tip())
         check("  and never the dev-only /asrender" .. label,
               grid:find("asrender", 1, true) == nil, grid)
         check("  and still counts the portraits" .. label,
@@ -3775,8 +3904,9 @@ do
         local scene = T.HintText() or ""
         check("an empty scene says there are no portraits" .. label,
               scene:find("No portraits yet", 1, true) ~= nil, scene)
-        check("  names the same command" .. label,
-              scene:find("/alts portrait", 1, true) ~= nil, scene)
+        check("  points to the same how-to" .. label,
+              scene:find("how to add one", 1, true) ~= nil
+              and Tip():find("/alts portrait", 1, true) ~= nil, scene)
         check("  and does not offer favouriting as the fix" .. label,
               scene:find("favourite", 1, true) == nil, scene)
     end
@@ -3785,6 +3915,29 @@ do
     -- One portrait, and the ordinary count comes back.
     AltStableCutoutManifest = { ["empty-2"] =
         { file = "x.tga", w = 100, h = 512, texw = 128, texh = 512 } }
+    -- First the grid: full-height cards, two of them saying how to capture
+    -- one. Then the scene reuses those cards for the portrait: none may keep
+    -- the grid's capture lines (Codex on #699).
+    do
+        local p0 = T.Panel()
+        local hw, hh = p0.GetWidth, p0.GetHeight
+        p0.GetWidth, p0.GetHeight = function() return 1200 end, function() return 760 end
+        AltStableConfig.rosterView = "grid"
+        T.Refresh()
+        local saying = 0
+        for _, c in ipairs(T.Cards()) do
+            if c:IsShown() and c.capture:IsShown() then saying = saying + 1 end
+        end
+        eq("the grid: the two cards without a portrait say how", saying, 2)
+        AltStableConfig.rosterView = "scene"
+        T.Refresh()
+        local stray = 0
+        for _, c in ipairs(T.Cards()) do
+            if c:IsShown() and c.capture:IsShown() then stray = stray + 1 end
+        end
+        eq("  the scene's cards keep none of it", stray, 0)
+        p0.GetWidth, p0.GetHeight = hw, hh
+    end
     T.Refresh()
     local one = T.HintText() or ""
     check("with one portrait the scene counts again",
@@ -5166,8 +5319,17 @@ do
         AltStablePortraits = nil
         T.Refresh()
         local hint = T.HintText() or ""
-        check(view .. ": the hint names AltStable Companion",
-              hint:find("AltStable Companion", 1, true) ~= nil, hint)
+        local tip
+        do
+            local l = T.HintLink()
+            GameTooltip:Hide()
+            l:GetScript("OnEnter")(l)
+            tip = table.concat(WoW.tooltipLines or {}, "|")
+            l:GetScript("OnLeave")(l)
+        end
+        check(view .. ": the hint's tooltip names AltStable Companion (#534: not the hint itself)",
+              tip:find("AltStable Companion", 1, true) ~= nil, tip)
+        check(view .. ":   and the hint stays short", hint:find("AltStable Companion", 1, true) == nil, hint)
         check(view .. ":   and no longer a nameless converter",
               hint:find("converter", 1, true) == nil, hint)
         check(view .. ":   and is a link", T.HintLinkShown() == true)

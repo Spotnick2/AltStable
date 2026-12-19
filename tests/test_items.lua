@@ -248,6 +248,21 @@ do
     eq("the hint by the post-call: once", table.concat(WoW.tooltipLines, " / "), "Linen Cloth / " .. I.HINT)
     Build(GameTooltip, "Linen Cloth")
     eq("  rebuilt by the client: still there", table.concat(WoW.tooltipLines, " / "), "Linen Cloth / " .. I.HINT)
+    -- A view's own lines under the item (the Armory's "No enchant", #534):
+    -- above the hint, and kept by a rebuild too (Codex on #699).
+    I.ShowTooltip(owner, { id = 2589 }, nil, nil, { { "No enchant", 1, 0.82, 0 } })
+    eq("a view's extra line: under the item, above the hint",
+       table.concat(WoW.tooltipLines, " / "), "Linen Cloth / No enchant / " .. I.HINT)
+    Build(GameTooltip, "Linen Cloth")
+    eq("  rebuilt by the client: still there, once", table.concat(WoW.tooltipLines, " / "),
+       "Linen Cloth / No enchant / " .. I.HINT)
+    I.ShowTooltip(owner, { id = 777 }, nil, { { "Some ring" } }, { { "No enchant" } })
+    eq("  nothing drew: under the view's own lines",
+       table.concat(WoW.tooltipLines, " / "), "Some ring / No enchant / " .. I.HINT)
+    I.ShowTooltip(owner, { id = 2589 })
+    Build(GameTooltip, "Linen Cloth")
+    eq("  and the next hover without one has none", table.concat(WoW.tooltipLines, " / "),
+       "Linen Cloth / " .. I.HINT)
     local other = WoW.makeFrame("Button")
     GameTooltip:SetOwner(other)
     Build(GameTooltip, "Linen Cloth")

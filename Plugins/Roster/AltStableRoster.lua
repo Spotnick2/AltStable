@@ -827,6 +827,15 @@ local function BuildCard(parent, index)
     card.icon:SetSize(48, 48)
     card.icon:SetPoint("CENTER", card.plate, "CENTER", 0, 0)
 
+    -- How to give a card its portrait, on the card itself (#534): the long
+    -- instructions above the grid were the only place that said it.
+    card.capture = card:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    card.capture:SetPoint("BOTTOM", card.plate, "BOTTOM", 0, 8)
+    card.capture:SetJustifyH("CENTER")
+    card.capture:SetText("Capture portrait\n|cffffff00/alts portrait|r")
+    card.capture:SetTextColor(0.7, 0.7, 0.7)
+    card.capture:Hide()
+
     -- Name and level on SEPARATE lines. Sharing one line truncates a Forever
     -- name to "Morphisto Ruskador ..." at any sensible card width, and the
     -- surname is the half that distinguishes two characters called Karuzo.
@@ -893,18 +902,24 @@ local function RenderCard(card, char, cardW, cardH)
         card.figure:Show()
         card.plate:Hide()
         card.icon:Hide()
+        card.capture:Hide()
     else
         card.figure:Hide()
-        local r, g, b = 0.5, 0.5, 0.5
-        if AltStable.GetClassRGB then r, g, b = AltStable.GetClassRGB(char.class) end
-        card.plate:SetColorTexture(r * 0.35, g * 0.35, b * 0.35, 0.85)
+        -- A subdued stand-in (#534): the figure box's inset with the class
+        -- icon dimmed on it, not a tall block in the class colour, which read
+        -- as a portrait that failed to load. The name below keeps the colour.
+        card.plate:SetColorTexture(AltStable.SkinWellColor())
         card.plate:Show()
+        -- Room for the two lines under the icon: not on a compact card (#647).
+        card.capture:SetWidth(math.max(24, cardW - 34))
+        card.capture:SetShown(card.plate:GetHeight() >= 96)
         -- The same icons the name column uses (RowRenderer's ClassIconText),
         -- by path rather than through a helper that does not exist.
         local cls = type(char.class) == "string" and char.class or ""
         cls = cls:sub(1, 1):upper() .. cls:sub(2):lower()
         if cls ~= "" then
             card.icon:SetTexture("Interface\\Icons\\ClassIcon_" .. cls)
+            card.icon:SetAlpha(0.45)
             card.icon:Show()
         else
             card.icon:Hide()
@@ -995,8 +1010,10 @@ local function BuildPanel(mainFrame)
         hintText:SetTextColor(0.9, 0.9, 0.9)
         if not GameTooltip then return end
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM"); GameTooltip:ClearLines()
-        GameTooltip:AddLine("AltStable Companion", 1, 1, 1)
-        GameTooltip:AddLine("Click for its download link.", 0.7, 0.7, 0.7)
+        GameTooltip:AddLine("Portraits", 1, 1, 1)
+        for _, l in ipairs(AltStable.PortraitHowTo()) do
+            GameTooltip:AddLine(l[1], l[2], l[3], l[4], true)
+        end
         GameTooltip:Show()
     end)
     hintLink:SetScript("OnLeave", function()
@@ -1663,6 +1680,7 @@ local function RenderScene(camp)
 
             card.plate:Hide()
             card.icon:Hide()
+            card.capture:Hide()   -- a pooled card the grid drew without a portrait (#534)
             card.figure:SetTexture(cut.file)
             card.figure:SetTexCoord(TexCoordsFor(cut))
             card.figure:SetSize(w, h)
@@ -1991,7 +2009,7 @@ local detail, detailRows, detailSlots, detailAudit
 
 -- Only the tabs that have something behind them.
 local DETAIL_TABS = {
-    { id = "char",  label = "Char" },
+    { id = "char",  label = "Character" },   -- spelled out (#534)
     { id = "audit", label = "Audit" },
 }
 
@@ -2000,7 +2018,7 @@ local DETAIL_FIGURE_W = 260
 -- width is clamped against the row they form: a column narrower than its own
 -- tabs puts the last tab back outside the panel, which is the thing the clamp
 -- exists to prevent.
-local DETAIL_TAB_W, DETAIL_TAB_STRIDE = 72, 74
+local DETAIL_TAB_W, DETAIL_TAB_STRIDE = 84, 86   -- "Character" fits (#534)
 -- STEP leaves room for the item level drawn UNDER each icon; at 40 the
 -- number sat against the next slot's border.
 local SLOT_SIZE, SLOT_STEP = 34, 48
@@ -2046,18 +2064,20 @@ local function BuildSlot(parent)
     b.ilvl:SetPoint("TOP", b, "BOTTOM", 0, 1)
     b.ilvl:SetJustifyH("CENTER")
 
-    -- The enchant in words beside the slot (#94), behind the rosterEnchants
-    -- option. Placed by RenderDetailSlots, which knows which side it is on.
-    b.ench = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    b.ench:SetTextColor(0.1, 1, 0.1)
-    if b.ench.SetWordWrap then b.ench:SetWordWrap(false) end
-    b.ench:Hide()
+    -- The enchant at a glance (#534), in the icon's corner: a green "+" on an
+    -- enchanted slot, a gold "-" on one that takes an enchant and has none.
+    -- Which enchant is the tooltip's to say (the game's own line), as Parse
+    -- Partout's Armory drawer does. It replaced the words beside each slot
+    -- (#94), which ran over the figure.
+    b.enchMark = b:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+    b.enchMark:SetPoint("TOPRIGHT", b, "TOPRIGHT", 2, 3)
+    b.enchMark:Hide()
 
     b:SetScript("OnEnter", function(self)
         local spec = SlotSpec(self)
         -- With neither (data from before #281), the enchant in words: the
         -- paper doll can cut long ones short, the weapons row especially (#94).
-        if not spec and not self.enchWords then return end
+        if not spec and not self.enchWords and not self.enchMissing then return end
         -- The stored link rather than SetInventoryItem: the item belongs to a
         -- character who is not logged in, so there is no inventory slot to
         -- point at - only the link we stored when they were. The link carries
@@ -2066,12 +2086,17 @@ local function BuildSlot(parent)
         -- Not cached yet: the name and the enchant in words, then the hint.
         local words = { { self.itemName or self.slotLabel or "", 1, 1, 1 } }
         if self.enchWords then words[2] = { self.enchWords, 0.1, 1, 0.1 } end
+        -- What the gold mark means: the item's own tooltip has no line for
+        -- an enchant it lacks. Under the item, through the shared hover's
+        -- post-call, so a rebuilt tooltip keeps it (Codex on #699).
+        local extra = self.enchMissing and { { "No enchant", 1, 0.82, 0 } } or nil
         if spec then
-            AltStable.Items.ShowTooltip(self, spec, "ANCHOR_RIGHT", words)
+            AltStable.Items.ShowTooltip(self, spec, "ANCHOR_RIGHT", words, extra)
             return
         end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         for _, l in ipairs(words) do GameTooltip:AddLine(l[1], l[2], l[3], l[4]) end
+        for _, l in ipairs(extra or {}) do GameTooltip:AddLine(l[1], l[2], l[3], l[4]) end
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -2140,6 +2165,12 @@ local function BuildDetail()
     detail.stageEdge:SetColorTexture(AltStable.SkinWellEdgeColor())
     detail.stage = detail:CreateTexture(nil, "BACKGROUND", nil, 2)
     detail.stage:SetColorTexture(AltStable.SkinWellColor())
+    -- The stats column's own backing (#534): the same inset, so its dense
+    -- lines read as the game's character panel does, over any scenery.
+    detail.colEdge = detail:CreateTexture(nil, "BACKGROUND", nil, 1)
+    detail.colEdge:SetColorTexture(AltStable.SkinWellEdgeColor())
+    detail.col = detail:CreateTexture(nil, "BACKGROUND", nil, 2)
+    detail.col:SetColorTexture(AltStable.SkinWellColor())
 
     -- The figure, and its stand-in.
     detail.figure = detail:CreateTexture(nil, "ARTWORK")
@@ -2321,7 +2352,9 @@ local function RenderDetailSlots(char, figureCx, topY, figureHalf, bottomY, size
     end
     local bottomX = figureCx - (bottomN * step - (step - size)) / 2
 
-    local showEnchants = AltStableConfig and AltStableConfig.rosterEnchants == true
+    -- Missing enchants are marked from the audit's level on (Options), as the
+    -- Audit tab lists them: on levelling gear a bare slot is not a finding.
+    local auditing = (tonumber(char.level) or 0) >= AuditFloor()
 
     local li, ri, bi = 0, 0, 0
     for i, slot in ipairs(GEAR_SLOTS) do
@@ -2338,31 +2371,33 @@ local function RenderDetailSlots(char, figureCx, topY, figureHalf, bottomY, size
                         and AltStable.GearStringMatches(str, id, char["gearmod_" .. slot.key])) and str or nil
         b.itemName = char["gearname_" .. slot.key]
 
-        -- Toward the figure on the side columns, so the words sit over the
-        -- stage rather than off the edge of the panel; under the item level
-        -- on the weapons row.
+        -- The mark in the corner (#534): what the Audit tab says of the slot.
+        -- An item the client can't read yet ("cannot tell") gets none.
         b.enchWords = id > 0 and EnchantLabel(char, slot.key) or nil
-        local words = showEnchants and b.enchWords
-        b.ench:ClearAllPoints()
-        if words then
-            if slot.side == "left" then
-                b.ench:SetPoint("LEFT", b, "RIGHT", 4, 0)
-                b.ench:SetJustifyH("LEFT")
-                b.ench:SetWidth(figureHalf)
-            elseif slot.side == "right" then
-                b.ench:SetPoint("RIGHT", b, "LEFT", -4, 0)
-                b.ench:SetJustifyH("RIGHT")
-                b.ench:SetWidth(figureHalf)
-            else
-                b.ench:SetPoint("TOP", b.ilvl, "BOTTOM", 0, -1)
-                b.ench:SetJustifyH("CENTER")
-                b.ench:SetWidth(step)
+        b.enchMissing = false
+        if id > 0 and not b.enchWords and auditing then
+            local can = EnchantableHere(char, slot.key)
+            if can == nil then
+                -- An off-hand the client hasn't read yet: queued as the Audit
+                -- tab queues it, so its GET_ITEM_INFO_RECEIVED repaints this
+                -- tab too (Core; Codex on #699).
+                AltStable.PendingAuditItems = AltStable.PendingAuditItems or {}
+                AltStable.PendingAuditItems[id] = true
+            elseif can then
+                b.enchMissing = EnchantFromMod(char["gearmod_" .. slot.key]) == nil
             end
-            b.ench:SetText(words)
-            b.ench:Show()
+        end
+        if b.enchWords then
+            b.enchMark:SetText("+")
+            b.enchMark:SetTextColor(0.1, 1, 0.1)
+            b.enchMark:Show()
+        elseif b.enchMissing then
+            b.enchMark:SetText("-")
+            b.enchMark:SetTextColor(1, 0.82, 0)   -- the Audit tab's "no enchant"
+            b.enchMark:Show()
         else
-            b.ench:SetText("")
-            b.ench:Hide()
+            b.enchMark:SetText("")
+            b.enchMark:Hide()
         end
 
         b:ClearAllPoints()
@@ -2552,8 +2587,8 @@ local function RenderDetail(char)
         detail.plate:Hide(); detail.classIcon:Hide()
     else
         detail.figure:Hide()
-        local r, g, b = AltStable.GetClassRGB(char.class)
-        detail.plate:SetColorTexture(r * 0.35, g * 0.35, b * 0.35, 1)
+        -- Subdued, as the grid's card is (#534): the inset, the icon dimmed.
+        detail.plate:SetColorTexture(AltStable.SkinWellColor())
         detail.plate:SetSize(DETAIL_FIGURE_W * 0.7, figureH * 0.8)
         detail.plate:ClearAllPoints()
         detail.plate:SetPoint("TOP", detail, "TOPLEFT", figureL + DETAIL_FIGURE_W / 2, figureTop)
@@ -2566,6 +2601,7 @@ local function RenderDetail(char)
         cls = cls:sub(1, 1):upper() .. cls:sub(2):lower()
         if cls ~= "" then
             detail.classIcon:SetTexture("Interface\\Icons\\ClassIcon_" .. cls)
+            detail.classIcon:SetAlpha(0.45)
             detail.classIcon:Show()
         else
             detail.classIcon:Hide()
@@ -2583,6 +2619,17 @@ local function RenderDetail(char)
     x = math.max(10, math.min(x, detail:GetWidth() - COLUMN_W - 10))
     detail.columnRight = x + COLUMN_W
     local y = figureTop
+
+    -- Its backing, from the figure box's top to the panel's foot, a little
+    -- wider than the rows (they start at x + 6).
+    local colTop, colBottom = figureTop + 2, -detail:GetHeight() + 4
+    local colH = math.max(1, colTop - colBottom)
+    detail.colEdge:ClearAllPoints()
+    detail.colEdge:SetPoint("TOPLEFT", detail, "TOPLEFT", x - 1, colTop + 1)
+    detail.colEdge:SetSize(COLUMN_W + 8, colH + 2)
+    detail.col:ClearAllPoints()
+    detail.col:SetPoint("TOPLEFT", detail, "TOPLEFT", x, colTop)
+    detail.col:SetSize(COLUMN_W + 6, colH)
 
     for i, b in ipairs(detail.tabs) do
         b:ClearAllPoints()
@@ -3435,6 +3482,11 @@ local DETAIL_TEST = {
         end
         return { edge = of(detail.stageEdge), inset = of(detail.stage) }
     end,
+    -- The stats column's backing (#534) and the figure box, its textures.
+    DetailColumnTextures = function()
+        if not detail then return {} end
+        return { col = detail.col, edge = detail.colEdge, stage = detail.stage }
+    end,
     DetailFigureBox = function()
         if not detail then return {} end
         local _, _, _, left, top = detail.stage:GetPoint(1)
@@ -3607,6 +3659,7 @@ function Roster._Bootstrap()
             MoreText = function() return moreText and moreText:IsShown() and moreText:GetText() or nil end,
             HintShown = function() return hintText and hintText:IsShown() end,
             HintLinkShown = function() return hintLink and hintLink:IsShown() end,
+            HintLink = function() return hintLink end,
             Hint = function() return hintText end,
             More = function() return moreText end,
             Refresh = function() return Roster.Refresh() end,

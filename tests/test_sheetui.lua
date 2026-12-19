@@ -5606,6 +5606,40 @@ do
     AltStable.Drawers = heldDrawers
 end
 
+-- The missing-enchant level (#534): auditMinLevel, which had no control
+-- since AltTracker's options went. The Armory's gold "-" and its Audit tab
+-- start from it; the default is the level cap.
+do
+    local oa = AltStable._test.OptAuditLevel
+    check("Options has the missing-enchant level slider", oa ~= nil)
+    if oa then
+        local sl = oa.slider
+        local cap = AltStable.AuditLevelCap()
+        local lo, hi = sl:GetMinMaxValues()
+        eq("  from 2, as the audit's floor is", lo, 2)
+        eq("  to the level cap", hi, cap)
+        local held = AltStableConfig.auditMinLevel
+        AltStableConfig.auditMinLevel = nil
+        sl:GetScript("OnShow")(sl)
+        eq("  unset, it shows the cap", sl:GetValue(), cap)
+        local heldRefresh, refreshed = AltStable.RefreshSheet, 0
+        AltStable.RefreshSheet = function() refreshed = refreshed + 1 end
+        sl:SetValue(20.4)
+        eq("moved: saved at once, whole", AltStableConfig.auditMinLevel, 20)
+        check("  and the open tab redrawn", refreshed > 0)
+        eq("  which the Armory reads", AltStable.AuditLevel(), 20)
+        AltStableConfig.auditMinLevel = 1
+        eq("a saved 1 reads as 2, the audit's floor", AltStable.AuditLevel(), 2)
+        oa.reset:GetScript("OnClick")(oa.reset)
+        eq("Reset: the level cap", AltStableConfig.auditMinLevel, cap)
+        eq("  the slider back at it", sl:GetValue(), cap)
+        AltStable.RefreshSheet = heldRefresh
+        AltStableConfig.auditMinLevel = held
+        check("  its line says what it does", (oa.hint:GetText() or ""):find("Audit", 1, true) ~= nil,
+              oa.hint:GetText())
+    end
+end
+
 -- The Backing slider (#639): applied as it moves, repainting the sheet's
 -- backing and header bands at once; not in the settings sync.
 do

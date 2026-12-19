@@ -5399,12 +5399,23 @@ end
 -- neither write an image nor read the Screenshots folder.
 --
 -- It names the app (#176): "the converter on the project page" sent players
--- looking for something with no name. Every hint that uses it is clickable and
--- opens ShowCompanionLink, hence the closing words.
+-- looking for something with no name.
+--
+-- Short in the hint itself (#534): the whole how-to ran across the top of the
+-- grid. Every hint that uses it is clickable, opens ShowCompanionLink, and
+-- shows PortraitHowTo's lines on hover; each card without a portrait also
+-- says /alts portrait.
 function AltStable.PortraitSourceText()
-    return "capture one with |cffffff00/alts portrait|r while playing the character; "
-        .. "the free |cffffff00AltStable Companion|r app for Windows turns captures into portraits "
-        .. "(click for the link)"
+    return "|cffffff00how to add one|r"
+end
+
+-- The how-to, as tooltip lines: { text, r, g, b }.
+function AltStable.PortraitHowTo()
+    return {
+        { "Capture one with |cffffff00/alts portrait|r while playing the character.", 1, 1, 1 },
+        { "The free |cffffff00AltStable Companion|r app for Windows turns captures into portraits.", 1, 1, 1 },
+        { "Click for its download link.", 0.7, 0.7, 0.7 },
+    }
 end
 
 -- /releases, not /releases/latest: the Companion has only pre-releases, and
