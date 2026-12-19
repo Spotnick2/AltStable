@@ -539,7 +539,7 @@ and the card view opens at a normal width, only as tall as its rows. A portrait 
 brings back the full-height cards and the larger window. The scene is its own view and always uses
 the larger window.
 
-![A character opened from the Armory: its portrait with the equipped gear around it, and its gold, rested XP, talents, Legacy talents, health, mana, attributes and combat stats](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/roster-character.jpg)
+![A character opened from the Armory: its portrait in the middle, each equipped item's name in its quality's colour beside its slot with a gold ! where an enchant is missing, and its gold, talents, Legacy points, health, mana, attributes and combat stats on the right](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/roster-character.jpg)
 
 *Click a character for its paper doll and stats. The Audit tab beside Character lists its enchants.*
 
