@@ -1964,6 +1964,7 @@ local function RowOnEnter(self)
         if l[2] then GameTooltip:AddDoubleLine(l[1], l[2], l[3], l[4], l[5], l[6], l[7], l[8])
         else GameTooltip:AddLine(l[1], l[3], l[4], l[5], true) end
     end
+    self.tipID, self.tipLine = row.id, row.line
     GameTooltip:Show()
 end
 
@@ -2248,6 +2249,7 @@ local function LayoutPane(row)
     pane.title:SetText(d.title)
     pane.link = d.link
     DrawStar(pane.star.tex, row)
+    AltStable.RefreshHover(pane.star, StarOnEnter, row)
     -- Text and width first, to measure the wrapped heights; then the places,
     -- once the scroll offset is clamped to what there is.
     local inner, tops, y = PANE_W - 20, {}, 0
@@ -2428,8 +2430,18 @@ function AT.Layout()
         w.source:SetText(SourceText(r.recipe))
         w.known:SetText(KnownByText(r))
         w:Show()
+        -- The recipe's own tooltip only when the row holds another recipe: the
+        -- list is laid out again each time an item's data arrives, and this
+        -- one asks for item data itself. The star's is short, and its words
+        -- change with a click.
+        if w.tipID ~= r.id or w.tipLine ~= r.line then AltStable.RefreshHover(w, RowOnEnter, r) end
+        AltStable.RefreshHover(w.star, StarOnEnter, r)
     end
-    for i = n + 1, #AT.rowsPool do AT.rowsPool[i]:Hide() end
+    for i = n + 1, #AT.rowsPool do
+        local w = AT.rowsPool[i]
+        w:Hide()
+        AltStable.RefreshHover(w); AltStable.RefreshHover(w.star)
+    end
     -- The headings over a list that has rows; Source and Known by step aside
     -- for the detail pane as their cells do.
     if AT.heads then

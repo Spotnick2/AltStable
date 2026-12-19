@@ -1480,6 +1480,39 @@ do
     local row = Window().rows[1]
     row:GetScript("OnEnter")(row)
     check("hovering a row shows who holds it", GameTooltip:IsOwned(row))
+    -- The list scrolls under a resting mouse: no OnEnter comes, and the
+    -- tooltip kept the old item's name (#702).
+    do
+        local heldRows, heldOffset = S.rows, S.offset
+        local long = {}
+        for i = 1, #Window().rows + 1 do
+            local e = {}
+            for k, v in pairs(heldRows[1]) do e[k] = v end
+            e.id = 900000 + i
+            long[i] = e
+            S.names[e.id] = "Made Cloth " .. i
+        end
+        local said
+        local setText = GameTooltip.SetText
+        GameTooltip.SetText = function(self, t, ...) said = t; return setText(self, t, ...) end
+        -- Painted by the wheel, as a player scrolls it.
+        local wheel = Window():GetScript("OnMouseWheel")
+        S.rows, S.offset = long, 0
+        wheel(Window(), 0)
+        eq("  another item in the row: its name now", said, "Made Cloth 1")
+        wheel(Window(), -1)
+        eq("  scrolled: the next one's", said, "Made Cloth 2")
+        check("    still the row's tooltip", GameTooltip:IsOwned(row))
+        said = nil
+        S.rows = {}
+        wheel(Window(), 0)
+        check("  no item left in the row: no tooltip", not GameTooltip:IsOwned(row) and said == nil)
+        S.rows, S.offset = heldRows, heldOffset
+        wheel(Window(), 0)
+        check("  a row not hovered raises none", not GameTooltip:IsOwned(row) and said == nil)
+        GameTooltip.SetText = setText
+        row:GetScript("OnEnter")(row)
+    end
     row:GetScript("OnLeave")(row)
     box:GetScript("OnEscapePressed")(box)
     check("Escape in the box closes the search", not Window():IsShown())

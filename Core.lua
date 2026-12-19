@@ -302,6 +302,15 @@ local function Print(msg)
 end
 AltStable.Print = Print
 
+-- A row bound to something else under a resting mouse (the list scrolled, its
+-- state changed) gets no OnEnter, so its tooltip kept the old lines (#702).
+-- Called once the row is bound: `draw` is its OnEnter, `data` what it now shows
+-- (nil: nothing left to say, and the tooltip goes).
+function AltStable.RefreshHover(frame, draw, data)
+    if not GameTooltip:IsOwned(frame) then return end
+    if data and frame:IsShown() then draw(frame) else GameTooltip:Hide() end
+end
+
 -- The sync's routine lines (#603): kept, the last SYNC_LOG_MAX with their
 -- time, for /alts synclog, and printed only when Options says so ("Show sync
 -- activity in chat", off unless chosen). What needs the player - a question,

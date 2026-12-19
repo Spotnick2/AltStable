@@ -901,6 +901,7 @@ function Paint()
         else
             row:Hide()
         end
+        AltStable.RefreshHover(row, RowTooltip, e)
     end
     SetStatus(S.message or DefaultStatus())
     -- The filter buttons say what they are set to.
