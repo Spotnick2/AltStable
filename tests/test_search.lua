@@ -192,6 +192,7 @@ do
     -- lines never wrapping into the next row.
     local surface = Window().surface
     check("(the glass skin is on)", AltStable.SkinIsGlass())
+    check("its title on a dark patch (#702)", S.titleFS and S.titleFS._scrim and S.titleFS._scrim.mid:IsShown())
     check("the list sits on a reading surface", surface ~= nil)
     eq("  opaque", surface and surface._colorTexture and surface._colorTexture[4], 1)
     eq("  the sheet's own", surface and surface._colorTexture and surface._colorTexture[1],

@@ -3538,7 +3538,12 @@ do
         local _, rr = st:GetPoint(2)
         check("  and stopping short of Columns", rr == T.colBtn)
         check("  cut short, never wrapped", st._wordWrap == false)
+        check("  each word on its own dark patch under glass (#702)",
+              not AltStable.SkinIsGlass() or (tt._scrim and st._scrim and st._scrim.mid:IsShown()))
+        st._GetStringWidth = 77
         pbtn:GetScript("OnClick")(pbtn)
+        check("    sized again for the next tab's", not AltStable.SkinIsGlass() or st._scrim.mid:GetWidth() == 77)
+        st._GetStringWidth = nil
         eq("  a plugin tab: its name", st:GetText(), "Test 150")
         _, rr = st:GetPoint(2)
         check("  stopping short of the search button, Columns hidden (#503)", rr == T.searchBtn)
@@ -5709,7 +5714,10 @@ do
         AltStableConfig.backingOpacity = nil
         sl:GetScript("OnShow")(sl)
         check("  it shows the default", math.abs(sl:GetValue() - 0.95) < 1e-9, tostring(sl:GetValue()))
+        eq("  in figures too, with no hover (#702)", ob.value:GetText(), "95%")
+        check("  its hint says what a low value costs", (ob.hint:GetText() or ""):find("harder", 1, true) ~= nil)
         sl:SetValue(0.6)
+        eq("  the figure follows", ob.value:GetText(), "60%")
         check("moved: saved at once", math.abs((AltStableConfig.backingOpacity or 0) - 0.6) < 1e-9)
         check("  the sheet's backing repainted", math.abs(AltStable._dataBG._colorTexture[4] - 0.6) < 1e-9)
         check("  its header bands too", math.abs(AltStable._test.headerBG._colorTexture[4] - 0.6) < 1e-9
@@ -5724,6 +5732,7 @@ do
         ob.reset:GetScript("OnClick")(ob.reset)
         eq("Reset: the default, saved as nothing", AltStableConfig.backingOpacity, nil)
         check("  the slider back at it", math.abs(sl:GetValue() - 0.95) < 1e-9)
+        eq("  and the figure", ob.value:GetText(), "95%")
         check("  the backing too", math.abs(AltStable._dataBG._colorTexture[4] - 0.95) < 1e-9)
         check("a glass skin: the slider can be used", sl._enabled ~= false)
         -- The footer's right-hand total clears the resize grip (#222).

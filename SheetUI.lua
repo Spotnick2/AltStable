@@ -3130,16 +3130,23 @@ function AltStable.BuildBackingOption(page, P, Y)
     if slider.High then slider.High:SetText(("%d%%"):format(B.max * 100 + 0.5)) end
 
     local function Pct(v) return ("Backing opacity: %d%%"):format(v * 100 + 0.5) end
+    -- The value beside it, always: it was on hover alone.
+    local value = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    value:SetPoint("LEFT", slider, "RIGHT", 10, 0)
+    value:SetWidth(42); value:SetJustifyH("LEFT")
+    local function ShowValue() value:SetText(("%d%%"):format(AltStable.BackingOpacity() * 100 + 0.5)) end
     local updating = false
     local function Show(self)
         updating = true
         self:SetValue(AltStable.BackingOpacity())
         updating = false
+        ShowValue()
     end
     slider:SetScript("OnShow", Show)
-    slider:SetScript("OnValueChanged", function(self, value)
+    slider:SetScript("OnValueChanged", function(self, to)
         if updating then return end
-        local v = AltStable.SetBackingOpacity(value)
+        local v = AltStable.SetBackingOpacity(to)
+        ShowValue()
         if GameTooltip:IsOwned(self) then GameTooltip:SetText(Pct(v), 1, 1, 1) end
     end)
     slider:SetScript("OnEnter", function(self)
@@ -3154,7 +3161,7 @@ function AltStable.BuildBackingOption(page, P, Y)
 
     local reset = CreateFrame("Button", nil, page, "BackdropTemplate")
     reset:SetSize(58, 20)
-    reset:SetPoint("LEFT", slider, "RIGHT", 16, 0)
+    reset:SetPoint("LEFT", value, "RIGHT", 6, 0)
     AltStable.ApplyBackdrop(reset, 0.12, 0.12, 0.12, 1)
     local resetLbl = reset:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     resetLbl:SetAllPoints(); resetLbl:SetJustifyH("CENTER"); resetLbl:SetText("Reset")
@@ -3169,16 +3176,18 @@ function AltStable.BuildBackingOption(page, P, Y)
     hint:SetJustifyH("LEFT"); hint:SetWordWrap(true)
     hint:SetTextColor(unpack(AltStable.C.TEXT_HELP))
     if AltStable.SkinIsGlass() then
-        hint:SetText("How much of the scene shows through the tables.")
+        hint:SetText("How much of the scene shows through the tables. The lower it is, the harder "
+            .. "small text is to read over bright scenery.")
     else
         hint:SetText("For the glass skins: the flat skin has nothing to see through.")
         slider:Disable()
         slider:SetAlpha(0.5)
         reset:Disable()
         reset:SetAlpha(0.5)
+        value:SetAlpha(0.5)
     end
 
-    AltStable._test.OptBacking = { slider = slider, reset = reset, hint = hint }
+    AltStable._test.OptBacking = { slider = slider, reset = reset, hint = hint, value = value }
     return Y - 48
 end
 
@@ -4467,6 +4476,11 @@ local function CreateFrameIfNeeded()
                 for _, s in ipairs(SECTIONS) do if s.id == shown.parent then shown = s end end
             end
             sectionText:SetText(shown and shown.label or "")
+            -- Both words' own dark patch, inside the window's rounded corners.
+            local function Clip(t) AltStable.SkinClipTexture(titleBar, t, frame) end
+            for _, fs in ipairs({ titleText, sectionText }) do
+                AltStable.SkinTextScrim(fs, titleBar, TITLE_H, { "BORDER", 0 }, Clip)
+            end
         end
         function AltStable.GetTitleBarRequiredWidth()
             local left = Full() and SIDEBAR_WIDTH or (TITLE_PAD + TextWidth(titleText) + TITLE_PAD)

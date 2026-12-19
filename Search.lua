@@ -949,6 +949,14 @@ local function BuildWindow()
     title:SetPoint("TOPLEFT", 14, -12)
     title:SetText("Find an item")
     if AltStable.SkinText then AltStable.SkinText(title) end
+    if AltStable.SkinTextScrim then
+        -- Over the glass (its wash is at -4), under the list's surface below it.
+        AltStable.SkinTextScrim(title, frame, 40, { "BACKGROUND", -4 }, function(t)
+            local g = frame._glass
+            if g and g.mask and t.AddMaskTexture then t:AddMaskTexture(g.mask) end
+        end)
+    end
+    S.titleFS = title   -- tests
 
     local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
     close:SetPoint("TOPRIGHT", -4, -4)
