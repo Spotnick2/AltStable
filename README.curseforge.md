@@ -99,7 +99,7 @@ Playing both at once? They can stay in step as you play.
 
 **A new Recipe Book.** Your characters on the left, the recipes in the middle, and the recipe you
 click on the right: what it makes, the materials you have and need, what your other characters
-could mail you, and who can craft it right now. It opens on the profession you last picked.
+could mail you, and who knows it with the materials at hand or a mail away. It opens on the profession you last picked.
 
 **A sharper Armory.** Each slot shows its item and enchant beside it, as on Blizzard's Armory, and
 the Audit tab counts the enchants still missing.

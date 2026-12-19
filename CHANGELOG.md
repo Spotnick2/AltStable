@@ -30,8 +30,9 @@ characters' Warcraft Logs rankings for the Raids tab's Performance view. Get it 
   - **The recipe you click**, on the right: what it makes and how many a craft gives, the selected
     character's skill and whether it still gives skill-ups, and the materials, with have / need
     for that character or for everyone. Short of a craft, it says what's missing and how many your
-    other characters could mail. Below, who knows it, who can learn it and whose skill is too low,
-    each crafter with "has all", "needs mail" or "short".
+    other characters could mail. Below, who knows it, who has the skill to learn it and whose skill
+    is too low, each crafter with "has all", "needs mail" or "short" (from recorded bags, banks and
+    what your other characters could mail).
   - **Filters** holds **Not from a trainer** and **Bought with Merchant's Favor**, with a count on
     the button while one is on.
 - **The Recipe Book's header** ([#728](https://github.com/Spotnick2/AltStable/issues/728)). The
