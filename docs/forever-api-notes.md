@@ -2868,7 +2868,13 @@ house is Retail's (`C_AuctionHouse`), one per ruleset and faction (GlassHouse's
   `AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION(1 = AuctionRemoved, "", id)` and
   `AUCTION_CANCELED(id)`. **For gear, `id` is the auction's ID; for a commodity it was `114` both
   times,** not the ID. The next owned list (the window's own re-query) is the reliable answer.
-- **Not seen yet:** a sale or an expiry (`AuctionSold` 4, `AuctionExpired` 5).
+- **A sale sends `AUCTION_CANCELED` too (#741).** `AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION(4 =
+  AuctionSold, item name, id)`, then `AUCTION_CANCELED(id)` as the very next event: 23 of 23 sales
+  the probe recorded by 2026-12-21, with the auction house open or closed. `id` is the auction's
+  real ID, for commodities as well. One auction can be sold twice, 3 s apart: a stack sells in
+  parts. So `AUCTION_CANCELED` alone never means a cancel: look at the notification before it.
+- A won auction (`2`) sends the same pair. `AUCTION_CANCELED(0)` also comes with no notification.
+- **Not seen yet:** an expiry (`AuctionExpired` 5).
 
 ## The guild bank: the window opens, no tab to read yet — PARTLY MEASURED (1.60.1.71309, #512)
 
