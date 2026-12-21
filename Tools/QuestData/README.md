@@ -44,6 +44,9 @@ They are the approved plan's (#374), summarised in the generated file's header:
 
 - **Left out:** repeatables (`specialFlags` bit 1), holiday and one-time world events (holiday
   sorts and Questie's holiday lists), and quests Questie blacklists (`true` entries only).
+- **Not left out:** the quests Questie holds back for a later content phase on Forever (its
+  `ContentPhases/Forever.lua`: Molten Core to Naxxramas, Zul'Gurub). The total is everything a
+  character can ever do, and the raid attunements are among them (#683).
 - **Rows:**
   - Instance aliases are resolved before outdoor parents, so Zul'Farrak's quests count in
     Zul'Farrak, not Tanaris.

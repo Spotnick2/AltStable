@@ -128,8 +128,16 @@ eq("past the cap: 98895 missed at 40", (M.ClosedWhy(98895, P("Alliance", 1, 8, 4
 eq("  at 39 still open", (M.ClosedWhy(98895, P("Alliance", 1, 8, 39), {})), nil)
 eq("a done quest is never closed", (M.ClosedWhy(4022, A30, Set(4022, 4023))), nil)
 
--- The data from QuestieDB 1.1.11 and Questie 12.18.0 (#472, #552, #652).
-eq("#652: the data is QuestieDB 1.1.11's", D.SOURCE.questiedb, "1.1.11")
+-- The data from QuestieDB 1.1.15 and Questie 12.21.0 (#472, #552, #652, #683).
+eq("#683: the data is QuestieDB 1.1.15's", D.SOURCE.questiedb, "1.1.15")
+check("  the quests Questie now says aren't in the game are gone", Q[95181] == nil and Q[96027] == nil
+      and Q[96028] == nil and Q[98977] == nil and Q[98983] == nil)
+for _, id in ipairs({ 92171, 93196, 93227, 84394 }) do   -- Hyjal, Magram, Gelkis, the library
+    check("  " .. id .. " is open to both factions", M.CanTake(Q[id], P("Alliance", 1, 1, 60))
+          and M.CanTake(Q[id], P("Horde", 2, 1, 60)))
+end
+check("  84394 counts in Stormwind, in Undercity for Horde", Q[84394][1] == 1519 and Q[84394][2] == 1497)
+check("  Seal of Ascension still counts in Lower Blackrock Spire", Q[4742][1] == 1583 and Q[4743][1] == 1583)
 check("  the quests Questie now leaves out on Forever are gone (Kum'isha, Betrayed, the NYI ones)",
       Q[2521] == nil and Q[2522] == nil and Q[3504] == nil and Q[5707] == nil and Q[5708] == nil
       and Q[5709] == nil)
@@ -593,16 +601,17 @@ check("  with no profession row at all, the header stays, n = 0", pg and pg.n ==
 L.SetFilter("all")
 
 -- A row whose quests count only once done (Codex review of #539): a level-60
--- human can take Bloom of the Heavens (98208), yet Other, the row of quests
+-- human can take The Gods of the Summit (93314), yet Other, the row of quests
 -- QuestieDB files nowhere (all "unsure"), is not counted, so not listed, until
 -- one is done - hence "counted", not "can take". (Craftsman's Writs was the
 -- example until QuestieDB 1.1.6 made the writs repeatable, #552; Mechanical
--- Romance until 1.1.11 filed it in Tanaris, #652.)
+-- Romance until 1.1.11 filed it in Tanaris, #652; Bloom of the Heavens until
+-- 1.1.15 filed it in the Wetlands, #683.)
 local OTHER = 0
 local human60 = { faction = "Alliance", race = 1, class = 1, level = 60 }
-check("a level-60 human may take a zoneless quest", M.Eligible(D.QUESTS[98208], human60, {}))
+check("a level-60 human may take a zoneless quest", M.Eligible(D.QUESTS[93314], human60, {}))
 check("  yet Other is not counted before one is done", M.Count(human60, {}).c[OTHER] == nil)
-check("  and is once one is", M.Count(human60, { [98208] = true }).c[OTHER] ~= nil)
+check("  and is once one is", M.Count(human60, { [93314] = true }).c[OTHER] ~= nil)
 local otherCol = { guid = "Player-1-W", snap = { faction = "Alliance", race = 1, class = 1, level = 60,
     c = { [ALCHEMY] = { 0, 1 } } } }
 L.SetFilter("other")
@@ -610,14 +619,20 @@ local wg = findGroup(L.DisplayRows({ otherCol }), "other")
 check("  so the Other header lists it as not listed", wg and holds(wg.hidden, OTHER))
 L.SetFilter("all")
 
--- A snapshot counted before #552 can still hold the retired Craftsman's Writs
--- row (16941): the grid doesn't list it, and the total leaves it out too
--- (Codex review of #571). The snapshot itself is kept as it is.
-check("Craftsman's Writs is no row any more", D.ZONES[16941] == nil)
-local oldSnap = { c = { [16941] = { 2, 2 }, [1519] = { 5, 10 } } }
+-- A snapshot counted before a regeneration can still hold a row the table no
+-- longer has: Blackrock Mountain (25), whose quests moved to Burning Steppes
+-- in #683. The grid doesn't list it, and the total leaves it out too (Codex
+-- review of #571). The snapshot itself is kept as it is.
+check("Blackrock Mountain is no row any more", D.ZONES[25] == nil)
+local oldSnap = { c = { [25] = { 2, 2 }, [1519] = { 5, 10 } } }
 local td, tt = L.Totals(oldSnap)
-eq("a pre-#552 snapshot's total leaves the retired row out", td .. "/" .. tt, "5/10")
-check("  and the snapshot keeps it", oldSnap.c[16941] ~= nil)
+eq("an older snapshot's total leaves the retired row out", td .. "/" .. tt, "5/10")
+check("  and the snapshot keeps it", oldSnap.c[25] ~= nil)
+-- Craftsman's Writs (16941) is a row again (#683: QuestieDB no longer marks the
+-- writs repeatable), counted only once one is done, like Other.
+check("Craftsman's Writs is not counted before a writ is done", D.ZONES[16941]
+      and M.Count(human60, {}).c[16941] == nil)
+eq("  and is once one is", (M.Count(human60, { [94212] = true }).c[16941] or {})[2], 1)
 
 -- A search narrows what's "not listed" too.
 L.search = "deadmines"
@@ -757,6 +772,23 @@ check("the card's quest list for the character playing", lines ~= nil and #lines
 local hasDone = false
 for _, line in ipairs(lines or {}) do if line.text:find("^Done") then hasDone = true end end
 check("  with a Done section (1361, 1362, 1365 ... are done)", hasDone)
+-- A quest QuestieDB has no title for (96414, #683) is named by its number, not
+-- a blank line.
+check("some quests have no title in the table", D.QUESTS[96414] and D.QUESTS[96414][7] == "")
+do
+    local q = D.QUESTS[1361]
+    local name = q[7]
+    local function has(text)
+        for _, line in ipairs(L.ListLines(L.SelectedColumn(), 405) or {}) do
+            if line.text:find(text, 1, true) then return true end
+        end
+        return false
+    end
+    check("  a titled quest is listed by its title", has(name) and not has("Quest 1361"))
+    q[7] = ""
+    check("  an untitled one by its number", has("Quest 1361"))
+    q[7] = name
+end
 -- The list drawn: whole lines under a pinned section (#702).
 do
     local card = L.Card()
@@ -1208,7 +1240,7 @@ do
     local before = M.Count(P("Alliance", 1, 8, 60), masq).c
     eq("Onyxia's Lair counts nothing for a mage, the chain done", before[ony], nil)
     check("  Stormwind still counts The Great Masquerade's step", before[1519] and before[1519][1] >= 1)
-    eq("  D.VERSION is the one the table shipped with", D.VERSION, "e8a887af")
+    eq("  D.VERSION is the one the table shipped with", D.VERSION, "7ae76c4b")
 
     -- The tab: a character with a local done set and a synced one.
     local AG, SG = "Player-487-AAAA0001", "Player-487-AAAA0002"

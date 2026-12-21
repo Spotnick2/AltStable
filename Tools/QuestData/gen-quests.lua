@@ -19,9 +19,10 @@ local REFS = "C:/Projects/WoW/References"
 local QDB = REFS .. "/Addons/QuestsLeveling/QuestieDB/QuestieDB"
 local QUESTIE = REFS .. "/Addons/QuestsLeveling/Questie/Questie"
 local DBDIR = REFS .. "/Forever/db"
-local AREATABLE = DBDIR .. "/forever-areatable-1.60.1.70790.csv"
-local UIMAP = DBDIR .. "/forever-uimap-1.60.1.70790.csv"
-local FOREVER_BUILD = "1.60.1.70959"
+-- The client build the tables are from: the newest one with both of them saved.
+local FOREVER_BUILD = "1.60.1.71427"
+local AREATABLE = DBDIR .. "/forever-areatable-" .. FOREVER_BUILD .. ".csv"
+local UIMAP = DBDIR .. "/forever-uimap-" .. FOREVER_BUILD .. ".csv"
 local OUT = "Plugins/Loremaster/QuestData.lua"
 
 local CHECK = false
@@ -142,7 +143,12 @@ local function LoadQuestieLists()
                 IsChinaRegion = false, IsEURegion = false, Debug = function() end, DEBUG_DEVELOP = 1 }
     local exp = QuestieLoader:CreateModule("Expansions")
     exp.Era, exp.Tbc, exp.Wotlk, exp.Cata, exp.MoP, exp.Current = 1, 2, 3, 4, 5, 1
-    QuestieLoader:CreateModule("ContentPhases").activePhases = { TBC = 1, SoD = 1, Anniversary = 1, SoM = 1, MoP = 1 }
+    -- Questie's own switches, for the Scourge Invasion quests (off on Forever). Its list of
+    -- Forever's later phases (since Questie 12.21) is NOT applied: it holds back the raids that
+    -- aren't open yet (Molten Core to Naxxramas, Zul'Gurub), and Loremaster counts everything a
+    -- character can ever do (#374), those raids' attunements included (#487).
+    assert(loadfile(QUESTIE .. "/Database/Corrections/ContentPhases/ContentPhases.lua"))()
+    modules.ContentPhases.BlacklistForeverQuestsByPhase = function(list) return list end
     local event = QuestieLoader:CreateModule("QuestieEvent")
     event.eventQuests = {}
 

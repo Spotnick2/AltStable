@@ -483,7 +483,8 @@ end
 
 local function QuestLine(id, level)
     local q = D.QUESTS[id]
-    local name = q and q[7] or ("Quest " .. id)
+    -- QuestieDB has no title for a few quests (96414, #683).
+    local name = q and q[7] ~= "" and q[7] or ("Quest " .. id)
     local req = q and q[3] or 0
     local ok, t = Call(Api("C_QuestLog", "GetTitleForQuestID"), id)
     if ok and type(t) == "string" and t ~= "" then name = t end
