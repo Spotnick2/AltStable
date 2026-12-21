@@ -7738,6 +7738,27 @@ do
     check("  the slide measured from that width", math.abs(X() + 1000 * (1 - 0.5 * 0.5)) < 0.5, tostring(X()))
     AltStable._DockWindow(bank, opts)
     tick(0.3)
+
+    -- Refitted while it goes in (a skin's panel narrowing gives it more room,
+    -- Codex on #737): it goes all the way in at the width it has by then.
+    bank.GetRight = function() return UIParent:GetWidth() - 1000 end
+    AltStable.RequestWindowSize(1100, 300)
+    local before = f:GetWidth()
+    AltStable._UndockWindow(true)
+    tick(0.1)
+    bank.GetRight = nil
+    AltStable._DockRecheck()
+    local after = f:GetWidth()
+    check("refitted mid-slide: wider", after == 1100 and before < after - 50, before .. " -> " .. after)
+    check("  still going in", select(2, AltStable._DockedWindow()) == true)
+    tick(0.0999)
+    check("  to its new width: nothing left showing", math.abs(X() + after) < 0.01, tostring(X()))
+    AltStable._DockWindow(bank, opts)
+    tick(0.1)
+    check("  turned round: coming out", X() > -after and X() < 0, tostring(X()))
+    tick(0.2)
+    eq("  and out, flush with the bank", X(), 0)
+    AltStable.RequestWindowSize(1000, 300)
     eq("  out again", X(), 0)
     AltStable.RequestWindowSize(796, 300)
 

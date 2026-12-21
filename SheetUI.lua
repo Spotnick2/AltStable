@@ -3495,7 +3495,10 @@ function dock.Slide(target, done)
     runner:SetScript("OnUpdate", function(self, dt)
         elapsed = elapsed + (dt or 0)
         local p = math.min(1, elapsed / dock.TIME)
-        dock.x = from + (target - from) * (1 - (1 - p) * (1 - p))
+        -- Going in, to the width it has now: a refit on the way changes it,
+        -- and the old width would leave a strip showing (Codex on #737).
+        local to = dock.closing and -(frame:GetWidth() or 0) or target
+        dock.x = from + (to - from) * (1 - (1 - p) * (1 - p))
         dock.Place()
         if p >= 1 then
             local fin = dock.done
