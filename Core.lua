@@ -3593,9 +3593,14 @@ end
 --     mask taken against the old list would now name the wrong boss - so the
 --     raid is marked `unstable` for good: "X/Y", never a name that might
 --     belong to another boss. A rename does not hide a move (Codex, #223);
---   * otherwise (a boss renamed in its place, bosses added or dropped at the
---     end): every kept name is where it was, so the new list replaces the old
---     one - a hotfix rename must not switch the names off for good.
+--   * the learned list minus bosses at its end, all in place: kept as `names`,
+--     with the longer list beside it as `longest` (#745). A secret boss
+--     (Umbrinoth) is in some saves of a raid and not in others, and each save's
+--     names must last whichever is scanned last. Moves are checked against
+--     `longest` too;
+--   * otherwise (a boss renamed in its place, bosses added at the end): every
+--     kept name is where it was, so the new list replaces the old one - a
+--     hotfix rename must not switch the names off for good.
 -- An entry not shaped as this writes it is replaced, never indexed blind: this
 -- runs inside the lockout scan, and an error here would lose the whole scan.
 function AltStable.LearnRaidEncounters(key, names)
@@ -3605,16 +3610,21 @@ function AltStable.LearnRaidEncounters(key, names)
     local known = store[key]
     if type(known) == "table" and type(known.names) == "table" then
         if known.unstable then return end
-        local same, moved = #known.names == #names, false
+        -- `names` is always the start of `longest`, so `longest` holds both.
+        local base = type(known.longest) == "table" and known.longest or known.names
+        local same, moved, shorter = #known.names == #names, false, #names < #base
         local was = {}
-        for e, n in ipairs(known.names) do was[n] = e end
+        for e, n in ipairs(base) do was[n] = e end
         for e = 1, #names do
             if known.names[e] ~= names[e] then same = false end
+            if base[e] ~= names[e] then shorter = false end
             if was[names[e]] and was[names[e]] ~= e then moved = true end
         end
         if same then return end
         if moved then
             known.unstable = true
+        elseif shorter then
+            store[key] = { names = names, longest = base }
         else
             store[key] = { names = names }
         end

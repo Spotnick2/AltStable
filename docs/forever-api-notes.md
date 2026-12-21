@@ -2100,8 +2100,9 @@ UnitXPMax("player")         ->  400
    fileDataID, isKilled`; a row not shaped that way teaches no names), in
    `AltStableConfig.raidEncounters["<name>@<difficulty>"]`, account-wide and not synced. Every
    later scan re-checks the list: any boss found at another index marks the raid `unstable` for
-   good (even alongside a rename), while a rename in place or bosses added or dropped at the end
-   replace the list. A cell names its bosses only when the mask's kills add up to the lockout's
+   good (even alongside a rename), while a rename in place or bosses added at the end replace the
+   list. Bosses dropped at the end keep the longer list beside the new one (`longest`, #745), so
+   a save with the secret boss and one without are both named, whichever was scanned last. A cell names its bosses only when the mask's kills add up to the lockout's
    progress, so an absent mask at 3/8 is "not known", not "nobody killed". The tooltip names bosses only from a stable list as long as the lockout's
    boss count, otherwise "X/Y".
 

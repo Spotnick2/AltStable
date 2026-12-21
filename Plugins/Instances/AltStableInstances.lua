@@ -317,6 +317,14 @@ local function usableList(known)
     return known.names
 end
 
+-- The longer list kept beside `names` when a save with fewer bosses was
+-- scanned last (#745: the secret boss), else nil.
+local function longestList(known, names)
+    local list = known.longest
+    if type(list) ~= "table" or #list <= #names then return nil end
+    return list
+end
+
 -- The encounter ids of a lockout's list of `n` bosses, or nil when it isn't
 -- the list this raid is known to have (a boss added since: no wrong faces).
 local function encounterIDs(raid, n)
@@ -334,12 +342,18 @@ end
 -- the hovered cell ever needs it.
 local function bossNames(lk)
     local store = AltStableConfig and AltStableConfig.raidEncounters
-    local names = type(store) == "table" and usableList(store[lk.name .. "@" .. lk.diff])
+    local known = type(store) == "table" and store[lk.name .. "@" .. lk.diff]
+    local names = usableList(known)
     if not names or lk.total <= 0 then return nil end
     -- A list that has the raid's secret boss, last, names a lockout without it.
     local hidden = lk.canon and lk.canon.secret or 0
-    if #names ~= lk.total and not (hidden > 0 and #names == #lk.canon.encounters
-                                   and lk.total == #names - hidden) then return nil end
+    local function fits(list)
+        return #list == lk.total or (hidden > 0 and #list == #lk.canon.encounters
+                                     and lk.total == #list - hidden)
+    end
+    -- The last save scanned may be shorter than this one (#745): its longer list.
+    if not fits(names) then names = longestList(known, names) end
+    if not (names and fits(names)) then return nil end
     local ids = encounterIDs(lk.canon, lk.total)
     local out, kills = {}, 0
     for e = 1, lk.total do
@@ -628,8 +642,12 @@ local function raidBossList(raid)
             local name = key:match("^(.+)@%d+$")
             local r = name and matchRaid(name:lower())
             local same = (r == raid) or (raid.isOther and name == raid.apiName)
-            local names = same and usableList(store[key])
-            if names then return names, encounterIDs(raid, #names) end
+            local names = same and usableList(known)
+            -- Every boss a save has shown, the secret one too once found.
+            if names then
+                names = longestList(known, names) or names
+                return names, encounterIDs(raid, #names)
+            end
         end
     end
     return raid.listed, raid.listedIDs

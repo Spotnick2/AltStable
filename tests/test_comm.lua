@@ -1568,6 +1568,30 @@ do
     known = scan({ { "Chillhowl", true }, { "Amethrax", false } })
     check(known and #known.names == 2 and not known.unstable,
           "a shorter list is not the same list: it replaces the old one")
+    check(known and known.longest and #known.longest == 3, "  the longer one kept beside it (#745)")
+    -- A secret boss, last, in one character's save and not another's (#745).
+    AltStableConfig.raidEncounters = nil
+    local B = { { "Chillhowl", true }, { "Amethrax", false }, { "Sonya Darkhallow", true }, { "Umbrinoth", true } }
+    scan(B)
+    known = scan(A)
+    check(known and #known.names == 3 and known.longest and known.longest[4] == "Umbrinoth" and not known.unstable,
+          "a save without the secret boss keeps the list with him")
+    before = #changedKeys
+    scan(A)
+    eq(#changedKeys, before, "  the same save again changes nothing")
+    known = scan(B)
+    check(known and #known.names == 4 and known.longest == nil, "  his save again: one list, him in it")
+    scan(A)
+    known = scan({ { "Chillhowl", true }, { "Umbrinoth", false } })
+    check(known and known.unstable == true, "a boss moved from the longer list's place is a move: unstable")
+    AltStableConfig.raidEncounters = nil
+    scan(B); scan(A)
+    known = scan({ { "Chillhowl", true }, { "Amethrax, Renamed", false } })
+    check(known and #known.names == 2 and known.longest == nil and not known.unstable,
+          "a rename in a shorter save replaces both lists")
+    AltStableConfig.raidEncounters = { ["Barrow Deeps@1"] = { names = { "Chillhowl" }, longest = "junk" } }
+    known = scan(A)
+    check(known and #known.names == 3 and known.longest == nil, "a longer list not shaped as written is dropped")
     -- A row not shaped as Retail's teaches nothing (but the mask still counts).
     AltStableConfig.raidEncounters = nil
     known = scan({ { "Chillhowl", true }, { nil, false }, { "Sonya Darkhallow", true } })
