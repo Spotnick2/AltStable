@@ -2906,6 +2906,13 @@ fights, each asked three times.
 - **`ClearModel()` does not reset `GetDisplayInfo()`:** it still gave the last creature's display
   0.5 s later, all 71 times. Use a new model per creature, or the next one reports the one before it.
 
+**A lockout's boss order is `DungeonEncounter.OrderIndex`** (71542, #743). `GetSavedInstanceEncounterInfo`
+gives a name in the client's language and no encounter ID, but two real saves (The Barrow Deeps@243,
+Hyjal Summit@242) list their bosses exactly in that column's order, so a position gives the encounter.
+**Umbrinoth (3488), the ninth Barrow Deeps boss, is the only row in the table with flag 64**, and a
+7/8 save lists the other eight without him. Whether he's listed once found is not measured; his
+`OrderIndex` (9000) would put him last.
+
 The display IDs in use are `P.BOSS_DISPLAY` in `Plugins/Instances/Performance.lua`. The others, for a
 fight with several bosses: Vaelorian 136165, Astraea 142976, Stormwraith 140324, Elder Sendariel
 136168, Baelin Ashleaf 136171, Mave Whisperwind 136170, Darlissa 2834, and the creatures named "The

@@ -87,6 +87,23 @@ eq("Barrow Deeps binds with its article", T.matchRaid("the barrow deeps")
 -- "Conqueror" achievement has.
 eq("Barrow Deeps lists 8 bosses", byName["Barrow Deeps"] and #byName["Barrow Deeps"].listed, 8)
 eq("Hyjal Summit lists 13", byName["Hyjal Summit"] and #byName["Hyjal Summit"].listed, 13)
+-- Each listed boss's portrait is its own: the achievement's order has its own ids.
+do
+    local show = AltStable.RaidsPlugin.Perf.BOSS_DISPLAY
+    for _, raid in ipairs(T.RAIDS) do
+        if raid.listed then
+            eq(raid.apiName .. ": an id per listed boss", #raid.listedIDs, #raid.listed)
+            local known, seen = {}, {}
+            for _, id in ipairs(raid.encounters) do known[id] = true; check("  " .. id .. " has a portrait", show[id] ~= nil) end
+            for _, id in ipairs(raid.listedIDs) do
+                check("  listed " .. id .. " is one of the raid's, once", known[id] and not seen[id]); seen[id] = true
+            end
+            eq("  every one but the secret", #raid.encounters - (raid.secret or 0), #raid.listed)
+        end
+    end
+    eq("Barrow Deeps: the second listed is Khalith", byName["Barrow Deeps"].listedIDs[2], 3489)
+    eq("Hyjal Summit: the second listed is the Battalion", byName["Hyjal Summit"].listedIDs[2], 3339)
+end
 eq("Onyxia's Lair lists Onyxia", byName["Onyxia's Lair"] and byName["Onyxia's Lair"].listed[1], "Onyxia")
 -- Those lists are never read against a killmask (#17): see "no learned list:
 -- no names, the achievement's list notwithstanding" below, which asserts the
@@ -270,6 +287,21 @@ do
     eq("no mask at 3/8: not known, so no names", T.bossNames(deeps(nil, 8, 3)), nil)
     eq("a mask that does not add up to the progress: no names", T.bossNames(deeps(1 + 4, 8, 3)), nil)
     eq("a list of another length names nothing", T.bossNames(deeps(7, 9)), nil)
+    -- Portraits go by position, the client's own encounter order (#743).
+    eq("the first boss's encounter is Chillhowl's", b and b[1].id, 3491)
+    eq("  the sixth's is Ravus and Darlissa's", b and b[6].id, 3485)
+    -- Umbrinoth, the secret boss, is last: a list with him still names the
+    -- lockouts without him, and never the other way round.
+    local names9 = {}
+    for e, name in ipairs(names8) do names9[e] = name end
+    names9[9] = "Umbrinoth"
+    AltStableConfig.raidEncounters = { ["Barrow Deeps@14"] = { names = names9 } }
+    local eight, nine = T.bossNames(deeps(7)), T.bossNames(deeps(7 + 256, 9, 4))
+    check("a list with the secret boss names an 8-boss lockout", eight and #eight == 8 and eight[8].name == names8[8])
+    check("  and a 9-boss one, him included", nine and #nine == 9 and nine[9].name == "Umbrinoth"
+          and nine[9].killed and nine[9].id == 3488)
+    eq("  but not one of 7", T.bossNames(deeps(7, 7)), nil)
+    AltStableConfig.raidEncounters = { ["Barrow Deeps@14"] = { names = names8 } }
     AltStableConfig.raidEncounters["Barrow Deeps@14"].unstable = true
     eq("an unstable list names nothing", T.bossNames(deeps(7)), nil)
     AltStableConfig.raidEncounters = { ["Barrow Deeps@1"] = { names = names8 } }
@@ -533,6 +565,8 @@ do
                 onyCell:GetScript("OnEnter")(onyCell)
                 local text = table.concat(WoW.tooltipLines, " / ")
                 check("  hovering it names the boss as killed", text:find("Onyxia|Killed", 1, true), text)
+                eq("  with its portrait", T.TipArt().icons[1]:IsShown() and T.TipArt().icons[1]._portrait, 8570)
+                GameTooltip:GetScript("OnTooltipCleared")(GameTooltip)
             end
             if hyjalCell then
                 WoW.tooltipLines = {}
@@ -619,11 +653,28 @@ do
                 hyjalHit:GetScript("OnEnter")(hyjalHit)
                 eq("  the raid's name first", WoW.tooltipLines[1], "Hyjal Summit")
                 eq("  then how many", WoW.tooltipLines[2], "13 bosses")
-                eq("  and each of them", WoW.tooltipLines[15], "Nythus the Dreambound")
+                eq("  and each of them, after a blank for the portrait",
+                   (WoW.tooltipLines[15] or ""):gsub("^|T[^|]*spacer:16:16|t ", "at "), "at Nythus the Dreambound")
+                local art, shown = T.TipArt(), 0
+                for _, t in ipairs(art.icons) do if t:IsShown() then shown = shown + 1 end end
+                eq("  a portrait each", shown, 13)
+                eq("  the first is Bandalar's", art.icons[1]._portrait, 136071)
+                eq("  the last Nythus's", art.icons[13]._portrait, 137726)
+                local _, on = art.icons[13]:GetPoint(1)
+                check("  on its own line", on ~= nil and on == GameTooltip:GetLeftLine(15))
+                -- The tooltip is everyone's: nothing of ours stays on its next owner.
+                GameTooltip:GetScript("OnTooltipCleared")(GameTooltip)
+                local left = 0
+                for _, t in ipairs(art.icons) do if t:IsShown() or t:GetNumPoints() > 0 then left = left + 1 end end
+                eq("  all put away when the tooltip is cleared", left, 0)
+                hyjalHit:GetScript("OnEnter")(hyjalHit)
+                eq("  and reused by the next hover", #art.icons, 13)
+                GameTooltip:GetScript("OnTooltipCleared")(GameTooltip)
             end
             local hyjal = T.RAIDS[2]
             AltStableConfig.raidEncounters = { ["Hyjal Summit@14"] = { names = { "Learned A", "Learned B" } } }
             eq("a learned list wins over the achievement's", T.raidBossList(hyjal)[1], "Learned A")
+            eq("  a list of another length gets no portraits", select(2, T.raidBossList(hyjal)), nil)
             AltStableConfig.raidEncounters["Hyjal Summit@14"].unstable = true
             eq("  unless it is unstable", T.raidBossList(hyjal)[1], "Bandalar")
             AltStableConfig.raidEncounters = { ["Barrow Deeps@14"] = { names = { "Elsewhere" } } }

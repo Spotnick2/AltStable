@@ -97,6 +97,13 @@ local BAND_VSCALE = BAND_IMG_H / BAND_TEX_H
 -- raid name's tooltip only (owner's call, until a lockout teaches the client's
 -- own list). It is NEVER read against a killmask: its order is the
 -- achievement's, not the encounters' (#17). See bossNames and raidBossList.
+-- `listedIDs` are those bosses' encounter ids, for their portraits.
+--
+-- `encounters` is every encounter id in the order a lockout lists them: the
+-- client's DungeonEncounter OrderIndex (71542), which two real saves matched.
+-- It gives a learned list its portraits in any language. `secret` is how many
+-- at its end the client flags as hidden (Umbrinoth, the only one in the
+-- table): a Barrow Deeps lockout lists 8 bosses without it.
 --
 -- The Vanilla raids are not in at launch but will come back (owner): `later`
 -- rows are kept, art and all, and shown only once a character holds a lockout
@@ -105,14 +112,18 @@ local BAND_VSCALE = BAND_IMG_H / BAND_TEX_H
 local RAIDS = {
     { apiName = "Barrow Deeps",        display = "Barrow Deeps",        art = "deeps",
       listed = { "Chillhowl", "Khalith the Dreadspinner", "Amethrax", "Ravus and Darlissa",
-                 "Elder Tangleclaw", "Well of Sorrow", "Del'lynar Songwood", "Sonya Darkhallow" } },
+                 "Elder Tangleclaw", "Well of Sorrow", "Del'lynar Songwood", "Sonya Darkhallow" },
+      listedIDs = { 3491, 3489, 3484, 3485, 3486, 3483, 3487, 3490 },
+      encounters = { 3491, 3483, 3484, 3489, 3486, 3485, 3487, 3490, 3488 }, secret = 1 },
     { apiName = "Hyjal Summit",        display = "Hyjal Summit",        art = "hyjal",
       listed = { "Bandalar", "Time-Lost Battalion", "Old Gloomlurker", "Kathris the Haunted",
                  "Elder Minderel", "Council of Thorns", "The Wild King", "Ancient of Decay",
                  "Sylvestris Dusksong", "Gharalis the Abyssal", "Anara Chillwind",
-                 "Tracker Stillwind", "Nythus the Dreambound" } },
+                 "Tracker Stillwind", "Nythus the Dreambound" },
+      listedIDs = { 3337, 3339, 3338, 3346, 3342, 3347, 3349, 3344, 3340, 3345, 3341, 3343, 3348 },
+      encounters = { 3337, 3338, 3339, 3340, 3341, 3342, 3343, 3344, 3345, 3346, 3347, 3348, 3349 } },
     { apiName = "Onyxia's Lair",       display = "Onyxia's Lair",       art = "ony",
-      listed = { "Onyxia" } },
+      listed = { "Onyxia" }, listedIDs = { 251084 }, encounters = { 251084 } },
     { apiName = "Molten Core",         display = "Molten Core",         art = "mc",   later = true },
     { apiName = "Blackwing Lair",      display = "Blackwing Lair",      art = "bwl",  later = true },
     { apiName = "Zul'Gurub",           display = "Zul'Gurub",           art = "zg",   later = true },
@@ -306,7 +317,15 @@ local function usableList(known)
     return known.names
 end
 
--- The lockout's bosses in encounter order, each { name, killed }, or nil when
+-- The encounter ids of a lockout's list of `n` bosses, or nil when it isn't
+-- the list this raid is known to have (a boss added since: no wrong faces).
+local function encounterIDs(raid, n)
+    local ids = raid and raid.encounters
+    if ids and (n == #ids or n == #ids - (raid.secret or 0)) then return ids end
+    return nil
+end
+
+-- The lockout's bosses in encounter order, each { name, killed, id }, or nil when
 -- they cannot be named safely (#17): no usable list learned on this machine,
 -- one whose length is not the lockout's boss count, or a mask that does not
 -- add up to the lockout's progress - an absent mask (a scan that rejected the
@@ -316,12 +335,17 @@ end
 local function bossNames(lk)
     local store = AltStableConfig and AltStableConfig.raidEncounters
     local names = type(store) == "table" and usableList(store[lk.name .. "@" .. lk.diff])
-    if not names or lk.total <= 0 or #names ~= lk.total then return nil end
+    if not names or lk.total <= 0 then return nil end
+    -- A list that has the raid's secret boss, last, names a lockout without it.
+    local hidden = lk.canon and lk.canon.secret or 0
+    if #names ~= lk.total and not (hidden > 0 and #names == #lk.canon.encounters
+                                   and lk.total == #names - hidden) then return nil end
+    local ids = encounterIDs(lk.canon, lk.total)
     local out, kills = {}, 0
-    for e, name in ipairs(names) do
+    for e = 1, lk.total do
         local killed = math.floor(lk.mask / 2 ^ (e - 1)) % 2 == 1
         if killed then kills = kills + 1 end
-        out[e] = { name = name, killed = killed }
+        out[e] = { name = names[e], killed = killed, id = ids and ids[e] }
     end
     if kills ~= lk.prog then return nil end
     return out
@@ -591,7 +615,8 @@ local function getGroup(i)
 end
 
 -- The bosses to list for a raid's name: a stable list a lockout taught this
--- machine (any difficulty), else the achievement's `listed`, else nil.
+-- machine (any difficulty), else the achievement's `listed`, else nil. And
+-- their encounter ids, when known.
 local function raidBossList(raid)
     local store = AltStableConfig and AltStableConfig.raidEncounters
     if type(store) == "table" then
@@ -604,10 +629,46 @@ local function raidBossList(raid)
             local r = name and matchRaid(name:lower())
             local same = (r == raid) or (raid.isOther and name == raid.apiName)
             local names = same and usableList(store[key])
-            if names then return names end
+            if names then return names, encounterIDs(raid, #names) end
         end
     end
-    return raid.listed
+    return raid.listed, raid.listedIDs
+end
+
+-- Boss portraits in the tooltip (#743). A portrait is drawn onto a texture, so
+-- it can't be written into the text: the line starts with a blank of its size
+-- and the texture sits on that. In a frame of ours on the shared GameTooltip,
+-- put away whenever the tooltip is cleared for its next owner.
+local TIP_ICON = 16
+local TIP_BLANK = ("|TInterface\\Common\\spacer:%d:%d|t "):format(TIP_ICON, TIP_ICON)
+local tipArt
+local function hideTipArt()
+    if not tipArt then return end
+    for _, t in ipairs(tipArt.icons) do t:Hide(); t:ClearAllPoints() end
+    tipArt.used = 0
+end
+local function bossLabel(name, id) return id and (TIP_BLANK .. name) or name end
+-- Puts boss `id`'s portrait on the line just added.
+local function addTipPortrait(id)
+    local setIcon = id and AT_SI.Perf and AT_SI.Perf.SetBossIcon
+    local line = setIcon and GameTooltip:GetLeftLine(GameTooltip:NumLines())
+    if not line then return end
+    if not tipArt then
+        tipArt = CreateFrame("Frame", nil, GameTooltip)
+        tipArt:SetAllPoints(GameTooltip)
+        tipArt.icons, tipArt.used = {}, 0
+        GameTooltip:HookScript("OnTooltipCleared", hideTipArt)
+    end
+    tipArt.used = tipArt.used + 1
+    local t = tipArt.icons[tipArt.used]
+    if not t then
+        t = tipArt:CreateTexture(nil, "ARTWORK")
+        t:SetSize(TIP_ICON, TIP_ICON)
+        tipArt.icons[tipArt.used] = t
+    end
+    t:ClearAllPoints()
+    t:SetPoint("LEFT", line, "LEFT", 0, 0)
+    setIcon(t, id)
 end
 
 -- A raid row's background: full-width plain band + a landmark thumbnail in the
@@ -627,10 +688,13 @@ local function getBand(j)
             if not raid then return end
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:AddLine(raid.display, 0.6, 0.8, 1)
-            local bosses = raidBossList(raid)
+            local bosses, ids = raidBossList(raid)
             if bosses then
                 GameTooltip:AddLine(#bosses == 1 and "1 boss" or (#bosses .. " bosses"), 0.7, 0.7, 0.7)
-                for _, name in ipairs(bosses) do GameTooltip:AddLine(name, 0.9, 0.9, 0.9) end
+                for e, name in ipairs(bosses) do
+                    GameTooltip:AddLine(bossLabel(name, ids and ids[e]), 0.9, 0.9, 0.9)
+                    addTipPortrait(ids and ids[e])
+                end
             end
             GameTooltip:Show()
         end)
@@ -710,11 +774,13 @@ local function getCell(j, i)
             -- Each boss, named from the lockout itself (#17); none when the
             -- names cannot be trusted, and "Progress" above still says it all.
             for _, boss in ipairs(d.lk and bossNames(d.lk) or {}) do
+                local label = bossLabel(boss.name, boss.id)
                 if boss.killed then
-                    GameTooltip:AddDoubleLine(boss.name, "Killed", 0.85, 0.85, 0.85, 0.52, 0.90, 0.52)
+                    GameTooltip:AddDoubleLine(label, "Killed", 0.85, 0.85, 0.85, 0.52, 0.90, 0.52)
                 else
-                    GameTooltip:AddDoubleLine(boss.name, "Not killed", 0.85, 0.85, 0.85, 0.6, 0.6, 0.6)
+                    GameTooltip:AddDoubleLine(label, "Not killed", 0.85, 0.85, 0.85, 0.6, 0.6, 0.6)
                 end
+                addTipPortrait(boss.id)
             end
             local rem = (d.expires or 0) - time()
             if rem > 0 then
@@ -1449,6 +1515,7 @@ function AT_SI._Bootstrap()
             StatsText = function() return statsFS and statsFS:GetText() or nil end,
             footerTotals = footerTotals,
             raidBossList = raidBossList, bossNames = bossNames,
+            TipArt = function() return tipArt end,
             EmptyText = function() return emptyFS and emptyFS:IsShown() and emptyFS:GetText() or nil end,
             Switch   = function() return switchBtns end,
             LockView = function() return lockView end,
