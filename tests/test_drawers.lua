@@ -126,7 +126,8 @@ end
 AltStable._DockedWindow = function()
     if docked then return win, closing == true, dockHost end
 end
-AltStable._DockRecheck = function() calls[#calls + 1] = "recheck" end
+local recheckEdge
+AltStable._DockRecheck = function(edge) calls[#calls + 1] = "recheck"; recheckEdge = edge end
 AltStable._DockRaise = function() calls[#calls + 1] = "raise" end
 local asked, askedOpts = {}, nil
 AltStable.OpenSheetOn = function(id, o) asked[#asked + 1] = id; askedOpts = o; return true end
@@ -686,6 +687,136 @@ do
     check("  ours on its own at the bank's right edge",
           rel == BankFrame and rp == "TOPRIGHT" and y == D.BANK_TOP, tostring(rel))
     BankFrame:Hide()
+end
+
+------------------------------------------------------------
+-- A skin that draws the character window wider than its frame (#689, a player
+-- report): the frame stays at Blizzard's width, a wider panel in it is the
+-- window the player sees, and the tabs hang from that panel. Ours, and the
+-- drawer, go by the panel's edge.
+------------------------------------------------------------
+do
+    local function Is(f, pt, rel, rp, x, y)
+        local a, b, c, dx, dy = f:GetPoint(1)
+        return f:GetNumPoints() == 1 and a == pt and b == rel and c == rp and dx == x and dy == y
+    end
+    CharacterFrame._GetRight = 631
+    local panel = CreateFrame("Frame", nil, CharacterFrame)
+    panel._GetRight = 910
+    D.Remember("character", false)
+
+    -- The tabs along the panel's bottom.
+    box:ClearAllPoints()
+    box:SetPoint("TOPLEFT", panel, "BOTTOMLEFT", 50, 2)
+    Reset()
+    CharacterFrame:Show()
+    check("a wider panel, tabs along its bottom: ours at the panel's right edge",
+          Is(charTab, "TOPLEFT", panel, "TOPRIGHT", 0, D.CHARACTER_TOP), tostring(Rel(charTab)))
+    check("  the row left alone", Is(box, "TOPLEFT", panel, "BOTTOMLEFT", 50, 2))
+    Up(charTab)
+    eq("  a click docks on the window", dockHost, CharacterFrame)
+    eq("  the drawer out of the panel's edge", lastOpts.edge, panel)
+    eq("  ours on the drawer's edge", Rel(charTab), win)
+    check("  the row stays with the window", Is(box, "TOPLEFT", panel, "BOTTOMLEFT", 50, 2))
+    Up(charTab); Undocked()
+    eq("  in: ours back at the panel's edge", Rel(charTab), panel)
+    check("  the row still left alone", Is(box, "TOPLEFT", panel, "BOTTOMLEFT", 50, 2))
+    CharacterFrame:Hide()
+
+    -- The tabs down the panel's side: they ride the drawer, and come home to
+    -- the panel, not to the frame's edge inside it.
+    box:ClearAllPoints()
+    box:SetPoint("TOPLEFT", panel, "TOPRIGHT", 2, -30)
+    CharacterFrame:Show()
+    eq("tabs down the panel's side: ours under the last", Rel(charTab), box.Tabs[6])
+    check("  shut: never moved", Is(box, "TOPLEFT", panel, "TOPRIGHT", 2, -30))
+    Up(charTab)
+    eq("  the drawer out of the panel's edge", lastOpts.edge, panel)
+    check("  out: they ride it, offsets kept", Is(box, "TOPLEFT", win, "TOPRIGHT", 2, -30), tostring(Rel(box)))
+    CharacterFrame:UpdateTabLayout()
+    check("  a layout while out: still on it", Is(box, "TOPLEFT", win, "TOPRIGHT", 2, -30))
+    eq("  the edge asked while they ride: the panel's", D.Edge("character"), panel)
+    Up(charTab); Undocked()
+    check("  in: home exactly", Is(box, "TOPLEFT", panel, "TOPRIGHT", 2, -30), tostring(Rel(box)))
+    CharacterFrame:Hide()
+
+    -- The skin changed with the window open (Codex on #737): Blizzard's layout
+    -- never runs, only the box's anchors move. As Chonky does it: cleared, then
+    -- one SetPoint.
+    local function Bottom() box:ClearAllPoints(); box:SetPoint("TOPLEFT", panel, "BOTTOMLEFT", 50, 2) end
+    local function Side() box:ClearAllPoints(); box:SetPoint("TOPLEFT", panel, "TOPRIGHT", 2, -30) end
+    CharacterFrame:Show()
+    Bottom()
+    check("side to bottom, the drawer shut: ours off the row, at the panel's edge",
+          Is(charTab, "TOPLEFT", panel, "TOPRIGHT", 0, D.CHARACTER_TOP), tostring(Rel(charTab)))
+    check("  the row where the skin put it", Is(box, "TOPLEFT", panel, "BOTTOMLEFT", 50, 2))
+    Side()
+    eq("  and back: ours under the last side tab", Rel(charTab), box.Tabs[6])
+    check("  the side tabs where the skin put them", Is(box, "TOPLEFT", panel, "TOPRIGHT", 2, -30))
+    Reset()
+    Up(charTab)
+    eq("our own move of the side tabs isn't taken for the skin's: docked, not refitted", table.concat(calls, ","), "dock")
+    Reset()
+    Bottom()
+    check("side to bottom, the drawer out: ours on the drawer's edge",
+          Is(charTab, "TOPLEFT", win, "TOPRIGHT", 0, D.CHARACTER_TOP), tostring(Rel(charTab)))
+    check("  the row where the skin put it", Is(box, "TOPLEFT", panel, "BOTTOMLEFT", 50, 2))
+    eq("  the drawer refitted, once", table.concat(calls, ","), "recheck")
+    eq("  to the panel's edge", recheckEdge, panel)
+    Side()
+    check("bottom to side, the drawer out: the side tabs on the drawer, not under it",
+          Is(box, "TOPLEFT", win, "TOPRIGHT", 2, -30), tostring(Rel(box)))
+    eq("  ours under the last", Rel(charTab), box.Tabs[6])
+
+    -- The panel resized alone, the window's own size held (its padding).
+    Reset(); recheckEdge = nil
+    panel:GetScript("OnSizeChanged")(panel, 1000, 700)
+    eq("the panel resized under the drawer: refitted, once", table.concat(calls, ","), "recheck")
+    eq("  to its edge", recheckEdge, panel)
+    Up(charTab); Undocked()
+    check("  in: home exactly", Is(box, "TOPLEFT", panel, "TOPRIGHT", 2, -30), tostring(Rel(box)))
+    Reset()
+    panel:GetScript("OnSizeChanged")(panel, 900, 700)
+    eq("  resized with the drawer in: nothing to fit", #calls, 0)
+    -- The tabs back on the window itself: that panel isn't the edge any more.
+    box:ClearAllPoints(); box:SetPoint("TOPLEFT", CharacterFrame, "TOPRIGHT", 0, -30)
+    Up(charTab)
+    Reset()
+    panel:GetScript("OnSizeChanged")(panel, 800, 700)
+    eq("  a panel no longer the edge: not heard", #calls, 0)
+    Up(charTab); Undocked()
+    CharacterFrame:Hide()
+    Side()
+
+    -- In the panel's own scale; no wider than the window is still its edge.
+    panel._GetRight = 700
+    panel:SetScale(0.8)   -- 560 on the screen: short of the window's edge
+    eq("a panel that ends short of the window's edge, at its scale: the window's", D.Edge("character"), CharacterFrame)
+    panel._GetRight = 631 / 0.8
+    eq("  one that ends on it: the panel's", D.Edge("character"), panel)
+    panel:SetScale(1)
+
+    -- Not the window's: a frame outside it, however far right; the tabs on
+    -- the window itself; a panel not laid out yet.
+    local outside = CreateFrame("Frame", nil, UIParent)
+    outside._GetRight = 1200
+    box:ClearAllPoints()
+    box:SetPoint("TOPLEFT", outside, "BOTTOMLEFT", 0, 0)
+    eq("tabs hung from a frame outside the window: the window's edge", D.Edge("character"), CharacterFrame)
+    local deep = CreateFrame("Frame", nil, panel)
+    deep._GetRight = 910
+    box:ClearAllPoints()
+    box:SetPoint("TOPLEFT", deep, "BOTTOMLEFT", 0, 0)
+    eq("  a panel deeper in the window counts", D.Edge("character"), deep)
+    deep.GetRight = function() return nil end
+    eq("  not laid out yet: the window's", D.Edge("character"), CharacterFrame)
+    eq("a window with no such box: its own edge", D.Edge("bank"), BankFrame)
+
+    box:ClearAllPoints()
+    box:SetPoint("TOPLEFT", CharacterFrame, "TOPRIGHT", 0, -30)
+    eq("Blizzard's own layout: the window's edge", D.Edge("character"), CharacterFrame)
+    CharacterFrame._GetRight = nil
+    D.Remember("character", false)
 end
 
 ------------------------------------------------------------

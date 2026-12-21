@@ -2638,6 +2638,7 @@ function AltStable.EnsureWindowMinSize(w, h)
     -- (Warband's 470 under the title, over the bank's 460).
     if dock.on then
         if w > (dock.minW or 0) then dock.minW = w end
+        if h > (dock.minH or 0) then dock.minH = h end
         if h > dock.h then dock.h = h end
         -- A floor the room right of the host can't hold (a tab switched to
         -- in the drawer, Recipe Book's): the sheet leaves the dock and stays
@@ -3400,12 +3401,27 @@ function dock.Units(v, region)
     if fs <= 0 then fs = 1 end
     return (v or 0) * ((region and region:GetEffectiveScale()) or 1) / fs
 end
--- The room right of the host, less the side tabs' strip.
-function dock.Room(host)
-    host = host or dock.host
-    local right = host and host:GetRight()
+-- The room right of the host's edge, less the side tabs' strip. The edge is
+-- the host itself, or the panel a skin draws it on, wider than it (#689).
+function dock.Room(edge)
+    edge = edge or dock.edge or dock.host
+    local right = edge and edge:GetRight()
     if not (right and UIParent) then return nil end
-    return dock.Units(UIParent:GetWidth(), UIParent) - dock.Units(right, host) - dock.EDGE
+    return dock.Units(UIParent:GetWidth(), UIParent) - dock.Units(right, edge) - dock.EDGE
+end
+-- As tall as the window the player sees, or the highest floor asked since it
+-- docked (dock.minH: the sidebar's, a tab's), whichever is more.
+function dock.Height()
+    local edge = dock.edge or dock.host
+    return math.max(dock.Units(edge:GetHeight(), edge), dock.minH or 0)
+end
+-- Out of this frame's right edge, to the screen's corner.
+function dock.Hang(edge)
+    local clip = dock.clip
+    dock.edge = edge
+    clip:ClearAllPoints()
+    clip:SetPoint("TOPLEFT", edge, "TOPRIGHT", 0, 0)
+    clip:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", 0, 0)
 end
 -- Room for the tab at its floor, beside the host it's on.
 function dock.Fits()
@@ -3479,7 +3495,10 @@ function dock.Slide(target, done)
     runner:SetScript("OnUpdate", function(self, dt)
         elapsed = elapsed + (dt or 0)
         local p = math.min(1, elapsed / dock.TIME)
-        dock.x = from + (target - from) * (1 - (1 - p) * (1 - p))
+        -- Going in, to the width it has now: a refit on the way changes it,
+        -- and the old width would leave a strip showing (Codex on #737).
+        local to = dock.closing and -(frame:GetWidth() or 0) or target
+        dock.x = from + (to - from) * (1 - (1 - p) * (1 - p))
         dock.Place()
         if p >= 1 then
             local fin = dock.done
@@ -3496,7 +3515,7 @@ function dock.Finish(keep)
     dock.StopSlide()
     local s, after = dock.saved or {}, dock.onUndocked
     dock.on, dock.host, dock.saved, dock.onClose, dock.onUndocked = false, nil, nil, nil, nil
-    dock.minW = nil
+    dock.minW, dock.minH, dock.edge = nil, nil, nil
     AltStable.UpdateResizeGrip()
     FinishWindowAnimation()
     if not keep then frame:Hide() end   -- its OnHide finds the dock already gone
@@ -3524,6 +3543,8 @@ end
 
 -- Dock the window beside `host` and slide it out. opts.open() puts the tab
 -- up, run once the window is docked and shown, before the slide.
+-- opts.edge: the frame whose right edge the drawer comes out of, when it
+-- isn't the host's own (a skin's wider panel in it, #689).
 -- opts.onClose: the window's x while docked (the host shuts its drawer).
 -- opts.onUndocked: the window left the dock, however it happened.
 -- Docked already to this host (shutting, say): out again from where it is.
@@ -3541,7 +3562,8 @@ function AltStable._DockWindow(host, opts)
     -- No room for the tab's floor (opts.minPanelW, beside the icons-only
     -- sidebar): refused before anything changes, so a sheet up on another
     -- tab stays as it is (Codex on #591).
-    local room = dock.Room(host)
+    local edge = opts.edge or host
+    local room = dock.Room(edge)
     local need = math.max(dock.MIN_W, opts.minPanelW and (SIDEBAR_COMPACT_W + 1 + opts.minPanelW) or 0)
     if room and room < need then return false, "room" end
     if dock.on then dock.Finish() end   -- from another host: there only after the room check
@@ -3563,12 +3585,11 @@ function AltStable._DockWindow(host, opts)
     AltStable.UpdateResizeGrip()
     dock.onClose, dock.onUndocked = opts.onClose, opts.onUndocked
     dock.busy, dock.minW = true, nil
+    dock.minH = TITLE_H + (AltStable.GetSidebarFloor and AltStable.GetSidebarFloor() or 0)
 
     local clip = dock.clip or CreateFrame("Frame", nil, UIParent)
     dock.clip = clip
-    clip:ClearAllPoints()
-    clip:SetPoint("TOPLEFT", host, "TOPRIGHT", 0, 0)
-    clip:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", 0, 0)
+    dock.Hang(edge)
     clip:SetClipsChildren(true)
     local strata = host:GetFrameStrata() or "MEDIUM"
     clip:SetFrameStrata(strata)
@@ -3581,8 +3602,7 @@ function AltStable._DockWindow(host, opts)
     if frame.maxBtn then frame.maxBtn:Hide() end
     if frame.navBtn then frame.navBtn:Hide() end
     if dock.applySidebar then dock.applySidebar() end
-    dock.h = math.max(dock.Units(host:GetHeight(), host),
-                      TITLE_H + (AltStable.GetSidebarFloor and AltStable.GetSidebarFloor() or 0))
+    dock.h = dock.Height()
     frame:SetSize(SizeFor(wantW or frame:GetWidth(), wantH or frame:GetHeight()))
     dock.x = -(frame:GetWidth() or 0)
     dock.Place()
@@ -3637,11 +3657,15 @@ AltStable._DockRaise = dock.Raise   -- Drawers.lua: the host raised (#597)
 -- stats pane). Out of room for the floor, it leaves the dock; otherwise the
 -- sheet is sized again to the room there is now and laid out if that changed
 -- it - it follows the host's edge, and kept its old width would run off the
--- screen (Codex on #592). True when it left.
-function AltStable._DockRecheck()
+-- screen (Codex on #592). `edge`: the frame whose right edge is the window's
+-- now, where a skin just widened its panel or moved to another (#689); its
+-- height is followed too. True when it left.
+function AltStable._DockRecheck(edge)
+    if dock.on and edge and edge ~= dock.edge then dock.Hang(edge) end
     if dock.Recheck() then return true end
     if not (dock.on and frame) then return false end
     FinishWindowAnimation()
+    dock.h = dock.Height()
     local w0, h0 = frame:GetWidth(), frame:GetHeight()
     frame:SetSize(SizeFor(wantW or w0, wantH or h0))
     if frame:GetWidth() ~= w0 or frame:GetHeight() ~= h0 then RelayoutWindow() end
