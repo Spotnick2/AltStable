@@ -3400,12 +3400,13 @@ function dock.Units(v, region)
     if fs <= 0 then fs = 1 end
     return (v or 0) * ((region and region:GetEffectiveScale()) or 1) / fs
 end
--- The room right of the host, less the side tabs' strip.
-function dock.Room(host)
-    host = host or dock.host
-    local right = host and host:GetRight()
+-- The room right of the host's edge, less the side tabs' strip. The edge is
+-- the host itself, or the panel a skin draws it on, wider than it (#689).
+function dock.Room(edge)
+    edge = edge or dock.edge or dock.host
+    local right = edge and edge:GetRight()
     if not (right and UIParent) then return nil end
-    return dock.Units(UIParent:GetWidth(), UIParent) - dock.Units(right, host) - dock.EDGE
+    return dock.Units(UIParent:GetWidth(), UIParent) - dock.Units(right, edge) - dock.EDGE
 end
 -- Room for the tab at its floor, beside the host it's on.
 function dock.Fits()
@@ -3496,7 +3497,7 @@ function dock.Finish(keep)
     dock.StopSlide()
     local s, after = dock.saved or {}, dock.onUndocked
     dock.on, dock.host, dock.saved, dock.onClose, dock.onUndocked = false, nil, nil, nil, nil
-    dock.minW = nil
+    dock.minW, dock.edge = nil, nil
     AltStable.UpdateResizeGrip()
     FinishWindowAnimation()
     if not keep then frame:Hide() end   -- its OnHide finds the dock already gone
@@ -3524,6 +3525,8 @@ end
 
 -- Dock the window beside `host` and slide it out. opts.open() puts the tab
 -- up, run once the window is docked and shown, before the slide.
+-- opts.edge: the frame whose right edge the drawer comes out of, when it
+-- isn't the host's own (a skin's wider panel in it, #689).
 -- opts.onClose: the window's x while docked (the host shuts its drawer).
 -- opts.onUndocked: the window left the dock, however it happened.
 -- Docked already to this host (shutting, say): out again from where it is.
@@ -3541,7 +3544,8 @@ function AltStable._DockWindow(host, opts)
     -- No room for the tab's floor (opts.minPanelW, beside the icons-only
     -- sidebar): refused before anything changes, so a sheet up on another
     -- tab stays as it is (Codex on #591).
-    local room = dock.Room(host)
+    local edge = opts.edge or host
+    local room = dock.Room(edge)
     local need = math.max(dock.MIN_W, opts.minPanelW and (SIDEBAR_COMPACT_W + 1 + opts.minPanelW) or 0)
     if room and room < need then return false, "room" end
     if dock.on then dock.Finish() end   -- from another host: there only after the room check
@@ -3559,7 +3563,7 @@ function AltStable._DockWindow(host, opts)
         local p, rel, rp, x, y = frame:GetPoint(1)
         s.point = p and { p, rel, rp, x, y } or nil
     end
-    dock.on, dock.host, dock.saved = true, host, s
+    dock.on, dock.host, dock.edge, dock.saved = true, host, edge, s
     AltStable.UpdateResizeGrip()
     dock.onClose, dock.onUndocked = opts.onClose, opts.onUndocked
     dock.busy, dock.minW = true, nil
@@ -3567,7 +3571,7 @@ function AltStable._DockWindow(host, opts)
     local clip = dock.clip or CreateFrame("Frame", nil, UIParent)
     dock.clip = clip
     clip:ClearAllPoints()
-    clip:SetPoint("TOPLEFT", host, "TOPRIGHT", 0, 0)
+    clip:SetPoint("TOPLEFT", edge, "TOPRIGHT", 0, 0)
     clip:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", 0, 0)
     clip:SetClipsChildren(true)
     local strata = host:GetFrameStrata() or "MEDIUM"
@@ -3581,7 +3585,7 @@ function AltStable._DockWindow(host, opts)
     if frame.maxBtn then frame.maxBtn:Hide() end
     if frame.navBtn then frame.navBtn:Hide() end
     if dock.applySidebar then dock.applySidebar() end
-    dock.h = math.max(dock.Units(host:GetHeight(), host),
+    dock.h = math.max(dock.Units(edge:GetHeight(), edge),
                       TITLE_H + (AltStable.GetSidebarFloor and AltStable.GetSidebarFloor() or 0))
     frame:SetSize(SizeFor(wantW or frame:GetWidth(), wantH or frame:GetHeight()))
     dock.x = -(frame:GetWidth() or 0)

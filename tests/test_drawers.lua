@@ -689,6 +689,88 @@ do
 end
 
 ------------------------------------------------------------
+-- A skin that draws the character window wider than its frame (#689, a player
+-- report): the frame stays at Blizzard's width, a wider panel in it is the
+-- window the player sees, and the tabs hang from that panel. Ours, and the
+-- drawer, go by the panel's edge.
+------------------------------------------------------------
+do
+    local function Is(f, pt, rel, rp, x, y)
+        local a, b, c, dx, dy = f:GetPoint(1)
+        return f:GetNumPoints() == 1 and a == pt and b == rel and c == rp and dx == x and dy == y
+    end
+    CharacterFrame._GetRight = 631
+    local panel = CreateFrame("Frame", nil, CharacterFrame)
+    panel._GetRight = 910
+    D.Remember("character", false)
+
+    -- The tabs along the panel's bottom.
+    box:ClearAllPoints()
+    box:SetPoint("TOPLEFT", panel, "BOTTOMLEFT", 50, 2)
+    Reset()
+    CharacterFrame:Show()
+    check("a wider panel, tabs along its bottom: ours at the panel's right edge",
+          Is(charTab, "TOPLEFT", panel, "TOPRIGHT", 0, D.CHARACTER_TOP), tostring(Rel(charTab)))
+    check("  the row left alone", Is(box, "TOPLEFT", panel, "BOTTOMLEFT", 50, 2))
+    Up(charTab)
+    eq("  a click docks on the window", dockHost, CharacterFrame)
+    eq("  the drawer out of the panel's edge", lastOpts.edge, panel)
+    eq("  ours on the drawer's edge", Rel(charTab), win)
+    check("  the row stays with the window", Is(box, "TOPLEFT", panel, "BOTTOMLEFT", 50, 2))
+    Up(charTab); Undocked()
+    eq("  in: ours back at the panel's edge", Rel(charTab), panel)
+    check("  the row still left alone", Is(box, "TOPLEFT", panel, "BOTTOMLEFT", 50, 2))
+    CharacterFrame:Hide()
+
+    -- The tabs down the panel's side: they ride the drawer, and come home to
+    -- the panel, not to the frame's edge inside it.
+    box:ClearAllPoints()
+    box:SetPoint("TOPLEFT", panel, "TOPRIGHT", 2, -30)
+    CharacterFrame:Show()
+    eq("tabs down the panel's side: ours under the last", Rel(charTab), box.Tabs[6])
+    check("  shut: never moved", Is(box, "TOPLEFT", panel, "TOPRIGHT", 2, -30))
+    Up(charTab)
+    eq("  the drawer out of the panel's edge", lastOpts.edge, panel)
+    check("  out: they ride it, offsets kept", Is(box, "TOPLEFT", win, "TOPRIGHT", 2, -30), tostring(Rel(box)))
+    CharacterFrame:UpdateTabLayout()
+    check("  a layout while out: still on it", Is(box, "TOPLEFT", win, "TOPRIGHT", 2, -30))
+    eq("  the edge asked while they ride: the panel's", D.Edge("character"), panel)
+    Up(charTab); Undocked()
+    check("  in: home exactly", Is(box, "TOPLEFT", panel, "TOPRIGHT", 2, -30), tostring(Rel(box)))
+    CharacterFrame:Hide()
+
+    -- In the panel's own scale; no wider than the window is still its edge.
+    panel._GetRight = 700
+    panel:SetScale(0.8)   -- 560 on the screen: short of the window's edge
+    eq("a panel that ends short of the window's edge, at its scale: the window's", D.Edge("character"), CharacterFrame)
+    panel._GetRight = 631 / 0.8
+    eq("  one that ends on it: the panel's", D.Edge("character"), panel)
+    panel:SetScale(1)
+
+    -- Not the window's: a frame outside it, however far right; the tabs on
+    -- the window itself; a panel not laid out yet.
+    local outside = CreateFrame("Frame", nil, UIParent)
+    outside._GetRight = 1200
+    box:ClearAllPoints()
+    box:SetPoint("TOPLEFT", outside, "BOTTOMLEFT", 0, 0)
+    eq("tabs hung from a frame outside the window: the window's edge", D.Edge("character"), CharacterFrame)
+    local deep = CreateFrame("Frame", nil, panel)
+    deep._GetRight = 910
+    box:ClearAllPoints()
+    box:SetPoint("TOPLEFT", deep, "BOTTOMLEFT", 0, 0)
+    eq("  a panel deeper in the window counts", D.Edge("character"), deep)
+    deep.GetRight = function() return nil end
+    eq("  not laid out yet: the window's", D.Edge("character"), CharacterFrame)
+    eq("a window with no such box: its own edge", D.Edge("bank"), BankFrame)
+
+    box:ClearAllPoints()
+    box:SetPoint("TOPLEFT", CharacterFrame, "TOPRIGHT", 0, -30)
+    eq("Blizzard's own layout: the window's edge", D.Edge("character"), CharacterFrame)
+    CharacterFrame._GetRight = nil
+    D.Remember("character", false)
+end
+
+------------------------------------------------------------
 -- Loaded already at login: the profession window's tab then
 ------------------------------------------------------------
 do

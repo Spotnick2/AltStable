@@ -7839,6 +7839,31 @@ do
     eq("  undocked: the other host told", otherUndocks, 1)
     check("  back under UIParent", f:GetParent() == UIParent)
 
+    -- The host drawn wider than its frame, on a panel in it (a skin's, #689):
+    -- the drawer comes out of the panel's edge, as tall as the panel, in the
+    -- room right of the panel - and the next one out of its host's again.
+    do
+        local panel = CreateFrame("Frame", nil, other)
+        panel:SetSize(840, 2100)
+        local edged = { edge = panel, open = opts.open, onUndocked = otherOpts.onUndocked }
+        panel.GetRight = function() return UIParent:GetWidth() - 300 end
+        eq("no room right of the panel, though there is right of the host: refused",
+           AltStable._DockWindow(other, edged), false)
+        panel.GetRight = nil
+        panel._GetRight = 240
+        eq("room there: docks", AltStable._DockWindow(other, edged), true)
+        eq("  on the host", select(3, AltStable._DockedWindow()), other)
+        eq("  its clip frame at the panel's edge", select(2, dock.clip:GetPoint(1)), panel)
+        eq("  as tall as the panel", f:GetHeight(), 2100 * panel:GetEffectiveScale() / f:GetEffectiveScale())
+        eq("  the room is the panel's", dock.Room(), dock.Room(panel))
+        check("  (not the host's)", dock.Room() ~= dock.Room(other))
+        AltStable._UndockWindow(false)
+        eq("  undocked: the edge forgotten", dock.edge, nil)
+        AltStable._DockWindow(other, otherOpts)
+        eq("  the next without one: the host's edge", select(2, dock.clip:GetPoint(1)), other)
+        AltStable._UndockWindow(false)
+    end
+
     -- No room right of the bank for the tab's floor: not docked at all, and
     -- the window back as it was, for the caller to open floating.
     f:ClearAllPoints(); f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 70, -50)

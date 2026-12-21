@@ -17,7 +17,9 @@
 -- their side tabs out), and only their unprotected side tabs are moved, so a
 -- click in combat works. They move only while the drawer is out, and only
 -- where they hang off the window's right edge: a skin that lays them out
--- elsewhere keeps its layout (#607). A bag addon that replaces the bank hides BankFrame,
+-- elsewhere keeps its layout (#607). A skin may also draw a window wider than
+-- its frame: the tab and the drawer go by the edge the player sees (#689).
+-- A bag addon that replaces the bank hides BankFrame,
 -- and the tab with it. Each window's tab has its own Options box (on unless
 -- switched off); the bank's also needs the Warband module, the Legacy
 -- window's the Legacy Challenges one.
@@ -31,7 +33,8 @@ local function Cfg() return AltStableConfig or {} end
 -- A host: key, frame() (nil until its window exists: the profession window
 -- loads on demand), setting, title, line, icon, open() (puts our tab up),
 -- place(host, edge, tab), hook(host) (re-place after Blizzard lays its tabs
--- out), allowed() (optional).
+-- out), allowed() (optional), box(host) (optional: the frame holding the
+-- window's own tabs, which tells D.Edge where a skin put the window's edge).
 function D.Define(spec)
     if not D.hosts[spec.key] then D.order[#D.order + 1] = spec.key end
     D.hosts[spec.key] = spec
@@ -126,6 +129,41 @@ local function Carry(region, from, edge)
 end
 D.Carry = Carry
 
+-- The frame whose right edge is the window's, as the player sees it: the
+-- window, or a panel in it that a skin draws the window on. Chonky Character
+-- Sheet leaves CharacterFrame at Blizzard's width, draws a wider panel in it
+-- and hangs the tabs from that panel, along its bottom or down its side; ours,
+-- at CharacterFrame's own edge, stood in the middle of the window (#689). So
+-- the frame the window's tabs hang from, when it is inside the window and
+-- reaches its right edge or past it. While those tabs ride the drawer
+-- (`carried`) they hang from it instead, and the edge is the one they left.
+local function Inside(region, host)
+    local up = region.GetParent and region:GetParent()
+    while up do
+        if up == host then return true end
+        up = up:GetParent()
+    end
+    return false
+end
+local function RightOf(region)
+    local r = region:GetRight()
+    return r and r * region:GetEffectiveScale()
+end
+function D.Edge(key)
+    local spec, host = D.hosts[key], D.Host(key)
+    local box = spec and host and spec.box and spec.box(host)
+    if not box then return host end
+    for i = 1, box:GetNumPoints() do
+        local _, rel = box:GetPoint(i)
+        if rel and rel == spec.carried then return spec.home or host end
+        if rel and rel ~= host and Inside(rel, host) then
+            local r, h = RightOf(rel), RightOf(host)
+            if r and h and r >= h - 0.5 then return rel end
+        end
+    end
+    return host
+end
+
 -- Blizzard's side tabs and ours on the drawer's outer edge, or the window's
 -- with the drawer shut. Blizzard's are only moved while the drawer is out,
 -- and back once it is in: with it shut, or our tab switched off, they stay
@@ -134,11 +172,12 @@ function D.Place(key)
     local spec = D.hosts[key]
     local host = D.Host(key)
     if not (spec and spec.tab and host) then return end
-    local edge = D.Docked(key) or host
-    local from = { [host] = true }
+    local home = D.Edge(key)
+    local edge = D.Docked(key) or home
+    local from = { [home] = true }
     if spec.carried then from[spec.carried] = true end
     spec.place(host, edge, spec.tab, function(region) return Carry(region, from, edge) end)
-    spec.carried = edge ~= host and edge or nil
+    spec.home, spec.carried = home, edge ~= home and edge or nil
 end
 
 -- Another of these windows up besides this one. The game puts a second one
@@ -165,6 +204,7 @@ function D.Open(key, auto)
         return false
     end
     local ok = AltStable._DockWindow(host, {
+        edge       = D.Edge(key),      -- the window's right edge, as seen (#689)
         minPanelW  = spec.minPanelW,   -- checked before the sheet changes
         open       = spec.open,
         onClose    = function() D.Shut(key) end,   -- the window's x
@@ -371,7 +411,7 @@ D.Define({
 -- container, ModeTabs, at its top right; UpdateTabLayout stacks the shown ones
 -- inside it. The container rides the drawer; ours goes under the last shown
 -- tab. A skin's row along the window's bottom stays there, ours on its own at
--- the right edge (#607).
+-- the right edge (#607), the skin's own where it draws the window wider (#689).
 D.CHARACTER_TOP = -30
 D.Define({
     key = "character", setting = "drawerCharacter",
@@ -379,6 +419,7 @@ D.Define({
     title = "AltStable: Account Summary",
     line  = "Every character's level, gold, bags and more, side by side.",
     icon  = Icon("account-summary"),
+    box   = function(cf) return cf.ModeTabs end,
     open = function()
         if AltStable._OpenSection then AltStable._OpenSection("summary", { keepGameUI = true }) end
     end,
