@@ -1592,6 +1592,28 @@ do
     AltStableConfig.raidEncounters = { ["Barrow Deeps@1"] = { names = { "Chillhowl" }, longest = "junk" } }
     known = scan(A)
     check(known and #known.names == 3 and known.longest == nil, "a longer list not shaped as written is dropped")
+    -- Shaped as a table, but not as written (Codex, #746): dropped by a rescan
+    -- of the same save, and never the base a move is checked against.
+    local three = { "Chillhowl", "Amethrax", "Sonya Darkhallow" }
+    for label, bad in pairs({ ["a false name"] = { "Chillhowl", "Amethrax", "Sonya Darkhallow", false },
+                              ["an empty name"] = { "Chillhowl", "Amethrax", "Sonya Darkhallow", "" },
+                              ["another start"] = { "Chillhowl", "Other", "Sonya Darkhallow", "Umbrinoth" } }) do
+        AltStableConfig.raidEncounters = { ["Barrow Deeps@1"] = { names = three, longest = bad } }
+        before = #changedKeys
+        known = scan(A)
+        check(known and known.longest == nil and #known.names == 3 and not known.unstable,
+              "a longer list with " .. label .. " goes at a rescan of the same save")
+        eq(#changedKeys, before + 1, "  reported as a change")
+        AltStableConfig.raidEncounters = { ["Barrow Deeps@1"] = { names = three, longest = bad } }
+        known = scan({ { "Chillhowl", true }, { "Amethrax", false } })
+        check(known and #known.names == 2 and known.longest and #known.longest == 3 and known.longest[3] == "Sonya Darkhallow",
+              "  nor is it passed on by a shorter save: the good list is")
+    end
+    AltStableConfig.raidEncounters = { ["Barrow Deeps@1"] = { names = three,
+        longest = { "Chillhowl", "Amethrax", "Sonya Darkhallow", "Umbrinoth" } } }
+    before = #changedKeys
+    scan(A)
+    eq(#changedKeys, before, "  a good one stays, and nothing is reported")
     -- A row not shaped as Retail's teaches nothing (but the mask still counts).
     AltStableConfig.raidEncounters = nil
     known = scan({ { "Chillhowl", true }, { nil, false }, { "Sonya Darkhallow", true } })

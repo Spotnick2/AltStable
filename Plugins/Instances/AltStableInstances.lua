@@ -318,10 +318,18 @@ local function usableList(known)
 end
 
 -- The longer list kept beside `names` when a save with fewer bosses was
--- scanned last (#745: the secret boss), else nil.
-local function longestList(known, names)
+-- scanned last (#745: the secret boss), else nil. The core learns it by the
+-- same rule (LongerBossList in Core.lua):
+-- `longest` when it is shaped as written: more names than `names`, each a
+-- non-empty string, `names` its exact start. Anything else is never read: a
+-- false or a hole among nine "names" is still length 9 in Lua 5.1 (Codex, #746).
+local function longestList(known)
     local list = known.longest
-    if type(list) ~= "table" or #list <= #names then return nil end
+    if type(list) ~= "table" or type(known.names) ~= "table" or #list <= #known.names then return nil end
+    for e = 1, #list do
+        local n = list[e]
+        if type(n) ~= "string" or n == "" or (e <= #known.names and known.names[e] ~= n) then return nil end
+    end
     return list
 end
 
@@ -352,7 +360,7 @@ local function bossNames(lk)
                                      and lk.total == #list - hidden)
     end
     -- The last save scanned may be shorter than this one (#745): its longer list.
-    if not fits(names) then names = longestList(known, names) end
+    if not fits(names) then names = longestList(known) end
     if not (names and fits(names)) then return nil end
     local ids = encounterIDs(lk.canon, lk.total)
     local out, kills = {}, 0
@@ -645,7 +653,7 @@ local function raidBossList(raid)
             local names = same and usableList(known)
             -- Every boss a save has shown, the secret one too once found.
             if names then
-                names = longestList(known, names) or names
+                names = longestList(known) or names
                 return names, encounterIDs(raid, #names)
             end
         end

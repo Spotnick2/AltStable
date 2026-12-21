@@ -3603,6 +3603,20 @@ end
 --     hotfix rename must not switch the names off for good.
 -- An entry not shaped as this writes it is replaced, never indexed blind: this
 -- runs inside the lockout scan, and an error here would lose the whole scan.
+-- The Raids plugin reads `longest` by the same rule (longestList).
+-- `longest` when it is shaped as written: more names than `names`, each a
+-- non-empty string, `names` its exact start. Anything else is never read: a
+-- false or a hole among nine "names" is still length 9 in Lua 5.1 (Codex, #746).
+local function LongerBossList(known)
+    local list = known.longest
+    if type(list) ~= "table" or type(known.names) ~= "table" or #list <= #known.names then return nil end
+    for e = 1, #list do
+        local n = list[e]
+        if type(n) ~= "string" or n == "" or (e <= #known.names and known.names[e] ~= n) then return nil end
+    end
+    return list
+end
+
 function AltStable.LearnRaidEncounters(key, names)
     AltStableConfig = AltStableConfig or {}
     AltStableConfig.raidEncounters = AltStableConfig.raidEncounters or {}
@@ -3611,7 +3625,8 @@ function AltStable.LearnRaidEncounters(key, names)
     if type(known) == "table" and type(known.names) == "table" then
         if known.unstable then return end
         -- `names` is always the start of `longest`, so `longest` holds both.
-        local base = type(known.longest) == "table" and known.longest or known.names
+        local longest = LongerBossList(known)
+        local base = longest or known.names
         local same, moved, shorter = #known.names == #names, false, #names < #base
         local was = {}
         for e, n in ipairs(base) do was[n] = e end
@@ -3620,8 +3635,11 @@ function AltStable.LearnRaidEncounters(key, names)
             if base[e] ~= names[e] then shorter = false end
             if was[names[e]] and was[names[e]] ~= e then moved = true end
         end
-        if same then return end
-        if moved then
+        if same then
+            -- One not shaped as written goes, or it would outlast every rescan.
+            if known.longest == nil or longest then return end
+            known.longest = nil
+        elseif moved then
             known.unstable = true
         elseif shorter then
             store[key] = { names = names, longest = base }
