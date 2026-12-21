@@ -5,6 +5,43 @@
 AltStable = AltStable or {}
 AltStable.RELEASES = {
     {
+        version = "1.29.0",
+        date = "2026-12-21",
+        summary = {
+            "Boss portraits in the Raids tab: each boss's own face in the Performance view and in the Raid Lockouts tooltips, drawn by the game itself, as in its Encounter Journal. Loremaster's quests come from the newest QuestieDB, and raids that aren't open on Forever yet no longer count.",
+        },
+        sections = {
+            {
+                title = "New",
+                items = {
+                    "• |cffffd100Boss portraits|r (#739, #743).",
+                    "    – Performance view: each of the 23 bosses of Barrow Deeps, Hyjal Summit and Onyxia's Lair shows its portrait in an opened raid's rows and in the detail pane, where every boss had the same skull. A fight with several bosses shows one of them.",
+                    "    – Raid Lockouts: hovering a character's save lists each boss with its portrait, killed or not, and so does hovering a raid's name.",
+                },
+            },
+            {
+                title = "Changed",
+                items = {
+                    "• |cffffd100Loremaster's quests|r come from QuestieDB 1.1.15 and Questie 12.21.0 (#683).",
+                    "    – Raids that aren't open yet don't count: the rows of Molten Core, Blackwing Lair, Zul'Gurub, both Ahn'Qiraj raids and Naxxramas are gone, with 226 quests, most of them those raids' class quests and Silithus, Tanaris and Azshara quests of the same patches. Their attunement chains come back with them, when an update brings their quests once they open.",
+                    "    – Craftsman's Writs count again, each once it's done.",
+                    "    – 23 Mount Hyjal quests, the Magram and Gelkis centaurs' and Greater Friend of the Library are for both factions. Blackrock Mountain's quests count in Burning Steppes, the Ruins of Lordaeron's in Tirisfal Glades, and three given inside Dalaran in City of Dalaran.",
+                    "    – Quests Forever replaced or doesn't have are left out, and ones now repeatable too.",
+                    "    – Each alt's quest lists show again once that alt logs in, since they were counted with the old data.",
+                    "• |cffffd100Barrow Deeps' secret boss|r (#745). A save lists eight bosses without Umbrinoth. If the game lists him in a save once he's found, the characters whose saves have him and those whose saves don't both keep their bosses' names, whichever logged in last.",
+                },
+            },
+            {
+                title = "Fixed",
+                items = {
+                    "• |cffffd100With Chonky Character Sheet, the Account Summary tab stood over the character window's stats|r (#689), and the drawer came out under them. The tab and the drawer now go by the window's edge as you see it, for any skin that widens the character window: the drawer comes out of that edge, as tall as the window, and follows it when the skin's options change it. Thanks to the player who reported it.",
+                    "• |cffffd100A sold auction could show as an item in the mail|r until that character's next mailbox visit (#741). The game reports a sale as a cancel too. A sold item now leaves the auction house count at once; a stack, which can sell in parts, at the next visit to the auction house.",
+                    "• |cffffd100Loremaster:|r a quest with no title in the data or the game shows as \"Quest 96414\" instead of a blank line.",
+                },
+            },
+        },
+    },
+    {
         version = "1.28.1",
         date = "2026-12-19",
         summary = {
@@ -281,32 +318,6 @@ AltStable.RELEASES = {
                 title = "Fixed",
                 items = {
                     "• |cffffd100Gold tooltip chart error|r (#623): \"attempt to perform arithmetic on a secret number value\" could come up when the gold tooltip drew its chart after the game's tooltip had shown something it protects. The chart no longer errors; when the game won't let it be drawn, the tooltip shows the range line without it. Thanks to the player who reported it on CurseForge.",
-                },
-            },
-        },
-    },
-    {
-        version = "1.21.0",
-        date = "2026-12-05",
-        summary = {
-            "Four players' requests: a Flight Paths column, how many flight points each character knows, and a Mail column, the mail waiting for each character. The gold total can count only this ruleset's gold, and the \"Can craft\" lines on item tooltips have their own setting.",
-        },
-        sections = {
-            {
-                title = "New",
-                items = {
-                    "• |cffffd100Flight Paths column|r (#601): on the Account Summary, how many flight points each character knows out of those its faction can use, its own and the neutral ones. Hover it for every flight point, the Eastern Kingdoms beside Kalimdor, north to south: known in green, missing in red. Off until you tick it in Columns.",
-                    "    – The game only says which flight points a character knows while it talks to a flight master, one continent at a time. So a character shows a dash until it opens a flight master's map, and a continent it hasn't opened one on yet is greyed out in the hover.",
-                    "    – The list of flight points comes from LibTaxiTime, now part of AltStable.",
-                    "• |cffffd100Mail column|r (#617): how many mails with items or gold each character has waiting, as of its last mailbox visit. Yellow when one expires within 7 days, red when one will be deleted rather than returned, as the login warning says. Hover it for when, and the gold in them. Off until you tick it in Columns.",
-                    "• |cffffd100Count only this ruleset's gold|r (#600): Options > General > Gold. The gold tooltip, its changes and chart, and the Titan Panel / LibDataBroker total then count only the characters on the ruleset you're playing, since gold can't move between rulesets. The other rulesets' characters show as one line. Off by default; the total at the bottom of AltStable's window stays account-wide.",
-                    "• |cffffd100\"Can craft\" has its own setting|r (#590): the lines on a crafted item's tooltip, naming the alts who can make it, are now called Can craft (they were \"Crafted by\"). Options > General > Item tooltips > Show who can craft an item on its tooltip turns them off while keeping the recipe lines. On by default, as before.",
-                },
-            },
-            {
-                title = "Changed",
-                items = {
-                    "• |cffffd100Recipe data at client 1.60.1.71309|r: four recipes' reagents changed in this build.",
                 },
             },
         },

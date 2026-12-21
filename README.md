@@ -71,8 +71,10 @@ rather than in these counts.
 
 **Auctions** count too, with the auctioneer icon: what each character has on the auction house, read
 when it opens the auction house and again after a post or a cancel. A character's auctions show once
-it has opened the auction house with this version. An auction counts until its time is up, then not
-at all, since it may have sold: the next mailbox visit shows what came back. A cancelled piece of
+it has opened the auction house with this version. A sold item leaves the count as soon as the game
+reports the sale; a stack, which can sell in parts, at the next visit to the auction house. Any
+other auction counts until its time is up, then not at all, since it may have sold: the next
+mailbox visit shows what came back. A cancelled piece of
 gear AltStable had already read counts as in the mail right away (with **Track mailbox items** on);
 other cancels show once the mailbox is read. Find an item lists them as "on the auction house".
 
@@ -97,6 +99,9 @@ drawer, the sidebar shows its icons only.
   there's room beside it.
 - **No room beside the window** (a small screen or a large UI scale): the tab opens AltStable as a
   normal window instead.
+- **A skin that widens the character window** (Chonky Character Sheet, for one): the tab and the
+  drawer go by the window's edge as you see it, and the drawer follows it when the skin's options
+  change it.
 - A bag addon that replaces the bank window (Bagnon, Baganator) hides the bank's tab with it.
 - A UI that lays out a window's tabs its own way (EllesmereUI's tabs along the bottom of the
   character window) keeps its layout. AltStable's tab then sits on its own at the window's right
@@ -229,13 +234,14 @@ carries the Salt Shaker.
 ### Which characters are saved to a raid, and when do they reset?
 
 The **Raid Lockouts** tab shows who is saved to which raid, how many bosses each has killed, and when
-each lockout resets. Hover a cell for the boss-by-boss detail. It lists your level-60
+each lockout resets. Hover a cell for the boss-by-boss detail, each boss with its portrait, or a
+raid's name for its bosses. It lists your level-60
 characters, plus anyone else who holds a lockout: up to 40, those with a lockout first (past 40,
 the footer reads "45 eligible, 40 shown"). Up to 12 show side by side, fewer when the screen has
 less room, and the rest of the 40 scroll sideways.
 
 The tab's title switches to **Performance**: each character's **Warcraft Logs** scores per raid,
-in their percentile colours. Click a raid for its bosses, or a score for that character's boss
+in their percentile colours. Click a raid for its bosses, each with its portrait, or a score for that character's boss
 table; the menus choose the role (Automatic, Damage, Healing, Tank) and the metric (Best, Median,
 All Star Points). The rankings come from [AltStable Companion](#optional-character-portraits-and-the-companion)
 1.6.0 or later, which fetches them with your own free Warcraft Logs API client
@@ -293,8 +299,11 @@ can ever do there, for its faction, race and class, at any level.
   stand when you're in the zone shown.
 - **Hover a cell, or click View quests,** for the quests themselves: still to do (greyed above the
   character's level), done, and missed.
-- **Raid attunements** show under their raid: Onyxia's Lair's quest chain for your faction,
-  Blackwing Lair's, Molten Core's and Naxxramas's. The card says "Attunement 3/16" or "Attuned",
+- **Raids that aren't open on Forever yet don't count:** Molten Core, Blackwing Lair, Zul'Gurub,
+  both Ahn'Qiraj raids and Naxxramas have no row until an update brings their quests once they
+  open.
+- **Raid attunements** show under their raid: Onyxia's Lair's quest chain for your faction
+  (Blackwing Lair's, Molten Core's and Naxxramas's come back with their raids). The card says "Attunement 3/16" or "Attuned",
   and the hover and View quests list the steps in order: done ones green, the next one gold. A step
   counted under another zone names it ("counted under Lower Blackrock Spire"). A raid with no quest counted for a character shows its steps
   done, dimmed, such as "0/15". The steps stay counted once, under their own zones.
