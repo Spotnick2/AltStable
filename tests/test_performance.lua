@@ -536,6 +536,44 @@ do
     eq("  one row marked", marked, 1)
 end
 
+-- Boss portraits (#739): by encounter id, the skull for one it doesn't know,
+-- and a row drawn for the one after the other shows no leftover.
+do
+    local SKULL = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull"
+    local bosses = AltStableLogsData.chars[ME].zones[3002].dps.bosses
+    local icon = P._W.paneRows[1].icon
+    P.Select(ME, "Hyjal Summit", nil)
+    eq("an unknown boss shows the skull", icon:GetTexture(), SKULL)
+    bosses[1].id = 3337
+    SI.Refresh(); P.state.sel = nil; P.Select(ME, "Hyjal Summit", nil)
+    eq("a known boss shows its portrait", icon._portrait, 136071)
+    eq("  the one after it still the skull", P._W.paneRows[2].icon:GetTexture(), SKULL)
+    P.ToggleRaid("Hyjal Summit")
+    local inGrid = 0
+    for _, r in ipairs(P._W.rows) do
+        if r.icon:IsShown() and r.icon._portrait == 136071 then inGrid = inGrid + 1 end
+    end
+    eq("  and in the opened raid's row", inGrid, 1)
+    P.ToggleRaid("Hyjal Summit")
+    bosses[1].id = 90001
+    SI.Refresh(); P.state.sel = nil; P.Select(ME, "Hyjal Summit", nil)
+    eq("the row reused for an unknown boss: the skull again", icon:GetTexture(), SKULL)
+    eq("  no portrait left on it", icon._portrait, nil)
+
+    -- Every fight the live zones have (docs/LOGS-CONTRACT.md), and no other.
+    local want, n = { [251084] = true }, 0
+    for id = 3337, 3349 do want[id] = true end
+    for id = 3483, 3491 do want[id] = true end
+    for id in pairs(want) do check("encounter " .. id .. " has a portrait", P.BOSS_DISPLAY[id] ~= nil) end
+    local used = {}
+    for id, display in pairs(P.BOSS_DISPLAY) do
+        n = n + 1
+        check("  " .. id .. " is a live encounter, with its own face", want[id] and not used[display])
+        used[display] = true
+    end
+    eq("  23 of them", n, 23)
+end
+
 -- Healing: every column, and the pane follows.
 P.Select(HEALER, "Hyjal Summit", nil)
 P.SetRoleChoice("hps")

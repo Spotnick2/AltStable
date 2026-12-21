@@ -2883,3 +2883,24 @@ window doesn't say which). The guild's money showed in the window.
   and `GetCurrentGuildBankTab()` 1.
 - **Unmeasured until a tab can be viewed:** the tab info, the 98 slots, secrets, and whether
   `QueryGuildBankTab` fills a tab the window isn't showing (`/fp steps as gbank`).
+
+## Raid bosses: creature displays and portraits — MEASURED (1.60.1.71542, #739)
+
+`/fp steps as bosses`, one run on 2026-12-21, from a starting zone: the 34 creatures of the 23 raid
+fights, each asked three times.
+
+- **`SetPortraitTextureFromCreatureDisplayID(texture, displayID)` draws every one of them** as a
+  round head portrait on black, for creatures the character has never met. It still reads at 20 px.
+  Blizzard's Encounter Journal draws its bosses with the same call.
+- **`PlayerModel:SetCreature(npcID)` then `GetDisplayInfo()` gave one display per creature,** the same
+  each time. All 22 that Wowhead's NPC pages also show agree.
+- **Ask more than once.** 30 of the 34 answered two times out of three: one ask stayed at 0 for the
+  3 s it was polled, and setting the creature again got the answer. Which ask failed wasn't
+  recorded; the first, before the creature is loaded, is the likely one.
+- **`ClearModel()` does not reset `GetDisplayInfo()`:** it still gave the last creature's display
+  0.5 s later, all 71 times. Use a new model per creature, or the next one reports the one before it.
+
+The display IDs in use are `P.BOSS_DISPLAY` in `Plugins/Instances/Performance.lua`. The others, for a
+fight with several bosses: Vaelorian 136165, Astraea 142976, Stormwraith 140324, Elder Sendariel
+136168, Baelin Ashleaf 136171, Mave Whisperwind 136170, Darlissa 2834, and the creatures named "The
+Wild King" 139553 (NPC 256409), 139559 (256411), 139561 (256412), 139660 (256466).
