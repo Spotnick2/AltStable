@@ -20,6 +20,35 @@ return {
         [8254] = { breadcrumbForQuestId = 8255, nextQuestInChain = 8255 },
     },
 
+    -- Whole fields QuestieDB gets wrong, by quest and by its field names, put in place of its
+    -- own on every read, before any rule looks at them. The report names one QuestieDB has
+    -- since put right: remove it then.
+    fields = {
+        -- The Horde warlock's level 20 choice, Devourer of Souls: 1472 or 1507, never both.
+        -- QuestieDB 1.1.11 had every later step of each route exclude the other route's start;
+        -- 1.1.15 keeps that on the two starts only, which leaves the route not taken looking
+        -- open from its second step on (Codex review of #738).
+        [1474] = { exclusiveTo = { 1507 } },
+        [1476] = { exclusiveTo = { 1507 } },
+        [65593] = { exclusiveTo = { 1507 } },
+        [65597] = { exclusiveTo = { 1507 } },
+        [1508] = { exclusiveTo = { 1472 } },
+        [1509] = { exclusiveTo = { 1472 } },
+        [1510] = { exclusiveTo = { 1472 } },
+        [1511] = { exclusiveTo = { 1472 } },
+        [1512] = { exclusiveTo = { 1472 } },
+        [1513] = { exclusiveTo = { 1472 } },
+        [1515] = { exclusiveTo = { 1472 } },
+        [65601] = { exclusiveTo = { 1472 } },
+        [65604] = { exclusiveTo = { 1472 } },
+        [65610] = { exclusiveTo = { 1472 } },
+        -- Legacy Reward: Spectral Bear Cub, 25 account-wide Legacy Points, from the neutral
+        -- innkeeper in Ratchet. QuestieDB 1.1.15 limits it to Horde warriors and paladins;
+        -- 1.1.11 didn't, Polestar's record has no limit, and QuestieDB itself has none on the
+        -- same track's air rifle (96339). Not checked in game (Codex review of #738).
+        [96383] = { requiredRaces = 0, requiredClasses = 0 },
+    },
+
     -- Quests left out entirely (not in the game on Forever, though QuestieDB lists them).
     exclude = {
     },

@@ -92,18 +92,19 @@ check("  96 is in the Horde mask", D.FACTION_MASK and math.floor(D.FACTION_MASK.
 -- until it logs in again (Codex on #399). If this fails because the COUNTING
 -- data changed (quests, masks, rows), update the pin. If only a display field
 -- changed (pinMap and the like), the generator must leave the version alone.
--- e8a887af: QuestieDB 1.1.11 and Questie 12.18.0 (#652); 9f8a2191 was QuestieDB 1.1.6
+-- 2dd17d1b: QuestieDB 1.1.15 and Questie 12.21.0 (#683); e8a887af was QuestieDB 1.1.11
+-- and Questie 12.18.0 (#652), 9f8a2191 was QuestieDB 1.1.6
 -- and Questie's lists of 2026-11-27 (#552), cabf3cd3 QuestieDB 1.1.3 and Questie 12.11.1
 -- (#472), 9b0a9380 1.1.1.
-eq("the version is the one the counted snapshots carry", D.VERSION, "e8a887af")
+eq("the version is the one the counted snapshots carry", D.VERSION, "2dd17d1b")
 check("the version is the body's hash", type(D.VERSION) == "string" and #D.VERSION == 8)
 check("the source is recorded", D.SOURCE and D.SOURCE.questiedb and D.SOURCE.commit and D.SOURCE.build)
 
--- The map panel's entrance: map and point from one entrance record. Naxxramas's
--- parent area (65) has no map; its entrance is in Eastern Plaguelands (Codex on #400).
-local naxx = D.ZONES[3456]
-eq("Naxxramas pins its entrance zone, Eastern Plaguelands", naxx and naxx[6], 1423)
-check("  at the entrance", naxx and naxx[7] == 34.25 and naxx[8] == 19.45)
+-- The map panel's entrance: map and point from one entrance record (Codex on #400, about
+-- Naxxramas, whose row is out until it opens, #683). Stratholme's is in Eastern Plaguelands.
+local strat = D.ZONES[2017]
+eq("Stratholme pins its entrance zone, Eastern Plaguelands", strat and strat[6], 1423)
+check("  at the entrance", strat and strat[7] == 26.52 and strat[8] == 10.36)
 
 ------------------------------------------------------------
 -- The plan's rules, on quests that show them
@@ -125,6 +126,15 @@ eq("  the Class row is a class group", D.ZONES[D.CLASS_KEY] and D.ZONES[D.CLASS_
 check("the Ashenvale Hunt copies each keep their own row",
       Q[235] and Q[742] and Q[6382] and Q[235][KEY] ~= Q[742][KEY] and Q[742][KEY] ~= Q[6382][KEY])
 check("  and their exclusive partners", Q[235] and Q[235][EXCL] and #Q[235][EXCL] == 2)
+-- Devourer of Souls: every step of a route excludes the other route's start (Codex on #738;
+-- QuestieDB 1.1.15 says it on the two starts only, overrides.lua's fields).
+for start, route in pairs({ [1472] = { 1508, 1509, 1510, 1511, 1512, 1513, 1515, 65601, 65604, 65610 },
+                            [1507] = { 1474, 1476, 65593, 65597 } }) do
+    for _, id in ipairs(route) do
+        local ex = Q[id] and Q[id][EXCL]
+        check("quest " .. id .. " excludes " .. start, ex and #ex == 1 and ex[1] == start)
+    end
+end
 -- Missed windows: the override's level cap, and the data's own.
 eq("Darkspear Islands Clash 30-39 is capped at 39 (override)", Q[98895] and Q[98895][MAXLVL], 39)
 -- Darkspear Islands is a PvP instance: its quests are Battlegrounds quests (Codex on #394).
@@ -150,6 +160,19 @@ eq("An Easy Pickup's parent is Arcane Runes", Q[3450] and Q[3450][PARENT], 3449)
 for _, id in ipairs({ 16, 117, 254 }) do
     check("repeatable quest " .. id .. " is not in the table", Q[id] == nil)
 end
+-- Raids that aren't open yet don't count (owner, #683): Questie holds their quests back by
+-- content phase on Forever. When one opens, the regeneration that brings it in fails here:
+-- move it to the open ones.
+for key, name in pairs({ [2717] = "Molten Core", [2677] = "Blackwing Lair", [1977] = "Zul'Gurub",
+                         [3429] = "Ruins of Ahn'Qiraj", [3428] = "Temple of Ahn'Qiraj", [3456] = "Naxxramas" }) do
+    check(name .. " has no row before it opens", D.ZONES[key] == nil)
+end
+check("  nor do their attunements count", Q[7848] == nil and Q[7761] == nil and Q[9121] == nil)
+check("Onyxia's Lair, open, has its row", D.ZONES[2159] and D.ZONES[2159][1] == "raid")
+check("  with its quest and both attunements' last steps", Q[7509] and Q[7509][KEY] == 2159
+      and Q[6502] and Q[6602])
+-- The Scourge Invasion's quests don't: the event isn't on.
+check("Under the Shadow (Scourge Invasion) is not in the table", Q[9153] == nil)
 -- Reference-only rows exist for what the rules look at.
 check("The Captain's Chest is reference-only (an exclusive partner, blacklisted itself)",
       Q[614] and Q[614][FLAGS] % 4 >= 2 and Q[614][KEY] == nil)

@@ -29,6 +29,8 @@ All read in place from `C:\Projects\WoW\References`, nothing copied here:
 - When the QuestieDB or Questie reference copies are updated (the `wow-references` skill).
 - After changing `overrides.lua`. The in-game per-zone check feeds it: a zone that a character
   can't bring to 100%, or a quest that isn't there, gets a line in it.
+  A field QuestieDB gets wrong goes in its `fields`; the report says when a later QuestieDB
+  has it right, and the line can go.
 
 Then check the report: every row with its quest count, `UNMAPPED` areas, and fields that
 differ between faction or class reads (`profile difference`). A quest both factions take whose
@@ -44,6 +46,10 @@ They are the approved plan's (#374), summarised in the generated file's header:
 
 - **Left out:** repeatables (`specialFlags` bit 1), holiday and one-time world events (holiday
   sorts and Questie's holiday lists), and quests Questie blacklists (`true` entries only).
+- **Left out until they open:** the quests Questie holds back for a later content phase on Forever
+  (its `ContentPhases/Forever.lua`: Molten Core to Naxxramas, Zul'Gurub), their raids' rows and
+  attunements with them (#683). When a phase opens, update the Questie reference and regenerate:
+  they come back by themselves, and `test_questdata.lua` says which raids to move to the open ones.
 - **Rows:**
   - Instance aliases are resolved before outdoor parents, so Zul'Farrak's quests count in
     Zul'Farrak, not Tanaris.
