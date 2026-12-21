@@ -29,6 +29,8 @@ All read in place from `C:\Projects\WoW\References`, nothing copied here:
 - When the QuestieDB or Questie reference copies are updated (the `wow-references` skill).
 - After changing `overrides.lua`. The in-game per-zone check feeds it: a zone that a character
   can't bring to 100%, or a quest that isn't there, gets a line in it.
+  A field QuestieDB gets wrong goes in its `fields`; the report says when a later QuestieDB
+  has it right, and the line can go.
 
 Then check the report: every row with its quest count, `UNMAPPED` areas, and fields that
 differ between faction or class reads (`profile difference`). A quest both factions take whose

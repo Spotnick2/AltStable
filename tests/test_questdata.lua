@@ -92,11 +92,11 @@ check("  96 is in the Horde mask", D.FACTION_MASK and math.floor(D.FACTION_MASK.
 -- until it logs in again (Codex on #399). If this fails because the COUNTING
 -- data changed (quests, masks, rows), update the pin. If only a display field
 -- changed (pinMap and the like), the generator must leave the version alone.
--- 265377e4: QuestieDB 1.1.15 and Questie 12.21.0 (#683); e8a887af was QuestieDB 1.1.11
+-- 2dd17d1b: QuestieDB 1.1.15 and Questie 12.21.0 (#683); e8a887af was QuestieDB 1.1.11
 -- and Questie 12.18.0 (#652), 9f8a2191 was QuestieDB 1.1.6
 -- and Questie's lists of 2026-11-27 (#552), cabf3cd3 QuestieDB 1.1.3 and Questie 12.11.1
 -- (#472), 9b0a9380 1.1.1.
-eq("the version is the one the counted snapshots carry", D.VERSION, "265377e4")
+eq("the version is the one the counted snapshots carry", D.VERSION, "2dd17d1b")
 check("the version is the body's hash", type(D.VERSION) == "string" and #D.VERSION == 8)
 check("the source is recorded", D.SOURCE and D.SOURCE.questiedb and D.SOURCE.commit and D.SOURCE.build)
 
@@ -126,6 +126,15 @@ eq("  the Class row is a class group", D.ZONES[D.CLASS_KEY] and D.ZONES[D.CLASS_
 check("the Ashenvale Hunt copies each keep their own row",
       Q[235] and Q[742] and Q[6382] and Q[235][KEY] ~= Q[742][KEY] and Q[742][KEY] ~= Q[6382][KEY])
 check("  and their exclusive partners", Q[235] and Q[235][EXCL] and #Q[235][EXCL] == 2)
+-- Devourer of Souls: every step of a route excludes the other route's start (Codex on #738;
+-- QuestieDB 1.1.15 says it on the two starts only, overrides.lua's fields).
+for start, route in pairs({ [1472] = { 1508, 1509, 1510, 1511, 1512, 1513, 1515, 65601, 65604, 65610 },
+                            [1507] = { 1474, 1476, 65593, 65597 } }) do
+    for _, id in ipairs(route) do
+        local ex = Q[id] and Q[id][EXCL]
+        check("quest " .. id .. " excludes " .. start, ex and #ex == 1 and ex[1] == start)
+    end
+end
 -- Missed windows: the override's level cap, and the data's own.
 eq("Darkspear Islands Clash 30-39 is capped at 39 (override)", Q[98895] and Q[98895][MAXLVL], 39)
 -- Darkspear Islands is a PvP instance: its quests are Battlegrounds quests (Codex on #394).

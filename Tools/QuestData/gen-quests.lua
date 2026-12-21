@@ -194,6 +194,10 @@ local function Serialize(v)
     return "{" .. table.concat(parts, ",") .. "}"
 end
 
+local FIELD_SET = {}
+for _, f in ipairs(FIELDS) do FIELD_SET[f] = true end
+local neededFix = {}    -- "<quest> <field>" of each overrides.lua fix that changed something
+
 local zoneTables, qdbVersion, qdbCommit, factionMasks, raceMasks
 
 local function ReadProfile(faction, class)
@@ -206,6 +210,14 @@ local function ReadProfile(faction, class)
         local q = {}
         for _, f in ipairs(FIELDS) do q[f] = Q.Get(id, f) end
         out[id] = q
+    end
+    for id, fix in pairs(OVR.fields) do
+        local q = assert(out[id], "overrides.lua fixes quest " .. id .. ", which QuestieDB doesn't have")
+        for f, v in pairs(fix) do
+            assert(FIELD_SET[f], "overrides.lua: " .. id .. " has no field " .. f)
+            if Serialize(q[f] or 0) ~= Serialize(v) then neededFix[id .. " " .. f] = true end
+            q[f] = v
+        end
     end
     if not zoneTables then
         local Z = ns.Support.modules.ZoneDB
@@ -266,6 +278,13 @@ for _, faction in ipairs({ "Alliance", "Horde" }) do
     end
 end
 local BASE = profiles["Alliance/WARRIOR"]
+for id, fix in pairs(OVR.fields) do
+    for f in pairs(fix) do
+        if not neededFix[id .. " " .. f] then
+            Report("overrides: quest %d's %s is right in QuestieDB now, remove the fix", id, f)
+        end
+    end
+end
 
 local function FactionOf(raceMask)
     if raceMask == 0 then return nil end

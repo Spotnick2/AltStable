@@ -608,6 +608,32 @@ L.SetFilter("all")
 -- Romance until 1.1.11 filed it in Tanaris, #652; Bloom of the Heavens until
 -- 1.1.15 filed it in the Wetlands, #683.)
 local OTHER = 0
+-- The Horde warlock's Devourer of Souls, 1472 or 1507: once one is done, no step of the other
+-- route is open (Codex on #738). On the shipped table, through the class row's list.
+do
+    local lock = { faction = "Horde", race = 2, class = 9, level = 60 }
+    local routes = { [1472] = { 1476, 1474, 65593, 65597 },
+                     [1507] = { 1508, 1509, 1510, 1511, 1512, 1513, 1515, 65601, 65604, 65610 } }
+    local function open(done)
+        local s = {}
+        for _, id in ipairs(M.Count(lock, done, true).lists[AltStable.LoremasterData.CLASS_KEY].open) do s[id] = true end
+        return s
+    end
+    local none = open({})
+    for start, other in pairs({ [1472] = 1507, [1507] = 1472 }) do
+        local now = open({ [start] = true })
+        check("before the choice, both starts are open", none[start] and none[other])
+        check("  " .. start .. " done: " .. other .. " isn't open", not now[other])
+        for _, id in ipairs(routes[other]) do
+            check("  nor its step " .. id, none[id] and not now[id], tostring(none[id]) .. " " .. tostring(now[id]))
+        end
+        for _, id in ipairs(routes[start]) do check("  its own step " .. id .. " is", now[id] == true) end
+    end
+    -- Legacy Reward: Spectral Bear Cub, for anyone.
+    local bear = AltStable.LoremasterData.QUESTS[96383]
+    check("the bear cub's quest is for an Alliance mage", M.Eligible(bear, { faction = "Alliance", race = 1, class = 8, level = 60 }, {}))
+    check("  and a Horde rogue", M.Eligible(bear, { faction = "Horde", race = 2, class = 4, level = 60 }, {}))
+end
 local human60 = { faction = "Alliance", race = 1, class = 1, level = 60 }
 check("a level-60 human may take a zoneless quest", M.Eligible(D.QUESTS[93314], human60, {}))
 check("  yet Other is not counted before one is done", M.Count(human60, {}).c[OTHER] == nil)
@@ -1255,7 +1281,7 @@ do
     local before = M.Count(P("Alliance", 1, 8, 60), masq).c
     eq("Onyxia's Lair counts nothing for a mage, the chain done", before[ony], nil)
     check("  Stormwind still counts The Great Masquerade's step", before[1519] and before[1519][1] >= 1)
-    eq("  D.VERSION is the one the table shipped with", D.VERSION, "265377e4")
+    eq("  D.VERSION is the one the table shipped with", D.VERSION, "2dd17d1b")
 
     -- The tab: a character with a local done set and a synced one.
     local AG, SG = "Player-487-AAAA0001", "Player-487-AAAA0002"
