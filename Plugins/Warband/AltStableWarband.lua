@@ -774,6 +774,12 @@ end
 --     time, and the return counts as the owner's mail while it is newer than
 --     the owner's last inbox read and under 30 days old, as an outbox entry
 --     does (EntryLive), and only while the mail setting is on.
+--   * A sale sends AUCTION_CANCELED too, with the auction's real ID, right
+--     after the notification 4 (AuctionSold) (#741, measured on 23 sales).
+--     So a cancel counts only after the notification 1 (AuctionRemoved) for
+--     that auction, which a real cancel sends first. A sold single item goes
+--     from the count at once; a stack can sell in parts, so it waits for the
+--     next list.
 --   * Gone from a complete list without a confirmed cancel: sold, expired or
 --     cancelled unseen (across a /reload). Dropped.
 ------------------------------------------------------------
@@ -1057,12 +1063,34 @@ do
         QueryWhenQuiet()
     end
 
+    -- What the game says became of an auction, right before AUCTION_CANCELED.
+    local ahRemovedID
+    local function OnAuctionNotification(kind, id)
+        local K = Enum and Enum.AuctionHouseNotification
+        id = tonumber(id)
+        ahRemovedID = (kind == ((K and K.AuctionRemoved) or 1)) and id or nil
+        if not id or kind ~= ((K and K.AuctionSold) or 4) then return end
+        local guid = UnitGUID("player")
+        local db = guid and AltStableWarbandDB[guid]
+        if type(db) ~= "table" then return end
+        for i, e in ipairs(db.ah or {}) do
+            if e.id == id and not e.r and e.n == 1 then
+                local now = time()
+                table.remove(db.ah, i)
+                CommitAuctions(guid, db, PruneAuctions(db.ah, db, now), now)
+                return
+            end
+        end
+    end
+
     -- A confirmed cancel of an auction we hold: on its way to the mailbox now.
     local function OnAuctionCanceled(id)
         id = tonumber(id)
+        local removed = ahRemovedID
+        ahRemovedID = nil
         local guid = UnitGUID("player")
         local db = guid and AltStableWarbandDB[guid]
-        if not id or type(db) ~= "table" then return end
+        if not id or id ~= removed or type(db) ~= "table" then return end
         local now = time()
         for _, e in ipairs(db.ah or {}) do
             if e.id == id and not e.r then
@@ -1096,6 +1124,7 @@ do
     Auctions.Encode, Auctions.Parse, Auctions.Maps = EncodeAuctions, ParseAuctions, AuctionMaps
     Auctions.Scan, Auctions.OnShow, Auctions.OnClosed = ScanAuctions, OnAHShow, OnAHClosed
     Auctions.OnCreated, Auctions.OnCanceled = OnAuctionCreated, OnAuctionCanceled
+    Auctions.OnNotification = OnAuctionNotification
     Auctions.ArmExpiry = ArmExpiry
 end
 
@@ -3555,7 +3584,8 @@ eventFrame:RegisterEvent("AUCTION_HOUSE_CLOSED")
 eventFrame:RegisterEvent("OWNED_AUCTIONS_UPDATED")
 eventFrame:RegisterEvent("AUCTION_HOUSE_AUCTION_CREATED")
 eventFrame:RegisterEvent("AUCTION_CANCELED")
-eventFrame:SetScript("OnEvent", function(self, event, arg1, arg2)
+eventFrame:RegisterEvent("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION")
+eventFrame:SetScript("OnEvent", function(self, event, arg1, arg2, arg3)
     if event == "MAIL_SHOW" then
         OnMailShow()
     elseif event == "MAIL_INBOX_UPDATE" then
@@ -3578,6 +3608,8 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, arg2)
         Auctions.OnCreated(arg1)
     elseif event == "AUCTION_CANCELED" then
         Auctions.OnCanceled(arg1)
+    elseif event == "AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION" then
+        Auctions.OnNotification(arg1, arg3)
     elseif event == "PLAYER_LOGIN" then
         C_Timer.After(1, BootstrapPlugin)
     elseif event == "BAG_UPDATE" then

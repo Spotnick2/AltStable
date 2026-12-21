@@ -11,7 +11,8 @@
 --   * a cancel AUCTION_CANCELED names (gear) is mail until the owner's next
 --     inbox read, 30 days at most, and only with the mail setting on; a
 --     commodity's (114) names nothing and its auction is simply dropped, as is
---     one sold or gone unseen;
+--     one sold or gone unseen; a sale sends AUCTION_CANCELED too, with the
+--     real ID, and is never mail (#741);
 --   * sync: |at= and |a= come last and hide from an older client's first
 --     matches; taken by their own stamp; absent, older, never read or
 --     malformed keeps what is held; a dated empty list clears; the returns
@@ -345,10 +346,21 @@ eq("  (opened again: asked again)", #queries, 2)
 -- Cancelled, sold, expired
 ------------------------------------------------------------
 
+-- As the client sends them, one after the other (measured): a cancel's
+-- notification is 1 (AuctionRemoved), a sale's 4 (AuctionSold).
+local function cancel(id)
+    WoW.fire("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", 1, "", id)
+    WoW.fire("AUCTION_CANCELED", id)
+end
+local function sell(id, name)
+    WoW.fire("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", 4, name or "Made Up", id)
+    WoW.fire("AUCTION_CANCELED", id)
+end
+
 -- Gear: AUCTION_CANCELED names it. On its way to the mailbox.
 WoW.now = WoW.now + 60
 local cancelledAt = WoW.now
-WoW.fire("AUCTION_CANCELED", 1002)
+cancel(1002)
 eq("a cancel the game names is returned", entry(1002) and entry(1002).r, cancelledAt)
 eq("  recorded at once", mine().ahStamp, cancelledAt)
 eq("  no longer on the auction house", at(maps().ah, SWORD), nil)
@@ -362,7 +374,7 @@ update()
 eq("  and stays returned once the list no longer has it", entry(1002) and entry(1002).r, cancelledAt)
 
 -- A commodity's cancel names 114 (measured): nothing to tie it to.
-WoW.fire("AUCTION_CANCELED", 114)
+cancel(114)
 eq("a commodity's cancel (114) changes nothing", entry(1001) and entry(1001).r, nil)
 owned = {}
 WoW.now = WoW.now + 1
@@ -382,6 +394,35 @@ eq("a Sold row is no longer on sale", entry(1005), nil)
 eq("  nor one gone without a cancel", entry(1006), nil)
 eq("  neither in the mail", at(maps().mail, OTHER), nil)
 
+-- Sold while we listen (#741): the game "cancels" it with its real ID.
+owned = { row(1020, OTHER, 1, 7000), row(1021, OTHER, 5, 7000) }
+WoW.now = WoW.now + 1
+update()
+WoW.now = WoW.now + 1
+sell(1020)
+eq("a sold item is not mail", at(maps().mail, OTHER), nil)
+eq("  and leaves the auction house at once", entry(1020), nil)
+eq("  recorded then", mine().ahStamp, WoW.now)
+sell(1021)
+eq("a sold stack is not mail either", at(maps().mail, OTHER), nil)
+eq("  and stays until the next list: it may have sold in part", at(maps().ah, OTHER), 5)
+WoW.fire("AUCTION_CANCELED", 1021)
+eq("a cancel with no word that it was removed is not mail", at(maps().mail, OTHER), nil)
+WoW.fire("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", 1, "", 1021)
+sell(1021)
+eq("  nor is a sale after a cancel that never came", at(maps().mail, OTHER), nil)
+WoW.fire("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", 1, "", 555)
+WoW.fire("AUCTION_CANCELED", 1021)
+eq("  nor one when another auction was removed", at(maps().mail, OTHER), nil)
+sell(777)
+eq("a sale of an auction we never read changes nothing", at(maps().ah, OTHER), 5)
+cancel(1021)
+eq("a real cancel still is mail", at(maps().mail, OTHER), 5)
+AltStableWarbandDB[ME].ah = { entry(1002), { id = 1021, item = OTHER, n = 5, x = WoW.now + 7000 } }
+WoW.fire("AUCTION_CANCELED", 1021)
+eq("  its notification counts for one cancel only", at(maps().mail, OTHER), nil)
+AltStableWarbandDB[ME].ah = { entry(1002) }
+
 -- Past its time: off the count, and not mail either (it may have sold).
 owned = { row(1007, OTHER, 3, 100) }
 WoW.now = WoW.now + 1
@@ -391,7 +432,7 @@ WoW.now = WoW.now + 101
 eq("  not past its time", at(maps().ah, OTHER), nil)
 eq("  and isn't credited to the mail", at(maps().mail, OTHER), nil)
 AltStableWarbandDB[ME].ah[#AltStableWarbandDB[ME].ah + 1] = { id = 1010, item = 9999, n = 1, x = WoW.now + 50 }
-WoW.fire("AUCTION_CANCELED", 1010)
+cancel(1010)
 eq("  and goes from the record at its next write", entry(1007), nil)
 
 -- The return, until the owner's inbox has been read after it.
