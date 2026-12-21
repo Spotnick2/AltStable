@@ -909,6 +909,16 @@ GameTooltip.AddDoubleLine = function(_, l, r)
     table.insert(WoW.tooltipLines, tostring(l) .. "|" .. tostring(r))
 end
 GameTooltip.NumLines = function() return #WoW.tooltipLines end
+-- Each line's left text, for what is anchored to it: the same region every
+-- time, nil past the last line (GameTooltip.lua's own status bar uses it).
+do
+    local left = {}
+    GameTooltip.GetLeftLine = function(self, i)
+        if type(i) ~= "number" or i < 1 or i > #WoW.tooltipLines then return nil end
+        left[i] = left[i] or self:CreateFontString(nil, "ARTWORK")
+        return left[i]
+    end
+end
 -- Show/Hide RECORD the flag and still fire the frame's scripts. Replacing
 -- makeFrame's versions with bare flag flips meant OnShow and OnHide never ran
 -- on this frame, and anything hooked to them was untestable.

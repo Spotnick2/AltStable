@@ -941,6 +941,8 @@ local function SetBossIcon(tex, id)
     tex:Show()
 end
 
+P.SetBossIcon = SetBossIcon     -- the lockouts' tooltips draw them too
+
 local function SetPct(fs, v)
     if v then
         fs:SetText(tostring(math.floor(v)))
