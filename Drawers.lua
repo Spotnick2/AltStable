@@ -176,8 +176,29 @@ function D.Place(key)
     local edge = D.Docked(key) or home
     local from = { [home] = true }
     if spec.carried then from[spec.carried] = true end
+    spec.placing = true
     spec.place(host, edge, spec.tab, function(region) return Carry(region, from, edge) end)
+    spec.placing = nil
     spec.home, spec.carried = home, edge ~= home and edge or nil
+    D.Watch(key, home)
+end
+
+-- The drawer fitted again to the window as it is now: its edge, its height
+-- and the room left. Out of room, it leaves the dock.
+function D.Refit(key)
+    if D.Docked(key) and AltStable._DockRecheck then AltStable._DockRecheck(D.Edge(key)) end
+end
+
+-- A skin's panel resized without the window (Chonky's padding sliders move
+-- only its panel): the drawer refitted, as when the window itself resizes
+-- (Codex on #737). Hooked once per panel, and only while it is the edge.
+local watched = setmetatable({}, { __mode = "k" })
+function D.Watch(key, panel)
+    if panel == D.Host(key) or watched[panel] or not panel.HookScript then return end
+    watched[panel] = true
+    panel:HookScript("OnSizeChanged", function()
+        if D.hosts[key].home == panel then D.Refit(key) end
+    end)
 end
 
 -- Another of these windows up besides this one. The game puts a second one
@@ -331,8 +352,20 @@ function D.Ensure(key)
         -- The window widening under the drawer (the character window's
         -- stats pane): no room left for the tab's floor, it leaves the dock.
         host:HookScript("OnSizeChanged", function()
-            if D.Docked(key) and AltStable._DockRecheck then AltStable._DockRecheck() end
+            D.Refit(key)
         end)
+        -- A skin moving the window's tabs with the window open (Chonky's Skin
+        -- Character Tabs, side or bottom), which Blizzard's own layout never
+        -- hears of: ours placed again, and the drawer (Codex on #737). Not
+        -- for the moves D.Place makes itself.
+        local box = spec.box and spec.box(host)
+        if box then
+            hooksecurefunc(box, "SetPoint", function()
+                if spec.placing then return end
+                D.Place(key)
+                D.Refit(key)
+            end)
+        end
         -- The window raised (the panel manager's relayout, the stats pane's
         -- for one): the drawer back to the top with it, over whatever came
         -- up since it docked (Codex on #598).

@@ -7857,6 +7857,46 @@ do
         eq("  as tall as the panel", f:GetHeight(), 2100 * panel:GetEffectiveScale() / f:GetEffectiveScale())
         eq("  the room is the panel's", dock.Room(), dock.Room(panel))
         check("  (not the host's)", dock.Room() ~= dock.Room(other))
+        -- The panel resized alone, the host's size held (Codex on #737): the
+        -- drawer follows its height both ways, down to the tab's floor, and
+        -- the room there is; without room for the floor, it leaves.
+        local function H(v) return v * panel:GetEffectiveScale() / f:GetEffectiveScale() end
+        panel:SetSize(840, 2300)
+        eq("the panel taller: still docked", AltStable._DockRecheck(panel), false)
+        eq("  the drawer as tall", f:GetHeight(), H(2300))
+        panel:SetSize(840, 1900)
+        AltStable._DockRecheck(panel)
+        eq("  shorter: shorter with it", f:GetHeight(), H(1900))
+        panel:SetSize(840, 10)
+        AltStable._DockRecheck(panel)
+        check("  shorter than the tab's floor: the floor", f:GetHeight() == dock.minH and dock.minH >= 501,
+              f:GetHeight() .. ", floor " .. tostring(dock.minH))
+        local sidebarH = dock.minH
+        AltStable.EnsureWindowMinSize(0, sidebarH + 100)
+        panel:SetSize(840, 1900)
+        AltStable._DockRecheck(panel)
+        panel:SetSize(840, 10)
+        AltStable._DockRecheck(panel)
+        eq("  a tab's own higher floor: kept too", f:GetHeight(), sidebarH + 100)
+        AltStable.RequestWindowSize(1100, 300)
+        local floorW = math.max(dock.minW or 0, dock.MIN_W)
+        panel._GetRight = UIParent:GetWidth() - (floorW + dock.EDGE + 40) * f:GetEffectiveScale() / UIParent:GetEffectiveScale()
+        eq("the panel wider, the floor still fits: docked", AltStable._DockRecheck(panel), false)
+        check("  narrowed to the room", math.abs(f:GetWidth() - dock.Room()) < 0.01, f:GetWidth() .. " vs " .. dock.Room())
+        -- The skin moved to another panel, then back.
+        local panel2 = CreateFrame("Frame", nil, other)
+        panel2:SetSize(700, 2000)
+        AltStable._DockRecheck(panel2)
+        eq("another panel the edge now: out of that one", select(2, dock.clip:GetPoint(1)), panel2)
+        eq("  the clip frame still to the screen's corner", select(2, dock.clip:GetPoint(2)), UIParent)
+        eq("  as tall as it", f:GetHeight(), H(2000))
+        local left = otherUndocks
+        panel._GetRight = UIParent:GetWidth() - 300
+        eq("the panel too wide for the floor: it leaves the dock", AltStable._DockRecheck(panel), true)
+        eq("  the host told", otherUndocks, left + 1)
+        eq("  the floors forgotten", dock.minH, nil)
+        panel._GetRight = 240
+        AltStable._DockWindow(other, edged)
         AltStable._UndockWindow(false)
         eq("  undocked: the edge forgotten", dock.edge, nil)
         AltStable._DockWindow(other, otherOpts)
