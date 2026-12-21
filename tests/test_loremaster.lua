@@ -665,9 +665,13 @@ end
 do
     local LOWER, UPPER = 1583, M.UBRS_KEY
     local ok, bad = true, {}
+    -- But 7761, Blackwing Lair's attunement: not in the table until that raid opens (#683).
     for _, id in ipairs(M.UPPER_BRS) do
         local q = D.QUESTS[id]
-        if not (q and q[1] == LOWER and q[2] == nil) then ok = false; bad[#bad + 1] = tostring(id) end
+        local held = id == 7761 and not D.ZONES[2677]
+        if held and q or not held and not (q and q[1] == LOWER and q[2] == nil) then
+            ok = false; bad[#bad + 1] = tostring(id)
+        end
     end
     check("every Upper quest is a Blackrock Spire quest of the table", ok, table.concat(bad, ","))
     eq("  eighteen of them", #M.UPPER_BRS, 18)
@@ -1191,20 +1195,23 @@ M.DB().chars[ME].ver = M.SNAP_VERSION
 -- from this install's done set.
 do
     local ALLIANCE, HORDE = P("Alliance", 1, 1, 60), P("Horde", 2, 1, 60)
-    local stepsOk, bad = true, {}
+    local stepsOk, bad, open = true, {}, {}
     for key, chains in pairs(M.ATTUNE) do
         -- A raid's, or Upper Blackrock Spire's key chain (#537).
         local isRow = D.ZONES[key] and (D.ZONES[key][1] == "raid" or key == M.UBRS_KEY)
-        if not isRow then stepsOk = false; bad[#bad + 1] = "raid " .. key end
+        -- A raid that isn't open yet has neither its row nor any of its steps (#683).
+        if isRow then open[#open + 1] = key end
         for _, chain in ipairs(chains) do
             for _, step in ipairs(chain) do
                 for _, id in ipairs(type(step) == "table" and step or { step }) do
-                    if not Q[id] then stepsOk = false; bad[#bad + 1] = tostring(id) end
+                    if (Q[id] ~= nil) ~= (isRow ~= nil and isRow) then stepsOk = false; bad[#bad + 1] = tostring(id) end
                 end
             end
         end
     end
-    check("every attunement raid is a raid row, every step a quest of the table", stepsOk, table.concat(bad, ","))
+    table.sort(open)
+    check("an attunement's steps are in the table when its raid's row is, else none", stepsOk, table.concat(bad, ","))
+    eq("  Upper Blackrock Spire and Onyxia's Lair are open", table.concat(open, ","), M.UBRS_KEY .. ",2159")
 
     local ony = 2159
     local a = M.Attunement(ony, ALLIANCE, {})
@@ -1227,12 +1234,20 @@ do
     a = M.Attunement(ony, ALLIANCE, masq)
     check("the last step done: attuned", a.attuned and a.done == 16 and a.next == nil)
 
-    -- Naxxramas: one step, any of the three.
+    -- Raids that aren't open yet (#683): no attunement for anyone, no error, a step done or not.
+    for _, key in ipairs({ 2677, 2717, 3456 }) do
+        eq("no attunement for " .. key .. " before it opens", M.Attunement(key, ALLIANCE, Set(7761, 7848, 9122)), nil)
+        check("  and the tab offers none", not L.AttuneApplies({ snap = ALLIANCE }, key))
+    end
+    -- Once they are: Naxxramas is one step, any of the three quests (rows as they were).
+    for _, id in ipairs({ 9121, 9122, 9123 }) do Q[id] = { 139, nil, 60, 0, 0, 0, "The Dread Citadel - Naxxramas", 0 } end
+    Q[7761] = { 1583, nil, 55, 0, 0, 0, "Blackhand's Command", 0 }
     for _, id in ipairs({ 9121, 9122, 9123 }) do
         local n = M.Attunement(3456, ALLIANCE, Set(id))
         check("Naxxramas attuned by " .. id, n and n.total == 1 and n.attuned)
     end
     eq("Blackwing Lair: one step for either faction", (M.Attunement(2677, HORDE, {}) or {}).total, 1)
+    for _, id in ipairs({ 9121, 9122, 9123, 7761 }) do Q[id] = nil end
     eq("a raid without a chain has none", M.Attunement(3606, ALLIANCE, {}), nil)
 
     -- Nothing counted twice: the counts and the data version are the ones before.
@@ -1240,7 +1255,7 @@ do
     local before = M.Count(P("Alliance", 1, 8, 60), masq).c
     eq("Onyxia's Lair counts nothing for a mage, the chain done", before[ony], nil)
     check("  Stormwind still counts The Great Masquerade's step", before[1519] and before[1519][1] >= 1)
-    eq("  D.VERSION is the one the table shipped with", D.VERSION, "7ae76c4b")
+    eq("  D.VERSION is the one the table shipped with", D.VERSION, "265377e4")
 
     -- The tab: a character with a local done set and a synced one.
     local AG, SG = "Player-487-AAAA0001", "Player-487-AAAA0002"

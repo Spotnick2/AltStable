@@ -143,12 +143,12 @@ local function LoadQuestieLists()
                 IsChinaRegion = false, IsEURegion = false, Debug = function() end, DEBUG_DEVELOP = 1 }
     local exp = QuestieLoader:CreateModule("Expansions")
     exp.Era, exp.Tbc, exp.Wotlk, exp.Cata, exp.MoP, exp.Current = 1, 2, 3, 4, 5, 1
-    -- Questie's own switches, for the Scourge Invasion quests (off on Forever). Its list of
-    -- Forever's later phases (since Questie 12.21) is NOT applied: it holds back the raids that
-    -- aren't open yet (Molten Core to Naxxramas, Zul'Gurub), and Loremaster counts everything a
-    -- character can ever do (#374), those raids' attunements included (#487).
+    -- Questie's own phase switches and its list of Forever's later phases (since Questie
+    -- 12.21): the quests of raids that aren't open yet (Molten Core to Naxxramas, Zul'Gurub)
+    -- don't count (owner, #683), nor do the Scourge Invasion's. When a phase opens, Questie
+    -- moves its switch and the next regeneration brings its quests and rows in.
     assert(loadfile(QUESTIE .. "/Database/Corrections/ContentPhases/ContentPhases.lua"))()
-    modules.ContentPhases.BlacklistForeverQuestsByPhase = function(list) return list end
+    assert(loadfile(QUESTIE .. "/Database/Corrections/ContentPhases/Forever.lua"))()
     local event = QuestieLoader:CreateModule("QuestieEvent")
     event.eventQuests = {}
 

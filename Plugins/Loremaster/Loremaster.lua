@@ -124,7 +124,7 @@ M.UPPER_BRS = {
     4734, 4735,         -- Egg Freezing, Egg Collection: the Rookery
     4974,               -- For The Horde!: Rend Blackhand
     5102, 6502, 6602,   -- General Drakkisath's Demise, Drakefire Amulet, Blood of the Black Dragon Champion
-    7761,               -- Blackhand's Command: the brand Drakkisath guards
+    7761,               -- Blackhand's Command: the brand Drakkisath guards (in the table once Blackwing Lair opens)
     5127,               -- The Demon Forge: Goraluk Anvilcrack
     6569,               -- Oculus Illusions: Black Dragonspawn Eyes
     8995,               -- Mea Culpa, Lord Valthalak (Mor Grayhoof's 8966, 8989: Lower)
@@ -343,7 +343,8 @@ end
 -- completes it: the Naxxramas quest is one of three, by Argent Dawn standing.
 -- Every ID is checked on Wowhead Forever, and against QuestData.lua by the
 -- tests. Which chain a character follows: the one whose last quest its
--- faction, race and class can take.
+-- faction, race and class can take. A raid that isn't open yet has no quests in
+-- the table, so its chain applies to nobody until a regeneration brings them (#683).
 M.ATTUNE = {
     [2159] = {   -- Onyxia's Lair
         { 4182, 4183, 4184, 4185, 4186, 4223, 4224, 4241, 4242, 4264, 4282, 4322, 6402,
