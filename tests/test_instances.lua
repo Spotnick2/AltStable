@@ -301,6 +301,31 @@ do
     check("  and a 9-boss one, him included", nine and #nine == 9 and nine[9].name == "Umbrinoth"
           and nine[9].killed and nine[9].id == 3488)
     eq("  but not one of 7", T.bossNames(deeps(7, 7)), nil)
+    -- Both saves named, whichever was scanned last (#745).
+    AltStableConfig.raidEncounters = { ["Barrow Deeps@14"] = { names = names8, longest = names9 } }
+    eight, nine = T.bossNames(deeps(7)), T.bossNames(deeps(7 + 256, 9, 4))
+    check("an 8-boss save scanned last: the 8-boss lockout named", eight and #eight == 8 and eight[8].name == names8[8])
+    check("  and the 9-boss one from the longer list", nine and #nine == 9 and nine[9].name == "Umbrinoth"
+          and nine[9].killed and nine[9].id == 3488)
+    eq("  a lockout neither list fits: none", T.bossNames(deeps(7, 7)), nil)
+    AltStableConfig.raidEncounters["Barrow Deeps@14"].longest = "junk"
+    eq("  a longer list not shaped as written is not read", T.bossNames(deeps(7 + 256, 9, 4)), nil)
+    -- Shaped as a table, but not as written (Codex, #746): never read.
+    local function with(e, v) local l = {}; for i, n in ipairs(names9) do l[i] = n end; l[e] = v; return l end
+    for label, bad in pairs({ ["a false name"] = with(9, false), ["an empty name"] = with(9, ""),
+                              ["another start"] = with(2, "Other") }) do
+        AltStableConfig.raidEncounters = { ["Barrow Deeps@14"] = { names = names8, longest = bad } }
+        local ok, got = pcall(T.bossNames, deeps(7 + 256, 9, 4))
+        check("  a longer list with " .. label .. " names nothing", ok and got == nil, tostring(got))
+        local ok2, list = pcall(T.raidBossList, T.matchRaid("barrow deeps"))
+        check("    and the raid's name lists the eight", ok2 and list and #list == 8, tostring(list))
+    end
+    AltStableConfig.raidEncounters["Barrow Deeps@14"] = { names = names8, longest = names9, unstable = true }
+    eq("  an unstable raid names nothing, either list", T.bossNames(deeps(7 + 256, 9, 4)), nil)
+    -- The raid's name lists every boss a save has shown.
+    AltStableConfig.raidEncounters = { ["Barrow Deeps@14"] = { names = names8, longest = names9 } }
+    local list, ids = T.raidBossList(T.matchRaid("barrow deeps"))
+    check("the raid's name lists the longer list", list and #list == 9 and list[9] == "Umbrinoth" and ids and ids[9] == 3488)
     AltStableConfig.raidEncounters = { ["Barrow Deeps@14"] = { names = names8 } }
     AltStableConfig.raidEncounters["Barrow Deeps@14"].unstable = true
     eq("an unstable list names nothing", T.bossNames(deeps(7)), nil)

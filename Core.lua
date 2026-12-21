@@ -3593,11 +3593,30 @@ end
 --     mask taken against the old list would now name the wrong boss - so the
 --     raid is marked `unstable` for good: "X/Y", never a name that might
 --     belong to another boss. A rename does not hide a move (Codex, #223);
---   * otherwise (a boss renamed in its place, bosses added or dropped at the
---     end): every kept name is where it was, so the new list replaces the old
---     one - a hotfix rename must not switch the names off for good.
+--   * the learned list minus bosses at its end, all in place: kept as `names`,
+--     with the longer list beside it as `longest` (#745). A secret boss
+--     (Umbrinoth) is in some saves of a raid and not in others, and each save's
+--     names must last whichever is scanned last. Moves are checked against
+--     `longest` too;
+--   * otherwise (a boss renamed in its place, bosses added at the end): every
+--     kept name is where it was, so the new list replaces the old one - a
+--     hotfix rename must not switch the names off for good.
 -- An entry not shaped as this writes it is replaced, never indexed blind: this
 -- runs inside the lockout scan, and an error here would lose the whole scan.
+-- The Raids plugin reads `longest` by the same rule (longestList).
+-- `longest` when it is shaped as written: more names than `names`, each a
+-- non-empty string, `names` its exact start. Anything else is never read: a
+-- false or a hole among nine "names" is still length 9 in Lua 5.1 (Codex, #746).
+local function LongerBossList(known)
+    local list = known.longest
+    if type(list) ~= "table" or type(known.names) ~= "table" or #list <= #known.names then return nil end
+    for e = 1, #list do
+        local n = list[e]
+        if type(n) ~= "string" or n == "" or (e <= #known.names and known.names[e] ~= n) then return nil end
+    end
+    return list
+end
+
 function AltStable.LearnRaidEncounters(key, names)
     AltStableConfig = AltStableConfig or {}
     AltStableConfig.raidEncounters = AltStableConfig.raidEncounters or {}
@@ -3605,16 +3624,25 @@ function AltStable.LearnRaidEncounters(key, names)
     local known = store[key]
     if type(known) == "table" and type(known.names) == "table" then
         if known.unstable then return end
-        local same, moved = #known.names == #names, false
+        -- `names` is always the start of `longest`, so `longest` holds both.
+        local longest = LongerBossList(known)
+        local base = longest or known.names
+        local same, moved, shorter = #known.names == #names, false, #names < #base
         local was = {}
-        for e, n in ipairs(known.names) do was[n] = e end
+        for e, n in ipairs(base) do was[n] = e end
         for e = 1, #names do
             if known.names[e] ~= names[e] then same = false end
+            if base[e] ~= names[e] then shorter = false end
             if was[names[e]] and was[names[e]] ~= e then moved = true end
         end
-        if same then return end
-        if moved then
+        if same then
+            -- One not shaped as written goes, or it would outlast every rescan.
+            if known.longest == nil or longest then return end
+            known.longest = nil
+        elseif moved then
             known.unstable = true
+        elseif shorter then
+            store[key] = { names = names, longest = base }
         else
             store[key] = { names = names }
         end
