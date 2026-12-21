@@ -876,4 +876,87 @@ do
     WoW.bankTabs, WoW.containers = nil, nil
 end
 
+------------------------------------------------------------
+-- The raid bosses' portraits (#739): /fp steps as bosses, by its buttons
+------------------------------------------------------------
+do
+    local B = ns.Bosses
+    local Driver = dofile(CheckoutRoot("FOREVERPROBE", "ForeverProbe", "ForeverProbe.toc") .. "/testing/StepsDriver.lua")
+    local drawnIDs = {}
+    rawset(_G, "SetPortraitTextureFromCreatureDisplayID", function(tex, id)
+        assert(type(tex) == "table" and type(id) == "number")
+        drawnIDs[#drawnIDs + 1] = id
+    end)
+    local seen = {}
+    for _, b in ipairs(B.BOSSES) do
+        check("npc " .. b[2] .. " is listed once", not seen[b[2]])
+        seen[b[2]] = true
+        WoW.creatureDisplays[b[2]] = b[4] or (500000 + b[2])
+    end
+    local function flushAll()
+        for _ = 1, 20000 do
+            if #WoW.timers == 0 then return end
+            WoW.flushTimers()
+        end
+        error("the reading never ended")
+    end
+    local function readAll()
+        local d = Driver.new({})
+        WoW.timers = {}
+        d:Start(P, "bosses")
+        d:Press("Read bosses")
+        check("  the wait doesn't pass before the reading is done", d:At() == 2)
+        flushAll()
+        d:Advance(2)
+        return d
+    end
+
+    local d = readAll()
+    eq("every boss answers and agrees: PASS", d:Result(2).check, "PASS")
+    local db = AltStableProbeDB.bosses
+    eq("  each boss is read three times", db.read[249787].answers, 3)
+    eq("  and its display saved", db.read[249787].ids[749787], 3)
+    eq("  one model does it all: it is cleared between bosses", db.newModels, nil)
+    d:Press("Show portraits")
+    check("  the portraits are up for the question", B.Shown() and d:At() == 4)
+    eq("  every boss drawn large and small", #drawnIDs, 2 * #B.BOSSES)
+    d:Press("Yes")
+    check("  and put away after it", not B.Shown())
+    eq("  with a screenshot", #d.shots, 1)
+    d:Press("Stop")
+
+    -- A boss that never answers, and one that isn't what Wowhead shows.
+    WoW.creatureDisplays[259867] = 99
+    d = readAll()
+    eq("a look that isn't Wowhead's is a FAIL by itself", d:Result(2).check, "FAIL")
+    d:Press("Stop")
+    WoW.creatureDisplays[249787] = nil
+    d = readAll()
+    eq("a silent boss and a different look: FAIL", d:Result(2).check, "FAIL")
+    db = AltStableProbeDB.bosses
+    eq("  the silent one keeps no other boss's display", next(db.read[249787].ids), nil)
+    eq("  the other answer is kept", db.read[259867].ids[99], 3)
+    local found = logText()
+    check("  both are named", found:find("Anara Chillwind: -  NO ANSWER", 1, true)
+        and found:find("Chillhowl: 99  DIFFERS from Wowhead's 141938", 1, true))
+    d:Press("Show portraits")
+    d:Press("Stop")
+    check("  Stop puts the portraits away", not B.Shown())
+
+    -- A model that won't clear is replaced, not read as the next boss.
+    local clear = WoW.Methods.ClearModel
+    WoW.Methods.ClearModel = function(self) return self end
+    rawset(_G, "SetPortraitTextureFromCreatureDisplayID", function() error("refused") end)
+    d = readAll()
+    WoW.Methods.ClearModel = clear
+    db = AltStableProbeDB.bosses
+    eq("a model that won't clear: the silent boss still has no display", next(db.read[249787].ids), nil)
+    eq("  and the one after it has its own only", db.read[253861].ids[138023], 3)
+    check("  because it was replaced", (db.newModels or 0) > 0)
+    local shown, why = B.Show()
+    check("a portrait call that throws: nothing drawn, no throw", shown and why:find("0 drawn", 1, true) ~= nil, why)
+    B.Hide()
+    d:Press("Stop")
+end
+
 WoW.finish("test_probe", passed, failed)

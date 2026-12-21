@@ -30,3 +30,4 @@ Items.lua
 Stack.lua
 Auctions.lua
 GuildBank.lua
+Bosses.lua

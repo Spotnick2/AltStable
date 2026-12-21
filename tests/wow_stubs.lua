@@ -406,6 +406,7 @@ function Methods.IsClampedToScreen(self) return self._clamped == true end
 -- fail) is NOT MEASURED: modelled through WoW.textures, the one table that
 -- already decides whether a path exists (GetFileIDFromPath reads it too).
 function Methods.SetTexture(self, v)
+    self._portrait = nil                    -- a path or a file id replaces a drawn portrait
     if type(v) == "number" then
         self._texture, self._fileID = v, v
     elseif type(v) == "string" then
@@ -416,6 +417,12 @@ function Methods.SetTexture(self, v)
         self._texture, self._fileID = nil, nil
     end
     return self
+end
+-- A creature's round portrait, drawn from its display id (measured on 71542,
+-- /fp steps as bosses, #739). What GetTexture answers after it is not measured.
+function SetPortraitTextureFromCreatureDisplayID(tex, displayID)
+    assert(type(tex) == "table" and type(displayID) == "number", "a texture and a display id")
+    tex._texture, tex._fileID, tex._portrait = nil, nil, displayID
 end
 -- A SOLID COLOUR: recorded in `_colorTexture` rather than answered by a
 -- getter, because the client has no GetColorTexture.

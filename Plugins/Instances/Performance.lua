@@ -488,9 +488,42 @@ local TOOLBAR_W = 560            -- the switch and both menus on the title line
 local PANE_W = 640
 local PANE_HEAD_H, PANE_STATS_H, PANE_THEAD_H, PANE_ROW_H = 28, 40, 20, 20
 local ARROW = "Interface\\ChatFrame\\ChatFrameExpandArrow"
--- A boss's art: bundled per encounter id once there is some, else this.
-P.BOSS_ART = {}
-P.BOSS_ART_FALLBACK = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull"
+-- A boss's portrait: the client draws it from a creature display id, as its
+-- own Encounter Journal does, so no image ships (#739). By Warcraft Logs
+-- encounter id, never by name: the client names some of these fights
+-- differently. Every id was read in the client and its portrait looked at
+-- (/fp steps as bosses, 71542; docs/forever-api-notes.md). A fight with
+-- several bosses shows one of them, named here.
+P.BOSS_DISPLAY = {
+    [251084] = 8570,     -- Onyxia
+    -- Hyjal Summit
+    [3337] = 136071,     -- Bandalar, Summit Guardian
+    [3338] = 140148,     -- Old Gloomlurker
+    [3339] = 136166,     -- Time-Lost Battalion: Basaltus
+    [3340] = 140306,     -- Sylvestris Dusksong
+    [3341] = 136065,     -- Anara Chillwind
+    [3342] = 138023,     -- Elder Minderel
+    [3343] = 136167,     -- Tracker Stillwind
+    [3344] = 137771,     -- Ancient of Decay
+    [3345] = 138177,     -- Gharalis the Abyssal
+    [3346] = 136184,     -- Kathris the Haunted
+    [3347] = 136169,     -- Council of Thorns: Lady Starsong
+    [3348] = 137726,     -- Nythus the Dreambound
+    [3349] = 136172,     -- The Wild King: Valdrus Blackthorne
+    -- Barrow Deeps
+    [3483] = 144287,     -- Well of Sorrow
+    [3484] = 144670,     -- Amethrax
+    [3485] = 105317,     -- Ravus and Darlissa: Ravus
+    [3486] = 145087,     -- Elder Tangleclaw
+    [3487] = 142070,     -- Del'lynar Songwood
+    [3488] = 144614,     -- Umbrinoth
+    [3489] = 144154,     -- Khalith the Dreadspinner
+    [3490] = 142071,     -- Sonya Darkhallow
+    [3491] = 141938,     -- Chillhowl
+}
+-- A boss with no display id here.
+P.BOSS_FALLBACK = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull"
+local BOSS_ICON = 18     -- its size, in the grid's rows and the pane's
 
 -- The frozen header line (the Raid label, the column names scrolling
 -- sideways in hdrScroll) stays put; everything under it is in `body`, which
@@ -737,7 +770,7 @@ local function GetRow(j)
         r.shade = bodyChild:CreateTexture(nil, "BORDER", nil, 1)
         r.hit = CreateFrame("Button", nil, bodyChild)
         r.icon = r.hit:CreateTexture(nil, "ARTWORK")
-        r.icon:SetSize(16, 16)
+        r.icon:SetSize(BOSS_ICON, BOSS_ICON)
         r.label = FS(r.hit, "GameFontNormal")
         r.mark = r.hit:CreateTexture(nil, "ARTWORK")
         r.mark:SetSize(14, 14)
@@ -880,7 +913,7 @@ local function GetPaneRow(k)
         row.tint = row:CreateTexture(nil, "BACKGROUND")
         row.tint:SetAllPoints()
         row.icon = row:CreateTexture(nil, "ARTWORK")
-        row.icon:SetSize(16, 16)
+        row.icon:SetSize(BOSS_ICON, BOSS_ICON)
         row.icon:SetPoint("LEFT", row, "LEFT", 10, 0)
         row.fs = {}
         for i, col in ipairs(PANE_COLS) do
@@ -896,9 +929,14 @@ local function GetPaneRow(k)
 end
 
 local function SetBossIcon(tex, id)
-    local path = (id and P.BOSS_ART[id]) or P.BOSS_ART_FALLBACK
-    if not (SI.LoadTexture and SI.LoadTexture(tex, path)) then
-        if path ~= P.BOSS_ART_FALLBACK then SI.LoadTexture(tex, P.BOSS_ART_FALLBACK) end
+    local display = id and P.BOSS_DISPLAY[id]
+    if display then
+        -- The rows are reused, and LoadTexture skips a path it applied last:
+        -- forget it, or this row's next unknown boss would keep the portrait.
+        tex._appliedPath = nil
+        SetPortraitTextureFromCreatureDisplayID(tex, display)
+    else
+        SI.LoadTexture(tex, P.BOSS_FALLBACK)
     end
     tex:Show()
 end
@@ -1322,7 +1360,7 @@ function P.Refresh()
                 r.label:SetTextColor(unpack(C().TEXT_NORM))
             end
             r.label:SetFontObject("GameFontHighlightSmall")
-            r.label:SetWidth(NAME_COL_W - 46)
+            r.label:SetWidth(NAME_COL_W - 30 - BOSS_ICON)
         else
             local raid = d.raid
             local artPath = raid.art and ((AltStable.MEDIA_PATH or "Interface\\AddOns\\AltStable\\Media\\")
