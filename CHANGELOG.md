@@ -24,7 +24,10 @@ characters' Warcraft Logs rankings for the Raids tab's Performance view. Get it 
     shows its portrait in an opened raid's rows and in the detail pane, where every boss had the
     same skull. A fight with several bosses shows one of them.
   - **Raid Lockouts:** hovering a character's save lists each boss with its portrait, killed or
-    not, and so does hovering a raid's name.
+    not, and so does hovering a raid's name. The boss list is learned from a save one of your
+    characters held on this PC: until then, a synced character's save shows its count without
+    the bosses, and a save whose boss count isn't the one known for that raid gets names without
+    portraits.
 
 ### Changed
 
@@ -50,9 +53,10 @@ characters' Warcraft Logs rankings for the Raids tab's Performance view. Get it 
 
 - **With Chonky Character Sheet, the Account Summary tab stood over the character window's stats**
   ([#689](https://github.com/Spotnick2/AltStable/issues/689)), and the drawer came out under them.
-  The tab and the drawer now go by the window's edge as you see it, for any skin that widens the
-  character window: the drawer comes out of that edge, as tall as the window, and follows it when
-  the skin's options change it. Thanks to the player who reported it.
+  With it, the tab and the drawer now go by the window's edge as you see it:
+  the drawer comes out of that edge, as tall as the window, and follows it when Chonky's options
+  change it. Other skins that widen the window may still need their own fix. Thanks to the player
+  who reported it.
 - **A sold auction could show as an item in the mail** until that character's next mailbox visit
   ([#741](https://github.com/Spotnick2/AltStable/issues/741)). The game reports a sale as a cancel
   too. A sold item now leaves the auction house count at once; a stack, which can sell in parts,

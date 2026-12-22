@@ -16,7 +16,7 @@ AltStable.RELEASES = {
                 items = {
                     "• |cffffd100Boss portraits|r (#739, #743).",
                     "    – Performance view: each of the 23 bosses of Barrow Deeps, Hyjal Summit and Onyxia's Lair shows its portrait in an opened raid's rows and in the detail pane, where every boss had the same skull. A fight with several bosses shows one of them.",
-                    "    – Raid Lockouts: hovering a character's save lists each boss with its portrait, killed or not, and so does hovering a raid's name.",
+                    "    – Raid Lockouts: hovering a character's save lists each boss with its portrait, killed or not, and so does hovering a raid's name. The boss list is learned from a save one of your characters held on this PC: until then, a synced character's save shows its count without the bosses, and a save whose boss count isn't the one known for that raid gets names without portraits.",
                 },
             },
             {
@@ -34,7 +34,7 @@ AltStable.RELEASES = {
             {
                 title = "Fixed",
                 items = {
-                    "• |cffffd100With Chonky Character Sheet, the Account Summary tab stood over the character window's stats|r (#689), and the drawer came out under them. The tab and the drawer now go by the window's edge as you see it, for any skin that widens the character window: the drawer comes out of that edge, as tall as the window, and follows it when the skin's options change it. Thanks to the player who reported it.",
+                    "• |cffffd100With Chonky Character Sheet, the Account Summary tab stood over the character window's stats|r (#689), and the drawer came out under them. With it, the tab and the drawer now go by the window's edge as you see it: the drawer comes out of that edge, as tall as the window, and follows it when Chonky's options change it. Other skins that widen the window may still need their own fix. Thanks to the player who reported it.",
                     "• |cffffd100A sold auction could show as an item in the mail|r until that character's next mailbox visit (#741). The game reports a sale as a cancel too. A sold item now leaves the auction house count at once; a stack, which can sell in parts, at the next visit to the auction house.",
                     "• |cffffd100Loremaster:|r a quest with no title in the data or the game shows as \"Quest 96414\" instead of a blank line.",
                 },

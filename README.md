@@ -99,9 +99,8 @@ drawer, the sidebar shows its icons only.
   there's room beside it.
 - **No room beside the window** (a small screen or a large UI scale): the tab opens AltStable as a
   normal window instead.
-- **A skin that widens the character window** (Chonky Character Sheet, for one): the tab and the
-  drawer go by the window's edge as you see it, and the drawer follows it when the skin's options
-  change it.
+- **Chonky Character Sheet**, which widens the character window: the tab and the drawer go by the
+  window's edge as you see it, and the drawer follows it when Chonky's options change it.
 - A bag addon that replaces the bank window (Bagnon, Baganator) hides the bank's tab with it.
 - A UI that lays out a window's tabs its own way (EllesmereUI's tabs along the bottom of the
   character window) keeps its layout. AltStable's tab then sits on its own at the window's right
@@ -235,7 +234,8 @@ carries the Salt Shaker.
 
 The **Raid Lockouts** tab shows who is saved to which raid, how many bosses each has killed, and when
 each lockout resets. Hover a cell for the boss-by-boss detail, each boss with its portrait, or a
-raid's name for its bosses. It lists your level-60
+raid's name for its bosses. The boss list is learned from a save one of your characters held on
+this PC, so until then a synced character's save shows only its count. It lists your level-60
 characters, plus anyone else who holds a lockout: up to 40, those with a lockout first (past 40,
 the footer reads "45 eligible, 40 shown"). Up to 12 show side by side, fewer when the screen has
 less room, and the rest of the 40 scroll sideways.
