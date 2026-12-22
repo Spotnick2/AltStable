@@ -1,5 +1,69 @@
 # Changelog
 
+## v1.29.0 - 2026-12-21
+
+**Boss portraits** in the Raids tab: each boss's own face in the Performance view and in the Raid
+Lockouts tooltips, drawn by the game itself, as in its Encounter Journal. Loremaster's quests come
+from the newest QuestieDB, and raids that aren't open on Forever yet no longer count. Built for
+client 1.60.1.71542, the live build. v1.29.0 syncs with everything v1.28.1 does.
+
+### AltStable Companion
+
+The Armory's character portraits come from **AltStable Companion**, a free Windows app that turns
+your `/alts portrait` captures into the transparent cutouts the scene draws (and can enhance them).
+It can also keep your characters in a Google Sheet in your own Google Drive, and fetch your
+characters' Warcraft Logs rankings for the Raids tab's Performance view. Get it from
+[AltStable Companion releases](https://github.com/Spotnick2/AltStableCompanion/releases).
+**Companion v1.6.0** is still the current version: nothing in this release needs a newer one.
+
+### New
+
+- **Boss portraits** ([#739](https://github.com/Spotnick2/AltStable/issues/739),
+  [#743](https://github.com/Spotnick2/AltStable/issues/743)).
+  - **Performance view:** each of the 23 bosses of Barrow Deeps, Hyjal Summit and Onyxia's Lair
+    shows its portrait in an opened raid's rows and in the detail pane, where every boss had the
+    same skull. A fight with several bosses shows one of them.
+  - **Raid Lockouts:** hovering a character's save lists each boss with its portrait, killed or
+    not, and so does hovering a raid's name. The boss list is learned from a save one of your
+    characters held on this PC: until then, a synced character's save shows its count without
+    the bosses, and a save whose boss count isn't the one known for that raid gets names without
+    portraits.
+
+### Changed
+
+- **Loremaster's quests** come from QuestieDB 1.1.15 and Questie 12.21.0
+  ([#683](https://github.com/Spotnick2/AltStable/issues/683)).
+  - **Raids that aren't open yet don't count:** the rows of Molten Core, Blackwing Lair,
+    Zul'Gurub, both Ahn'Qiraj raids and Naxxramas are gone, with 226 quests, most of them those
+    raids' class quests and Silithus, Tanaris and Azshara quests of the same patches. Their
+    attunement chains come back with them, when an update brings their quests once they open.
+  - **Craftsman's Writs** count again, each once it's done.
+  - 23 Mount Hyjal quests, the Magram and Gelkis centaurs' and Greater Friend of the Library are
+    for both factions. Blackrock Mountain's quests count in Burning Steppes, the Ruins of
+    Lordaeron's in Tirisfal Glades, and three given inside Dalaran in City of Dalaran.
+  - Quests Forever replaced or doesn't have are left out, and ones now repeatable too.
+  - **Each alt's quest lists show again once that alt logs in**, since they were counted with the
+    old data.
+- **Barrow Deeps' secret boss** ([#745](https://github.com/Spotnick2/AltStable/issues/745)). A
+  save lists eight bosses without Umbrinoth. If the game lists him in a save once he's found, the
+  characters whose saves have him and those whose saves don't both keep their bosses' names,
+  whichever logged in last.
+
+### Fixed
+
+- **With Chonky Character Sheet, the Account Summary tab stood over the character window's stats**
+  ([#689](https://github.com/Spotnick2/AltStable/issues/689)), and the drawer came out under them.
+  With it, the tab and the drawer now go by the window's edge as you see it:
+  the drawer comes out of that edge, as tall as the window, and follows it when Chonky's options
+  change it. Other skins that widen the window may still need their own fix. Thanks to the player
+  who reported it.
+- **A sold auction could show as an item in the mail** until that character's next mailbox visit
+  ([#741](https://github.com/Spotnick2/AltStable/issues/741)). The game reports a sale as a cancel
+  too. A sold item now leaves the auction house count at once; a stack, which can sell in parts,
+  at the next visit to the auction house.
+- **Loremaster:** a quest with no title in the data or the game shows as "Quest 96414" instead of
+  a blank line.
+
 ## v1.28.1 - 2026-12-19
 
 Raid Lockouts on a smaller screen, and a cleaner recipe list. Built for client 1.60.1.71542, the

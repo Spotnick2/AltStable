@@ -97,20 +97,17 @@ If your WoW accounts share a Battle.net account, they find each other and sync a
 whenever both are online with AltStable, even across factions and rulesets. Nothing to set up.
 Playing both at once? They can stay in step as you play.
 
-## New in 1.28
+## New in 1.29
 
-**A new Recipe Book.** Your characters on the left, the recipes in the middle, and the recipe you
-click on the right: what it makes, the materials you have and need, what your other characters
-could mail you, and who knows it with the materials at hand or a mail away. It opens on the profession you last picked.
+**Boss portraits.** Every Barrow Deeps, Hyjal Summit and Onyxia boss shows its own face in the
+Raids tab: in the Performance view, and in Raid Lockouts, where hovering a save shows who's down,
+with portraits when AltStable can match its bosses.
 
-**A sharper Armory.** Each slot shows its item and enchant beside it, as on Blizzard's Armory, and
-the Audit tab counts the enchants still missing.
+**Loremaster follows Forever's raids:** quests of raids that aren't open yet no longer count, and
+the quest data is the newest.
 
-**A cleaner window all round:** our own buttons, tooltips beside what they describe, and nothing
-spilling past the edge while you resize.
-
-**1.28.1:** Raid Lockouts fits a smaller screen, the columns that don't fit scrolling sideways,
-and the Recipe Book lists Basic Campfire once.
+**Fixes:** a sold auction no longer shows up in the mail, and the character window's AltStable tab
+sits right with Chonky Character Sheet.
 
 ## Getting started
 
