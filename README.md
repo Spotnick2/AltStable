@@ -233,9 +233,10 @@ carries the Salt Shaker.
 ### Which characters are saved to a raid, and when do they reset?
 
 The **Raid Lockouts** tab shows who is saved to which raid, how many bosses each has killed, and when
-each lockout resets. Hover a cell for the boss-by-boss detail, each boss with its portrait, or a
-raid's name for its bosses. The boss list is learned from a save one of your characters held on
-this PC, so until then a synced character's save shows only its count. It lists your level-60
+each lockout resets. Hover a cell for the boss-by-boss detail, or a raid's name for its bosses,
+with each boss's portrait when AltStable can match the bosses to the raid's known ones. The boss
+names are learned from a save one of your characters held on this PC, so until then a synced
+character's save shows only its count. It lists your level-60
 characters, plus anyone else who holds a lockout: up to 40, those with a lockout first (past 40,
 the footer reads "45 eligible, 40 shown"). Up to 12 show side by side, fewer when the screen has
 less room, and the rest of the 40 scroll sideways.

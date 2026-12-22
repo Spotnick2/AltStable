@@ -100,8 +100,8 @@ Playing both at once? They can stay in step as you play.
 ## New in 1.29
 
 **Boss portraits.** Every Barrow Deeps, Hyjal Summit and Onyxia boss shows its own face in the
-Raids tab: in the Performance view, and when you hover a save in Raid Lockouts to see who's down,
-once one of your characters on that PC has held a save there.
+Raids tab: in the Performance view, and in Raid Lockouts, where hovering a save shows who's down,
+with portraits when AltStable can match its bosses.
 
 **Loremaster follows Forever's raids:** quests of raids that aren't open yet no longer count, and
 the quest data is the newest.
