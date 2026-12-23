@@ -166,7 +166,9 @@ end
 
 -- An entry's copies in `places` alone: the same item with the total and the
 -- holders of those places, so the cell and its hover agree; nil with none there.
--- A copy, since another tab may show the whole entry.
+-- A copy, since another tab may show the whole entry. `holders.mailMore`: a
+-- holder left out has mail not read yet, so copies may be missing here; the
+-- hover still says so (Codex on #755).
 function M.EntryIn(e, places)
     local out = {}
     for k, v in pairs(e) do out[k] = v end
@@ -183,6 +185,8 @@ function M.EntryIn(e, places)
         if n > 0 then
             out.total = out.total + n
             out.holders[#out.holders + 1] = held
+        elseif (held.mailMore or 0) > 0 then
+            out.holders.mailMore = true
         end
     end
     return out.total > 0 and out or nil

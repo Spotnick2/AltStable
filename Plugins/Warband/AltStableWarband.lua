@@ -1782,7 +1782,8 @@ local function HoverText(e, now)
     local stale = AltStable.ITEM_STALE_AFTER or 7 * 86400
     now = now or time()
     local function old(n, stamp) return (n or 0) > 0 and stamp ~= nil and (now - stamp) > stale end
-    local parts, bankOld, mailOld, mailMore, ahOld = {}, false, false, false, false
+    local parts, bankOld, mailOld, ahOld = {}, false, false, false
+    local mailMore = (e.holders and e.holders.mailMore) or false   -- a limited tab's (#749)
     for _, h in ipairs(e.holders or {}) do
         parts[#parts + 1] = table.concat({ tostring(h.name), tostring(h.realm), h.bags or 0,
                                            h.bank or 0, h.mail or 0, h.ah or 0 }, ",")

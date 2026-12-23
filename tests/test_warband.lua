@@ -1318,6 +1318,15 @@ do
         p, o = M.Distribute({ linen }, { mailTab, { cats = { tradegoods = true }, places = { bags = true, ah = true } } })
         check("two limited tabs: each its own, the bank copy in Other", p[1][1].total == 4 and p[2][1].total == 11
               and #o == 1 and o[1].total == 1)
+        -- Unread mail of a holder the slice leaves out is still said (Codex on #755).
+        eq("Bob's unread mail is kept, without his line", M.Distribute({ linen }, { mailTab })[1][1].holders.mailMore, true)
+        p, o = M.Distribute({ linen }, { { cats = { tradegoods = true }, places = { bags = true, bank = true } } })
+        check("  in Other too, where the mail is", o[1].holders.mailMore == nil and o[1].holders[2].mailMore == 1)
+        local cloth = item(3, "tradegoods", { name = "Ann", bags = 0, bank = 0, mail = 4, ah = 0 },
+                           { name = "Bob", bags = 2, bank = 0, mail = 0, ah = 0, mailMore = 1 })
+        p, o = M.Distribute({ cloth }, { { cats = { tradegoods = true }, places = { bags = true } } })
+        check("    from a holder Other leaves out", #o[1].holders == 1 and o[1].holders.mailMore == true)
+        check("  not on a tab without the mail", p[1][1].holders.mailMore == nil)
         p, o = M.Distribute({ linen }, { { cats = { tradegoods = true }, places = {} } })
         check("no place ticked: an empty tab, all of it in Other", #p[1] == 0 and #o == 1 and o[1].total == 16)
 
@@ -1947,6 +1956,32 @@ local function TextsUnder(frame, out)
         check("Save limits the tab to the mail", AltStableConfig.warbandTabs[1].places.mail == true
               and AltStableConfig.warbandTabs[1].places.bags == nil)
         eq("  it counts the mail alone", count(), 4)
+        do   -- the hover, drawn: a second alt with the item in the bags and unread mail
+            local heldPve, cell = AltStableWarbandDB[PVE], nil
+            local function hover()
+                AltStable.SetConfigValue("warbandScope", "warband")
+                AltStable.SetConfigValue("warbandRuleset", "all")
+                wb.Refresh()
+                for _, c in ipairs(wb.cells) do
+                    if c:IsShown() and c.entry and c.entry.id == 101 then cell = c end
+                end
+                GameTooltip:ClearLines()
+                plugin._test.AppendBreakdown(GameTooltip, cell.entry.total, cell.entry.holders)
+                return table.concat(WoW.tooltipLines or {}, "|")
+            end
+            AltStableWarbandDB[PVE] = { bags = { [101] = 2 }, mail = {}, mailStamp = time(), bagsStamp = time() }
+            local before = plugin._test.HoverText(({ hover() })[1] and cell.entry)
+            check("no unread mail: nothing said", hover():find("Some mail not read yet", 1, true) == nil, hover())
+            AltStableWarbandDB[PVE].mailMore = 3
+            check("unread mail of an alt the tab leaves out is said",
+                  hover():find("Some mail not read yet", 1, true) ~= nil, hover())
+            eq("  the count still the mail's", cell.entry.total, 4)
+            check("  and a resting hover is drawn again for it", plugin._test.HoverText(cell.entry) ~= before)
+            AltStableWarbandDB[PVE] = heldPve
+            AltStable.SetConfigValue("warbandScope", "personal")
+            AltStable.SetConfigValue("warbandRuleset", "current")
+            wb.Refresh()
+        end
         check("  its button says so", railTip():find("Only: Mail", 1, true) ~= nil, railTip())
         AltStable.SetConfigValue("warbandTab", "other"); wb.Refresh()
         eq("  the bags' copies are in Other", count(), 6)
