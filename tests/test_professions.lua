@@ -3145,6 +3145,44 @@ do
     eq("  and after it, the same", me["cd_Alchemy@Iron to Gold"], ig)
     C_TradeSkillUI.GetRecipeCooldown = realCooldown
 
+    -- An empty reading never ends a cooldown that can still be running (#748).
+    local held = WoW.now + 169200
+    me["cd_Alchemy@Transmutes"] = held
+    WoW.tradeSkill.recipes[17187].cooldown = nil
+    WoW.now = WoW.now + 3600
+    T.OnShow(); WoW.flushTimers()
+    eq("an empty reading leaves a running transmute alone", me["cd_Alchemy@Transmutes"], held)
+    WoW.tradeSkill.recipes[17187].cooldown = 0
+    T.OnShow(); WoW.flushTimers()
+    eq("  so does a 0", me["cd_Alchemy@Transmutes"], held)
+    WoW.tradeSkill.recipes[17187].cooldown = 82800
+    T.OnShow(); WoW.flushTimers()
+    eq("  a real reading replaces it", me["cd_Alchemy@Transmutes"], WoW.now + 82800)
+    WoW.tradeSkill.recipes[17187].cooldown = nil
+    me["cd_Alchemy@Transmutes"] = WoW.now + 169200 + 61
+    T.OnShow(); WoW.flushTimers()
+    eq("  one further ahead than it can run is ended", me["cd_Alchemy@Transmutes"], WoW.now)
+
+    -- A craft is recorded at the cast, the window closed at once (#748).
+    local fire = eventFrame:GetScript("OnEvent")
+    me["cd_Alchemy@Transmutes"], me.lastUpdate = 0, 1
+    T.OnShow()
+    fire(eventFrame, "UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-5", 17187)
+    T.OnClose(); WoW.flushTimers()
+    eq("a transmute, then a quick close: recorded", me["cd_Alchemy@Transmutes"], WoW.now + 169200)
+    check("  and it reaches the other account", me.lastUpdate ~= 1)
+    me["cd_Alchemy@Transmutes"] = 0
+    fire(eventFrame, "UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-6", 17559)
+    eq("  with that recipe's own length", me["cd_Alchemy@Transmutes"], WoW.now + 82800)
+    T.OnShow(); WoW.flushTimers()
+    eq("  a scan that reads nothing right after keeps it", me["cd_Alchemy@Transmutes"], WoW.now + 82800)
+    me["cd_Alchemy@Transmutes"] = 0
+    fire(eventFrame, "UNIT_SPELLCAST_SUCCEEDED", "party1", "Cast-7", 17187)
+    fire(eventFrame, "UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-8", 2329)
+    fire(eventFrame, "UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-9", nil)
+    eq("  not someone else's cast, nor a recipe without a cooldown", me["cd_Alchemy@Transmutes"], 0)
+    T.OnClose(); WoW.flushTimers()
+
     -- The login toast never fires for a 0.
     local heldShow, toastedList = AltStable.ShowAggregateToast, nil
     AltStable.ShowAggregateToast = function(list) toastedList = list end

@@ -466,6 +466,29 @@ for _, ic in ipairs(ITEM_COOLDOWNS) do
     ITEM_SPELLS[ic.spell] = true
 end
 
+-- How long each recipe's cooldown runs, in seconds (#748): SpellCooldowns,
+-- 1.60.1.71619. Transmutes share one cooldown but not its length. A recipe the
+-- library gives a `cd` and this lacks fails test_recipelib.
+-- On AT, with what uses it: BootstrapPlugin is at Lua 5.1's 60 upvalues.
+AT.CRAFT_LENGTH = {
+    [11479] = 3600, [11480] = 3600,             -- Iron to Gold, Mithril to Truesilver
+    [17187] = 169200, [1317279] = 169200,       -- 47 h: Arcanite, Legionite
+    [17559] = 82800, [17560] = 82800, [17561] = 82800, [17562] = 82800,   -- 23 h
+    [17563] = 82800, [17564] = 82800, [17565] = 82800, [17566] = 82800,
+    [25146] = 600,                              -- Elemental Fire
+    [18560] = 342000,                           -- Mooncloth, 95 h
+}
+
+-- The longest a label's cooldown can run, or nil for one not in the data.
+function AT.LabelLength(label)
+    local longest
+    for id, length in pairs(AT.CRAFT_LENGTH) do
+        local r = Recipe(id)
+        if r and r.cd == label and length > (longest or 0) then longest = length end
+    end
+    return longest
+end
+
 -- cds = { [label] = seconds remaining } for the learned recipes whose cooldown
 -- is RUNNING; knownLabels = every label a learned recipe files under. A ready
 -- cooldown may come back as nil or as 0 (Retail returns nil; Forever is not
@@ -474,6 +497,9 @@ end
 --   * a running cooldown is written as an absolute expiry; a shift under 60 s
 --     is timing jitter between two reads and is not a change;
 --   * one that has come back up keeps a past expiry, so the grid says "Ready!";
+--   * an empty reading never ends an expiry the cooldown could still have
+--     (CD.ZeroEnds, #748): it runs out on its own. A label whose length isn't
+--     known has no such check, and is set ready;
 --   * a label no learned recipe files under any more takes its field with it.
 --   * a catalogued one (RecipeData's `cd`, #545) learned and ready with no field
 --     yet is written as 0: seen ready, so the Cooldowns view can say Available
@@ -512,11 +538,33 @@ local function ApplyCooldowns(char, label, cds, knownLabels, catalogued)
             elseif not knownLabels[name] then
                 char[key] = nil; changed = true
             elseif not (cds[name] and cds[name] > 0) and (tonumber(v) or 0) > now then
-                char[key] = now; changed = true    -- ready again: a transition, never jitter
+                local length = AT.LabelLength(name)
+                if not length or AltStable.Cooldowns.ZeroEnds(tonumber(v), now, length) then
+                    char[key] = now; changed = true    -- ready again: a transition, never jitter
+                end
             end
         end
     end
     return changed
+end
+
+-- A craft with a cooldown, recorded at the cast (#748): the scan after it waits
+-- half a second, and closing the window cancels that scan. The full length is
+-- the time left at that moment; a scan that does run corrects it.
+function AT.RecordCraft(spell)
+    spell = AltStable.API.PlainNumber(spell)
+    local length = spell and AT.CRAFT_LENGTH[spell]
+    local r = length and Recipe(spell)
+    local prof = r and r.cd and r.skill and BY_LINE[r.skill[1] or -1]
+    local guid = UnitGUID and UnitGUID("player")
+    local char = guid and AltStableDB and AltStableDB[guid]
+    if not prof or type(char) ~= "table" then return false end
+    local key, now = "cd_" .. prof.label .. "@" .. r.cd, time()
+    local held, expiry = tonumber(char[key]), now + length
+    if held and held > now and math.abs(held - expiry) <= 60 then return false end
+    char[key] = expiry
+    Changed(guid)
+    return true
 end
 
 local function ClearCooldowns(char, label)
@@ -4052,6 +4100,7 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3)
         if ownershipTimer then ownershipTimer:Cancel() end
         ownershipTimer = C_Timer.NewTimer(2, function() ownershipTimer = nil; RefreshOwnership() end)
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+        if arg1 == "player" then AT.RecordCraft(arg3) end
         -- A craft with the window open may have started a cooldown.
         if arg1 == "player" and scan.open then ScheduleScan() end
         -- The Salt Shaker used (#460): its spell is the third argument.
