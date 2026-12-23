@@ -369,7 +369,7 @@ function CD.EmptyText()
         .. "profession window, or sync from your other account."
 end
 
--- The login toast, as the note in the view's bar says it: the toast's own
+-- The cooldown toast, as the note in the view's bar says it: the toast's own
 -- rule (Toasts.lua), for the professions the view shows.
 function CD.ToastNote(profs)
     local enabled = AltStable.IsToastEnabled or function() return true end
@@ -385,7 +385,7 @@ function CD.ToastNote(profs)
     if allOff or (on == 0 and off > 0) then state = "|cff888888off|r"
     elseif off > 0 then state = "|cffffd200some professions|r"
     else state = "|cff1eff00on|r" end
-    return "Login toasts: " .. state, lines
+    return "Toasts: " .. state, lines
 end
 
 ------------------------------------------------------------

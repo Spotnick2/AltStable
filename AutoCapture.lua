@@ -109,23 +109,36 @@ end
 -- Unless the player moved it (Alt+drag): then where they put it, kept in
 -- AltStableConfig.portraitToastPos as the icon's bottom left against UIParent's.
 --
+-- The cooldown toast goes by the same rule (Toasts.lua, #627).
+function AltStable.ChatToastAnchor()
+    local pos = AltStableConfig and AltStableConfig.portraitToastPos
+    if type(pos) == "table" and tonumber(pos.x) and tonumber(pos.y) then
+        return UIParent, "BOTTOMLEFT", tonumber(pos.x), tonumber(pos.y)
+    elseif QuickJoinToastButton and QuickJoinToastButton.IsShown and QuickJoinToastButton:IsShown() then
+        return QuickJoinToastButton, "TOPLEFT", 0, 4
+    elseif ChatAlertFrame then
+        return ChatAlertFrame, "BOTTOMLEFT", 0, 0
+    elseif DEFAULT_CHAT_FRAME then
+        return DEFAULT_CHAT_FRAME, "TOPLEFT", 0, 34
+    else
+        return UIParent, "BOTTOMLEFT", 20, 220
+    end
+end
+
+-- The icon while the portrait toast is up, for the cooldown toast to sit above.
+function AltStable.PortraitToastIcon()
+    return toast and toast.toggle:IsShown() and toast.toggle or nil
+end
+
+local function PlaceOther()
+    if AltStable.PlaceCooldownToast then AltStable.PlaceCooldownToast() end
+end
+
 -- Only when the anchor CHANGES: re-anchoring every tick was work for nothing,
 -- and it fought an Alt+drag in progress (review of #215).
 local placedAt
 local function Place(f)
-    local pos = AltStableConfig and AltStableConfig.portraitToastPos
-    local rel, relPoint, x, y
-    if type(pos) == "table" and tonumber(pos.x) and tonumber(pos.y) then
-        rel, relPoint, x, y = UIParent, "BOTTOMLEFT", tonumber(pos.x), tonumber(pos.y)
-    elseif QuickJoinToastButton and QuickJoinToastButton.IsShown and QuickJoinToastButton:IsShown() then
-        rel, relPoint, x, y = QuickJoinToastButton, "TOPLEFT", 0, 4
-    elseif ChatAlertFrame then
-        rel, relPoint, x, y = ChatAlertFrame, "BOTTOMLEFT", 0, 0
-    elseif DEFAULT_CHAT_FRAME then
-        rel, relPoint, x, y = DEFAULT_CHAT_FRAME, "TOPLEFT", 0, 34
-    else
-        rel, relPoint, x, y = UIParent, "BOTTOMLEFT", 20, 220
-    end
+    local rel, relPoint, x, y = AltStable.ChatToastAnchor()
     local key = tostring(rel) .. relPoint .. x .. "," .. y
     if placedAt == key then return end
     placedAt = key
@@ -385,6 +398,7 @@ function Paint(why)
     Layout(compact)
     if not dragging then Place(toast.toggle) end
     toast.toggle:Show()
+    PlaceOther()
     toast:SetShown(not boxHidden)
     if left > 0 then
         toast.title:SetText((compact and "Portrait in " or "New portrait in ") .. Remaining(left))
@@ -405,7 +419,7 @@ end
 function Stop()
     if ticker then ticker:Cancel(); ticker = nil end
     offered, offeredReason, dueAt, clearSince, shownAt, hovered, boxHidden = nil, nil, nil, nil, nil, false, false
-    if toast then toast:Hide(); toast.toggle:Hide() end
+    if toast then toast:Hide(); toast.toggle:Hide(); PlaceOther() end
 end
 
 function Skip()

@@ -8290,7 +8290,7 @@ local function CreateFrameIfNeeded()
 
     --------------------------------------------------------
     -- The Skills view strip (#543): Skill Levels | Cooldowns · N available,
-    -- and the login-toast note, between the title bar and the header.
+    -- and the toast note, between the title bar and the header.
     --------------------------------------------------------
     do
         local CD = AltStable.Cooldowns
@@ -8336,7 +8336,7 @@ local function CreateFrameIfNeeded()
         local cdTab = MakeTab("cooldowns")
         cdTab:SetPoint("LEFT", levelsTab, "RIGHT", 4, 0)
 
-        -- The note: whether the login toast is on, for the professions shown.
+        -- The note: whether the cooldown toast is on, for the professions shown.
         local note = CreateFrame("Button", nil, strip)
         note:SetHeight(viewStrip.H - 4)
         note:SetPoint("BOTTOMRIGHT", strip, "BOTTOMRIGHT", -10, 1)
@@ -8345,8 +8345,9 @@ local function CreateFrameIfNeeded()
         note.text:SetTextColor(unpack(AltStable.C.TEXT_HELP))
         note:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
-            GameTooltip:AddLine("Login toasts", 1, 1, 1)
-            GameTooltip:AddLine("At login, a toast lists the cooldowns that came up while you were away.",
+            GameTooltip:AddLine("Cooldown toasts", 1, 1, 1)
+            GameTooltip:AddLine("A toast above the chat says when a cooldown comes up, for every character. At login, it lists "
+                .. "the ones that came up while you were away.",
                 nil, nil, nil, true)
             if AltStableConfig and AltStableConfig.toastsEnabled == false then
                 GameTooltip:AddLine("Turned off for every profession.", 0.6, 0.6, 0.6, true)
