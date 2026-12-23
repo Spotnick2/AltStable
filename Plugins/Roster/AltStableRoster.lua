@@ -2074,7 +2074,7 @@ local function ItemHover(owner, rec, note)
     local spec = SlotSpec(rec)
     -- With neither (data from before #281), the enchant in words: the
     -- paper doll can cut long ones short, the weapons row especially (#94).
-    if not spec and not rec.enchWords and not rec.enchMissing and not note then return end
+    if not spec and not rec.enchWords and not rec.enchMissing and not rec.bisLine and not note then return end
     -- The stored link rather than SetInventoryItem: the item belongs to a
     -- character who is not logged in, so there is no inventory slot to
     -- point at - only the link we stored when they were. The link carries
@@ -2087,6 +2087,11 @@ local function ItemHover(owner, rec, note)
     -- an enchant it lacks. Under the item, through the shared hover's
     -- post-call, so a rebuilt tooltip keeps it (Codex on #699).
     local extra = rec.enchMissing and { { "Missing enchant", 1, 0.82, 0 } } or nil
+    -- What the gold star means, and for which list (#213): the Gear view's words.
+    if rec.bisLine then
+        extra = extra or {}
+        table.insert(extra, 1, rec.bisLine)
+    end
     if note then
         extra = extra or {}
         extra[#extra + 1] = { note, 0.7, 0.7, 0.7 }
@@ -2162,6 +2167,19 @@ local function BuildSlot(parent)
     end)
     b.flag:SetScript("OnLeave", function() GameTooltip:Hide() end)
     b.flag:Hide()
+
+    -- Best in slot (#213): a gold star on the icon's outer top corner, centred
+    -- on the corner itself so three quarters of it are off the art. Not a gold
+    -- border: the border is the item's quality, and gold reads as legendary.
+    -- Not the Gear view's green check either: here that is the enchant's.
+    -- The shade is the star again, black and larger, for a pale backdrop.
+    b.bisShade = b:CreateTexture(nil, "OVERLAY", nil, 1)
+    b.bisShade:SetAtlas("auctionhouse-icon-favorite")
+    b.bisShade:SetVertexColor(0, 0, 0, 0.9)
+    b.bisShade:Hide()
+    b.bisStar = b:CreateTexture(nil, "OVERLAY", nil, 2)
+    b.bisStar:SetAtlas("auctionhouse-icon-favorite")
+    b.bisStar:Hide()
 
     -- The wide layout's words (#534, after Blizzard's Armory): the item's name
     -- in its quality colour, at most two lines, and the enchant in green under
@@ -2467,6 +2485,25 @@ local function SlotScale(rows, room)
     return size, step
 end
 
+-- The star on a slot whose item is best in slot (#213), by the Gear view's own
+-- rule (Bis.lua, IsCheck), and the tooltip line that names its list. `bisKey` is
+-- the character's list, or nil.
+local function PaintBis(b, char, bisKey, slotKey, id, side, size)
+    local B = AltStable.Bis
+    local on = bisKey ~= nil and id > 0 and B.IsCheck(char, bisKey, slotKey, id)
+    b.bisLine = on and B.SlotLines(char, bisKey, slotKey, id)[1] or nil
+    b.bisStar:SetShown(on); b.bisShade:SetShown(on)
+    if not on then return end
+    -- The outer corner: the ! and the wide layout's words are on the others.
+    local corner = side == "right" and "TOPRIGHT" or "TOPLEFT"
+    local w = math.max(10, math.floor(size * 0.44))
+    for tex, grow in pairs({ [b.bisStar] = 0, [b.bisShade] = 3 }) do
+        tex:SetSize(w + grow, w + grow)
+        tex:ClearAllPoints()
+        tex:SetPoint("CENTER", b, corner, 0, 0)
+    end
+end
+
 -- `size` and `step` are passed in, not read from the constants, because a short
 -- panel has to SHRINK the whole equipment layout rather than run off the bottom
 -- of it. See SlotScale.
@@ -2510,6 +2547,7 @@ local function RenderDetailSlots(char, figureCx, topY, figureHalf, bottomY, size
     local auditing = (tonumber(char.level) or 0) >= AuditFloor()
     local onAudit = Roster.detailTab == "audit"
     local missing = 0
+    local bisKey = AltStable.Bis and AltStable.Bis.ListFor(char) or nil
 
     local li, ri, bi = 0, 0, 0
     for i, slot in ipairs(GEAR_SLOTS) do
@@ -2588,6 +2626,8 @@ local function RenderDetailSlots(char, figureCx, topY, figureHalf, bottomY, size
         end
         b.nameText:SetShown(name ~= nil)
         b.enchText:SetShown(ench ~= nil)
+
+        PaintBis(b, char, bisKey, slot.key, id, side, size)
 
         b:ClearAllPoints()
         b:SetSize(size, size)

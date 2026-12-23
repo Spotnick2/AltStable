@@ -3294,6 +3294,82 @@ do
         AltStableDB.messy.gearid_neck, AltStableDB.messy.gearmod_neck = nil, nil
         AltStableDB.messy.gearid_offhand, AltStableDB.messy.gearmod_offhand = nil, nil
         AltStable.PendingAuditItems = nil
+        -- Best in slot (#213): a gold star on the slot's outer corner, by the
+        -- Gear view's rule, with the list named in the hover. The real Bis.lua
+        -- over a small list of its own.
+        do
+            local heldData, heldBis, heldCfg = AltStable.BisData, AltStable.Bis, AltStableConfig.bisList
+            AltStable.BisData = { lists = {
+                ["priest/shadow"] = { label = "Shadow", chest = { 10, "BiS" }, hands = { 10, "Good" },
+                    wrist = { 77, "BiS" }, shoulder = { 77, "BiS" },
+                    preraid = { from = 58, wrist = { 10 } } },
+                ["priest/holy"] = { label = "Holy", hands = { 10, "BiS" } },
+            } }
+            dofile("Bis.lua")
+            local m = AltStableDB.messy
+            local held = { m.class, m.guid, m.gearid_chest, m.gearlink_chest, m.gearid_mainhand }
+            m.class, m.guid, m.gearid_chest = "PRIEST", "messy", 10
+            local function star(key)
+                local b = T.DetailSlotFrame(key)
+                return b.bisStar:IsShown() and b.bisShade:IsShown()
+            end
+            local function hover(key)
+                local b = T.DetailSlotFrame(key)
+                GameTooltip:ClearLines()
+                b:GetScript("OnEnter")(b)
+                local text = table.concat(WoW.tooltipLines or {}, "|")
+                b:GetScript("OnLeave")(b)
+                return text
+            end
+            AltStableConfig.bisList = { messy = "priest/shadow" }
+            AltStableConfig.bisTarget = { messy = "preraid" }
+            T.Refresh()
+            check("a best-in-slot chest gets the star", star("chest"))
+            local b = T.DetailSlotFrame("chest")
+            eq("  the game's gold star", b.bisStar._atlas, "auctionhouse-icon-favorite")
+            local p, rel, rp = b.bisStar:GetPoint(1)
+            check("  on a left slot's outer corner", p == "CENTER" and rel == b and rp == "TOPLEFT", tostring(rp))
+            check("  smaller than half the icon", b.bisStar:GetWidth() < b:GetWidth() / 2, tostring(b.bisStar:GetWidth()))
+            check("  its shade a little larger, behind it", b.bisShade:GetWidth() > b.bisStar:GetWidth()
+                  and select(2, b.bisShade:GetDrawLayer()) < select(2, b.bisStar:GetDrawLayer()))
+            check("  its hover names the list", hover("chest"):find("Best in slot for Shadow", 1, true) ~= nil, hover("chest"))
+            check("    beside the missing enchant", hover("chest"):find("Missing enchant", 1, true) ~= nil)
+            do   -- below the audit's level: no missing enchant, no link, still its line
+                local lvl = m.level
+                m.level = FLOOR - 1; m.gearlink_chest = nil
+                T.Refresh()
+                check("    and alone, on an item with nothing else to say",
+                      star("chest") and hover("chest"):find("Best in slot for Shadow", 1, true) ~= nil, hover("chest"))
+                m.level = lvl; T.Refresh()
+            end
+            check("a pre-raid piece gets it too, against that set", star("wrist"))
+            check("  and says so", hover("wrist"):find("In the Shadow pre-raid set", 1, true) ~= nil, hover("wrist"))
+            check("another grade does not", not star("hands"))
+            check("  nor its hover", hover("hands"):find("Shadow", 1, true) == nil, hover("hands"))
+            check("nor an item the list lacks", not star("shoulder"))
+            check("nor an empty slot", not star("feet"))
+            for _, slot in ipairs(T.GEAR_SLOTS) do
+                local want = AltStable.Bis.IsCheck(m, "priest/shadow", slot.key, m["gearid_" .. slot.key])
+                eq("  the Gear view's answer: " .. slot.key, star(slot.key), want)
+            end
+            AltStableConfig.bisTarget = { messy = "raid" }
+            T.Refresh()
+            check("against the raid set, the pre-raid piece loses it", not star("wrist"))
+            check("  and its line", hover("wrist"):find("pre-raid", 1, true) == nil, hover("wrist"))
+            AltStableConfig.bisList = { messy = "priest/holy" }
+            T.Refresh()
+            check("another list: the gloves have it, the chest not", star("hands") and not star("chest"))
+            eq("  on a right slot, the right corner", (select(3, T.DetailSlotFrame("hands").bisStar:GetPoint(1))), "TOPRIGHT")
+            m.class = "NOCLASS"
+            T.Refresh()
+            check("no list: no star", not star("hands") and not star("chest"))
+            AltStable.Bis = nil
+            check("nor without the lists, and it still draws", (pcall(T.Refresh)) and not star("hands"))
+            m.class, m.guid, m.gearid_chest, m.gearlink_chest, m.gearid_mainhand = unpack(held, 1, 5)
+            AltStable.BisData, AltStable.Bis = heldData, heldBis
+            AltStableConfig.bisList, AltStableConfig.bisTarget = heldCfg, nil
+            T.Refresh()
+        end
         -- With the item's own tooltip, "Missing enchant" comes through the
         -- shared hover's post-call, so the client's rebuild keeps it (Codex
         -- on #699).
