@@ -103,6 +103,18 @@ for _, w in pairs(want.recipes) do
 end
 check("the largest profession (" .. most .. ") fits the cache (" .. RD.CAP .. ")", most > 0 and most < RD.CAP)
 
+-- Every recipe with a cooldown has its length in the plugin (#748), and no
+-- length is left for one without.
+local lengths, noLength, stray = plugin._at.CRAFT_LENGTH, {}, {}
+for id, w in pairs(want.recipes) do
+    if w.cd and not lengths[id] then noLength[#noLength + 1] = id end
+end
+for id in pairs(lengths) do
+    if not (want.recipes[id] and want.recipes[id].cd) then stray[#stray + 1] = id end
+end
+eq("every recipe with a cooldown has a length", table.concat(noLength, ","), "")
+eq("  and every length a recipe with a cooldown", table.concat(stray, ","), "")
+
 -- The station and tool names the plugin ships are the table's.
 local function Names(t)
     local keys, out = {}, {}
