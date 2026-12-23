@@ -43,10 +43,27 @@ return {
         [65604] = { exclusiveTo = { 1472 } },
         [65610] = { exclusiveTo = { 1472 } },
         -- Legacy Reward: Spectral Bear Cub, 25 account-wide Legacy Points, from the neutral
-        -- innkeeper in Ratchet. QuestieDB 1.1.15 limits it to Horde warriors and paladins;
-        -- 1.1.11 didn't, Polestar's record has no limit, and QuestieDB itself has none on the
-        -- same track's air rifle (96339). Not checked in game (Codex review of #738).
-        [96383] = { requiredRaces = 0, requiredClasses = 0 },
+        -- innkeeper in Ratchet. QuestieDB 1.1.16 limits it to warriors, paladins and hunters
+        -- (1.1.15 to Horde warriors and paladins); 1.1.11 didn't, Polestar's record has no
+        -- limit, and QuestieDB itself has none on the same track's air rifle (96339). Not
+        -- checked in game (Codex review of #738).
+        [96383] = { requiredClasses = 0 },
+        -- Loren Ravenlock's raid armor turn-ins in Mount Hyjal: six quests, each in three
+        -- copies by class. QuestieDB 1.1.16 limits all 18 to the Horde, but they are the only
+        -- set there is, and Wowhead (99010, 98974) and questing.wiki (98974) list them for
+        -- both factions. Not checked in game (Codex review of #752).
+        [98969] = { requiredRaces = 0 }, [98970] = { requiredRaces = 0 }, [98974] = { requiredRaces = 0 },
+        [98979] = { requiredRaces = 0 }, [98981] = { requiredRaces = 0 }, [99004] = { requiredRaces = 0 },
+        [99008] = { requiredRaces = 0 }, [99010] = { requiredRaces = 0 }, [99015] = { requiredRaces = 0 },
+        [99019] = { requiredRaces = 0 }, [99020] = { requiredRaces = 0 }, [99025] = { requiredRaces = 0 },
+        [99027] = { requiredRaces = 0 }, [99030] = { requiredRaces = 0 }, [99033] = { requiredRaces = 0 },
+        [99036] = { requiredRaces = 0 }, [99039] = { requiredRaces = 0 }, [99042] = { requiredRaces = 0 },
+        -- Secret of the Barrow Deeps: the Corrupted Gemstone (item 277154) starts 96265, and
+        -- turning it in opens 96266. QuestieDB 1.1.16 lacks both links, and limits each step to
+        -- some classes, not the same ones; the gemstone has no class limit (Wowhead) and
+        -- Method's walkthrough names none. Not checked in game (Codex review of #752).
+        [96265] = { startedBy = { [3] = { 277154 } }, requiredClasses = 0 },
+        [96266] = { preQuestSingle = { 96265 }, requiredClasses = 0 },
     },
 
     -- Quests left out entirely (not in the game on Forever, though QuestieDB lists them).
@@ -63,7 +80,9 @@ return {
         [3428] = true, -- Temple of Ahn'Qiraj
         [3429] = true, -- Ruins of Ahn'Qiraj
         [3456] = true, -- Naxxramas
-        [3606] = true, -- Hyjal Summit
+        [3606] = true, -- Hyjal Summit (the TBC raid's area)
+        [16597] = true, -- Hyjal Summit, Forever's own (#751)
+        [16871] = true, -- The Barrow Deeps (#751)
     },
 
     -- Battleground area IDs (their quests go to the Battlegrounds group with sort -25).
@@ -89,6 +108,16 @@ return {
     -- them, or whether they can be done again. Zoneless quests (0) are always unsure.
     unsureAreas = {
         [16941] = true, -- Craftsman's Writs
+    },
+
+    -- Quests that count only once done ("unsure"), by quest: nothing shows they can be taken yet.
+    unsure = {
+        -- Armaments of War, one per class (mage and warlock share one), after The Calling
+        -- (8315). Questie 12.22 no longer holds them for a later phase, but QuestieDB 1.1.16's
+        -- recorded quest XP has The Calling and none of these eight (#751). When it has them,
+        -- the lines can go.
+        [8316] = true, [8376] = true, [8377] = true, [8378] = true,
+        [8379] = true, [8380] = true, [8381] = true, [8382] = true,
     },
 
     -- Profile differences checked and accepted, so the report shows only new ones: one field by
