@@ -48,6 +48,22 @@ return {
         -- limit, and QuestieDB itself has none on the same track's air rifle (96339). Not
         -- checked in game (Codex review of #738).
         [96383] = { requiredClasses = 0 },
+        -- Loren Ravenlock's raid armor turn-ins in Mount Hyjal: six quests, each in three
+        -- copies by class. QuestieDB 1.1.16 limits all 18 to the Horde, but they are the only
+        -- set there is, and Wowhead (99010, 98974) and questing.wiki (98974) list them for
+        -- both factions. Not checked in game (Codex review of #752).
+        [98969] = { requiredRaces = 0 }, [98970] = { requiredRaces = 0 }, [98974] = { requiredRaces = 0 },
+        [98979] = { requiredRaces = 0 }, [98981] = { requiredRaces = 0 }, [99004] = { requiredRaces = 0 },
+        [99008] = { requiredRaces = 0 }, [99010] = { requiredRaces = 0 }, [99015] = { requiredRaces = 0 },
+        [99019] = { requiredRaces = 0 }, [99020] = { requiredRaces = 0 }, [99025] = { requiredRaces = 0 },
+        [99027] = { requiredRaces = 0 }, [99030] = { requiredRaces = 0 }, [99033] = { requiredRaces = 0 },
+        [99036] = { requiredRaces = 0 }, [99039] = { requiredRaces = 0 }, [99042] = { requiredRaces = 0 },
+        -- Secret of the Barrow Deeps: the Corrupted Gemstone (item 277154) starts 96265, and
+        -- turning it in opens 96266. QuestieDB 1.1.16 lacks both links, and limits each step to
+        -- some classes, not the same ones; the gemstone has no class limit (Wowhead) and
+        -- Method's walkthrough names none. Not checked in game (Codex review of #752).
+        [96265] = { startedBy = { [3] = { 277154 } }, requiredClasses = 0 },
+        [96266] = { preQuestSingle = { 96265 }, requiredClasses = 0 },
     },
 
     -- Quests left out entirely (not in the game on Forever, though QuestieDB lists them).

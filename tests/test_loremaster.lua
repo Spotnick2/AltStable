@@ -635,6 +635,32 @@ do
     check("the bear cub's quest is for an Alliance mage", M.Eligible(bear, { faction = "Alliance", race = 1, class = 8, level = 60 }, {}))
     check("  and a Horde rogue", M.Eligible(bear, { faction = "Horde", race = 2, class = 4, level = 60 }, {}))
 end
+-- Loren Ravenlock's armor turn-ins (Mount Hyjal): six for every class, in either faction
+-- (Codex on #752; QuestieDB 1.1.16 has them for the Horde only).
+do
+    local turnIns = { 98969, 98970, 98974, 98979, 98981, 99004, 99008, 99010, 99015,
+                      99019, 99020, 99025, 99027, 99030, 99033, 99036, 99039, 99042 }
+    for _, side in ipairs({ { "Alliance", 1 }, { "Horde", 2 } }) do
+        for _, class in ipairs({ 1, 2, 3, 4, 5, 7, 8, 9, 11 }) do
+            local p, names, n = { faction = side[1], race = side[2], class = class, level = 60 }, {}, 0
+            for _, id in ipairs(turnIns) do
+                if M.CanTake(D.QUESTS[id], p) then names[D.QUESTS[id][7]] = true; n = n + 1 end
+            end
+            local kinds = 0
+            for _ in pairs(names) do kinds = kinds + 1 end
+            check(side[1] .. " class " .. class .. " has six armor turn-ins, all different", n == 6 and kinds == 6, n .. "/" .. kinds)
+        end
+    end
+    -- Secret of the Barrow Deeps: both steps count, for every class, in order.
+    for _, class in ipairs({ 1, 2, 3, 4, 5, 7, 8, 9, 11 }) do
+        local p = { faction = "Alliance", race = 1, class = class, level = 60 }
+        check("Secret of the Barrow Deeps: class " .. class .. " counts both steps",
+            M.Eligible(D.QUESTS[96265], p, {}) and M.Eligible(D.QUESTS[96266], p, {})
+            and D.QUESTS[96265][6] == 0 and D.QUESTS[96266][6] == 0)
+    end
+    local pre = D.QUESTS[96266][10]
+    check("  the second after the first", pre and #pre == 1 and pre[1] == 96265)
+end
 local human60 = { faction = "Alliance", race = 1, class = 1, level = 60 }
 check("a level-60 human may take a zoneless quest", M.Eligible(D.QUESTS[96344], human60, {}))
 check("  yet Other is not counted before one is done", M.Count(human60, {}).c[OTHER] == nil)
@@ -1289,7 +1315,7 @@ do
     local before = M.Count(P("Alliance", 1, 8, 60), masq).c
     eq("Onyxia's Lair counts nothing for a mage, the chain done", before[ony], nil)
     check("  Stormwind still counts The Great Masquerade's step", before[1519] and before[1519][1] >= 1)
-    eq("  D.VERSION is the one the table shipped with", D.VERSION, "efd9a2e3")
+    eq("  D.VERSION is the one the table shipped with", D.VERSION, "b6c17fd3")
 
     -- The tab: a character with a local done set and a synced one.
     local AG, SG = "Player-487-AAAA0001", "Player-487-AAAA0002"
