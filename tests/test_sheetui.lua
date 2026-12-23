@@ -6943,12 +6943,12 @@ do
     AltStable.ShowAllColumns("cooldowns")
     eq("  Show all brings it back", Labels(), "Transmute,Salt Shaker,Mooncloth")
 
-    -- The note: the login toast's rule; a click opens Notifications.
+    -- The note: the cooldown toast's rule; a click opens Notifications.
     VS.Update()
-    eq("the note: toasts on", plain(note.text:GetText()), "Login toasts: on")
+    eq("the note: toasts on", plain(note.text:GetText()), "Toasts: on")
     AltStableConfig.toastProfessions = { Leatherworking = false }
     VS.Update()
-    eq("  one profession off", plain(note.text:GetText()), "Login toasts: some professions")
+    eq("  one profession off", plain(note.text:GetText()), "Toasts: some professions")
     AltStableConfig.toastProfessions = nil
     Click(note)
     check("  a click opens Options on Notifications",

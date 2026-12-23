@@ -2,9 +2,11 @@
 -- AltStable Toasts
 -- Shows ONE aggregate notification whenever any tracked
 -- profession cooldown has become ready since the last time
--- we notified about it.  The toast lists every ready CD,
--- auto-dismisses after TOAST_DURATION seconds, and closes
--- immediately on click.
+-- we notified about it, at login and during play (#627).
+-- The toast sits above the chat, dressed as the portrait
+-- countdown (AutoCapture.lua) and Blizzard's world-refresh
+-- toast are. It auto-dismisses after TOAST_DURATION seconds,
+-- and closes immediately on click.
 --
 -- Config keys (in AltStableConfig):
 --   toastsEnabled       : boolean (master toggle, default true)
@@ -14,7 +16,8 @@
 -- A "notifyKey" is "guid:cdKey:expiry" — same as before, but
 -- now persisted across sessions so a CD that has already been
 -- announced once is never announced again, no matter how many
--- times you log between alts.
+-- times you log between alts. The same cooldown re-read a few
+-- seconds off (a sync, a reading) counts as announced too.
 ------------------------------------------------------------
 
 AltStable = AltStable or {}
@@ -25,12 +28,14 @@ AltStable = AltStable or {}
 
 local TOAST_DURATION    = 10      -- seconds the toast stays visible
 local TOAST_FADE_TIME   = 1       -- seconds to fade out
-local TOAST_WIDTH       = 360
-local TOAST_HEADER_H    = 34
-local TOAST_LINE_H      = 18
-local TOAST_PADDING     = 10
-local TOAST_OFFSET_Y    = 120     -- pixels above screen center
+local TOAST_WIDTH       = 300     -- the portrait toast's box and icon (AutoCapture.lua)
+local TOAST_ONE_LINE_H  = 52
+local TOAST_LINE_H      = 14
+local TOAST_ICON        = 24
+local TOAST_ICON_GAP    = 6
+local TOAST_MAX_LINES   = 8       -- more than this ends in "and n more"
 local NOTIFIED_TTL      = 7*24*3600   -- prune persisted entries older than 7 days
+local SAME_COOLDOWN     = 300     -- two expiries this close are one cooldown (the shortest is 10 min)
 
 ------------------------------------------------------------
 -- Craft cooldowns are dynamic cd_<prof>@<label> fields on each character record
@@ -110,8 +115,10 @@ local function BuildToastFrame()
     if toastFrame then return toastFrame end
 
     local f = CreateFrame("Frame", "AltStableAggregateToast", UIParent, "BackdropTemplate")
-    f:SetSize(TOAST_WIDTH, TOAST_HEADER_H + TOAST_LINE_H + TOAST_PADDING * 2)
-    f:SetFrameStrata("FULLSCREEN_DIALOG")
+    f:SetSize(TOAST_WIDTH, TOAST_ONE_LINE_H)
+    f:SetFrameStrata("DIALOG")
+    f:SetFrameLevel(2)
+    f:SetClampedToScreen(true)
     -- The material, or the tooltip backdrop it has always had.
     --
     -- The toast animates its ALPHA from 1 to 0 and back, and every region the
@@ -131,33 +138,33 @@ local function BuildToastFrame()
         f:SetBackdropBorderColor(0.4, 0.4, 0.5, 0.9)
     end
 
-    -- Header icon (changes per-call based on profession composition)
-    local icon = f:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(26, 26)
-    icon:SetPoint("TOPLEFT", 10, -6)
+    -- The icon, on its own pill left of the box, as the portrait toast's. Part of
+    -- this toast (a child), so it fades and hides with it.
+    local badge = CreateFrame("Frame", nil, f)
+    badge:SetSize(TOAST_ICON, TOAST_ICON)
+    badge:SetPoint("BOTTOMRIGHT", f, "BOTTOMLEFT", -TOAST_ICON_GAP, (TOAST_ONE_LINE_H - TOAST_ICON) / 2)
+    badge:SetFrameLevel((f:GetFrameLevel() or 0) + 2)   -- the pill goes one level under it
+    if not (AltStable.SkinPill and AltStable.SkinPill(badge)) then
+        local bg = badge:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints()
+        bg:SetColorTexture(0.08, 0.08, 0.1, 0.85)
+    end
+    f.badge = badge
+
+    -- Changes per call, by the professions listed.
+    local icon = badge:CreateTexture(nil, "OVERLAY")
+    icon:SetSize(16, 16)
+    icon:SetPoint("CENTER")
     icon:SetTexture("Interface/Icons/INV_Misc_PocketWatch_01")
     icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     f.icon = icon
 
-    -- Header title
     local title = f:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    title:SetPoint("TOPLEFT",  icon, "TOPRIGHT", 8, -4)
-    title:SetPoint("TOPRIGHT", f,    "TOPRIGHT", -30, -4)
+    title:SetPoint("TOPLEFT", 10, -9)
+    title:SetPoint("RIGHT", f, "RIGHT", -28, 0)
     title:SetJustifyH("LEFT")
-    title:SetTextColor(1, 0.82, 0)
     AltStable.SkinText(title)
     f.title = title
-
-    -- Subtitle with dismiss hint
-    local sub = f:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
-    sub:SetPoint("TOPLEFT",  title, "BOTTOMLEFT", 0, -2)
-    sub:SetPoint("TOPRIGHT", title, "BOTTOMRIGHT", 0, -2)
-    sub:SetJustifyH("LEFT")
-    sub:SetText("|cff888888Click to dismiss · auto-hides in 10s|r")
-    -- The grey hint is the least legible thing here and the first to suffer
-    -- when the backing gets thinner, so it gets a shadow too.
-    AltStable.SkinText(sub)
-    f.sub = sub
 
     -- Close button (clickable X)
     -- ABOVE the rim. The material puts its rim on a child frame at host + 10,
@@ -194,6 +201,7 @@ local function BuildToastFrame()
     ag:SetScript("OnFinished", function()
         f:Hide()
         f:SetAlpha(1)
+        f.list = nil
     end)
     f.fadeGroup = ag
 
@@ -234,7 +242,33 @@ function AltStable.DismissToast()
         end
         toastFrame:Hide()
         toastFrame:SetAlpha(1)
+        toastFrame.list = nil
     end
+end
+
+-- Above the chat, where Blizzard's own toasts appear, or where the player moved
+-- the portrait toast: that toast's rule (AutoCapture.lua), so the two agree.
+-- While it is up, this one goes above it. AutoCapture calls this again when its
+-- toast comes, goes or moves.
+local placedAt
+function AltStable.PlaceCooldownToast()
+    local f = toastFrame
+    if not f or not (f:IsShown() or f._placing) then return end
+    local lift = (TOAST_ONE_LINE_H - TOAST_ICON) / 2     -- the box reaches this far past its icon
+    local rel, relPoint, x, y
+    local portrait = AltStable.PortraitToastIcon and AltStable.PortraitToastIcon()
+    if portrait then
+        rel, relPoint, x, y = portrait, "TOPLEFT", 0, 2 * lift + 6
+    elseif AltStable.ChatToastAnchor then
+        rel, relPoint, x, y = AltStable.ChatToastAnchor()
+    else
+        rel, relPoint, x, y = UIParent, "BOTTOMLEFT", 20, 220
+    end
+    local key = tostring(rel) .. relPoint .. x .. "," .. y
+    if placedAt == key then return end
+    placedAt = key
+    f:ClearAllPoints()
+    f:SetPoint("BOTTOMLEFT", rel, relPoint, x + TOAST_ICON + TOAST_ICON_GAP, y - lift)
 end
 
 -- readyList = { { charName, charClass, cdName, profKey }, ... }
@@ -242,6 +276,14 @@ function AltStable.ShowAggregateToast(readyList)
     if not readyList or #readyList == 0 then return end
 
     local f = BuildToastFrame()
+
+    -- One that comes up while the toast is still there joins the list.
+    if f:IsShown() and f.list then
+        local all = {}
+        for _, r in ipairs(f.list) do all[#all + 1] = r end
+        for _, r in ipairs(readyList) do all[#all + 1] = r end
+        readyList = all
+    end
 
     -- Cancel any existing fade / animation
     if f._fadeTimer then f._fadeTimer:Cancel(); f._fadeTimer = nil end
@@ -251,9 +293,9 @@ function AltStable.ShowAggregateToast(readyList)
     -- Title
     local n = #readyList
     if n == 1 then
-        f.title:SetText("|cffffd200 Cooldown ready|r")
+        f.title:SetText("Cooldown ready")
     else
-        f.title:SetText(string.format("|cffffd200 %d cooldowns ready|r", n))
+        f.title:SetText(n .. " cooldowns ready")
     end
 
     -- Icon: single-profession → prof icon; mixed → pocket watch
@@ -271,26 +313,31 @@ function AltStable.ShowAggregateToast(readyList)
     -- Layout lines
     for _, fs in ipairs(toastLines) do fs:Hide(); fs:SetText("") end
 
-    local yCursor = -(TOAST_HEADER_H + 4)
+    local lines = {}
     for i, r in ipairs(readyList) do
+        if i == TOAST_MAX_LINES and n > TOAST_MAX_LINES then
+            lines[i] = ("and %d more"):format(n - i + 1)
+            break
+        end
+        local color = CLASS_COLORS[r.charClass or ""] or "ffffffff"
+        lines[i] = string.format("|c%s%s|r  —  %s", color, r.charName, r.cdName)
+    end
+    for i, text in ipairs(lines) do
         local fs = GetToastLine(i, f)
         fs:ClearAllPoints()
-        fs:SetPoint("TOPLEFT",  f, "TOPLEFT",  TOAST_PADDING + 2, yCursor)
-        fs:SetPoint("TOPRIGHT", f, "TOPRIGHT", -TOAST_PADDING,    yCursor)
-        local color = CLASS_COLORS[r.charClass or ""] or "ffffffff"
-        fs:SetText(string.format("|c%s%s|r  —  %s", color, r.charName, r.cdName))
+        fs:SetPoint("TOPLEFT",  f.title, "BOTTOMLEFT", 0, -3 - (i - 1) * TOAST_LINE_H)
+        fs:SetPoint("RIGHT", f, "RIGHT", -10, 0)
+        fs:SetText(text)
         fs:Show()
-        yCursor = yCursor - TOAST_LINE_H
     end
 
-    -- Resize to fit
-    local neededH = TOAST_HEADER_H + (n * TOAST_LINE_H) + TOAST_PADDING * 2 + 4
-    f:SetSize(TOAST_WIDTH, neededH)
-
-    -- Anchor and show
-    f:ClearAllPoints()
-    f:SetPoint("TOP", UIParent, "CENTER", 0, TOAST_OFFSET_Y)
+    -- It grows upwards: its bottom stays by the chat.
+    f:SetSize(TOAST_WIDTH, TOAST_ONE_LINE_H + (#lines - 1) * TOAST_LINE_H)
+    f._placing = true
+    AltStable.PlaceCooldownToast()
+    f._placing = nil
     f:Show()
+    f.list = readyList
 
     -- Schedule auto-fade
     f._fadeTimer = C_Timer.NewTimer(TOAST_DURATION, function()
@@ -307,20 +354,10 @@ end
 -- a newly-ready CD, and raises a single aggregate toast.
 ------------------------------------------------------------
 
-local function ScanCooldowns()
-    AltStableDB = AltStableDB or {}
-    AltStableConfig = AltStableConfig or {}
-
-    if AltStableConfig.toastsEnabled == false then return end
-
-    PruneShownSet()
-    local shown = GetShownSet()
-    local now   = time()
-
-    local ready          = {}
-    local newlyNotified  = {}
-
-    for guid, char in pairs(AltStableDB) do
+-- Every recorded cooldown the player wants toasts for: fn(guid, char, key,
+-- profKey, label, expiry).
+local function EachCooldown(fn)
+    for guid, char in pairs(AltStableDB or {}) do
         -- #680: no toast for another ruleset's character with the switch on.
         if type(char) == "table" and char.name
            and not (AltStable.IsCharacterOnOtherRuleset and AltStable.IsCharacterOnOtherRuleset(guid, char)) then
@@ -332,33 +369,56 @@ local function ScanCooldowns()
                 if type(k) == "string" then
                     local profKey, label = k:match("^cd_(.-)@(.+)$")
                     local expiry = label and tonumber(v)
-                    -- Ready within the last NOTIFIED_TTL only. The field itself
-                    -- stays (the grid shows "Ready!"), but the shown-set forgets
-                    -- an entry after NOTIFIED_TTL - without this bound, a
-                    -- cooldown that came up weeks ago toasted again at every
-                    -- login (review of #132).
-                    if profKey and expiry and expiry > 0 and expiry <= now
-                    and expiry > now - NOTIFIED_TTL
+                    if profKey and expiry and expiry > 0
                     and IsToastEnabled(profKey)
                     -- The Cooldowns view's rule: a record it doesn't believe
                     -- (a talent reset since, a Shaker under its skill) says
                     -- nothing here either (Codex review of #559).
                     and not (AltStable.Cooldowns and not AltStable.Cooldowns.Believed(char, k)) then
-                        local nKey = guid .. ":" .. k .. ":" .. expiry
-                        if not shown[nKey] then
-                            table.insert(ready, {
-                                charName  = char.name,
-                                charClass = char.class or "WARRIOR",
-                                cdName    = label,
-                                profKey   = profKey,
-                            })
-                            newlyNotified[nKey] = expiry
-                        end
+                        fn(guid, char, k, profKey, label, expiry)
                     end
                 end
             end
         end
     end
+end
+
+local function ScanCooldowns()
+    AltStableDB = AltStableDB or {}
+    AltStableConfig = AltStableConfig or {}
+
+    if AltStableConfig.toastsEnabled == false then return end
+
+    PruneShownSet()
+    local shown = GetShownSet()
+    local now   = time()
+
+    -- The latest expiry announced for each character's cooldown.
+    local announced = {}
+    for key, expiry in pairs(shown) do
+        local base = key:match("^(.*):[^:]*$")
+        if base and expiry > (announced[base] or 0) then announced[base] = expiry end
+    end
+
+    local ready          = {}
+    local newlyNotified  = {}
+
+    EachCooldown(function(guid, char, k, profKey, label, expiry)
+        -- Ready within the last NOTIFIED_TTL only. The field itself stays (the
+        -- grid shows "Ready!"), but the shown-set forgets an entry after
+        -- NOTIFIED_TTL - without this bound, a cooldown that came up weeks ago
+        -- toasted again at every login (review of #132).
+        if expiry > now or expiry <= now - NOTIFIED_TTL then return end
+        local base = guid .. ":" .. k
+        if announced[base] and expiry <= announced[base] + SAME_COOLDOWN then return end
+        table.insert(ready, {
+            charName  = char.name,
+            charClass = char.class or "WARRIOR",
+            cdName    = label,
+            profKey   = profKey,
+        })
+        newlyNotified[base .. ":" .. expiry] = expiry
+    end)
 
     if #ready > 0 then
         table.sort(ready, function(a, b)
@@ -376,29 +436,63 @@ AltStable.ScanCooldowns = ScanCooldowns
 AltStable.IsToastEnabled = IsToastEnabled   -- the Cooldowns view's note (#543)
 
 ------------------------------------------------------------
--- Startup
+-- When to scan
 --
--- We deliberately scan cooldowns ONCE per session, a short
--- while after login, and never again.  The idea: when you log
--- in, you want to know what's off cooldown right now so you
--- can go use it — but once you've seen (and dismissed) the
--- toast, poking you again 30 seconds later is noise, not a
--- feature.  If more cooldowns come off during the session,
--- you'll see them next time you log in.
+-- Once shortly after login, then during play (#627): at the next expiry it
+-- knows of, and at least every RECHECK seconds. That look is what finds a
+-- cooldown cast, synced or switched on since, with no hook in each of the
+-- places that write one. What was announced is remembered, so looking again
+-- never repeats a toast.
 --
--- The 15-second delay gives the AltStable sync protocol a
+-- A toast nobody would see waits: for the end of combat, and for the interface
+-- to be back (Alt+Z, the showcase). Nothing is marked as announced meanwhile.
+--
+-- The 15-second login delay gives the AltStable sync protocol a
 -- chance to finish pulling fresh data from whitelisted
 -- accounts before we build the toast, so cooldowns on alts
 -- from your other account show up in the same single toast.
 ------------------------------------------------------------
 
 local LOGIN_SCAN_DELAY = 15      -- seconds after PLAYER_LOGIN
+local RECHECK          = 60
+local HIDDEN_RETRY     = 5
+local AFTER_COMBAT     = 2
 
-local initFrame = CreateFrame("Frame")
-initFrame:RegisterEvent("PLAYER_LOGIN")
-initFrame:SetScript("OnEvent", function()
-    C_Timer.After(LOGIN_SCAN_DELAY, function()
-        PruneShownSet()
-        ScanCooldowns()
+local timer, waitingForCombat
+local Watch
+
+local function WatchIn(delay)
+    if timer then timer:Cancel() end
+    timer = C_Timer.NewTimer(delay, function()
+        timer = nil
+        Watch()
     end)
+end
+
+function Watch()
+    if InCombatLockdown and InCombatLockdown() then
+        waitingForCombat = true
+        return
+    end
+    waitingForCombat = nil
+    if UIParent and not UIParent:IsShown() then return WatchIn(HIDDEN_RETRY) end
+    ScanCooldowns()
+    local now, delay = time(), RECHECK
+    EachCooldown(function(_, _, _, _, _, expiry)
+        if expiry > now then delay = math.min(delay, expiry - now + 1) end
+    end)
+    WatchIn(delay)
+end
+
+local events = CreateFrame("Frame")
+events:RegisterEvent("PLAYER_LOGIN")
+events:RegisterEvent("PLAYER_REGEN_ENABLED")
+events:SetScript("OnEvent", function(_, event)
+    if event == "PLAYER_LOGIN" then
+        WatchIn(LOGIN_SCAN_DELAY)
+    elseif waitingForCombat then
+        waitingForCombat = nil
+        WatchIn(AFTER_COMBAT)
+    end
 end)
+AltStable._test.toastEvents = events
