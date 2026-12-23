@@ -128,8 +128,8 @@ eq("past the cap: 98895 missed at 40", (M.ClosedWhy(98895, P("Alliance", 1, 8, 4
 eq("  at 39 still open", (M.ClosedWhy(98895, P("Alliance", 1, 8, 39), {})), nil)
 eq("a done quest is never closed", (M.ClosedWhy(4022, A30, Set(4022, 4023))), nil)
 
--- The data from QuestieDB 1.1.15 and Questie 12.21.0 (#472, #552, #652, #683).
-eq("#683: the data is QuestieDB 1.1.15's", D.SOURCE.questiedb, "1.1.15")
+-- The data from QuestieDB 1.1.16 and Questie 12.22.0 (#472, #552, #652, #683, #751).
+eq("#751: the data is QuestieDB 1.1.16's", D.SOURCE.questiedb, "1.1.16")
 check("  the quests Questie now says aren't in the game are gone", Q[95181] == nil and Q[96027] == nil
       and Q[96028] == nil and Q[98977] == nil and Q[98983] == nil)
 for _, id in ipairs({ 92171, 93196, 93227, 84394 }) do   -- Hyjal, Magram, Gelkis, the library
@@ -601,12 +601,13 @@ check("  with no profession row at all, the header stays, n = 0", pg and pg.n ==
 L.SetFilter("all")
 
 -- A row whose quests count only once done (Codex review of #539): a level-60
--- human can take The Gods of the Summit (93314), yet Other, the row of quests
+-- human can take Friendly Advice (96344), yet Other, the row of quests
 -- QuestieDB files nowhere (all "unsure"), is not counted, so not listed, until
 -- one is done - hence "counted", not "can take". (Craftsman's Writs was the
 -- example until QuestieDB 1.1.6 made the writs repeatable, #552; Mechanical
 -- Romance until 1.1.11 filed it in Tanaris, #652; Bloom of the Heavens until
--- 1.1.15 filed it in the Wetlands, #683.)
+-- 1.1.15 filed it in the Wetlands, #683; The Gods of the Summit until 1.1.16
+-- filed it in Hyjal Summit, #751.)
 local OTHER = 0
 -- The Horde warlock's Devourer of Souls, 1472 or 1507: once one is done, no step of the other
 -- route is open (Codex on #738). On the shipped table, through the class row's list.
@@ -635,9 +636,16 @@ do
     check("  and a Horde rogue", M.Eligible(bear, { faction = "Horde", race = 2, class = 4, level = 60 }, {}))
 end
 local human60 = { faction = "Alliance", race = 1, class = 1, level = 60 }
-check("a level-60 human may take a zoneless quest", M.Eligible(D.QUESTS[93314], human60, {}))
+check("a level-60 human may take a zoneless quest", M.Eligible(D.QUESTS[96344], human60, {}))
 check("  yet Other is not counted before one is done", M.Count(human60, {}).c[OTHER] == nil)
-check("  and is once one is", M.Count(human60, { [93314] = true }).c[OTHER] ~= nil)
+check("  and is once one is", M.Count(human60, { [96344] = true }).c[OTHER] ~= nil)
+-- The same rule in a row that does count: Armaments of War (8316), #751.
+do
+    local class = D.CLASS_KEY
+    local without, with = M.Count(human60, {}).c[class], M.Count(human60, { [8316] = true }).c[class]
+    eq("Armaments of War adds nothing to the Class row before it is done", with[2], without[2] + 1)
+    eq("  and one done quest once it is", with[1], without[1] + 1)
+end
 local otherCol = { guid = "Player-1-W", snap = { faction = "Alliance", race = 1, class = 1, level = 60,
     c = { [ALCHEMY] = { 0, 1 } } } }
 L.SetFilter("other")
@@ -802,9 +810,9 @@ check("the card's quest list for the character playing", lines ~= nil and #lines
 local hasDone = false
 for _, line in ipairs(lines or {}) do if line.text:find("^Done") then hasDone = true end end
 check("  with a Done section (1361, 1362, 1365 ... are done)", hasDone)
--- A quest QuestieDB has no title for (96414, #683) is named by its number, not
--- a blank line.
-check("some quests have no title in the table", D.QUESTS[96414] and D.QUESTS[96414][7] == "")
+-- A quest QuestieDB has no title for is named by its number, not a blank line.
+-- (1.1.15 had some, 96414 among them, #683; 1.1.16 titles every one, so the
+-- test blanks a title itself.)
 do
     local q = D.QUESTS[1361]
     local name = q[7]
@@ -1281,7 +1289,7 @@ do
     local before = M.Count(P("Alliance", 1, 8, 60), masq).c
     eq("Onyxia's Lair counts nothing for a mage, the chain done", before[ony], nil)
     check("  Stormwind still counts The Great Masquerade's step", before[1519] and before[1519][1] >= 1)
-    eq("  D.VERSION is the one the table shipped with", D.VERSION, "2dd17d1b")
+    eq("  D.VERSION is the one the table shipped with", D.VERSION, "efd9a2e3")
 
     -- The tab: a character with a local done set and a synced one.
     local AG, SG = "Player-487-AAAA0001", "Player-487-AAAA0002"

@@ -92,11 +92,12 @@ check("  96 is in the Horde mask", D.FACTION_MASK and math.floor(D.FACTION_MASK.
 -- until it logs in again (Codex on #399). If this fails because the COUNTING
 -- data changed (quests, masks, rows), update the pin. If only a display field
 -- changed (pinMap and the like), the generator must leave the version alone.
--- 2dd17d1b: QuestieDB 1.1.15 and Questie 12.21.0 (#683); e8a887af was QuestieDB 1.1.11
+-- efd9a2e3: QuestieDB 1.1.16 and Questie 12.22.0 (#751); 2dd17d1b was QuestieDB 1.1.15
+-- and Questie 12.21.0 (#683), e8a887af QuestieDB 1.1.11
 -- and Questie 12.18.0 (#652), 9f8a2191 was QuestieDB 1.1.6
 -- and Questie's lists of 2026-11-27 (#552), cabf3cd3 QuestieDB 1.1.3 and Questie 12.11.1
 -- (#472), 9b0a9380 1.1.1.
-eq("the version is the one the counted snapshots carry", D.VERSION, "2dd17d1b")
+eq("the version is the one the counted snapshots carry", D.VERSION, "efd9a2e3")
 check("the version is the body's hash", type(D.VERSION) == "string" and #D.VERSION == 8)
 check("the source is recorded", D.SOURCE and D.SOURCE.questiedb and D.SOURCE.commit and D.SOURCE.build)
 
@@ -127,7 +128,7 @@ check("the Ashenvale Hunt copies each keep their own row",
       Q[235] and Q[742] and Q[6382] and Q[235][KEY] ~= Q[742][KEY] and Q[742][KEY] ~= Q[6382][KEY])
 check("  and their exclusive partners", Q[235] and Q[235][EXCL] and #Q[235][EXCL] == 2)
 -- Devourer of Souls: every step of a route excludes the other route's start (Codex on #738;
--- QuestieDB 1.1.15 says it on the two starts only, overrides.lua's fields).
+-- QuestieDB says it on the two starts only since 1.1.15, overrides.lua's fields).
 for start, route in pairs({ [1472] = { 1508, 1509, 1510, 1511, 1512, 1513, 1515, 65601, 65604, 65610 },
                             [1507] = { 1474, 1476, 65593, 65597 } }) do
     for _, id in ipairs(route) do
@@ -171,6 +172,24 @@ check("  nor do their attunements count", Q[7848] == nil and Q[7761] == nil and 
 check("Onyxia's Lair, open, has its row", D.ZONES[2159] and D.ZONES[2159][1] == "raid")
 check("  with its quest and both attunements' last steps", Q[7509] and Q[7509][KEY] == 2159
       and Q[6502] and Q[6602])
+-- Forever's own two raids have rows since QuestieDB files quests in them (#751). Its dungeon
+-- table doesn't say which instances are raids: overrides.lua does.
+for key, name in pairs({ [16597] = "Hyjal Summit", [16871] = "The Barrow Deeps" }) do
+    eq(name .. " is a raid", D.ZONES[key] and D.ZONES[key][1], "raid")
+end
+eq("The Gods of the Summit counts in Hyjal Summit", Q[93314] and Q[93314][KEY], 16597)
+eq("  Ruins of Lordaeron is a dungeon", D.ZONES[16611] and D.ZONES[16611][1], "dungeon")
+-- The Horde's Betrayed chain (#751): 3505 now leads to the Seals of the Sin'dorei, and the
+-- old 3506 and 3507 aren't in the game.
+check("Betrayed 3506 and 3507 are not in the table", Q[3506] == nil and Q[3507] == nil)
+check("  3505 still counts in Orgrimmar", Q[3505] and Q[3505][KEY] == 1637 and Q[3505][FLAGS] == 0)
+eq("  and leads to Seals of the Sin'dorei", Q[3505] and Q[3505][NEXT], 91497)
+-- Armaments of War, one per class: listed, but counted only once done (overrides.lua's
+-- unsure), since nothing shows they can be taken yet (#751).
+for _, id in ipairs({ 8316, 8376, 8377, 8378, 8379, 8380, 8381, 8382 }) do
+    check("Armaments of War " .. id .. " counts only once done", Q[id] and Q[id][KEY] and Q[id][FLAGS] == 1)
+end
+eq("  The Calling, before them, counts", Q[8315] and Q[8315][FLAGS], 0)
 -- The Scourge Invasion's quests don't: the event isn't on.
 check("Under the Shadow (Scourge Invasion) is not in the table", Q[9153] == nil)
 -- Reference-only rows exist for what the rules look at.

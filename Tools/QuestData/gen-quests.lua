@@ -20,7 +20,7 @@ local QDB = REFS .. "/Addons/QuestsLeveling/QuestieDB/QuestieDB"
 local QUESTIE = REFS .. "/Addons/QuestsLeveling/Questie/Questie"
 local DBDIR = REFS .. "/Forever/db"
 -- The client build the tables are from: the newest one with both of them saved.
-local FOREVER_BUILD = "1.60.1.71427"
+local FOREVER_BUILD = "1.60.1.71619"
 local AREATABLE = DBDIR .. "/forever-areatable-" .. FOREVER_BUILD .. ".csv"
 local UIMAP = DBDIR .. "/forever-uimap-" .. FOREVER_BUILD .. ".csv"
 local OUT = "Plugins/Loremaster/QuestData.lua"
@@ -547,8 +547,10 @@ for _, id in ipairs(ids) do
     local flags = 0
     if e then
         -- Unsure: no known starter, or QuestieDB knows no zone for it (mostly Forever's new
-        -- quests, without level or race either), or an area of quests nobody can be sure of.
-        if not HasStarter(e.q.startedBy) or e.key == OTHER_ZONE or OVR.unsureAreas[e.q.zoneOrSort or 0] then
+        -- quests, without level or race either), or a quest or an area of quests nobody can be
+        -- sure of (overrides.lua).
+        if not HasStarter(e.q.startedBy) or e.key == OTHER_ZONE or OVR.unsure[id]
+           or OVR.unsureAreas[e.q.zoneOrSort or 0] then
             flags = 1
             unsure = unsure + 1
         end
@@ -619,7 +621,7 @@ local header = ([[
 --   availableUntilCompleted, hordeLinks }
 --   hordeLinks (only where the Horde read differs, for a quest both factions take): a table of
 --   fields 9-15 as Horde sees them, which a Horde character uses instead.
---   flags: 1 unsure (no known starter: counts only once done), 2 reference-only (a quest the
+--   flags: 1 unsure (no known starter, or not known to be open: counts only once done), 2 reference-only (a quest the
 --   rules look at, never counted). Masks: 0 = any. A race's bit is D.RACE_MASK[raceID] (NOT
 --   2^(raceID-1): Forever's Skyborne, races 95 and 96, are bits 32 and 33); a class's bit is
 --   2^(classID-1). D.FACTION_MASK is every race of a faction.

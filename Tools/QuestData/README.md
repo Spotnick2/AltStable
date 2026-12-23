@@ -57,6 +57,6 @@ They are the approved plan's (#374), summarised in the generated file's header:
   - Raids and battlegrounds come from `overrides.lua`.
   - Sorts become Professions or Other rows.
 - **Unsure** (counted only once done): quests with no known starter, quests QuestieDB files in
-  no zone, and the areas listed in `overrides.lua`.
+  no zone, and the quests and areas listed in `overrides.lua`.
 - **Reference-only rows:** quests the runtime rules look at (exclusive partners, breadcrumb
   targets, follow-ups, parents, pre-quests) that aren't counted themselves.

@@ -43,10 +43,11 @@ return {
         [65604] = { exclusiveTo = { 1472 } },
         [65610] = { exclusiveTo = { 1472 } },
         -- Legacy Reward: Spectral Bear Cub, 25 account-wide Legacy Points, from the neutral
-        -- innkeeper in Ratchet. QuestieDB 1.1.15 limits it to Horde warriors and paladins;
-        -- 1.1.11 didn't, Polestar's record has no limit, and QuestieDB itself has none on the
-        -- same track's air rifle (96339). Not checked in game (Codex review of #738).
-        [96383] = { requiredRaces = 0, requiredClasses = 0 },
+        -- innkeeper in Ratchet. QuestieDB 1.1.16 limits it to warriors, paladins and hunters
+        -- (1.1.15 to Horde warriors and paladins); 1.1.11 didn't, Polestar's record has no
+        -- limit, and QuestieDB itself has none on the same track's air rifle (96339). Not
+        -- checked in game (Codex review of #738).
+        [96383] = { requiredClasses = 0 },
     },
 
     -- Quests left out entirely (not in the game on Forever, though QuestieDB lists them).
@@ -63,7 +64,9 @@ return {
         [3428] = true, -- Temple of Ahn'Qiraj
         [3429] = true, -- Ruins of Ahn'Qiraj
         [3456] = true, -- Naxxramas
-        [3606] = true, -- Hyjal Summit
+        [3606] = true, -- Hyjal Summit (the TBC raid's area)
+        [16597] = true, -- Hyjal Summit, Forever's own (#751)
+        [16871] = true, -- The Barrow Deeps (#751)
     },
 
     -- Battleground area IDs (their quests go to the Battlegrounds group with sort -25).
@@ -89,6 +92,16 @@ return {
     -- them, or whether they can be done again. Zoneless quests (0) are always unsure.
     unsureAreas = {
         [16941] = true, -- Craftsman's Writs
+    },
+
+    -- Quests that count only once done ("unsure"), by quest: nothing shows they can be taken yet.
+    unsure = {
+        -- Armaments of War, one per class (mage and warlock share one), after The Calling
+        -- (8315). Questie 12.22 no longer holds them for a later phase, but QuestieDB 1.1.16's
+        -- recorded quest XP has The Calling and none of these eight (#751). When it has them,
+        -- the lines can go.
+        [8316] = true, [8376] = true, [8377] = true, [8378] = true,
+        [8379] = true, [8380] = true, [8381] = true, [8382] = true,
     },
 
     -- Profile differences checked and accepted, so the report shows only new ones: one field by
