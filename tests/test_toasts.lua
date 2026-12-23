@@ -94,6 +94,22 @@ AltStableDB.c[KEY] = clock + 30
 due()
 eq("a new cast of it: one again", shows, 4)
 
+-- Moved 90 s later by a sync, and still in the week it can toast when the
+-- announced record's own week is over (Codex on #753).
+do
+    local WEEK, E = 7 * 86400, clock
+    login({ a = alt("Ann", E) })
+    due()
+    eq("a week: announced", shows, 1)
+    AltStableDB.a[KEY] = E + 90
+    clock = E + WEEK + 45
+    AltStable.ScanCooldowns()
+    eq("  the moved one is not announced a week later", shows, 1)
+    clock = E + WEEK + 400
+    AltStable.ScanCooldowns()
+    eq("  and the record goes once neither can toast", next(AltStableConfig.toastsShown), nil)
+end
+
 -- Two cooldowns of one character are two.
 login({ a = alt("Ann", clock + 20) })
 AltStableDB.a["cd_Tailoring@Mooncloth"] = clock + 20
@@ -157,7 +173,7 @@ eq("  and width", f:GetWidth(), 300)
 eq("  the profession's icon", f.icon:GetTexture(), "Interface/Icons/Trade_Alchemy")
 AltStable.ShowAggregateToast({ item("Bob", "Tailoring") })
 eq("another while it is up joins it", f.title:GetText(), "2 cooldowns ready")
-check("  the first kept", (line(1) or ""):find("Ann", 1, true) and (line(2) or ""):find("Bob", 1, true))
+check("  the new one first", (line(1) or ""):find("Bob", 1, true) and (line(2) or ""):find("Ann", 1, true))
 eq("  two professions, the watch", f.icon:GetTexture(), "Interface/Icons/INV_Misc_PocketWatch_01")
 eq("  a line taller", f:GetHeight(), 66)
 AltStable.DismissToast()
@@ -170,6 +186,9 @@ AltStable.ShowAggregateToast(many)
 eq("twelve: the title counts all", f.title:GetText(), "12 cooldowns ready")
 eq("  eight lines, the last the rest", line(8), "and 5 more")
 eq("  and no ninth", line(9), nil)
+AltStable.ShowAggregateToast({ item("Zoe") })
+check("one more on a full toast is named, at the top", (line(1) or ""):find("Zoe", 1, true) ~= nil, line(1))
+eq("  the rest counted", line(8), "and 6 more")
 AltStable.DismissToast()
 
 -- Above the chat, by the portrait toast's rule.

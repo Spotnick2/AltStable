@@ -87,7 +87,9 @@ end
 
 local function PruneShownSet()
     local set = GetShownSet()
-    local cutoff = time() - NOTIFIED_TTL
+    -- SAME_COOLDOWN longer than a cooldown can toast: a record moved later by a
+    -- sync outlives the announced one by that much (Codex on #753).
+    local cutoff = time() - NOTIFIED_TTL - SAME_COOLDOWN
     local pruned = false
     for k, expiry in pairs(set) do
         if type(expiry) ~= "number" or expiry < cutoff then
@@ -277,11 +279,12 @@ function AltStable.ShowAggregateToast(readyList)
 
     local f = BuildToastFrame()
 
-    -- One that comes up while the toast is still there joins the list.
+    -- One that comes up while the toast is still there joins the list, at the top:
+    -- a full toast names only its first lines (Codex on #753).
     if f:IsShown() and f.list then
         local all = {}
-        for _, r in ipairs(f.list) do all[#all + 1] = r end
         for _, r in ipairs(readyList) do all[#all + 1] = r end
+        for _, r in ipairs(f.list) do all[#all + 1] = r end
         readyList = all
     end
 
