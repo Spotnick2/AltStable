@@ -1782,7 +1782,8 @@ local function HoverText(e, now)
     local stale = AltStable.ITEM_STALE_AFTER or 7 * 86400
     now = now or time()
     local function old(n, stamp) return (n or 0) > 0 and stamp ~= nil and (now - stamp) > stale end
-    local parts, bankOld, mailOld, mailMore, ahOld = {}, false, false, false, false
+    local parts, bankOld, mailOld, ahOld = {}, false, false, false
+    local mailMore = (e.holders and e.holders.mailMore) or false   -- a limited tab's (#749)
     for _, h in ipairs(e.holders or {}) do
         parts[#parts + 1] = table.concat({ tostring(h.name), tostring(h.realm), h.bags or 0,
                                            h.bank or 0, h.mail or 0, h.ah or 0 }, ",")
@@ -2545,8 +2546,9 @@ local function BuildDialog()
     for i, cat in ipairs(M.CATEGORIES) do
         local cb = CreateFrame("CheckButton", nil, dialog, "UICheckButtonTemplate")
         cb:SetSize(20, 20)
-        local col, row = (i - 1) % 2, math.floor((i - 1) / 2)
-        cb:SetPoint("TOPLEFT", 16 + col * 180, -126 - row * 24)
+        -- Three across: the row it saves is the places' (#749).
+        local col, row = (i - 1) % 3, math.floor((i - 1) / 3)
+        cb:SetPoint("TOPLEFT", 16 + col * 125, -126 - row * 24)
         local lbl = dialog:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         lbl:SetPoint("LEFT", cb, "RIGHT", 2, 0)
         lbl:SetText(M.CATEGORY_LABEL[cat])
@@ -2556,6 +2558,24 @@ local function BuildDialog()
         cb.cat = cat
         dialog.checks[i] = cb
     end
+
+    -- Where (#749): the places the tab lists, all of them until one is unticked.
+    local whereLbl = dialog:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    whereLbl:SetText("Where")
+    dialog.placeChecks = {}
+    for i, place in ipairs(M.PLACES) do
+        local cb = CreateFrame("CheckButton", nil, dialog, "UICheckButtonTemplate")
+        cb:SetSize(20, 20)
+        cb:SetPoint("TOPLEFT", 70 + (i - 1) * 84, -178)
+        cb.label = dialog:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        cb.label:SetPoint("LEFT", cb, "RIGHT", 2, 0)
+        cb:SetScript("OnClick", function(self)
+            if dialog.draft then M.SetPlace(dialog.draft, place, self:GetChecked()) end
+        end)
+        cb.place = place
+        dialog.placeChecks[i] = cb
+    end
+    whereLbl:SetPoint("TOPLEFT", 18, -182)
 
     local iconLbl = dialog:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     iconLbl:SetPoint("TOPLEFT", 18, -206)
@@ -2631,6 +2651,11 @@ local function OpenDialog(index)
     dialog.nameBox:SetText(dialog.draft.name or "")
     dialog.preview:SetTexture(dialog.draft.icon)
     for _, cb in ipairs(dialog.checks) do cb:SetChecked(dialog.draft.cats[cb.cat] and true or false) end
+    for _, cb in ipairs(dialog.placeChecks) do
+        cb:SetChecked(M.InPlace(dialog.draft, cb.place))
+        -- With the mail setting off no tab counts mail: say so beside the box.
+        cb.label:SetText(M.PLACE_LABEL[cb.place] .. ((cb.place == "mail" and not MailOn()) and " (off)" or ""))
+    end
     -- Never taller than the panel it sits on, and its content fits what it
     -- gets: as many icon rows as clear the buttons (the window is asked for
     -- room on activation; a display too small for that still must not put
@@ -2700,6 +2725,7 @@ local function getTabBtn(i)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:AddLine(self.tip or "")
         if not self.isAdd then
+            if self.where then GameTooltip:AddLine("Only: " .. self.where, 1, 1, 1) end
             if self.shown then
                 GameTooltip:AddLine(View() == "combined" and "Shown in the combined view" or "Shown", .6, .9, .6)
             else
@@ -2894,6 +2920,7 @@ local function LayoutRail(pages, shown, tabs)
         b.isAdd, b.key = false, key
         local name, icon = TabMeta(key, tabs)
         b.tip = name
+        b.where = type(key) == "number" and M.PlacesText(tabs[key]) or nil
         b.icon:SetTexture(icon)
         b.icon:Show()
         b.plus:SetText("")
@@ -3058,17 +3085,23 @@ local function FocusStillValid(agg)
     return false
 end
 
--- The page the lit item is on, from this refresh's distribution: the first of
--- the player's tabs that lists it, else Other. Derived each time, so editing
--- a tab while the view is up moves the view with the item.
-local function FocusPage(perTab, tabs)
+-- The page the lit item is on, from this refresh's distribution: the one that
+-- lists the most copies of it (a tab limited to a place, #749, can hold a few),
+-- the first of the player's tabs on a tie, then Other. Derived each time, so
+-- editing a tab while the view is up moves the view with the item.
+local function FocusPage(perTab, tabs, other)
     local id = AT_WB.focus.itemID
-    for i = 1, #tabs do
-        for _, e in ipairs(perTab[i] or {}) do
-            if e.id == id then return i end
+    local best, most = "other", 0
+    local function look(key, list)
+        local n = 0
+        for _, e in ipairs(list or {}) do
+            if e.id == id then n = n + (e.total or 0) end
         end
+        if n > most then best, most = key, n end
     end
-    return "other"
+    for i = 1, #tabs do look(i, perTab[i]) end
+    look("other", other)
+    return best
 end
 
 -- Recompute what is shown from current data, then lay out.
@@ -3112,7 +3145,7 @@ function AT_WB.Refresh()
     local sel
     if AT_WB.focus then
         -- Shown, never saved: the player's own tab is what comes back.
-        sel = FocusPage(perTab, tabs)
+        sel = FocusPage(perTab, tabs, other)
     else
         sel = M.RepairSelection(Cfg("warbandTab", 1), pages)
         if sel ~= Cfg("warbandTab", 1) then AltStable.SetConfigValue("warbandTab", sel) end

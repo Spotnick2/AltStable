@@ -10,6 +10,9 @@
 --
 -- Tabs are DISPLAY FILTERS: an item claimed by two tabs shows in both, and one
 -- no tab claims lands in "Other", which exists only while it has something.
+-- A tab can also be limited to some places - bags, bank, mail, auctions (#749):
+-- it lists what is there, with the count for those places, and copies no tab
+-- covers go to "Other".
 -- They are local config, never synced: each account classifies what it sees
 -- with its own tabs.
 ------------------------------------------------------------
@@ -39,6 +42,10 @@ function M.CategoryOf(classID)
     return CLASS_CATEGORY[classID] or "misc"
 end
 
+-- Where a copy can be (#749), as a holder's fields name it, in the dialog's order.
+M.PLACES = { "bags", "bank", "mail", "ah" }
+M.PLACE_LABEL = { bags = "Bags", bank = "Bank", mail = "Mail", ah = "Auctions" }
+
 M.MAX_TABS = 8          -- user tabs; "Other" is not one of them
 M.COMBINED = 3          -- tabs side by side in Combined
 
@@ -63,7 +70,40 @@ M.OTHER_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
 function M.CopyTab(tab)
     local out = { name = tab and tab.name, icon = tab and tab.icon, cats = {} }
     for k, v in pairs((tab and tab.cats) or {}) do out.cats[k] = v and true or nil end
+    if tab and type(tab.places) == "table" then
+        out.places = {}
+        for k, v in pairs(tab.places) do out.places[k] = v and true or nil end
+    end
     return out
+end
+
+-- `tab.places` = { [place] = true }, or nil for everywhere (every tab from
+-- before #749, and one with all four ticked).
+function M.InPlace(tab, place)
+    return type(tab.places) ~= "table" or tab.places[place] == true
+end
+
+-- Ticks or unticks one place, back to nil once all are.
+function M.SetPlace(tab, place, on)
+    local places, all = {}, true
+    for _, p in ipairs(M.PLACES) do
+        local has = M.InPlace(tab, p)
+        if p == place then has = on and true or false end
+        places[p] = has or nil
+        all = all and has
+    end
+    tab.places = not all and places or nil
+end
+
+-- "Mail, Auctions" for a limited tab, "nowhere" with none ticked, nil without
+-- a limit.
+function M.PlacesText(tab)
+    if type(tab and tab.places) ~= "table" then return nil end
+    local out = {}
+    for _, p in ipairs(M.PLACES) do
+        if M.InPlace(tab, p) then out[#out + 1] = M.PLACE_LABEL[p] end
+    end
+    return #out > 0 and table.concat(out, ", ") or "nowhere"
 end
 
 function M.CopyTabs(tabs)
@@ -124,21 +164,59 @@ end
 -- Tabs
 ------------------------------------------------------------
 
--- entries: { { cat = ..., ... }, ... }. Returns one list per tab, in tab order,
--- and the entries no tab claimed.
+-- An entry's copies in `places` alone: the same item with the total and the
+-- holders of those places, so the cell and its hover agree; nil with none there.
+-- A copy, since another tab may show the whole entry. `holders.mailMore`: a
+-- holder left out has mail not read yet, so copies may be missing here; the
+-- hover still says so (Codex on #755).
+function M.EntryIn(e, places)
+    local out = {}
+    for k, v in pairs(e) do out[k] = v end
+    out.total, out.holders = 0, {}
+    for _, h in ipairs(e.holders or {}) do
+        local held, n = {}, 0
+        for k, v in pairs(h) do held[k] = v end
+        for _, p in ipairs(M.PLACES) do
+            if not places[p] then held[p] = 0 end
+            n = n + (held[p] or 0)
+        end
+        -- "Some mail not read yet" is said whatever the mail count is.
+        if not places.mail then held.mailMore = nil end
+        if n > 0 then
+            out.total = out.total + n
+            out.holders[#out.holders + 1] = held
+        elseif (held.mailMore or 0) > 0 then
+            out.holders.mailMore = true
+        end
+    end
+    return out.total > 0 and out or nil
+end
+
+-- entries: { { cat = ..., total = ..., holders = ... }, ... }. Returns one list
+-- per tab, in tab order, and what no tab claimed: whole entries, or for an
+-- item whose tabs are all limited (#749), its copies in the other places.
 function M.Distribute(entries, tabs)
     local perTab, other = {}, {}
     for i = 1, #(tabs or {}) do perTab[i] = {} end
     for _, e in ipairs(entries or {}) do
+        local left = { bags = true, bank = true, mail = true, ah = true }
         local claimed = false
         for i, t in ipairs(tabs or {}) do
             if t.cats and t.cats[e.cat] then
                 local list = perTab[i]
-                list[#list + 1] = e
+                local limited = type(t.places) == "table"
+                local shown = e
+                if limited then shown = M.EntryIn(e, t.places) end
+                if shown then list[#list + 1] = shown end
                 claimed = true
+                for _, p in ipairs(M.PLACES) do
+                    if M.InPlace(t, p) then left[p] = nil end
+                end
             end
         end
-        if not claimed then other[#other + 1] = e end
+        local rest = e
+        if claimed then rest = next(left) and M.EntryIn(e, left) or nil end
+        if rest then other[#other + 1] = rest end
     end
     return perTab, other
 end

@@ -1282,6 +1282,75 @@ do
     eq("  and what nobody claims is Other", #other, 1)
     eq("  - just that", other[1].id, 3)
 
+    -- Limited to some places (#749): what is there, counted there; the copies
+    -- no tab covers go to Other.
+    do
+        local function item(id, cat, ...)
+            local e = { id = id, cat = cat, total = 0, holders = {}, name = "I" .. id }
+            for _, h in ipairs({ ... }) do
+                e.holders[#e.holders + 1] = h
+                e.total = e.total + h.bags + h.bank + h.mail + h.ah
+            end
+            return e
+        end
+        local linen = item(1, "tradegoods",
+            { name = "Ann", bags = 6, bank = 1, mail = 4, ah = 0, mailStamp = 5, mailMore = 2 },
+            { name = "Bob", bags = 2, bank = 0, mail = 0, ah = 3, mailMore = 1 })
+        local potion = item(2, "consumables", { name = "Ann", bags = 5, bank = 0, mail = 0, ah = 0 })
+        local mailTab = { cats = { tradegoods = true, consumables = true }, places = { mail = true } }
+        local p, o = M.Distribute({ linen, potion }, { mailTab })
+        eq("a mail tab lists what is in the mail", #p[1], 1)
+        eq("  counted there", p[1][1].total, 4)
+        check("  with its holders there alone", #p[1][1].holders == 1 and p[1][1].holders[1].name == "Ann"
+              and p[1][1].holders[1].bags == 0 and p[1][1].holders[1].bank == 0 and p[1][1].holders[1].mail == 4)
+        check("  still the same item", p[1][1].id == 1 and p[1][1].name == "I1" and p[1][1].holders[1].mailStamp == 5)
+        eq("  the rest of it in Other", #o, 2)
+        eq("    its copies elsewhere", o[1].total, 12)
+        check("    without the mail, nor its warning", o[1].holders[1].mail == 0 and o[1].holders[1].mailMore == nil
+              and o[1].holders[2].mailMore == nil)
+        check("  an item with none in the mail, whole", o[2].id == 2 and o[2].total == 5)
+        check("  the entry itself untouched", linen.total == 16 and #linen.holders == 2 and linen.holders[1].bags == 6
+              and linen.holders[1].mailMore == 2)
+        -- Every copy is somewhere: the tab and Other add up.
+        eq("  nothing lost", p[1][1].total + o[1].total, linen.total)
+        p, o = M.Distribute({ linen, potion }, { mailTab, { cats = { tradegoods = true } } })
+        check("beside a tab for everywhere, Other has none of it", p[2][1] == linen and #o == 1 and o[1].id == 2)
+        p, o = M.Distribute({ linen }, { mailTab, { cats = { tradegoods = true }, places = { bags = true, ah = true } } })
+        check("two limited tabs: each its own, the bank copy in Other", p[1][1].total == 4 and p[2][1].total == 11
+              and #o == 1 and o[1].total == 1)
+        -- Unread mail of a holder the slice leaves out is still said (Codex on #755).
+        eq("Bob's unread mail is kept, without his line", M.Distribute({ linen }, { mailTab })[1][1].holders.mailMore, true)
+        p, o = M.Distribute({ linen }, { { cats = { tradegoods = true }, places = { bags = true, bank = true } } })
+        check("  in Other too, where the mail is", o[1].holders.mailMore == nil and o[1].holders[2].mailMore == 1)
+        local cloth = item(3, "tradegoods", { name = "Ann", bags = 0, bank = 0, mail = 4, ah = 0 },
+                           { name = "Bob", bags = 2, bank = 0, mail = 0, ah = 0, mailMore = 1 })
+        p, o = M.Distribute({ cloth }, { { cats = { tradegoods = true }, places = { bags = true } } })
+        check("    from a holder Other leaves out", #o[1].holders == 1 and o[1].holders.mailMore == true)
+        check("  not on a tab without the mail", p[1][1].holders.mailMore == nil)
+        p, o = M.Distribute({ linen }, { { cats = { tradegoods = true }, places = {} } })
+        check("no place ticked: an empty tab, all of it in Other", #p[1] == 0 and #o == 1 and o[1].total == 16)
+
+        -- Off by default (the owner, 2026-12-23): the starting tabs have no limit,
+        -- and their lists hold the very same entries as before #749.
+        local defaults = M.DefaultTabs()
+        for _, d in ipairs(defaults) do eq("no limit on a starting tab: " .. d.name, d.places, nil) end
+        p, o = M.Distribute({ linen, potion }, defaults)
+        check("  their items whole, nothing in Other", p[1][1] == linen and p[2][1] == potion and #o == 0)
+
+        local t = { cats = {} }
+        check("a tab without places is everywhere", M.InPlace(t, "bags") and M.InPlace(t, "ah") and M.PlacesText(t) == nil)
+        M.SetPlace(t, "bags", false)
+        check("unticking one keeps the others", not M.InPlace(t, "bags") and M.InPlace(t, "bank")
+              and M.InPlace(t, "mail") and M.InPlace(t, "ah"))
+        eq("  named in the dialog's order", M.PlacesText(t), "Bank, Mail, Auctions")
+        local copy = M.CopyTab(t)
+        M.SetPlace(copy, "bank", false)
+        check("  a copy is its own", M.InPlace(t, "bank") and not M.InPlace(copy, "bank"))
+        M.SetPlace(t, "bags", true)
+        eq("all ticked again: no limit stored", t.places, nil)
+        eq("none", M.PlacesText({ places = {} }), "nowhere")
+    end
+
     -- Pages and selection.
     eq("Other is a page only while it has something", #M.Pages(3, false), 3)
     eq("  and the last page when it does", M.Pages(3, true)[4], "other")
@@ -1839,6 +1908,100 @@ local function TextsUnder(frame, out)
     wb.CloseDialog()
     check("Cancel leaves the tab exactly as it was",
           AltStableConfig.warbandTabs[1].name == "Trade Goods" and not AltStableConfig.warbandTabs[1].cats.recipes)
+
+    -- Where (#749), through the dialog and the panel.
+    do
+        local held, heldTab, heldMail = AltStableConfig.warbandTabs, AltStableConfig.warbandTab, AltStableConfig.warbandMail
+        local heldInv = AltStableWarbandDB[ME]
+        AltStableWarbandDB[ME] = { bags = { [101] = 6 }, mail = { [101] = 4 }, mailStamp = time(), bagsStamp = time() }
+        AltStableConfig.warbandTabs = { { name = "Goods", icon = "x", cats = {} } }
+        for _, c in ipairs(AltStableWarbandModel.CATEGORIES) do AltStableConfig.warbandTabs[1].cats[c] = true end
+        AltStableConfig.warbandTab = 1
+        AltStable.SetConfigValue("warbandScope", "personal")
+        wb.Refresh()
+        local function count()
+            for _, cell in ipairs(wb.cells) do
+                if cell:IsShown() and cell.entry and cell.entry.id == 101 then return cell.entry.total end
+            end
+        end
+        local function box(place)
+            for _, cb in ipairs(dlg.placeChecks) do if cb.place == place then return cb end end
+        end
+        local function untick(place)
+            local cb = box(place)
+            cb:SetChecked(false); cb:GetScript("OnClick")(cb)
+        end
+        local function railTip()
+            local b = wb.tabBtns[1]
+            GameTooltip:ClearLines()
+            b:GetScript("OnEnter")(b)
+            local text = table.concat(WoW.tooltipLines or {}, "|")
+            b:GetScript("OnLeave")(b)
+            return text
+        end
+        eq("a tab for everywhere counts bags and mail", count(), 10)
+        check("  and its button names no place", railTip():find("Only:", 1, true) == nil, railTip())
+        wb.OpenDialog(1)
+        local all = true
+        for _, cb in ipairs(dlg.placeChecks) do all = all and cb:GetChecked() and true or false end
+        check("the dialog opens with every place ticked", #dlg.placeChecks == 4 and all)
+        eq("  Mail as it is", box("mail").label:GetText(), "Mail")
+        untick("bags")
+        wb.CloseDialog()
+        eq("Cancel keeps the tab everywhere", AltStableConfig.warbandTabs[1].places, nil)
+        wb.OpenDialog(1)
+        check("  and the next opening ticks it again", box("bags"):GetChecked())
+        untick("bags"); untick("bank"); untick("ah")
+        wb.SaveDialog()
+        check("Save limits the tab to the mail", AltStableConfig.warbandTabs[1].places.mail == true
+              and AltStableConfig.warbandTabs[1].places.bags == nil)
+        eq("  it counts the mail alone", count(), 4)
+        do   -- the hover, drawn: a second alt with the item in the bags and unread mail
+            local heldPve, cell = AltStableWarbandDB[PVE], nil
+            local function hover()
+                AltStable.SetConfigValue("warbandScope", "warband")
+                AltStable.SetConfigValue("warbandRuleset", "all")
+                wb.Refresh()
+                for _, c in ipairs(wb.cells) do
+                    if c:IsShown() and c.entry and c.entry.id == 101 then cell = c end
+                end
+                GameTooltip:ClearLines()
+                plugin._test.AppendBreakdown(GameTooltip, cell.entry.total, cell.entry.holders)
+                return table.concat(WoW.tooltipLines or {}, "|")
+            end
+            AltStableWarbandDB[PVE] = { bags = { [101] = 2 }, mail = {}, mailStamp = time(), bagsStamp = time() }
+            local before = plugin._test.HoverText(({ hover() })[1] and cell.entry)
+            check("no unread mail: nothing said", hover():find("Some mail not read yet", 1, true) == nil, hover())
+            AltStableWarbandDB[PVE].mailMore = 3
+            check("unread mail of an alt the tab leaves out is said",
+                  hover():find("Some mail not read yet", 1, true) ~= nil, hover())
+            eq("  the count still the mail's", cell.entry.total, 4)
+            check("  and a resting hover is drawn again for it", plugin._test.HoverText(cell.entry) ~= before)
+            AltStableWarbandDB[PVE] = heldPve
+            AltStable.SetConfigValue("warbandScope", "personal")
+            AltStable.SetConfigValue("warbandRuleset", "current")
+            wb.Refresh()
+        end
+        check("  its button says so", railTip():find("Only: Mail", 1, true) ~= nil, railTip())
+        AltStable.SetConfigValue("warbandTab", "other"); wb.Refresh()
+        eq("  the bags' copies are in Other", count(), 6)
+        -- The search's item: the page with most of it, not the first with any.
+        wb.Focus(ME, 101)
+        eq("the item search opens where most of it is", wb._sel, "other")
+        AltStableWarbandDB[ME].mail[101] = 40
+        wb.Refresh()
+        eq("  the mail tab once that is", wb._sel, 1)
+        wb.ClearFocus()
+        AltStableConfig.warbandMail = false
+        wb.OpenDialog(1)
+        eq("with mail not counted, the box says so", box("mail").label:GetText(), "Mail (off)")
+        check("  and a limited tab opens as saved", box("mail"):GetChecked() and not box("bags"):GetChecked())
+        wb.CloseDialog()
+        AltStableConfig.warbandTabs, AltStableConfig.warbandTab, AltStableConfig.warbandMail = held, heldTab, heldMail
+        AltStableWarbandDB[ME] = heldInv
+        AltStable.SetConfigValue("warbandScope", "warband")
+        wb.Refresh()
+    end
 
     -- "+" inserts nothing until Save; Save adds and selects it.
     wb.OpenDialog(nil)

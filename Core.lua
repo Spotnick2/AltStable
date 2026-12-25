@@ -6622,7 +6622,9 @@ end
 function AltStable.AppendItemCounts(tt, total, holders, split, now)
     if not total or total <= 0 or not holders or #holders == 0 then return end
     now = now or time()
-    local notes = {}
+    -- `holders.mailMore`: said of a holder the list leaves out (a Warband tab
+    -- limited to the mail, #749).
+    local notes = { mailMore = holders.mailMore }
     local apart = split and split.awayTotal > 0 and split.scope ~= "all"
     tt:AddLine(" ")
     if apart and split.scope == "side" then
