@@ -45,6 +45,7 @@ CharacterMenu.lua
 ItemActions.lua
 Appearance.lua
 SidebarLayout.lua
+Filter.lua
 SheetUI.lua
 Drawers.lua
 Capture.lua

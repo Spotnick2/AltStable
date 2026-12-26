@@ -58,7 +58,7 @@ Lua files at the repo root, loaded in the order listed in `AltStable.toc` (order
 `Libs/` (LibStub, CallbackHandler-1.0, LibDataBroker-1.1, LibDeflate, ChatThrottleLib) →
 `Compat.lua` → `Glass.lua` → `Theme.lua` → `Skin.lua` → `Prompt.lua` → `Core.lua` →
 `Scanner.lua` → `Reputations.lua` → `Config.lua` → `Toasts.lua` → `Columns.lua` →
-`Cooldowns.lua` → `BisData.lua` → `Bis.lua` → `RowRenderer.lua` → `CharacterMenu.lua` → `ItemActions.lua` → `Appearance.lua` → `SheetUI.lua` → `Capture.lua` → `AutoCapture.lua` → `GoldTooltip.lua` → `PublicAPI.lua` → `Broker.lua` → `Export.lua` → `Search.lua` → `Releases.lua` → `WhatsNew.lua`.
+`Cooldowns.lua` → `BisData.lua` → `Bis.lua` → `RowRenderer.lua` → `CharacterMenu.lua` → `ItemActions.lua` → `Appearance.lua` → `SidebarLayout.lua` → `Filter.lua` → `SheetUI.lua` → `Capture.lua` → `AutoCapture.lua` → `GoldTooltip.lua` → `PublicAPI.lua` → `Broker.lua` → `Export.lua` → `Search.lua` → `Releases.lua` → `WhatsNew.lua`.
 
 `ItemActions.lua` (`AltStable.Items`, #584) is every item's hover, clicks, menu and link popup.
 A view that shows an item hands it a spec (`{ link, itemString, id, unit, slot }`) and uses
@@ -78,6 +78,11 @@ With the Recipe Book loaded (#545) its columns are every cooldown, from the plug
 which `Tools/RecipeData/gen-recipes.py` writes into its TSV from the client's
 SpellCooldowns/SpellCategories), and a character without a recorded
 one shows where it stands (`AltStable.CooldownStanding`: Known, Learnable, Needs N, ...).
+
+`Filter.lua` (`AltStable.Filter`, #513) narrows the characters the sheet's own tabs list, by level,
+class and quick filters. It is a view, as Show hidden is: `ShouldShowInGrid` asks it, plugin tabs, the
+public API and the gold tooltips don't, and `sheetFilter` isn't synced. With it on, the footer
+totals only who it lets through, and says so.
 
 `Broker.lua` is the LibDataBroker-1.1 data source for Titan Panel and other displays (#466):
 gold text from `CharacterTotals`, the gold tooltip's lines, the minimap button's clicks.

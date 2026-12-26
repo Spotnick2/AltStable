@@ -267,6 +267,15 @@ function LT.Points(r)
     return spent, r.cap or 0
 end
 
+-- Points left to spend at the last reading: spent below what the character
+-- had (the cap is its budget then, not a later maximum).
+function LT.Unspent(char)
+    local r = LT.Get(char)
+    if not r then return false end
+    local spent, cap = LT.Points(r)
+    return (tonumber(cap) or 0) > (tonumber(spent) or 0)
+end
+
 function LT.TreeName(tree)
     local data = rawget(_G, "LegacyTreeData")
     if type(data) == "table" then

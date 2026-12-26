@@ -36,7 +36,7 @@ dofile("Cooldowns.lua")
 dofile("RowRenderer.lua")
 dofile("CharacterMenu.lua")
 dofile("ItemActions.lua")
-dofile("SidebarLayout.lua"); dofile("SheetUI.lua")
+dofile("SidebarLayout.lua"); dofile("Filter.lua"); dofile("SheetUI.lua")
 WoW.flushTimers()
 
 local I = AltStable.Items

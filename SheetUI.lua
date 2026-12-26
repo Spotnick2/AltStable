@@ -913,10 +913,25 @@ local function OnOtherRuleset(char)
     return AltStable.IsCharacterOnOtherRuleset and AltStable.IsCharacterOnOtherRuleset(char.guid, char) or false
 end
 
-local function ShouldShowInGrid(char)
+local function ListedUnfiltered(char)
     if OnOtherRuleset(char) then return false end
     if not IsHidden(char) then return true end
     return AltStable.IsShowingHidden and AltStable.IsShowingHidden() or false
+end
+
+-- The filter (#513, Filter.lua), as a function of a character, or nil when it
+-- is off or the open tab isn't the sheet's own: a plugin lists who it always
+-- did, and the footer under it counts them all.
+local function ActiveFilter()
+    local F = AltStable.Filter
+    if F and activeSection.fields and F.On() then return F.Matches end
+    return nil
+end
+
+local function ShouldShowInGrid(char)
+    if not ListedUnfiltered(char) then return false end
+    local matches = ActiveFilter()
+    return matches == nil or matches(char)
 end
 
 -- Reputations by faction (#566): the characters the grid would list (named,
@@ -1187,6 +1202,22 @@ local function OpenColumnMenu(anchor, onClose)
 end
 AltStable._test.OpenColumnMenu = OpenColumnMenu
 
+-- The Filter button's menu (#513), on the same terms: it stays open while
+-- picking, and belongs to a sheet tab.
+function AltStable.OpenFilterMenu(anchor, onClose)
+    local F = AltStable.Filter
+    if not (F and activeSection.fields and AltStable.ShowMenu) then return false end
+    local function Entries()
+        if not activeSection.fields then return nil end
+        local chars = {}
+        for _, c in pairs(GetCharacterStore()) do
+            if type(c) == "table" and c.name and ListedUnfiltered(c) then chars[#chars + 1] = c end
+        end
+        return F.MenuEntries(chars, CHECK_ON, CHECK_OFF)
+    end
+    return AltStable.ShowMenu(Entries(), F.Pick, Entries, { anchor = anchor, onClose = onClose })
+end
+
 ------------------------------------------------------------
 -- Display list
 ------------------------------------------------------------
@@ -1436,7 +1467,9 @@ local function BuildFactionRows()
     end)
     for _, rec in ipairs(rows) do displayList[#displayList + 1] = { kind = "faction", data = rec } end
 
-    if #chars == 0 then
+    if #chars == 0 and (viewStrip.filteredOut or 0) > 0 then
+        repView.emptyText = AltStable.Filter.EMPTY
+    elseif #chars == 0 then
         repView.emptyText = "No characters are shown."
             .. ((hiddenCount or 0) > 0 and " Show hidden characters from the footer." or "")
     elseif #held == 0 then
@@ -1451,11 +1484,9 @@ end
 AltStable._test.RepView = repView
 AltStable._test.RepHeldFactions = RepHeldFactions
 
-local function BuildDisplayList()
-    wipe(displayList)
-    totalChars=0; totalLevel=0; totalGold=0; goldUnknown=0; hiddenCount=0
-    local store = GetCharacterStore()
-
+-- What the footer says, into the locals above. Its own function: a plugin tab
+-- opening counts everyone again, with no list of ours to build (#513).
+local function CountTotals()
     -- Totals reflect every character in the DB EXCEPT the hidden ones. A
     -- hidden character is meant to be gone from the sheet, and a total that
     -- still counted it would be the one place it kept showing up - so the
@@ -1474,10 +1505,20 @@ local function BuildDisplayList()
     -- footer cannot disagree if there is one piece of arithmetic behind both.
     -- Internal on purpose - the footer must not depend on a function other
     -- addons can see and overwrite.
-    local t = AltStable.CharacterTotals()
+    --
+    -- With the filter on (#513), only who it lets through: the footer is the
+    -- total of the rows above it, and says of how many (UpdateTotalsBar).
+    local t = AltStable.CharacterTotals(ActiveFilter())
     totalChars, totalLevel, totalGold = t.characters, t.levels, t.money
     goldUnknown, hiddenCount = t.unknown, t.hidden
     totalPlayed, playedUnknown = t.played, t.playedUnknown
+    viewStrip.filteredOut = t.others   -- nil with no filter
+end
+
+local function BuildDisplayList()
+    wipe(displayList)
+    local store = GetCharacterStore()
+    CountTotals()
 
     -- Reputations by faction (#566): a row per faction, not per character.
     -- The footer above is the characters' as on every tab.
@@ -1613,7 +1654,12 @@ end
 local function UpdateRows()
     HideAllRows()
     -- The Cooldowns view with nobody to list says how cooldowns get there (#543).
-    if viewStrip.SetEmpty and activeSection.cdFields then viewStrip.SetEmpty(#displayList == 0) end
+    -- A filter that leaves nobody says so (#513), on any tab of the sheet.
+    if viewStrip.SetEmpty and not activeSection.transposed then
+        local filtered = #displayList == 0 and (viewStrip.filteredOut or 0) > 0
+        viewStrip.SetEmpty(filtered or (activeSection.cdFields and #displayList == 0),
+                           filtered and AltStable.Filter.EMPTY or nil)
+    end
     -- Reputations by faction with nothing to show says why, and what fixes it (#566).
     if viewStrip.SetEmpty and activeSection.transposed then
         viewStrip.SetEmpty(repView.emptyText ~= nil, repView.emptyText)
@@ -1682,8 +1728,10 @@ local function UpdateTotalsBar()
     -- Compute iLvl average across visible characters
     local totalIlvl, ilvlCount = 0, 0
     local store = GetCharacterStore()
+    local matches = ActiveFilter()
     for _, char in next, store do
-        if type(char)=="table" and char.name and not IsHidden(char) and not OnOtherRuleset(char) then
+        if type(char)=="table" and char.name and not IsHidden(char) and not OnOtherRuleset(char)
+        and (matches == nil or matches(char)) then
             if char.ilvl and char.ilvl > 0 then
                 totalIlvl = totalIlvl + char.ilvl
                 ilvlCount  = ilvlCount  + 1
@@ -1700,8 +1748,15 @@ local function UpdateTotalsBar()
     -- one: beside the count of everyone, 5 rows of 13 looked like a fault (#702).
     local listed = viewStrip.on and viewStrip.listed
     local listedStr = (listed and listed ~= totalChars) and ("(" .. listed .. " listed)  ") or ""
+    -- Filtered (#513): "Total for 4 of 12 chars", so the sums beside it are
+    -- never taken for the whole account's.
+    local charsStr = accentHex .. totalChars .. "|r |cffaaaaaa chars  "
+    if viewStrip.filteredOut then
+        charsStr = "|cffaaaaaaTotal for |r" .. accentHex .. totalChars .. "|r |cffaaaaaaof "
+            .. (totalChars + viewStrip.filteredOut) .. " chars  "
+    end
     totalsBar.left:SetText(
-        accentHex .. totalChars .. "|r |cffaaaaaa chars  " .. listedStr ..
+        charsStr .. listedStr ..
         accentHex .. totalLevel .. "|r |cffaaaaaa total levels|r")
     -- Time played (#378), the characters it knows; like gold, the ones not
     -- read yet are counted, not taken as nothing.
@@ -1743,6 +1798,13 @@ local function UpdateTotalsBar()
             btn:Hide()
         end
     end
+end
+
+-- The footer counted and drawn again on its own, for a plugin tab opening: the
+-- filter (#513) isn't about its list.
+function AltStable.RefreshFooter()
+    CountTotals()
+    UpdateTotalsBar()
 end
 
 ------------------------------------------------------------
@@ -3963,6 +4025,112 @@ function AltStable.SetRepLayout(byFaction)
 end
 
 ------------------------------------------------------------
+-- The title bar's menu buttons: Columns (#523) and Filter (#513)
+------------------------------------------------------------
+-- Out here: the window's builder is at Lua 5.1's 200 locals.
+
+-- The chevron's three points around its centre: a "v" closed, a "^" open.
+local function ChevronPoints(open)
+    local d = open and -1 or 1
+    return { -3.5, 1.75 * d }, { 0, -1.75 * d }, { 3.5, 1.75 * d }
+end
+AltStable._test.ChevronPoints = ChevronPoints
+
+-- A word and a chevron, up while its menu is open. open(button, onClose)
+-- opens the menu under the button and says whether it did; lines(), optional,
+-- adds what is picked to the tooltip.
+function AltStable.MakeTitleMenuButton(titleBar, text, tip, open, lines)
+    local btn = CreateFrame("Button", nil, titleBar, "BackdropTemplate")
+    btn:SetHeight(18)
+    btn:SetFrameLevel(titleBar:GetFrameLevel() + 5)
+    AltStable.ApplyBackdrop(btn, 0.12, 0.12, 0.12, 1)
+    local lbl = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    lbl:SetPoint("LEFT", btn, "LEFT", 7, 0)
+    lbl:SetText(text)
+    -- A chevron (the owner's mock-up), down while closed and up while open:
+    -- two lines meeting in the middle of this square. Without lines, the
+    -- headers' sort arrow stands in.
+    local arrow = btn:CreateTexture(nil, "OVERLAY")
+    arrow:SetSize(9, 9)
+    arrow:SetPoint("LEFT", lbl, "RIGHT", 4, 0)
+    arrow:SetTexture("Interface\\Buttons\\UI-SortArrow")
+    local chevron
+    if btn.CreateLine then
+        local l1, l2 = btn:CreateLine(nil, "OVERLAY"), btn:CreateLine(nil, "OVERLAY")
+        if l1 and l2 and l1.SetStartPoint then
+            chevron = { l1, l2 }
+            for _, l in ipairs(chevron) do
+                l:SetThickness(1.5)
+                l:SetColorTexture(1, 0.82, 0, 1)
+            end
+            arrow:SetAlpha(0)       -- kept as the lines' anchor
+        end
+    end
+    local function Arrow(up)
+        if chevron then
+            local a, b, c = ChevronPoints(up)
+            chevron[1]:SetStartPoint("CENTER", arrow, a[1], a[2])
+            chevron[1]:SetEndPoint("CENTER", arrow, b[1], b[2])
+            chevron[2]:SetStartPoint("CENTER", arrow, b[1], b[2])
+            chevron[2]:SetEndPoint("CENTER", arrow, c[1], c[2])
+        else
+            -- Down while closed, up while open.
+            AltStable.SortArrowTexCoord(arrow, up)
+        end
+        btn._open = up and true or false
+    end
+    btn._arrow = arrow
+    Arrow(false)
+    local lw = lbl.GetStringWidth and tonumber(lbl:GetStringWidth()) or 0
+    btn:SetWidth(math.max(lines and 0 or 64, 7 + lw + 4 + 9 + 7))
+    btn:SetScript("OnClick", function()
+        if GameTooltip:IsOwned(btn) then GameTooltip:Hide() end
+        if open(btn, function() Arrow(false) end) then Arrow(true) end
+    end)
+    btn:SetScript("OnEnter", function()
+        btn:SetBackdropColor(0.22, 0.22, 0.22, 1)
+        GameTooltip:SetOwner(btn, "ANCHOR_BOTTOMLEFT")
+        GameTooltip:SetText(text)
+        GameTooltip:AddLine(tip, 1, 1, 1, true)
+        for _, l in ipairs(lines and lines() or {}) do GameTooltip:AddLine(l, 1, 0.82, 0, true) end
+        GameTooltip:Show()
+    end)
+    btn:SetScript("OnLeave", function()
+        btn:SetBackdropColor(0.12, 0.12, 0.12, 1)
+        if GameTooltip:IsOwned(btn) then GameTooltip:Hide() end
+    end)
+    return btn
+end
+
+-- The cross beside Filter, shown while a filter is on.
+function AltStable.MakeFilterClearButton(titleBar)
+    local btn = CreateFrame("Button", nil, titleBar, "BackdropTemplate")
+    btn:SetSize(18, 18)
+    btn:SetFrameLevel(titleBar:GetFrameLevel() + 5)
+    AltStable.ApplyBackdrop(btn, 0.12, 0.12, 0.12, 1)
+    local x = btn:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    x:SetPoint("CENTER", 0, 0)
+    x:SetText("\195\151")   -- U+00D7
+    btn:SetScript("OnClick", function()
+        if GameTooltip:IsOwned(btn) then GameTooltip:Hide() end
+        AltStable.Filter.Clear()
+    end)
+    btn:SetScript("OnEnter", function()
+        btn:SetBackdropColor(0.22, 0.22, 0.22, 1)
+        GameTooltip:SetOwner(btn, "ANCHOR_BOTTOMLEFT")
+        GameTooltip:SetText("Clear the filter")
+        for _, l in ipairs(AltStable.Filter.Lines()) do GameTooltip:AddLine(l, 1, 1, 1, true) end
+        GameTooltip:Show()
+    end)
+    btn:SetScript("OnLeave", function()
+        btn:SetBackdropColor(0.12, 0.12, 0.12, 1)
+        if GameTooltip:IsOwned(btn) then GameTooltip:Hide() end
+    end)
+    btn:Hide()
+    return btn
+end
+
+------------------------------------------------------------
 -- Main frame
 ------------------------------------------------------------
 
@@ -4501,70 +4669,25 @@ local function CreateFrameIfNeeded()
     -- sheet tab: a plugin has no columns to choose.
     -- Its own block: this function is at Lua 5.1's 200 locals.
     do
-        local colBtn = CreateFrame("Button", nil, titleBar, "BackdropTemplate")
-        colBtn:SetHeight(18)
+        local colBtn = AltStable.MakeTitleMenuButton(titleBar, "Columns",
+            "Choose the columns this tab shows.", OpenColumnMenu)
         colBtn:SetPoint("RIGHT", titleBar.searchBtn, "LEFT", -6, 0)
-        colBtn:SetFrameLevel(titleBar:GetFrameLevel() + 5)
-        AltStable.ApplyBackdrop(colBtn, 0.12, 0.12, 0.12, 1)
-        local colLbl = colBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        colLbl:SetPoint("LEFT", colBtn, "LEFT", 7, 0)
-        colLbl:SetText("Columns")
-        -- A chevron (the owner's mock-up), down while closed and up while open:
-        -- two lines meeting in the middle of this square. Without lines, the
-        -- headers' sort arrow stands in.
-        local colArrow = colBtn:CreateTexture(nil, "OVERLAY")
-        colArrow:SetSize(9, 9)
-        colArrow:SetPoint("LEFT", colLbl, "RIGHT", 4, 0)
-        colArrow:SetTexture("Interface\\Buttons\\UI-SortArrow")
-        local chevron
-        if colBtn.CreateLine then
-            local l1, l2 = colBtn:CreateLine(nil, "OVERLAY"), colBtn:CreateLine(nil, "OVERLAY")
-            if l1 and l2 and l1.SetStartPoint then
-                chevron = { l1, l2 }
-                for _, l in ipairs(chevron) do
-                    l:SetThickness(1.5)
-                    l:SetColorTexture(1, 0.82, 0, 1)
-                end
-                colArrow:SetAlpha(0)       -- kept as the lines' anchor
-            end
+        -- Which characters (#513), beside which columns; its cross while a
+        -- filter is on.
+        local filterBtn, clearBtn
+        if AltStable.Filter then
+            filterBtn = AltStable.MakeTitleMenuButton(titleBar, "Filter",
+                "Choose the characters the sheet lists.", AltStable.OpenFilterMenu, AltStable.Filter.Lines)
+            filterBtn:SetPoint("RIGHT", colBtn, "LEFT", -6, 0)
+            clearBtn = AltStable.MakeFilterClearButton(titleBar)
+            clearBtn:SetPoint("RIGHT", filterBtn, "LEFT", -2, 0)
         end
-        -- The chevron's three points around its centre: a "v" closed, a "^" open.
-        local function ChevronPoints(open)
-            local d = open and -1 or 1
-            return { -3.5, 1.75 * d }, { 0, -1.75 * d }, { 3.5, 1.75 * d }
+        -- The leftmost button shown, where the tab's name stops.
+        local function FirstButton()
+            if clearBtn and clearBtn:IsShown() then return clearBtn end
+            if filterBtn and filterBtn:IsShown() then return filterBtn end
+            return colBtn:IsShown() and colBtn or titleBar.searchBtn
         end
-        local function ColArrow(open)
-            if chevron then
-                local a, b, c = ChevronPoints(open)
-                chevron[1]:SetStartPoint("CENTER", colArrow, a[1], a[2])
-                chevron[1]:SetEndPoint("CENTER", colArrow, b[1], b[2])
-                chevron[2]:SetStartPoint("CENTER", colArrow, b[1], b[2])
-                chevron[2]:SetEndPoint("CENTER", colArrow, c[1], c[2])
-            else
-                -- Down while closed, up while open.
-                AltStable.SortArrowTexCoord(colArrow, open)
-            end
-            colBtn._open = open and true or false
-        end
-        AltStable._test.ChevronPoints = ChevronPoints
-        ColArrow(false)
-        local lw = colLbl.GetStringWidth and tonumber(colLbl:GetStringWidth()) or 0
-        colBtn:SetWidth(math.max(64, 7 + lw + 4 + 9 + 7))
-        colBtn:SetScript("OnClick", function()
-            if GameTooltip:IsOwned(colBtn) then GameTooltip:Hide() end
-            if OpenColumnMenu(colBtn, function() ColArrow(false) end) then ColArrow(true) end
-        end)
-        colBtn:SetScript("OnEnter", function()
-            colBtn:SetBackdropColor(0.22, 0.22, 0.22, 1)
-            GameTooltip:SetOwner(colBtn, "ANCHOR_BOTTOMLEFT")
-            GameTooltip:SetText("Columns")
-            GameTooltip:AddLine("Choose the columns this tab shows.", 1, 1, 1, true)
-            GameTooltip:Show()
-        end)
-        colBtn:SetScript("OnLeave", function()
-            colBtn:SetBackdropColor(0.12, 0.12, 0.12, 1)
-            if GameTooltip:IsOwned(colBtn) then GameTooltip:Hide() end
-        end)
         -- The title's place (#523): with the sidebar full, "AltStable" centred
         -- over it and the bar on its edge, so the tab's name starts over the grid;
         -- compact, the three in a row from the left. The tab's name stops short of
@@ -4577,6 +4700,8 @@ local function CreateFrameIfNeeded()
             -- shows.
             local w = 6 + 18 + 6 + 18 + 6 + 18 + 14 + 18 + 6 + 18
             if colBtn:IsShown() then w = w + 6 + (colBtn:GetWidth() or 0) end
+            if filterBtn and filterBtn:IsShown() then w = w + 6 + (filterBtn:GetWidth() or 0) end
+            if clearBtn and clearBtn:IsShown() then w = w + 2 + (clearBtn:GetWidth() or 0) end
             return w
         end
         local function TextWidth(fs) return tonumber(fs:GetStringWidth()) or 0 end
@@ -4591,13 +4716,16 @@ local function CreateFrameIfNeeded()
                 titleSep:SetPoint("LEFT", titleText, "RIGHT", TITLE_PAD, 0)
             end
             sectionText:SetPoint("LEFT", titleSep, "RIGHT", SECTION_GAP, 0)
-            sectionText:SetPoint("RIGHT", colBtn:IsShown() and colBtn or titleBar.searchBtn, "LEFT", -10, 0)
+            sectionText:SetPoint("RIGHT", FirstButton(), "LEFT", -10, 0)
             -- A view (#543) is titled by its tab: "Skills", not "Cooldowns".
             local shown = activeSection
             if shown and shown.parent then
                 for _, s in ipairs(SECTIONS) do if s.id == shown.parent then shown = s end end
             end
-            sectionText:SetText(shown and shown.label or "")
+            -- And what the filter leaves (#513): "Skills   Level 20-39 · Mage".
+            local filter = clearBtn and clearBtn:IsShown() and AltStable.Filter.Text() or ""
+            if filter ~= "" then filter = "   " .. AltStable.HexColor(AltStable.C.TEXT_DIM) .. filter .. "|r" end
+            sectionText:SetText((shown and shown.label or "") .. filter)
             -- Both words' own dark patch, inside the window's rounded corners.
             local function Clip(t) AltStable.SkinClipTexture(titleBar, t, frame) end
             for _, fs in ipairs({ titleText, sectionText }) do
@@ -4611,11 +4739,17 @@ local function CreateFrameIfNeeded()
         AltStable._test.PlaceTitle = PlaceTitle
 
         function AltStable.UpdateColumnsButton()
-            colBtn:SetShown(activeSection ~= nil and activeSection.fields ~= nil)
+            local sheetTab = activeSection ~= nil and activeSection.fields ~= nil
+            colBtn:SetShown(sheetTab)
+            if filterBtn then
+                filterBtn:SetShown(sheetTab)
+                clearBtn:SetShown(sheetTab and AltStable.Filter.On())
+            end
             PlaceTitle()
         end
         AltStable.UpdateColumnsButton()
-        AltStable._test.colBtn, AltStable._test.colArrow = colBtn, colArrow
+        AltStable._test.colBtn, AltStable._test.colArrow = colBtn, colBtn._arrow
+        AltStable._test.filterBtn, AltStable._test.filterClear = filterBtn, clearBtn
     end
 
     --------------------------------------------------------
@@ -4997,6 +5131,7 @@ local function CreateFrameIfNeeded()
                 AltStable.UpdateColumnsButton()
                 if viewStrip.Set then viewStrip.Set(plugin) end   -- the Skills strip goes (#543)
                 ShowDataUnderlay(false)
+                AltStable.RefreshFooter()
                 plugin.OnActivate(frame)
                 -- A closed group (#633) shows the tab that's open, and may
                 -- need its row's room.
