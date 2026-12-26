@@ -45,7 +45,7 @@ dofile("Cooldowns.lua")
 dofile("RowRenderer.lua")
 dofile("CharacterMenu.lua")
 dofile("ItemActions.lua")
-dofile("SidebarLayout.lua"); dofile("SheetUI.lua")
+dofile("SidebarLayout.lua"); dofile("Filter.lua"); dofile("SheetUI.lua")
 -- Capture.lua follows SheetUI in the .toc; the title-bar button hands off to it.
 dofile("Capture.lua")
 dofile("PublicAPI.lua")
@@ -3536,7 +3536,7 @@ do
         check("  the tab's name after it", p3 == "LEFT" and r3 == sep)
         eq("  saying which tab", st:GetText(), sheetBtn.lbl:GetText())
         local _, rr = st:GetPoint(2)
-        check("  and stopping short of Columns", rr == T.colBtn)
+        check("  and stopping short of Filter (#513)", rr == T.filterBtn)
         check("  cut short, never wrapped", st._wordWrap == false)
         check("  each word on its own dark patch under glass (#702)",
               not AltStable.SkinIsGlass() or (tt._scrim and st._scrim and st._scrim.mid:IsShown()))
@@ -3549,12 +3549,13 @@ do
         check("  stopping short of the search button, Columns hidden (#503)", rr == T.searchBtn)
         sheetBtn:GetScript("OnClick")(sheetBtn)
         local need = AltStable.GetTitleBarRequiredWidth()
-        eq("  the title bar's floor: the sidebar, the name and every button, Columns included", need,
-           AltStable.LAYOUT.SIDEBAR_FULL_W + 14 + st:GetStringWidth() + 10 + 6 + 18 + 6 + 18 + 6 + 18 + 14 + 18 + 6 + 18 + 6 + T.colBtn:GetWidth())
+        eq("  the title bar's floor: the sidebar, the name and every button, Columns and Filter included", need,
+           AltStable.LAYOUT.SIDEBAR_FULL_W + 14 + st:GetStringWidth() + 10 + 6 + 18 + 6 + 18 + 6 + 18 + 14 + 18 + 6 + 18 + 6 + T.colBtn:GetWidth()
+           + 6 + T.filterBtn:GetWidth())
         -- A name wider than the columns: the window grows to the floor.
         -- Within the display: 1365 units less the margin, at any scale the
         -- sheet really has (#593; 1200 only fitted a lifted sheet undersized).
-        st._GetStringWidth = 930
+        st._GetStringWidth = 860
         need = AltStable.GetTitleBarRequiredWidth()
         check("  (wider than the window was)", need > f:GetWidth(), need .. " vs " .. f:GetWidth())
         AltStable.RefreshSheet()
@@ -6191,7 +6192,7 @@ do
     RAID_CLASS_COLORS.PRIEST = { r = 0.5, g = 1, b = 0.25 }
     local heldClass = WoW.player.class
     WoW.player.class = "PRIEST"
-    dofile("SidebarLayout.lua"); dofile("SheetUI.lua")
+    dofile("SidebarLayout.lua"); dofile("Filter.lua"); dofile("SheetUI.lua")
     AltStable.ShowSheet()
     local c = AltStable.glass and AltStable.glass.tint and AltStable.glass.tint._colorTexture
     check("the window is built in the class colour",
@@ -6214,7 +6215,7 @@ do
     local heldSkin = AltStableConfig.skin
     AltStableConfig.skin, AltStableConfig.skinClassTint = "reflective", false
     AltStable._ResetSkinCache()
-    dofile("SidebarLayout.lua"); dofile("SheetUI.lua")
+    dofile("SidebarLayout.lua"); dofile("Filter.lua"); dofile("SheetUI.lua")
     AltStable.ShowSheet()
     local rf = AltStable.glass and AltStable.glass.reflect
     check("the sheet's shell is lit (Glass.Reflect)", rf ~= nil)
@@ -6283,7 +6284,7 @@ do
     -- The window built with it on is the clean glass.
     AltStableConfig.skin = "clear"
     AltStable._ResetSkinCache()
-    dofile("SidebarLayout.lua"); dofile("SheetUI.lua")
+    dofile("SidebarLayout.lua"); dofile("Filter.lua"); dofile("SheetUI.lua")
     AltStable.ShowSheet()
     eq("the window is built with thin rims", AltStable.glass and AltStable.glass.size, "thin")
     if AltStable._test.frame:IsShown() then AltStable._test.frame:Hide() end
