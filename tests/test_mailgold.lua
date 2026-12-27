@@ -14,10 +14,10 @@ local function eq(name, got, want)
 end
 
 -- The send draft and the inbox, as the client reads them.
-local draftMoney, inbox = 0, {}
+local draftMoney, inbox, total = 0, {}, nil     -- total: more than the game shows
 GetSendMailMoney = function() return draftMoney end
 ReturnInboxItem = function() end
-GetInboxNumItems = function() return #inbox, #inbox end
+GetInboxNumItems = function() return #inbox, total or #inbox end
 GetInboxHeaderInfo = function(i)
     local m = inbox[i]
     if not m or m.missing then return nil end
@@ -74,7 +74,7 @@ local function reset()
         [C]  = { guid = C, name = "Kalmor Sun", class = "WARRIOR",   level = 60, money = 1 * GOLD,
                  lastUpdate = NOW - DAY, scannedHere = true },
     }
-    inbox, draftMoney = {}, 0
+    inbox, draftMoney, total = {}, 0, nil
     G._test.SetSessionStart(NOW - 60)
     G.NoteAll()
 end
@@ -175,13 +175,74 @@ inbox = { { sender = "Someone Else", money = 3 }, { sender = "Kalmor Sun", money
 WoW.fire("MAIL_SHOW"); T.ScanMail()
 before = Total()
 ReturnInboxItem(2)
+eq("a return counts for nobody else while it's still in this inbox", Total(), before)
+T.ScanMail()
+eq("  nor when an update comes before it has left", Total(), before)
 table.remove(inbox, 2)
 WoW.now = NOW + 1
 T.ScanMail()
 eq("gold returned to an alt is in its mail", In(C), 4 * GOLD)
 eq("  the total is the same", Total(), before)
 ReturnInboxItem(1)
-eq("  to a stranger: nobody's", AltStableDB[ME].mail_sent, C .. "," .. NOW .. "," .. 4 * GOLD)
+eq("  to a stranger: nobody's", AltStableDB[ME].mail_sent, C .. "," .. (NOW + 1) .. "," .. 4 * GOLD)
+
+reset()
+inbox = { { sender = "Kalmor Sun", money = GOLD }, { sender = "Kalmor Sun", money = GOLD, days = 9 } }
+WoW.fire("MAIL_SHOW"); T.ScanMail()
+ReturnInboxItem(2); ReturnInboxItem(1)
+table.remove(inbox, 2); T.ScanMail()
+eq("two alike returned, one gone: one counted", In(C), GOLD)
+table.remove(inbox, 1); T.ScanMail()
+eq("  then both", In(C), 2 * GOLD)
+inbox = { { sender = "Kalmor Sun", money = GOLD } }
+WoW.fire("MAIL_SHOW"); T.ScanMail()
+ReturnInboxItem(1)
+WoW.fire("MAIL_FAILED")
+inbox = {}; T.ScanMail()
+eq("a refused return, then collected: not returned", In(C), 2 * GOLD)
+
+------------------------------------------------------------
+-- Each mail's gold has its own expiry
+------------------------------------------------------------
+reset()
+inbox = { { sender = "Auction House", money = 20 * GOLD, days = 2 }, { sender = "Auction House", money = 5 * GOLD, days = 9 } }
+WoW.fire("MAIL_SHOW"); T.ScanMail()
+eq("two mails with gold", In(ME), 25 * GOLD)
+WoW.now = NOW + 3 * DAY
+eq("  one expired: the other's still counts", In(ME), 5 * GOLD)
+WoW.now = NOW + 12 * DAY
+eq("  both expired: nothing, whatever the mail count says", In(ME), 0)
+G.NoteMail()
+eq("  the history drops each when it expired", G.TotalAt(NOW + DAY) - G.TotalAt(NOW + 5 * DAY), 20 * GOLD)
+eq("    and the other", G.TotalAt(NOW + 5 * DAY) - G.TotalAt(NOW + 10 * DAY), 5 * GOLD)
+
+------------------------------------------------------------
+-- More mail than the game shows
+------------------------------------------------------------
+reset()
+AltStableDB[B].mail_sent = ME .. "," .. (NOW - 90) .. "," .. 20 * GOLD .. ";" .. ME .. "," .. (NOW - 80) .. "," .. 3 * GOLD
+total = 60
+inbox = { { sender = "Eldwyn Moon", money = 3 * GOLD }, { sender = "Auction House", money = 7 * GOLD } }
+WoW.fire("MAIL_SHOW"); T.ScanMail()
+eq("a read that isn't whole keeps the send it didn't show, once each", In(ME), 30 * GOLD)
+eq("  it isn't a whole read", AltStableDB[ME].mail_read, nil)
+local seen = AltStableDB[ME].mail_seen
+WoW.now = NOW + 60
+inbox[1].days = 30 - 60 / DAY; inbox[2].days = 30 - 60 / DAY
+T.ScanMail()
+eq("  the same mail seen again is one mail", AltStableDB[ME].mail_seen, seen)
+table.remove(inbox, 1); T.ScanMail()
+eq("  collected: gone, the hidden one still counted", In(ME), 27 * GOLD)
+AltStableDB[C].mail_sent = ME .. "," .. (NOW - 70) .. "," .. 7 * GOLD
+eq("  (one from another character isn't taken for a mail seen)", In(ME), 34 * GOLD)
+AltStableDB[C].mail_sent = nil
+AltStableDB[B].mail_sent = AltStableDB[B].mail_sent .. ";" .. ME .. "," .. (NOW + 70) .. "," .. 3 * GOLD
+eq("  nor a send later than the read", In(ME), 30 * GOLD)
+WoW.now = NOW + 80
+total, inbox = nil, { { sender = "Eldwyn Moon", money = 20 * GOLD } }
+T.ScanMail()
+eq("the whole inbox read: what it holds, nothing else", In(ME), 20 * GOLD)
+eq("  and nothing left to match", AltStableDB[ME].mail_seen, nil)
 
 ------------------------------------------------------------
 -- 30 days, and what a new send drops
@@ -215,8 +276,72 @@ AltStableDB[B].moneyAt = NOW + 500
 eq("on an older AltStable (never says when it read): its gold moving ends it", In(B), 0)
 AltStableDB[B].mail_read = NOW - 10
 eq("  on this one, only its mailbox does", In(B), 30 * GOLD)
-AltStableDB[B].mail_read, AltStableDB[B].scannedHere = nil, true
+AltStableDB[B].mail_read, AltStableDB[B].mail_v = nil, 1
+eq("  even before its first visit", In(B), 30 * GOLD)
+AltStableDB[B].mail_v, AltStableDB[B].scannedHere = nil, true
 eq("  nor for a character of this account", In(B), 30 * GOLD)
+
+-- An older AltStable's inbox has only a sum, and may already hold the send.
+reset()
+AltStableDB[B].scannedHere = nil
+Send("Eldwyn Moon", 20 * GOLD)
+AltStableDB[B].mail_count, AltStableDB[B].mail_money, AltStableDB[B].mail_expiry = 1, 20 * GOLD, NOW + 29 * DAY
+eq("on an older AltStable, mailbox opened, nothing taken: once", In(B), 20 * GOLD)
+eq("  in the history too", (G.NoteMail() or G.TotalAt(NOW)), 111 * GOLD)
+AltStableDB[B].mail_money = 26 * GOLD
+eq("  with more in it: the larger", In(B), 26 * GOLD)
+
+-- The scan says this version keeps the rest.
+reset()
+AltStableDB[ME].mail_v = nil
+AltStable.ScanCharacter()
+eq("a scan marks the character's version", AltStableDB[ME].mail_v, 1)
+
+-- The days between a send and its collection are right whichever record
+-- arrives first (Codex review of #757): B mails C 20g on day 1, C collects it
+-- on day 2, and this account hears of it on day 4.
+for _, order in ipairs({ { B, C }, { C, B } }) do
+    reset()
+    AltStableDB[B].scannedHere, AltStableDB[C].scannedHere = nil, nil
+    AltStableDB[B].money = 30 * GOLD
+    AltStableDB[B].mail_v, AltStableDB[C].mail_v = 1, 1
+    AltStableGoldHistory = nil
+    G.NoteAll()
+    WoW.now = NOW + 4 * DAY
+    for _, guid in ipairs(order) do
+        local c = AltStableDB[guid]
+        if guid == B then
+            c.money, c.moneyAt = 10 * GOLD, NOW + DAY
+            c.mail_sent = C .. "," .. (NOW + DAY) .. "," .. 20 * GOLD
+        else
+            c.money, c.moneyAt, c.mail_read, c.mail_at, c.mail_golds = 21 * GOLD, NOW + 2 * DAY, NOW + 2 * DAY, NOW + 2 * DAY, ""
+        end
+        G.Note(guid); G.NoteMail()
+    end
+    local who = order[1] == B and "the sender" or "the receiver"
+    eq(who .. " synced first: in the mail", G.TotalAt(NOW + 1.5 * DAY), 131 * GOLD)
+    eq("  collected", G.TotalAt(NOW + 3 * DAY), 131 * GOLD)
+    eq("  now", G.TotalAt(WoW.now), 131 * GOLD)
+    -- A later visit, and the sender dropping it, don't move its end.
+    WoW.now = NOW + 6 * DAY
+    AltStableDB[C].mail_read, AltStableDB[C].mail_at = NOW + 5 * DAY, NOW + 5 * DAY
+    G.NoteMail()
+    eq("  still, after another visit", G.TotalAt(NOW + 3 * DAY), 131 * GOLD)
+    AltStableDB[B].mail_sent = nil
+    G.NoteMail()
+    eq("  and once the sender drops it", G.TotalAt(NOW + 3 * DAY) + G.TotalAt(NOW + 1.5 * DAY), 262 * GOLD)
+end
+
+-- A character first seen after its send: that gold was never in a total here.
+reset()
+AltStableDB[B] = nil
+AltStableGoldHistory = nil
+G.NoteAll()
+WoW.now = NOW + DAY
+AltStableDB[B] = { guid = B, name = "Eldwyn Moon", money = GOLD, moneyAt = NOW + 100, lastUpdate = NOW + 100, mail_v = 1,
+                   mail_sent = C .. "," .. (NOW + 100) .. "," .. 6 * GOLD }
+G.Note(B); G.NoteMail()
+eq("a sender first seen after its send is no gain", G.Changes(WoW.now).session, 0)
 
 -- A send that syncs late is dated by when it left, beside the gold it took.
 reset()
@@ -246,7 +371,7 @@ eq("a synced send: the history doesn't move", G.Changes(WoW.now).session, 0)
 -- The history before #604, hidden and forgotten characters
 ------------------------------------------------------------
 reset()
-AltStableGoldHistory.mail = nil                  -- saved by an older version
+AltStableGoldHistory.inbox = nil                 -- saved by an older version
 AltStableDB[C].mail_count, AltStableDB[C].mail_money, AltStableDB[C].mail_expiry = 2, 50 * GOLD, NOW + DAY
 G.NoteAll()
 eq("mail counted for the first time is no gain", G.Changes(NOW).week, 0)
@@ -256,11 +381,22 @@ eq("a hidden character's mail is in no total", Total(), 110 * GOLD)
 eq("  nor the history's", G.TotalAt(NOW), 110 * GOLD)
 AltStable.SetCharacterHidden(C, false)
 G.Forget(C)
-eq("a forgotten one's points go", AltStableGoldHistory.mail[C], nil)
+eq("a forgotten one's points go", AltStableGoldHistory.inbox[C], nil)
 reset()
-for i = 1, 20 do AltStableGoldHistory.mail[B][i] = { NOW - 20 * DAY + i, i } end
+local s = AltStableGoldHistory
+s.sends = { day = { from = ME, to = B, at = NOW - 20 * DAY, stop = NOW - 20 * DAY + 5, copper = 1 },
+            days = { from = ME, to = B, at = NOW - 20 * DAY, stop = NOW - 18 * DAY, copper = 1 },
+            open = { from = ME, to = B, at = NOW - 20 * DAY, copper = 1 },
+            ancient = { from = ME, to = B, at = NOW - 420 * DAY, stop = NOW - 401 * DAY, copper = 1 } }
+s.reads[B] = { NOW - 70 * DAY, NOW - 9 * DAY }
+for i = 1, 20 do AltStableGoldHistory.inbox[B][i] = { NOW - 20 * DAY + i, i } end
 G.Compact(NOW)
-eq("old mail points are thinned, as gold's are", #AltStableGoldHistory.mail[B], 1)
+eq("old mail points are thinned, as gold's are", #AltStableGoldHistory.inbox[B], 1)
+check("  a send that ended the day it left goes, one over a day's close stays",
+      not s.sends.day and s.sends.days and s.sends.open and not s.sends.ancient)
+eq("  old reads go", #s.reads[B], 1)
+G.Forget(B)
+eq("  a forgotten character's sends go", next(s.sends), nil)
 
 ------------------------------------------------------------
 -- What the player reads

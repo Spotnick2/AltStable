@@ -5,30 +5,37 @@
 -- reaches the receiver when the mail is collected. Until then it is counted
 -- for the receiver, so the totals don't drop and the gold history doesn't show
 -- a loss one day and a gain another. Two parts, per receiver:
---   - what its inbox held at its last mailbox visit: mail_money (Core.lua's
---     ScanMail), auction money and other players' included, while MailState
---     still believes that mail is there;
---   - what your characters mailed, or returned, to it since that visit.
+--   - what its inbox held when last read, auction money and other players'
+--     included, each mail's gold until that mail expires;
+--   - what your characters mailed, or returned, to it that no read has seen.
 --
--- A send is kept on the SENDER's record, never written into the receiver's:
--- each character writes only its own, which sync ownership rests on. So
--- mail_sent = "<guid>,<at>,<copper>" joined by ";", and mail_read is when the
--- receiver's inbox was last read: a later read has seen the mail itself. Both
--- sync with the record (^mail_). A send stops counting after 30 days, when the
--- game has returned it.
+-- On the character's record, synced with it (^mail_):
+--   mail_v      1: scanned by a version that keeps the rest (Scanner.lua)
+--   mail_at     when its inbox was last read
+--   mail_read   when it was last read WHOLE: ends every send before it
+--   mail_golds  "<expires>,<copper>;...", the inbox's gold by mail
+--   mail_seen   "<sender>,<read>,<copper>,<expires>;...": gold from our own
+--               characters seen in reads that weren't whole (the game shows 50
+--               mails), since the last whole one. Each ends one send
+--   mail_sent   "<receiver>,<at>,<copper>;...", what it sent. On the SENDER's
+--               record, never the receiver's: each character writes only its
+--               own, which sync ownership rests on
+-- A send stops counting after 30 days, when the game has returned it.
 --
 -- Money on the draft is readable in the SendMail post-hook and gone by
--- MAIL_SEND_SUCCESS; a ReturnInboxItem post-hook still finds the mail (both
--- measured: References PORTING-TBC-TO-FOREVER.md, "Mail"). A COD asks for
--- money and carries none: what is paid for it counts from the seller's next
--- mailbox visit.
+-- MAIL_SEND_SUCCESS; a ReturnInboxItem post-hook still finds the mail, which
+-- leaves the inbox 0.12-0.37 s later (both measured: References
+-- PORTING-TBC-TO-FOREVER.md, "Mail"). A COD asks for money and carries none:
+-- what is paid for it counts from the seller's next mailbox visit.
 ------------------------------------------------------------
 
 local M = {}
 AltStable.MailGold = M
 
 local TTL = 30 * 86400
+local SAME = 120           -- a mail's expiry, read twice, agrees within this
 local pending              -- { to, copper }, from the SendMail post-hook
+local returning = {}       -- { to, copper, count }: returned, still in the inbox
 local newVisit = false     -- a mailbox opened, its inbox not read yet
 
 local function Plain(v) return AltStable.API.PlainNumber(v) end
@@ -37,80 +44,215 @@ local function Records()
     return type(AltStableDB) == "table" and AltStableDB or {}
 end
 
--- { { to, at, copper }, ... } from a record's mail_sent.
-local function Sends(char)
+-- "a,1,2;b,3,4" as { { "a", 1, 2 }, { "b", 3, 4 } }.
+local function Rows(s)
     local out = {}
-    local s = char.mail_sent
     if type(s) ~= "string" then return out end
-    for to, at, copper in s:gmatch("([^,;]+),(%d+),(%d+)") do
-        out[#out + 1] = { to = to, at = tonumber(at), copper = tonumber(copper) }
+    for row in s:gmatch("[^;]+") do
+        local r = {}
+        for v in row:gmatch("[^,]+") do r[#r + 1] = tonumber(v) or v end
+        out[#out + 1] = r
     end
     return out
 end
 
-local function Live(e, now)
-    if now - e.at > TTL then return false end
-    local to = Records()[e.to]
-    if type(to) ~= "table" then return true end
-    local read = tonumber(to.mail_read)
-    -- An own account on an AltStable from before #604 never says when it read
-    -- its inbox. Its gold moving after the send is taken for the mail being
-    -- collected: the total may then miss the gold, but never counts it twice.
-    if not read and not to.scannedHere then read = tonumber(to.moneyAt) end
-    return e.at > (read or 0)
+local function Text(rows)
+    local out = {}
+    for i, r in ipairs(rows) do out[i] = table.concat(r, ",") end
+    return #out > 0 and table.concat(out, ";") or nil
 end
 
--- { [guid] = copper } for every character with gold in the mail, and
--- { [guid] = when the newest send still counted left }.
-function M.All(now)
+-- An own account on an AltStable from before #604: it keeps the inbox's sum
+-- and never says when it read it.
+function M.Legacy(char) return not (char.scannedHere or char.mail_v) end
+
+-- The inbox's gold at `t`, by the last read. A record with only the sum (an
+-- older version's, or not visited since) counts it until its soonest mail
+-- expires: past that, how much is left isn't known.
+function M.HeldAt(char, t)
+    if type(char.mail_golds) == "string" then
+        local sum = 0
+        for _, r in ipairs(Rows(char.mail_golds)) do
+            if r[1] > t then sum = sum + r[2] end
+        end
+        return sum
+    end
+    local soonest = tonumber(char.mail_expiry)
+    return soonest and soonest > t and Plain(char.mail_money) or 0
+end
+
+-- The moments after `from`, up to `to`, when some of it expires, in order.
+function M.Expiries(char, from, to)
+    local out = {}
+    for _, r in ipairs(Rows(char.mail_golds)) do
+        if r[1] > from and r[1] <= to then out[#out + 1] = r[1] end
+    end
+    if #out == 0 and type(char.mail_golds) ~= "string" then
+        local e = tonumber(char.mail_expiry)
+        if e and e > from and e <= to then out[1] = e end
+    end
+    table.sort(out)
+    return out
+end
+
+-- When the receiver is known to have read its whole inbox, or nil. A legacy
+-- one's gold moving is taken for its mail being collected: the total may then
+-- miss gold still waiting, and never counts it twice.
+function M.ReadAt(char)
+    return tonumber(char.mail_read) or (M.Legacy(char) and tonumber(char.moneyAt)) or nil
+end
+
+-- Every send on record: { from, to, at, copper, stop }, stop when it stopped
+-- counting, nil while it counts.
+function M.Sends(now)
     now = now or time()
-    local gold, newest = {}, {}
-    for guid, c in pairs(Records()) do
+    local out = {}
+    for from, c in pairs(Records()) do
         if type(c) == "table" and c.name then
-            local held = Plain(c.mail_money)
-            if held and held > 0 and AltStable.MailState(c, now) then gold[guid] = (gold[guid] or 0) + held end
-            for _, e in ipairs(Sends(c)) do
-                if Live(e, now) then
-                    gold[e.to] = (gold[e.to] or 0) + e.copper
-                    newest[e.to] = math.max(newest[e.to] or 0, e.at)
+            for _, r in ipairs(Rows(c.mail_sent)) do
+                local e = { from = from, to = r[1], at = r[2], copper = r[3] }
+                local to = Records()[e.to]
+                local read = type(to) == "table" and M.ReadAt(to)
+                if read and read >= e.at then e.stop = read
+                elseif now - e.at > TTL then e.stop = e.at + TTL end
+                out[#out + 1] = e
+            end
+        end
+    end
+    table.sort(out, function(a, b) return a.at < b.at end)
+    -- Seen in a read that wasn't whole: each ends the oldest send it can be.
+    for guid, c in pairs(Records()) do
+        for _, seen in ipairs(type(c) == "table" and Rows(c.mail_seen) or {}) do
+            for _, e in ipairs(out) do
+                if not e.stop and e.to == guid and e.from == seen[1] and e.copper == seen[3] and e.at <= seen[2] then
+                    e.stop = seen[2]
+                    break
                 end
             end
         end
     end
-    return gold, newest
+    return out
 end
 
-local function Changed()
+-- { [guid] = copper } for every character with gold in the mail, and the part
+-- of it in the inbox as last read.
+function M.All(now, sends)
+    now = now or time()
+    local gold, inbox = {}, {}
+    for _, e in ipairs(sends or M.Sends(now)) do
+        if not e.stop then gold[e.to] = (gold[e.to] or 0) + e.copper end
+    end
+    for guid, c in pairs(Records()) do
+        if type(c) == "table" and c.name then
+            local held = M.HeldAt(c, now)
+            -- A legacy inbox may already hold the sends: the larger of the two.
+            if M.Legacy(c) then held = math.max(0, held - (gold[guid] or 0)) end
+            if held > 0 then
+                inbox[guid] = held
+                gold[guid] = (gold[guid] or 0) + held
+            end
+        end
+    end
+    return gold, inbox
+end
+
+function M.Changed()
     if AltStable.GoldHistory then AltStable.GoldHistory.NoteMail() end
     if AltStable.RefreshSheet then AltStable.RefreshSheet() end
 end
 
--- The played character sent `copper` to `to`. Its sends that no longer count
--- go at the same time.
+-- The played character sent `copper` to `to`. Its sends that are over go at
+-- the same time, but not one ended by mail_seen: that would leave the receiver
+-- ending another of the same amount.
 local function Record(to, copper)
     local me = UnitGUID("player")
     local c = me and Records()[me]
-    if type(c) ~= "table" or to == me then return end
+    if type(c) ~= "table" or to == me then return false end
     local now, keep = time(), {}
-    for _, e in ipairs(Sends(c)) do
-        if Live(e, now) and Records()[e.to] then keep[#keep + 1] = e.to .. "," .. e.at .. "," .. e.copper end
+    for _, r in ipairs(Rows(c.mail_sent)) do
+        local rec = Records()[r[1]]
+        local read = type(rec) == "table" and M.ReadAt(rec) or 0
+        if type(rec) == "table" and r[2] > read and now - r[2] <= TTL then keep[#keep + 1] = r end
     end
-    keep[#keep + 1] = string.format("%s,%d,%d", to, now, copper)
-    c.mail_sent = table.concat(keep, ";")
+    keep[#keep + 1] = { to, now, copper }
+    c.mail_sent = Text(keep)
     AltStable.TouchCharacter(me)
-    Changed()
-end
-
--- ScanMail read the inbox into `char`; `changed`: something in it moved.
--- Stamped then, and at a visit's first read even when nothing did: the read is
--- what stops a send from counting beside the gold it became. True when stamped.
-function M.InboxRead(char, changed)
-    if not (changed or newVisit) then return false end
-    newVisit = false
-    char.mail_read = time()
     return true
 end
-M.Changed = Changed
+
+-- The same gold mails, their expiry apart by no more than two readings give.
+local function SameGolds(a, b)
+    if #a ~= #b then return false end
+    for i = 1, #a do
+        if a[i][2] ~= b[i][2] or math.abs(a[i][1] - b[i][1]) > SAME then return false end
+    end
+    return true
+end
+
+local function CountMails(mails, sender, copper)
+    local n = 0
+    for _, m in ipairs(mails) do
+        if not m.secret and m.sender == sender and Plain(m.money) == copper then n = n + 1 end
+    end
+    return n
+end
+
+-- ScanMail (Core.lua) read the headers into `char`; `changed`: its summary
+-- moved. The read is kept then, at a visit's first read, and when the gold in
+-- it moved. True when something was written.
+function M.InboxRead(char, scan, changed, now)
+    local LM = LibStub("LibMailbox-1.0", true)
+    local golds, own = {}, {}
+    for _, m in ipairs(scan.mails) do
+        local copper = not m.secret and Plain(m.money)
+        if copper and copper > 0 and m.daysLeft and m.daysLeft > 0 then
+            local expires = LM.Expires(m.daysLeft, now)
+            golds[#golds + 1] = { expires, copper }
+            local from = AltStable.OwnCharacterGuid(m.sender)
+            if from then own[#own + 1] = { from, now, copper, expires } end
+        end
+    end
+    if type(char.mail_golds) ~= "string" or not SameGolds(Rows(char.mail_golds), golds) then
+        char.mail_golds = Text(golds) or ""
+        changed = true
+    end
+    local whole = (tonumber(scan.loaded) or 0) >= (tonumber(scan.total) or 0)
+    if not whole then
+        local seen, used = Rows(char.mail_seen), {}
+        for _, o in ipairs(own) do
+            local known
+            for i, s in ipairs(seen) do
+                if not used[i] and s[1] == o[1] and s[3] == o[3] and math.abs(s[4] - o[4]) <= SAME then
+                    known = i
+                    break
+                end
+            end
+            if not known then
+                seen[#seen + 1] = o
+                known, changed = #seen, true
+            end
+            used[known] = true
+        end
+        char.mail_seen = Text(seen)
+    elseif char.mail_seen ~= nil then
+        char.mail_seen, changed = nil, true
+    end
+    changed = changed or newVisit
+    newVisit = false
+    if changed then
+        char.mail_at = now
+        if whole then char.mail_read = now end
+    end
+    -- A returned mail counts for its sender once it has left this inbox.
+    for i = #returning, 1, -1 do
+        local r = returning[i]
+        if CountMails(scan.mails, r.sender, r.copper) < r.count then
+            table.remove(returning, i)
+            if Record(r.to, r.copper) then changed = true end
+        end
+    end
+    return changed
+end
 
 local function OnSend(recipient)
     pending = nil
@@ -119,14 +261,27 @@ local function OnSend(recipient)
     if to then pending = { to = to, copper = copper } end
 end
 
+-- Alike mails already on their way out: the next one leaves one fewer.
+local function Waiting(sender, copper)
+    local n = 0
+    for _, r in ipairs(returning) do
+        if r.sender == sender and r.copper == copper then n = n + 1 end
+    end
+    return n
+end
+
 local function OnReturn(index)
     local LM = LibStub and LibStub("LibMailbox-1.0", true)
     if not (LM and LM.Ready()) then return end
-    for _, m in ipairs(LM.ScanInbox().mails or {}) do
+    local mails = LM.ScanInbox().mails or {}
+    for _, m in ipairs(mails) do
         if m.index == index then
             local copper = not m.secret and Plain(m.money)
             local to = copper and copper > 0 and AltStable.OwnCharacterGuid(m.sender)
-            if to then Record(to, copper) end
+            if to then
+                returning[#returning + 1] = { to = to, copper = copper, sender = m.sender,
+                                              count = CountMails(mails, m.sender, copper) - Waiting(m.sender, copper) }
+            end
             return
         end
     end
@@ -147,9 +302,11 @@ frame:RegisterEvent("MAIL_FAILED")
 frame:SetScript("OnEvent", function(_, event)
     if event == "MAIL_SHOW" then
         newVisit, pending = true, nil
+        wipe(returning)
     else
         local p = pending
         pending = nil
-        if p and event == "MAIL_SEND_SUCCESS" then Record(p.to, p.copper) end
+        if event == "MAIL_FAILED" then wipe(returning) end
+        if p and event == "MAIL_SEND_SUCCESS" and Record(p.to, p.copper) then M.Changed() end
     end
 end)

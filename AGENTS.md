@@ -388,9 +388,11 @@ through `tests/libmailbox.lua`). Its `Summary` over a live scan is ScanMail's ol
   the functions on the same table. Nothing is written when `LM.Ready()` is false (a newer copy
   failed half-way) or `scan.headers` isn't true (an unreadable inbox is not an empty one).
 - **Gold in the mail** (`MailGold.lua`, #604) counts in the footer, the gold tooltip, the broker and
-  the gold history: `mail_money` at the character's last visit, plus what our characters mailed it
-  since. A send is written on the sender's record (`mail_sent`), never the receiver's, and stops
-  counting once the receiver's `mail_read` is newer. `CharacterTotals` keeps it apart (`mail`).
+  the gold history: each inbox mail's gold until it expires (`mail_golds`), plus what our characters
+  mailed it that no read has seen. A send is written on the sender's record (`mail_sent`), never the
+  receiver's, and ends at the receiver's next whole read (`mail_read`); a partial read (over 50
+  mails) ends only the sends it saw (`mail_seen`). `CharacterTotals` keeps it apart (`mail`). The
+  history keeps each send's two ends, so the order the records sync in doesn't matter.
 - The Warband plugin's `ReadInbox` and its `ReturnInboxItem` hook read through it too (#326), on
   the same terms (looked up, `Ready()`), and take a read only when `scan.resolved` (every row
   back, none withheld, every attachment linked). Currencies are left out; a count below 1 refuses

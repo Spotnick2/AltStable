@@ -3835,7 +3835,7 @@ local function ScanMail()
     end
     -- When the inbox was read, for the gold mailed to this character (#604).
     local MG = AltStable.MailGold
-    if MG and MG.InboxRead(char, changed) then changed = true end
+    if MG then changed = MG.InboxRead(char, scan, changed, now) end
     if changed then
         AltStable.TouchCharacter(guid)
         if MG then MG.Changed() elseif AltStable.RefreshSheet then AltStable.RefreshSheet() end
