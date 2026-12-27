@@ -2464,10 +2464,12 @@ do
         return table.concat(l, "|")
     end
     b4.bank_at = time() - 120
+    WoW.itemLoadRequests = {}
     eq("#758: the bank's bags in slot order", Bank(b4),
        " |Bank: 75 free of 76|  Main bank: 48 slots|  Linen Bag: 14 slots"
        .. "|  Light Quiver: 8 slots |cff888888(Quiver)|r|  |cff888888Empty bag slot|r|  6-slot bag: 6 slots"
        .. "|  |cff8888884 bag slots not bought yet|r||cff888888Last visit:|r |cff88ff882m ago|r")
+    eq("  an unknown bag's name isn't asked for", #WoW.itemLoadRequests, 0)
     local order = { bank_tabs = 9, bank_slots = 84, bank_free = 1, bank_at = time() }
     for i = 7, 14 do order["bank_bag_" .. i] = "0," .. (i - 5) .. ",0" end
     text = Bank(order)
