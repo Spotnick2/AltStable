@@ -297,6 +297,14 @@ SentBy(B, 5 * GOLD, NOW - 40 * DAY)
 AltStableDB[ME].mail_seen = B .. "," .. NOW .. "," .. 5 * GOLD .. "," .. (NOW - 9 * DAY)
 eq("  one seen past its expiry ended then", M.Sends()[1].stop, NOW - 9 * DAY)
 
+reset()
+SentBy(B, 5 * GOLD, NOW - 7200, NOW - 60)
+AltStableDB[ME].mail_seen = B .. "," .. NOW .. "," .. 5 * GOLD .. "," .. (NOW - 60 + 31 * DAY)
+local list = M.Sends()
+check("two alike hours apart: the nearest in time is the one seen", list[1].stop == nil and list[2].stop == NOW)
+SentBy(B, 6 * GOLD, NOW - 60)
+eq("  another amount isn't it", M.Sends()[1].stop, nil)
+
 -- A send is kept a week from when it was over, not from when it left.
 reset()
 WoW.now = NOW + 1
