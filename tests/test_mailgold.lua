@@ -309,10 +309,10 @@ AltStableDB[ME].mail_seen = B .. "," .. NOW .. "," .. 5 * GOLD .. "," .. (NOW - 
 eq("  one seen past its expiry ended then", M.Sends()[1].stop, NOW - 9 * DAY)
 
 reset()
-SentBy(B, 5 * GOLD, NOW - 7200, NOW - 60)
+SentBy(B, 5 * GOLD, NOW - 1800, NOW - 60)
 AltStableDB[ME].mail_seen = B .. "," .. NOW .. "," .. 5 * GOLD .. "," .. (NOW - 60 + 31 * DAY)
 local list = M.Sends()
-check("two alike hours apart: the nearest in time is the one seen", list[1].stop == nil and list[2].stop == NOW)
+check("two alike within the hour: the nearest in time is the one seen", list[1].stop == nil and list[2].stop == NOW)
 SentBy(B, 6 * GOLD, NOW - 60)
 eq("  another amount isn't it", M.Sends()[1].stop, nil)
 
@@ -403,6 +403,14 @@ for k, v in pairs(AltStableDB[B]) do rec[k] = v end
 rec.mail_golds, rec.mail_at, rec.mail_read, rec.lastUpdate = "", WoW.now - 10, WoW.now - 10, WoW.now - 10
 T.ReceiveCharacter(T.DeserializeChar(T.SerializeChar(rec)), "Friend")
 eq("  read on the other account: the same", G.TotalAt(NOW + 3 * DAY), 111 * GOLD)
+
+-- A first read, from before this account began counting mail, is no gain.
+reset()
+AltStableDB[B].scannedHere, AltStableDB[B].mail_v = nil, 1
+AltStableDB[B].mail_golds, AltStableDB[B].mail_at, AltStableDB[B].mail_read = (NOW + 3 * DAY) .. "," .. 6 * GOLD, NOW - DAY, NOW - DAY
+WoW.now = NOW + 60
+eq("an inbox read before the first point, synced after it: held all along", G.Changes(WoW.now).session, 0)
+eq("  and in the total", G.TotalAt(WoW.now), 117 * GOLD)
 
 -- Collected before its expiry, heard of after it: the read's time counts.
 for _, noted in ipairs({ false, true }) do
