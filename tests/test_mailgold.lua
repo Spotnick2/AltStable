@@ -107,7 +107,7 @@ eq("a second one adds up, whatever the case and realm", In(B), 35 * GOLD)
 Send("Total Stranger", 7 * GOLD)
 eq("a stranger is nobody of ours: the gold is gone", Total(), 104 * GOLD)
 eq("  the history says so", G.Changes(NOW + 101).session, -7 * GOLD)
-Send("Kalden Selwyn", 1 * GOLD, "MAIL_FAILED")
+Send("Kalden Selwyn", 1 * GOLD)
 eq("nothing to oneself", In(ME), 0)
 
 reset()
@@ -187,6 +187,7 @@ eq("  to a stranger: nobody's", AltStableDB[ME].mail_sent, C .. "," .. NOW .. ",
 -- 30 days, and what a new send drops
 ------------------------------------------------------------
 reset()
+AltStableDB[B].mail_read = NOW - 10     -- an earlier visit doesn't date the loss
 Send("Eldwyn Moon", 30 * GOLD)
 WoW.now = NOW + 30 * DAY
 eq("counted for 30 days", In(B), 30 * GOLD)
