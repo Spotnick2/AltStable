@@ -77,6 +77,20 @@ end
 
 AltStable.RestedCap = RestedCap
 
+-- The snapshot's rested %, from the raw XP saved with it: restPercent is that
+-- rounded down, and starting from 149 instead of 149.9 costs an alt over an
+-- hour in an inn (Codex, #756). Only while the two agree: xpMax is also
+-- written when the rested read fails, and an older record may lack the raw XP.
+local function StoredRested(char)
+    local percent = tonumber(char.restPercent) or 0
+    local xp, max = tonumber(char.restXP), tonumber(char.xpMax)
+    if xp and max and max > 0 then
+        local exact = (xp / max) * 100
+        if math.floor(exact) == percent then return exact end
+    end
+    return percent
+end
+
 -- Unrounded, for comparing with the cap (IsFullyRested): 149.6% is not 150%.
 local function LiveRested(char)
     if not char then return 0, 0 end
@@ -108,7 +122,7 @@ local function LiveRested(char)
     local now          = time()
     local elapsed      = math.max(0, now - snapshotTime)
 
-    local storedPercent = char.restPercent or 0
+    local storedPercent = StoredRested(char)
 
     local addedPercent = (elapsed / 3600) * RestedPerHour(char)
 

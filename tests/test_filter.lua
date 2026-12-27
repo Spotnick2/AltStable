@@ -249,6 +249,18 @@ local function Alt(pct) return { guid = "z", name = "Zed", level = 30, restPerce
 check("149.6% isn't fully rested", not AltStable.IsFullyRested(Alt(149.6)))
 eq("  though it shows as 150", (AltStable.ComputeLiveRestedPercent(Alt(149.6))), 150)
 check("  150% is", AltStable.IsFullyRested(Alt(150)))
+-- An alt as the scanner saves it: 1499 of 1000 is 149, rounded down, beside
+-- the raw XP. An inn adds 0.625% an hour: the last 0.1% takes 10 minutes.
+local function Saved(xp, max, pct, minutes)
+    return { guid = "z", name = "Zed", level = 30, restXP = xp, xpMax = max, restPercent = pct,
+             restedArea = true, restTimestamp = time() - minutes * 60 }
+end
+check("an alt saved at 149.9%, 5 minutes in an inn: not yet", not AltStable.IsFullyRested(Saved(1499, 1000, 149, 5)))
+check("  10 minutes: fully rested", AltStable.IsFullyRested(Saved(1499, 1000, 149, 10)))
+check("  no raw XP: from the percent, so 96 minutes", not AltStable.IsFullyRested(Saved(nil, nil, 149, 90))
+      and AltStable.IsFullyRested(Saved(nil, nil, 149, 97)))
+check("  raw XP that disagrees with the percent isn't used", not AltStable.IsFullyRested(Saved(1500, 1000, 40, 10)))
+check("  nor with no maximum", not AltStable.IsFullyRested(Saved(1500, 0, 40, 10)))
 local oldLevel, oldMax, oldRest = WoW.level, WoW.xpMax, WoW.restXP
 local me = { guid = UnitGUID("player"), name = "Me", level = 20 }
 WoW.level, WoW.xpMax, WoW.restXP = 20, 1000, 1496
