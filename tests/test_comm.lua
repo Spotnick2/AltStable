@@ -2150,12 +2150,13 @@ WoW.reset()
 do
     local rec = { guid = "Player-Bag-1", name = "Bags", class = "MAGE", level = 30, lastUpdate = 100,
                   bags_slots = 28, bags_free = 20, bag_0 = "0,16,0", bag_1 = "4245,6,0",
-                  bank_tabs = 2, bank_slots = 96, bank_free = 95, bank_at = 90 }
+                  bank_tabs = 2, bank_slots = 96, bank_free = 95, bank_at = 90, bank_bag_7 = "4245,6,0" }
     local got = T.DeserializeChar(T.SerializeChar(rec))
     eq(got.bags_free, 20, "the free bag slots ride the wire")
     eq(got.bag_1, "4245,6,0", "  each bag as its text")
     eq(got.bank_tabs, 2, "  and the bank")
     eq(got.bank_at, 90, "  with the time it was seen")
+    eq(got.bank_bag_7, "4245,6,0", "  and its bags (#758)")
 
     AltStableDB = { ["Player-Bag-1"] = rec }
     T.DeserializeFullDB(T.SerializeChar(
@@ -2166,6 +2167,7 @@ do
     eq(c.bags_free, nil, "  and the old free slots don't linger")
     eq(c.bag_1, nil, "  nor the bags")
     eq(c.bank_tabs, nil, "  nor the bank")
+    eq(c.bank_bag_7, nil, "  nor its bags")
 end
 WoW.reset()
 

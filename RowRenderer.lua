@@ -466,6 +466,51 @@ end
 local SPARE_WHERE = { bags = "carried", bank = "in the bank", mail = "in the mail",
                       ah = "on the auction house" }
 
+-- The bank's lines: its free slots, the main bank, each bag slot's bag (#758),
+-- the slots not bought yet, and when it was seen.
+local function BankLines(char, lines)
+    local tabs, slots, free = tonumber(char.bank_tabs), tonumber(char.bank_slots), tonumber(char.bank_free)
+    if not (tabs and slots and free) then
+        lines[#lines + 1] = "|cff888888Bank: not visited with this version yet|r"
+        return
+    end
+    lines[#lines + 1] = "Bank: " .. free .. " free of " .. slots
+    local order, inBags = {}, 0
+    for k, v in pairs(char) do
+        local bag = type(k) == "string" and tonumber(k:match("^bank_bag_(%d+)$"))
+        local item, n, family = tostring(v):match("^(%d+),(%d+),(%d+)$")
+        if bag and item then
+            order[#order + 1] = { bag = bag, item = tonumber(item), n = tonumber(n), family = tonumber(family) }
+            inBags = inBags + tonumber(n)
+        end
+    end
+    table.sort(order, function(a, b) return a.bag < b.bag end)
+    if #order > 0 or tabs <= 1 then
+        lines[#lines + 1] = "  Main bank: " .. (slots - inBags) .. " slots"
+    else
+        -- Read by a version that kept only the totals.
+        lines[#lines + 1] = "  |cff888888Its bags show after the next bank visit|r"
+    end
+    for _, b in ipairs(order) do
+        if b.n == 0 then
+            lines[#lines + 1] = "  |cff888888Empty bag slot|r"
+        else
+            local line = "  " .. (b.item > 0 and BagItemName(b.item) or (b.n .. "-slot bag")) .. ": " .. b.n .. " slots"
+            if b.family ~= 0 then
+                local _, subType = ItemClass(b.item)
+                line = line .. " |cff888888(" .. (subType or "special") .. ")|r"
+            end
+            lines[#lines + 1] = line
+        end
+    end
+    local max = MaxBankTabs()
+    local left = max and max - tabs or 0
+    if left > 0 then
+        lines[#lines + 1] = "  |cff888888" .. left .. (left == 1 and " bag slot" or " bag slots") .. " not bought yet|r"
+    end
+    lines[#lines + 1] = "|cff888888Last visit:|r " .. FormatLastOnline(tonumber(char.bank_at), false)
+end
+
 -- The cell's tooltip: a title and ready-coloured lines. The carried bags in
 -- slot order, the bank at its last visit, and the spare bags the Warband
 -- plugin knows of (when it is loaded).
@@ -498,15 +543,7 @@ function AltStable.BagSpaceTooltip(char)
     end
 
     lines[#lines + 1] = " "
-    local tabs, bankSlots, bankFree = tonumber(char.bank_tabs), tonumber(char.bank_slots), tonumber(char.bank_free)
-    if tabs and bankSlots and bankFree then
-        local max = MaxBankTabs()
-        local t = max and (tabs .. " of " .. max .. " tabs") or (tabs .. (tabs == 1 and " tab" or " tabs"))
-        lines[#lines + 1] = "Bank: " .. t .. ", " .. bankFree .. " free of " .. bankSlots
-        lines[#lines + 1] = "|cff888888Last visit:|r " .. FormatLastOnline(tonumber(char.bank_at), false)
-    else
-        lines[#lines + 1] = "|cff888888Bank: not visited with this version yet|r"
-    end
+    BankLines(char, lines)
 
     local ok, maps = false, nil
     if AltStable.ItemMapsFor then ok, maps = pcall(AltStable.ItemMapsFor, char.guid) end
