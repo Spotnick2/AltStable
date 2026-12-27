@@ -368,6 +368,10 @@ end
 -- counting it as zero would present the sum as the whole account's gold while
 -- silently leaving one character out.
 --
+-- `mail` is the gold those characters have in the mail (#604, MailGold.lua),
+-- apart from `money`, the gold they carry. The footer, the gold tooltip and the
+-- broker show the two together.
+--
 -- `filter` (optional, the gold scope's, #600): a character it refuses is left
 -- out of every number and counted apart, as `others` characters holding
 -- `othersMoney` (known amounts) with `othersUnknown` unreadable. Without one,
@@ -379,10 +383,11 @@ end
 -- which is the player's own Hide.
 function AltStable.CharacterTotals(filter)
     local Plain = AltStable.API.PlainNumber
-    local t = { money = 0, unknown = 0, characters = 0, hidden = 0, otherRuleset = 0, levels = 0,
+    local mail = AltStable.MailGold and AltStable.MailGold.All() or {}
+    local t = { money = 0, mail = 0, unknown = 0, characters = 0, hidden = 0, otherRuleset = 0, levels = 0,
                 played = 0, playedUnknown = 0 }
-    if filter then t.others, t.othersMoney, t.othersUnknown = 0, 0, 0 end
-    for _, char in pairs(type(AltStableDB) == "table" and AltStableDB or {}) do
+    if filter then t.others, t.othersMoney, t.othersMail, t.othersUnknown = 0, 0, 0, 0 end
+    for guid, char in pairs(type(AltStableDB) == "table" and AltStableDB or {}) do
         if type(char) == "table" and char.name then
             if AltStable.IsCharacterHidden and AltStable.IsCharacterHidden(char.guid) then
                 t.hidden = t.hidden + 1
@@ -390,10 +395,12 @@ function AltStable.CharacterTotals(filter)
                 t.otherRuleset = t.otherRuleset + 1
             elseif filter and not filter(char) then
                 t.others = t.others + 1
+                t.othersMail = t.othersMail + (mail[guid] or 0)
                 local m = Plain(char.money)
                 if m == nil then t.othersUnknown = t.othersUnknown + 1 else t.othersMoney = t.othersMoney + m end
             else
                 t.characters = t.characters + 1
+                t.mail = t.mail + (mail[guid] or 0)
                 t.levels = t.levels + (Plain(char.level) or 0)
                 local m = Plain(char.money)
                 if m == nil then t.unknown = t.unknown + 1 else t.money = t.money + m end
@@ -1994,6 +2001,7 @@ local function MergeIncoming(c, sender)
         local priorStamp = tonumber(existing.lastUpdate) or 0
         local priorName = existing.name
         local gearBefore = Provenance.GearSig(existing)
+        if held and AltStable.MailGold then AltStable.MailGold.BeforeReplaced(held, time()) end
         advanced = DispatchPluginPayloads(c, false, sender)
         ClearSyncedStateFields(existing)
         for k,v in pairs(c) do
@@ -2006,7 +2014,7 @@ local function MergeIncoming(c, sender)
         AltStableDB[c.guid] = existing
         Provenance.GearMerged(c.guid, gearBefore, existing)
         -- Gold history (#507): dated by the record's moneyAt (else lastUpdate).
-        if AltStable.GoldHistory then AltStable.GoldHistory.Note(c.guid) end
+        if AltStable.GoldHistory then AltStable.GoldHistory.Note(c.guid); AltStable.GoldHistory.NoteMail() end
         -- A record we did not have counts whatever its stamp: a first scan
         -- still waiting on an item is sent with no lastUpdate at all.
         if not held or (tonumber(existing.lastUpdate) or 0) > priorStamp then advanced = true end
@@ -3737,7 +3745,9 @@ AltStable.RequestLockouts = function() if RequestRaidInfo then RequestRaidInfo()
 -- Mail with expiry (P2)
 --
 -- Mail is only readable while a mailbox is open, so we scan on
--- MAIL_INBOX_UPDATE and snapshot a tiny synced summary onto the character
+-- MAIL_INBOX_UPDATE then, and only then: one also comes at login, with an inbox
+-- not loaded yet that reads as empty (seen in game 2026-12-27: it cleared the
+-- summary, and ended the gold on its way there, #604). We snapshot a tiny synced summary onto the character
 -- record: how many mails carry something to lose (items or money), the
 -- soonest expiry, and the total money. `daysLeft` from GetInboxHeaderInfo
 -- gives the client's own remaining lifetime, so we don't have to model the
@@ -3758,6 +3768,26 @@ AltStable.RequestLockouts = function() if RequestRaidInfo then RequestRaidInfo()
 -- header, a missing row): an unreadable inbox is not an empty one, so the
 -- fields, lastUpdate and the sheet stay as they were.
 ------------------------------------------------------------
+-- One of our characters, from a mail's "First Surname" or "First Surname-Realm".
+-- Names are unique region-wide on Forever, so the name decides; the realm only
+-- settles a tie a database could still hold. nil when it is no one of ours.
+function AltStable.OwnCharacterGuid(who)
+    if type(who) ~= "string" then return nil end
+    local name, realm = who:match("^%s*([^%-]-)%s*%-%s*(.-)%s*$")
+    if not name then name, realm = who:match("^%s*(.-)%s*$"), "" end
+    if name == "" then return nil end
+    name = name:lower()
+    local function norm(s) return (tostring(s or ""):gsub("[%s%-']", "")):lower() end
+    local found, n = nil, 0
+    for guid, c in pairs(AltStableDB or {}) do
+        if type(c) == "table" and type(c.name) == "string" and c.name:lower() == name then
+            if realm ~= "" and norm(c.realm) == norm(realm) then return guid end
+            found, n = guid, n + 1
+        end
+    end
+    return n == 1 and found or nil
+end
+
 local MAIL_ALERT_DAYS = 7   -- warn on login about mail expiring within this window
 AltStable.MAIL_ALERT_DAYS = MAIL_ALERT_DAYS   -- the Mail column's colours (#617) warn alike
 
@@ -3806,9 +3836,12 @@ local function ScanMail()
             if char[k] ~= nil then char[k] = nil; changed = true end
         end
     end
+    -- When the inbox was read, for the gold mailed to this character (#604).
+    local MG = AltStable.MailGold
+    if MG then changed = MG.InboxRead(char, scan, changed, now) end
     if changed then
         AltStable.TouchCharacter(guid)
-        if AltStable.RefreshSheet then AltStable.RefreshSheet() end
+        if MG then MG.Changed() elseif AltStable.RefreshSheet then AltStable.RefreshSheet() end
     end
 end
 AltStable.ScanMail = ScanMail
@@ -3960,6 +3993,8 @@ frame:RegisterEvent("PLAYER_UPDATE_RESTING")
 frame:RegisterEvent("PLAYER_XP_UPDATE")
 frame:RegisterEvent("UPDATE_INSTANCE_INFO")   -- saved raid lockouts
 frame:RegisterEvent("MAIL_INBOX_UPDATE")      -- mail with expiry
+frame:RegisterEvent("MAIL_SHOW")
+frame:RegisterEvent("PLAYER_INTERACTION_MANAGER_FRAME_HIDE")   -- a mailbox's close: MAIL_CLOSED never fires on Forever
 frame:RegisterEvent("CHAT_MSG_SYSTEM")    -- detect peer "X has come online" notifications
 frame:RegisterEvent("PLAYER_LEVEL_UP")        -- level, skills, reputation between scans (#426)
 frame:RegisterEvent("SKILL_LINES_CHANGED")
@@ -4665,7 +4700,16 @@ frame:SetScript("OnEvent", function(self, event, ...)
     end
 
     if event == "MAIL_INBOX_UPDATE" then
-        ScanMail()
+        if frame._mailOpen then ScanMail() end
+        return
+    end
+    if event == "MAIL_SHOW" then
+        frame._mailOpen = true
+        return
+    end
+    if event == "PLAYER_INTERACTION_MANAGER_FRAME_HIDE" then
+        local kind = Enum and Enum.PlayerInteractionType and Enum.PlayerInteractionType.MailInfo or 17
+        if ... == kind then frame._mailOpen = nil end
         return
     end
 
@@ -6647,7 +6691,7 @@ function AltStable.AppendItemCounts(tt, total, holders, split, now)
     end
     if notes.stale then tt:AddLine("Bank data may be out of date", .55, .55, .55) end
     if notes.mailStale then tt:AddLine("Mail data may be out of date", .55, .55, .55) end
-    if notes.mailMore then tt:AddLine("Some mail not read yet: a mailbox shows 50 at a time", .55, .55, .55) end
+    if notes.mailMore then tt:AddLine("Some mail not read yet: a mailbox shows 100 at a time", .55, .55, .55) end
     if notes.ahStale then tt:AddLine("Auction data may be out of date", .55, .55, .55) end
     tt:Show()
 end

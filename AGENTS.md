@@ -58,7 +58,7 @@ Lua files at the repo root, loaded in the order listed in `AltStable.toc` (order
 `Libs/` (LibStub, CallbackHandler-1.0, LibDataBroker-1.1, LibDeflate, ChatThrottleLib) →
 `Compat.lua` → `Glass.lua` → `Theme.lua` → `Skin.lua` → `Prompt.lua` → `Core.lua` →
 `Scanner.lua` → `Reputations.lua` → `Config.lua` → `Toasts.lua` → `Columns.lua` →
-`Cooldowns.lua` → `BisData.lua` → `Bis.lua` → `RowRenderer.lua` → `CharacterMenu.lua` → `ItemActions.lua` → `Appearance.lua` → `SidebarLayout.lua` → `Filter.lua` → `SheetUI.lua` → `Capture.lua` → `AutoCapture.lua` → `GoldTooltip.lua` → `PublicAPI.lua` → `Broker.lua` → `Export.lua` → `Search.lua` → `Releases.lua` → `WhatsNew.lua`.
+`Cooldowns.lua` → `BisData.lua` → `Bis.lua` → `RowRenderer.lua` → `CharacterMenu.lua` → `ItemActions.lua` → `Appearance.lua` → `SidebarLayout.lua` → `Filter.lua` → `SheetUI.lua` → `Capture.lua` → `AutoCapture.lua` → `MailGold.lua` → `GoldHistory.lua` → `GoldTooltip.lua` → `PublicAPI.lua` → `Broker.lua` → `Export.lua` → `Search.lua` → `Releases.lua` → `WhatsNew.lua`.
 
 `ItemActions.lua` (`AltStable.Items`, #584) is every item's hover, clicks, menu and link popup.
 A view that shows an item hands it a spec (`{ link, itemString, id, unit, slot }`) and uses
@@ -387,6 +387,12 @@ through `tests/libmailbox.lua`). Its `Summary` over a live scan is ScanMail's ol
 - **Looked up when ScanMail runs**, never captured: a newer copy another addon embeds replaces
   the functions on the same table. Nothing is written when `LM.Ready()` is false (a newer copy
   failed half-way) or `scan.headers` isn't true (an unreadable inbox is not an empty one).
+- **Gold in the mail** (`MailGold.lua`, #604) counts in the footer, the gold tooltip, the broker and
+  the gold history: each inbox mail's gold until it expires (`mail_golds`), plus what our characters
+  mailed it that no read has seen. A send is written on the sender's record (`mail_sent`), never the
+  receiver's, and ends at the receiver's next whole read (`mail_read`); a partial read (over 50
+  mails) ends only the sends it saw (`mail_seen`). `CharacterTotals` keeps it apart (`mail`). The
+  history keeps each send's two ends, so the order the records sync in doesn't matter.
 - The Warband plugin's `ReadInbox` and its `ReturnInboxItem` hook read through it too (#326), on
   the same terms (looked up, `Ready()`), and take a read only when `scan.resolved` (every row
   back, none withheld, every attachment linked). Currencies are left out; a count below 1 refuses

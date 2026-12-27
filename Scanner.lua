@@ -1067,6 +1067,7 @@ function AltStable.ScanCharacter()
     if AltStable.GoldHistory then AltStable.GoldHistory.StampMoney(guid, char, money, time()) end
     char.money = money
     if AltStable.GoldHistory then AltStable.GoldHistory.Note(guid, time()) end   -- #507
+    char.mail_v = 1   -- this version says when it reads the inbox (#604, MailGold.lua)
 
     -- Merchant's Favor (#270): Forever's profession currency, per character.
     char.favor = API.CurrencyQuantity(AltStable.FAVOR_CURRENCY)

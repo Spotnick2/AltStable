@@ -14,7 +14,7 @@
 --       bags = { [itemID] = count },   -- summed across the carried bags + keyring
 --       bank = { [itemID] = count },   -- summed across the purchased bank tabs
 --       mail = { [itemID] = count },   -- the inbox at the last mailbox visit (#312)
---       mailMore,                      -- mails the game held back (50 shown at a time)
+--       mailMore,                      -- mails the game held back (100 shown at a time)
 --       outbox = { { to = guid, at = time, items = { [itemID] = count } } },
 --                                      -- mail sent/returned to our own characters
 --       ah = { { id, item, n, x, r } },  -- its auctions at the last visit (#505)
@@ -459,7 +459,7 @@ end
 -- after the read, from another one. Between those, an unchanged read is not
 -- recorded, so a visit doesn't churn the sync (Codex review of #313).
 --
--- The game shows 50 mails at a time; GetInboxNumItems' second return is how
+-- The game shows 100 mails at a time; GetInboxNumItems' second return is how
 -- many there are. The rest can't be read until some are cleared, so a read
 -- keeps how many it could not see (mailMore) and the tooltip says so.
 --
@@ -553,25 +553,7 @@ local function ReadInbox()
            complete and variants or nil
 end
 
--- One of our characters, from a mail's "First Surname" or "First Surname-Realm".
--- Names are unique region-wide on Forever, so the name decides; the realm only
--- settles a tie a database could still hold. nil when it is no one of ours.
-local function OwnCharacterGuid(who)
-    if type(who) ~= "string" then return nil end
-    local name, realm = who:match("^%s*([^%-]-)%s*%-%s*(.-)%s*$")
-    if not name then name, realm = who:match("^%s*(.-)%s*$"), "" end
-    if name == "" then return nil end
-    name = name:lower()
-    local function norm(s) return (tostring(s or ""):gsub("[%s%-']", "")):lower() end
-    local found, n = nil, 0
-    for guid, c in pairs(AltStableDB or {}) do
-        if type(c) == "table" and type(c.name) == "string" and c.name:lower() == name then
-            if realm ~= "" and norm(c.realm) == norm(realm) then return guid end
-            found, n = guid, n + 1
-        end
-    end
-    return n == 1 and found or nil
-end
+local OwnCharacterGuid = AltStable.OwnCharacterGuid   -- Core.lua
 
 -- An outbox entry still counts for its recipient: newer than the recipient's
 -- last inbox read, and not yet returned or deleted by the game.

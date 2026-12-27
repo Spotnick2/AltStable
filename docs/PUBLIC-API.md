@@ -83,12 +83,14 @@ with the current character's to do the same); `GetTotals` leaves those out too.
 
 ## `AltStable.GetTotals()` → table
 
-The numbers AltStable's own sheet footer shows — the footer computes itself with this
-function, so a bar that shows "total gold" shows the same figure.
+The numbers AltStable's own sheet footer shows. The footer computes itself with this
+function: its "total gold" is `money + (mail or 0)`, so a bar that adds the two shows the same
+figure.
 
 | Field | Meaning |
 |---|---|
-| `money` | Copper across the characters that count, known amounts only. |
+| `money` | Copper the characters that count carry, known amounts only. |
+| `mail` | Copper those characters have in the mail: in their inbox at their last mailbox visit, or mailed to them by one of the player's characters since. Not in `money`. `nil` on an older AltStable. |
 | `unknown` | How many of those have no readable money. They are not counted as 0 — say so, e.g. `12,345g (+1 unknown)`. |
 | `characters` | How many count: every character the sheet lists, less the hidden ones. Low-level bank alts count; they hold gold. |
 | `hidden` | How many were left out for being hidden. |

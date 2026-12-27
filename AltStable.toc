@@ -50,6 +50,7 @@ SheetUI.lua
 Drawers.lua
 Capture.lua
 AutoCapture.lua
+MailGold.lua
 GoldHistory.lua
 GoldTooltip.lua
 PublicAPI.lua
