@@ -92,12 +92,13 @@ check("  96 is in the Horde mask", D.FACTION_MASK and math.floor(D.FACTION_MASK.
 -- until it logs in again (Codex on #399). If this fails because the COUNTING
 -- data changed (quests, masks, rows), update the pin. If only a display field
 -- changed (pinMap and the like), the generator must leave the version alone.
--- b6c17fd3: QuestieDB 1.1.16 and Questie 12.22.0 (#751); 2dd17d1b was QuestieDB 1.1.15
+-- 901daad8: QuestieDB 1.1.17 and Questie 12.22.1; b6c17fd3 was QuestieDB 1.1.16 and
+-- Questie 12.22.0 (#751, never released); 2dd17d1b was QuestieDB 1.1.15
 -- and Questie 12.21.0 (#683), e8a887af QuestieDB 1.1.11
 -- and Questie 12.18.0 (#652), 9f8a2191 was QuestieDB 1.1.6
 -- and Questie's lists of 2026-11-27 (#552), cabf3cd3 QuestieDB 1.1.3 and Questie 12.11.1
 -- (#472), 9b0a9380 1.1.1.
-eq("the version is the one the counted snapshots carry", D.VERSION, "b6c17fd3")
+eq("the version is the one the counted snapshots carry", D.VERSION, "901daad8")
 check("the version is the body's hash", type(D.VERSION) == "string" and #D.VERSION == 8)
 check("the source is recorded", D.SOURCE and D.SOURCE.questiedb and D.SOURCE.commit and D.SOURCE.build)
 
@@ -190,6 +191,16 @@ for _, id in ipairs({ 8316, 8376, 8377, 8378, 8379, 8380, 8381, 8382 }) do
     check("Armaments of War " .. id .. " counts only once done", Q[id] and Q[id][KEY] and Q[id][FLAGS] == 1)
 end
 eq("  The Calling, before them, counts", Q[8315] and Q[8315][FLAGS], 0)
+-- QuestieDB 1.1.17's corrections.
+for _, id in ipairs({ 8461, 8464, 8481, 8484, 8485, 86798 }) do
+    eq("Timbermaw quest " .. id .. " counts in Felwood", Q[id] and Q[id][KEY], 361)
+end
+for id, row in pairs({ [97266] = 618, [97271] = 357, [99234] = 357 }) do
+    check(id .. " has a known starter now, and counts", Q[id] and Q[id][KEY] == row and Q[id][FLAGS] == 0)
+end
+eq("First One's Free is anyone's, not a Horde rogue's", Q[97266] and Q[97266][4] + Q[97266][5], 0)
+-- Its title says NYI in the game too, and nobody is known to give it: only once done.
+eq("Praise from the Emerald Circle counts only once done", Q[7741] and Q[7741][FLAGS], 1)
 -- The Scourge Invasion's quests don't: the event isn't on.
 check("Under the Shadow (Scourge Invasion) is not in the table", Q[9153] == nil)
 -- Reference-only rows exist for what the rules look at.

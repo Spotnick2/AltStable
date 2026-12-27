@@ -128,8 +128,8 @@ eq("past the cap: 98895 missed at 40", (M.ClosedWhy(98895, P("Alliance", 1, 8, 4
 eq("  at 39 still open", (M.ClosedWhy(98895, P("Alliance", 1, 8, 39), {})), nil)
 eq("a done quest is never closed", (M.ClosedWhy(4022, A30, Set(4022, 4023))), nil)
 
--- The data from QuestieDB 1.1.16 and Questie 12.22.0 (#472, #552, #652, #683, #751).
-eq("#751: the data is QuestieDB 1.1.16's", D.SOURCE.questiedb, "1.1.16")
+-- The data from QuestieDB 1.1.17 and Questie 12.22.1 (#472, #552, #652, #683, #751).
+eq("the data is QuestieDB 1.1.17's", D.SOURCE.questiedb, "1.1.17")
 check("  the quests Questie now says aren't in the game are gone", Q[95181] == nil and Q[96027] == nil
       and Q[96028] == nil and Q[98977] == nil and Q[98983] == nil)
 for _, id in ipairs({ 92171, 93196, 93227, 84394 }) do   -- Hyjal, Magram, Gelkis, the library
@@ -1315,7 +1315,7 @@ do
     local before = M.Count(P("Alliance", 1, 8, 60), masq).c
     eq("Onyxia's Lair counts nothing for a mage, the chain done", before[ony], nil)
     check("  Stormwind still counts The Great Masquerade's step", before[1519] and before[1519][1] >= 1)
-    eq("  D.VERSION is the one the table shipped with", D.VERSION, "b6c17fd3")
+    eq("  D.VERSION is the one the table shipped with", D.VERSION, "901daad8")
 
     -- The tab: a character with a local done set and a synced one.
     local AG, SG = "Player-487-AAAA0001", "Player-487-AAAA0002"
