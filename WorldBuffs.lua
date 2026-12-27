@@ -126,14 +126,14 @@ end
 
 local function IsPlayer(char) return char.guid ~= nil and char.guid == UnitGUID("player") end
 
--- { [spellID] = seconds left now }, gone ones left out; nil when never read.
-local function LeftNow(char)
-    local at, left = Decode(char)
-    if not at then return nil end
-    local played
-    if IsPlayer(char) then played = time() - math.max(at, LOADED)
-    else played = (tonumber(char.lastUpdate) or at) - at end
-    played = math.max(0, played)
+-- Seconds played from the stamp to the character's last update. For the one
+-- being played, with a stamp from before this session, that is what an earlier
+-- session played after it: a copy synced mid-session, resumed elsewhere.
+local function PlayedToUpdate(char, at)
+    return math.max(0, (tonumber(char.lastUpdate) or at) - at)
+end
+
+local function After(left, played)
     local out = {}
     for id, s in pairs(left) do
         if s > played then out[id] = s - played end
@@ -141,25 +141,28 @@ local function LeftNow(char)
     return out
 end
 
+-- { [spellID] = seconds left now }, gone ones left out; nil when never read.
+local function LeftNow(char)
+    local at, left = Decode(char)
+    if not at then return nil end
+    if not IsPlayer(char) then return After(left, PlayedToUpdate(char, at)) end
+    if at >= LOADED then return After(left, math.max(0, time() - at)) end
+    return After(left, PlayedToUpdate(char, at) + math.max(0, time() - LOADED))
+end
+
 -- Before lastUpdate moves for the character being played (TouchCharacter).
 function WB.Rebase(char)
     local at, left = Decode(char)
-    if at and at < LOADED then char.worldBuffs = Encode(LOADED, left) end
-end
-
--- Logging out, from the record alone: aura reads aren't trusted this late.
-function WB.OnLogout()
-    local guid = UnitGUID("player")
-    local char = guid and AltStableDB and AltStableDB[guid]
-    local left = char and LeftNow(char)
-    if left then char.worldBuffs = Encode(time(), left) end
+    if at and at < LOADED then
+        char.worldBuffs = Encode(LOADED, After(left, PlayedToUpdate(char, at)))
+    end
 end
 
 ------------------------------------------------------------
 -- Reading
 ------------------------------------------------------------
 
-local ready, world, retrying = false, 0, false
+local ready, world, retrying, closing = false, 0, false, false
 
 -- Whether a nil answer means "doesn't have it".
 local function Readable()
@@ -193,13 +196,27 @@ local function Snapshot()
     return found
 end
 
-local function Same(expected, found)
+-- `stored`: what the record lists, run out or not. One that ran out here is
+-- still counted by a peer, from the last update it got, until its end is written.
+local function Same(expected, found, stored)
     if not expected then return false end
     for id, left in pairs(found) do
         if not expected[id] or math.abs(expected[id] - left) > DRIFT then return false end
     end
-    for id in pairs(expected) do if not found[id] then return false end end
+    for id in pairs(stored) do if not found[id] then return false end end
     return true
+end
+
+-- What is expected, with what was found in place of it. For the seconds after
+-- a loading screen, when a buff found is held but a missing one may only not
+-- have loaded yet.
+local function Merge(expected, found)
+    local out, seen = {}, {}
+    for id, left in pairs(found) do out[id] = left; seen[byID[id]] = true end
+    for id, left in pairs(expected or {}) do
+        if not (byID[id] and seen[byID[id]]) then out[id] = left end
+    end
+    return out
 end
 
 -- Reads now. At once on every UNIT_AURA, never on a timer: a buff picked up
@@ -207,8 +224,12 @@ end
 function WB.Read(tries)
     local guid = UnitGUID("player")
     local char = guid and AltStableDB and AltStableDB[guid]
-    if not (ready and char) or not Readable() then return false end
+    if closing or not char or not Readable() then return false end
     local ok, found = pcall(Snapshot)
+    if not ready then
+        if not ok or not next(found) then return false end
+        found = Merge(LeftNow(char), found)
+    end
     if not ok then
         tries = tries or RETRIES
         if tries > 0 and not retrying then
@@ -217,7 +238,8 @@ function WB.Read(tries)
         end
         return false
     end
-    if Same(LeftNow(char), found) then return true end
+    local _, stored = Decode(char)
+    if Same(LeftNow(char), found, stored) then return true end
     char.worldBuffs = Encode(time(), found)
     AltStable.TouchCharacter(guid)
     if AltStable.RefreshSheet then AltStable.RefreshSheet() end
@@ -233,8 +255,9 @@ events:RegisterEvent("ADDON_RESTRICTION_STATE_CHANGED")
 events:RegisterEvent("PLAYER_LOGOUT")
 events:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_LOGOUT" then
-        ready = false
-        WB.OnLogout()
+        -- Aura reads aren't trusted this late. Core stamps lastUpdate now,
+        -- which is what the record's time counts to.
+        closing = true
     elseif event == "PLAYER_LEAVING_WORLD" then
         ready, world = false, world + 1
     elseif event == "PLAYER_ENTERING_WORLD" then
@@ -337,5 +360,5 @@ end
 AltStable._test = AltStable._test or {}
 AltStable._test.WorldBuffFrame = events
 AltStable._test.ResetWorldBuffs = function()
-    LOADED, ready, world, retrying = time(), false, 0, false
+    LOADED, ready, world, retrying, closing = time(), false, 0, false, false
 end

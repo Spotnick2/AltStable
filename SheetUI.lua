@@ -2064,6 +2064,23 @@ AltStable._test.ColumnLayout = function()
            bodyContent, headerContent
 end
 
+-- The World Buffs column counts down for the character being played, the only
+-- one whose time runs: its rows are painted again when what its cell says
+-- changes, and sorted again when that column sorts. Never UpdateScroll, which
+-- would put the scrollbars back to the start.
+function viewStrip.BuffTick()
+    local shown = false
+    if activeSection and activeSection.fields and not activeSection._isPlugin then
+        for _, col in ipairs(scrollableCols) do if col.field == "worldBuffs" then shown = true end end
+    end
+    if not shown then viewStrip.buffText = nil; return end
+    local text = AltStable.WorldBuffs.Text(GetCharacterStore()[UnitGUID("player")] or {}) or ""
+    if text == viewStrip.buffText then return end
+    viewStrip.buffText = text
+    if sortColumn == "worldBuffs" then BuildDisplayList() end
+    UpdateRows()
+end
+
 local function UpdateScroll()
     local totalH   = #displayList * ROW_HEIGHT
     local contentW = GetScrollableWidth()
@@ -8775,6 +8792,18 @@ local function CreateFrameIfNeeded()
         end)
         AltStable._test.ViewStrip = viewStrip
         AltStable._test.ViewTabs = function() return levelsTab, cdTab, note, empty end
+    end
+
+    -- The World Buffs column's clock, once a second while the sheet shows.
+    do
+        local elapsed, clock = 0, CreateFrame("Frame", nil, frame)
+        clock:SetScript("OnUpdate", function(_, dt)
+            elapsed = elapsed + (dt or 0)
+            if elapsed < 1 then return end
+            elapsed = 0
+            viewStrip.BuffTick()
+        end)
+        AltStable._test.BuffClock = clock
     end
 
     -- Activate the first section: it builds the headers. Not animated: the

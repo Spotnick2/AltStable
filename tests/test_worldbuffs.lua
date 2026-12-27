@@ -171,6 +171,45 @@ eq("  for a peer, as of the last update", left(peer, RALLY), 2300)
 clock = clock + 5000
 eq("run out: gone, without a read", left(me(), RALLY), nil)
 
+-- Its end, once read, is written: a peer counts to the last update it got.
+load(); WoW.auras = { [RALLY] = 100 }; enter()
+clock = clock + 200; WoW.auras = {}
+fire("UNIT_AURA", "player")
+eq("a buff that ran out: its end is written", me().worldBuffs, tostring(clock))
+eq("  and stamped, so peers get it", me().lastUpdate, clock)
+me().lastUpdate = clock - 1
+fire("UNIT_AURA", "player")
+eq("  once", me().lastUpdate, clock - 1)
+
+-- A copy a peer got mid-session, resumed on another installation: the ten
+-- minutes played after its stamp count, the time offline doesn't.
+local function resume()
+    load({ worldBuffs = (clock - 5000) .. ";22888:1200", lastUpdate = clock - 4400 })
+    WoW.combat = true
+end
+resume()
+eq("resumed from a mid-session copy: the play after its stamp counts", left(me(), RALLY), 600)
+clock = clock + 100
+eq("  and runs on", left(me(), RALLY), 500)
+AltStable.TouchCharacter(ME)
+eq("  still, once moved to this session", left(me(), RALLY), 500)
+
+-- The seconds after a loading screen: a buff there counts, one missing doesn't.
+load({ worldBuffs = clock .. ";16609:3000" })
+WoW.auras = { [RALLY] = 7200 }
+fire("PLAYER_ENTERING_WORLD"); fire("UNIT_AURA", "player")
+logout()
+eq("one that lands right after a loading screen is saved", left(me(), RALLY), 7200)
+eq("  one not back yet stays", left(me(), CHIEF), 3000)
+local before = me().worldBuffs
+WoW.auras = { [SONG] = 3600 }
+fire("UNIT_AURA", "player")
+eq("nothing is read once logging out", me().worldBuffs, before)
+load({ worldBuffs = clock .. ";1304452:3000" })
+WoW.auras = { [RALLY] = 7200 }
+fire("PLAYER_ENTERING_WORLD"); fire("UNIT_AURA", "player")
+eq("  another copy of a buff replaces it", me().worldBuffs, clock .. ";22888:7200")
+
 -- The PC restarted ten minutes ago, the buff an hour old: it started before
 -- GetTime()'s zero.
 clock = BOOT + 600

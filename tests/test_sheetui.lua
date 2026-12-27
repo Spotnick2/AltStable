@@ -6049,6 +6049,50 @@ do
     eq("  the untouched ones keep their default", AltStableConfig.worldBuffs.dragonslayer, nil)
     eq("  and the shown column widens at once", Col() and Col().width, 192)
     check("  stamped for the settings sync", (AltStableConfig.prefsStamps or {}).worldbuffs ~= nil)
+    -- The countdown while the sheet is open: the played character's row is
+    -- painted again when its cell changes, and moves when the column sorts.
+    do
+        local ME, store = UnitGUID("player"), AltStableDB
+        local now = 1800000000
+        local realTime = time
+        time = function() return now end
+        T.ResetWorldBuffs()
+        AltStableDB = {
+            [ME] = { guid = ME, name = "Runner", class = "MAGE", level = 9, lastUpdate = now,
+                     worldBuffs = now .. ";22888:3000" },
+            ["Player-9-1"] = { guid = "Player-9-1", name = "Still", class = "MAGE", level = 9, lastUpdate = now,
+                               worldBuffs = now .. ";22888:2900" },
+        }
+        local function Cells()
+            local out = {}
+            local cols, _, _, rows = T.ColumnLayout()
+            for _, row in ipairs(rows) do
+                if row:IsShown() then
+                    for i, c in ipairs(cols) do
+                        local t = c.field == "worldBuffs" and row.cells[i]:GetText() or nil
+                        t = t and t:match("|t (%d+m)")
+                        if t then out[#out + 1] = t end
+                    end
+                end
+            end
+            return table.concat(out, " ")
+        end
+        local function Tick() T.BuffClock:GetScript("OnUpdate")(T.BuffClock, 1) end
+        AltStable.RefreshSheet()
+        for _, b in ipairs((select(2, T.ColumnLayout()))) do
+            if b.col and b.col.field == "worldBuffs" then b:GetScript("OnClick")(b) end
+        end
+        -- The stub's viewport draws one character: the top one.
+        eq("sorted by World Buffs, the longest on top", Cells(), "50m")
+        Tick(); now = now + 60; Tick()
+        eq("a minute on, the open sheet counted down", Cells(), "49m")
+        now = now + 540; Tick()
+        eq("  and past the other one, it moved below it", Cells(), "48m")
+        time, AltStableDB = realTime, store
+        T.ResetWorldBuffs()
+        AltStable.RefreshSheet()
+    end
+
     -- A dragged window that fitted the columns grows with them (#764); one
     -- that already scrolled sideways, or has room to spare, stays as dragged.
     local heldSizes = AltStableConfig.windowSizes
