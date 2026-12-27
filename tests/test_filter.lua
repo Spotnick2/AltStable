@@ -241,4 +241,94 @@ eq("  no message over it", T.EmptyText(), nil)
 Open("summary")
 check("back on the sheet, still filtered", Footer():find("0 of 4", 1, true) and T.filterClear:IsShown(), Footer())
 
+------------------------------------------------------------
+-- Fully rested is the cap itself, not a percent that rounds to it (Codex, #756)
+------------------------------------------------------------
+With(nil)
+local function Alt(pct) return { guid = "z", name = "Zed", level = 30, restPercent = pct, restTimestamp = time() } end
+check("149.6% isn't fully rested", not AltStable.IsFullyRested(Alt(149.6)))
+eq("  though it shows as 150", (AltStable.ComputeLiveRestedPercent(Alt(149.6))), 150)
+check("  150% is", AltStable.IsFullyRested(Alt(150)))
+local oldLevel, oldMax, oldRest = WoW.level, WoW.xpMax, WoW.restXP
+local me = { guid = UnitGUID("player"), name = "Me", level = 20 }
+WoW.level, WoW.xpMax, WoW.restXP = 20, 1000, 1496
+check("the played character: 149.6% isn't either", not AltStable.IsFullyRested(me))
+eq("  shown as 150 too", (AltStable.ComputeLiveRestedPercent(me)), 150)
+WoW.restXP = 1500
+check("  the cap is", AltStable.IsFullyRested(me))
+me.level = 60
+check("  never at the level cap", not AltStable.IsFullyRested(me))
+WoW.level, WoW.xpMax, WoW.restXP = oldLevel, oldMax, oldRest
+
+------------------------------------------------------------
+-- The Cooldowns view: its own characters (Codex, #756)
+------------------------------------------------------------
+local VS, realNow = T.ViewStrip, WoW.now
+local MOON, SALT = "cd_Tailoring@Mooncloth", "cd_Leatherworking@Salt Shaker"
+AltStableDB.b[MOON] = now + 5 * DAY
+AltStableDB.d[SALT] = now - 10
+Open("skills")
+local _, cdTab = T.ViewTabs()
+cdTab:GetScript("OnClick")(cdTab)
+eq("(on the Cooldowns view)", T.ActiveSection().id, "cooldowns")
+eq("Cooldowns lists who has one", Names(), "Bob,Dan")
+check("  no filter: the footer counts everyone, and says how many are listed",
+      Footer():find("4  chars  (2 listed)", 1, true), Footer())
+With({ classes = { MAGE = true, ROGUE = true } })
+eq("filtered", Names(), "Bob")
+check("  the footer counts the one listed, not the mages", Footer():find("Total for 1 of 4 chars  25  total levels", 1, true), Footer())
+check("  their gold", Footer():find("10 total gold", 1, true), Footer())
+check("  their item level", Footer():find("20 avg iLvl", 1, true), Footer())
+With({ classes = { MAGE = true } })
+eq("nobody left", Names(), "")
+check("  and nobody counted", Footer():find("Total for 0 of 4 chars", 1, true), Footer())
+eq("  the filter is why", T.EmptyText(), F.EMPTY)
+AltStableDB.b[MOON], AltStableDB.d[SALT] = nil, nil
+AltStable.RefreshSheet()
+check("nobody has a cooldown at all: the view's own guidance, not the filter's",
+      T.EmptyText() ~= nil and T.EmptyText() ~= F.EMPTY, tostring(T.EmptyText()))
+
+-- The clock takes the only mail away: rows, columns and footer together.
+AltStableDB.b[MOON], AltStableDB.d[SALT] = now + 5 * DAY, now - 10
+AltStableDB.d.mail_count, AltStableDB.d.mail_expiry = 1, now + 100
+With({ mail = true })
+eq("two with mail and a cooldown", Names(), "Bob,Dan")
+local columns = #T.ColumnLayout()
+local refreshes, realRefresh = 0, AltStable.RefreshSheet
+AltStable.RefreshSheet = function() refreshes = refreshes + 1; realRefresh() end
+VS.Tick()
+eq("  a tick with nothing changed refreshes nothing", refreshes, 0)
+WoW.now = now + 101
+VS.Tick()
+eq("a mail expiring: the row goes on the next tick", Names(), "Bob")
+check("  the footer with it", Footer():find("Total for 1 of 4 chars", 1, true), Footer())
+eq("  and the column only they had", #T.ColumnLayout(), columns - 1)
+VS.Tick()
+eq("  one refresh for it", refreshes, 1)
+AltStable.RefreshSheet = realRefresh
+WoW.now = realNow
+AltStableDB.d.mail_count, AltStableDB.d.mail_expiry = nil, nil
+AltStableDB.b[MOON], AltStableDB.d[SALT] = nil, nil
+With(nil)
+
+------------------------------------------------------------
+-- A sort comes back with its column (Codex, #756)
+------------------------------------------------------------
+AltStable.SetRepLayout(true)
+Open("rep")
+local function SortBy(field)
+    local _, headers = T.ColumnLayout()
+    for _, b in ipairs(headers) do
+        if b.field == field then b:GetScript("OnClick")(b, "LeftButton"); return true end
+    end
+end
+check("(sorted by Bob's standing)", SortBy("c_b") and (T.SortState()) == "c_b", tostring((T.SortState())))
+local _, dir = T.SortState()
+With({ classes = { MAGE = true } })
+eq("their column filtered out: the faction order", (T.SortState()), "factionOrder")
+With(nil)
+local field, asc = T.SortState()
+check("  back with the column", field == "c_b" and asc == dir, tostring(field))
+AltStable.SetRepLayout(false)
+
 WoW.finish("test_filter", passed, failed)

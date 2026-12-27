@@ -82,7 +82,8 @@ one shows where it stands (`AltStable.CooldownStanding`: Known, Learnable, Needs
 `Filter.lua` (`AltStable.Filter`, #513) narrows the characters the sheet's own tabs list, by level,
 class and quick filters. It is a view, as Show hidden is: `ShouldShowInGrid` asks it, plugin tabs, the
 public API and the gold tooltips don't, and `sheetFilter` isn't synced. With it on, the footer
-totals only who it lets through, and says so.
+totals only who it lets through (on the Cooldowns view, of those it lists), and says so. The view
+strip's tick refreshes the whole sheet when the clock changes who matches.
 
 `Broker.lua` is the LibDataBroker-1.1 data source for Titan Panel and other displays (#466):
 gold text from `CharacterTotals`, the gold tooltip's lines, the minimap button's clicks.

@@ -40,8 +40,7 @@ local QUICK_TEST = {
         local count, state = AltStable.MailState(c)
         return count ~= nil and state ~= nil
     end,
-    -- At the level cap nobody accrues rest: 0, so never full.
-    rested = function(c) return (AltStable.ComputeLiveRestedPercent(c)) >= AltStable.RestedCap(c) end,
+    rested = function(c) return AltStable.IsFullyRested(c) end,
     legacy = function(c)
         return AltStable.LegacyTalents ~= nil and AltStable.LegacyTalents.Unspent(c)
     end,

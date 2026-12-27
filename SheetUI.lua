@@ -934,6 +934,47 @@ local function ShouldShowInGrid(char)
     return matches == nil or matches(char)
 end
 
+-- The characters the filter lets through, as one string; nil with none on.
+-- Has mail and the others change with the clock, so the view strip's tick
+-- compares this with what the columns were last built from.
+local function FilterMembers()
+    if not ActiveFilter() then return nil end
+    local guids = {}
+    for guid, char in pairs(GetCharacterStore()) do
+        if type(char) == "table" and char.name and ShouldShowInGrid(char) then guids[#guids + 1] = tostring(guid) end
+    end
+    table.sort(guids)
+    return table.concat(guids, ",")
+end
+
+-- Whether the open tab can list this character at all: the Cooldowns view only
+-- lists who has a cooldown, or a profession with one (#543, #545).
+local function EligibleForTab(char)
+    return not activeSection.cdFields or AltStable.Cooldowns.Listed(char)
+end
+
+-- Who a filtered footer totals: the characters listed above it, so on the
+-- Cooldowns view not the ones it never lists. nil with no filter: everyone.
+local function FooterFilter()
+    local matches = ActiveFilter()
+    if not matches then return nil end
+    return function(char) return matches(char) and EligibleForTab(char) end
+end
+
+-- Whether the open tab would list somebody if the filter were cleared: an
+-- empty grid is only the filter's doing then.
+local function FilterLeavesOut()
+    local matches = ActiveFilter()
+    if not matches then return false end
+    for _, char in pairs(GetCharacterStore()) do
+        if type(char) == "table" and char.name and ListedUnfiltered(char)
+           and EligibleForTab(char) and not matches(char) then
+            return true
+        end
+    end
+    return false
+end
+
 -- Reputations by faction (#566): the characters the grid would list (named,
 -- not hidden unless Show hidden is on), grouped as the grid groups them, by
 -- name within a group. Group collapse is a character-row thing: ignored here,
@@ -1052,10 +1093,13 @@ end
 
 local function BuildScrollableColsForSection(section)
     wipe(scrollableCols)
+    viewStrip.builtFor = FilterMembers()
     for _, col in ipairs(EligibleColumns(section)) do
         if ColumnOn(section, col) then scrollableCols[#scrollableCols + 1] = col end
     end
 end
+
+function viewStrip.FilterMoved() return viewStrip.builtFor ~= FilterMembers() end
 
 ------------------------------------------------------------
 -- Choosing the columns (#378): the title bar's Columns button (#523)
@@ -1467,7 +1511,7 @@ local function BuildFactionRows()
     end)
     for _, rec in ipairs(rows) do displayList[#displayList + 1] = { kind = "faction", data = rec } end
 
-    if #chars == 0 and (viewStrip.filteredOut or 0) > 0 then
+    if #chars == 0 and FilterLeavesOut() then
         repView.emptyText = AltStable.Filter.EMPTY
     elseif #chars == 0 then
         repView.emptyText = "No characters are shown."
@@ -1508,7 +1552,7 @@ local function CountTotals()
     --
     -- With the filter on (#513), only who it lets through: the footer is the
     -- total of the rows above it, and says of how many (UpdateTotalsBar).
-    local t = AltStable.CharacterTotals(ActiveFilter())
+    local t = AltStable.CharacterTotals(FooterFilter())
     totalChars, totalLevel, totalGold = t.characters, t.levels, t.money
     goldUnknown, hiddenCount = t.unknown, t.hidden
     totalPlayed, playedUnknown = t.played, t.playedUnknown
@@ -1534,7 +1578,7 @@ local function BuildDisplayList()
         -- The Cooldowns view lists the characters with a cooldown, or with a
         -- profession that has one (#543, #545): AltStable.Cooldowns.Listed.
         if type(char)=="table" and char.name and ShouldShowInGrid(char)
-        and not (activeSection.cdFields and not AltStable.Cooldowns.Listed(char)) then
+        and EligibleForTab(char) then
             table.insert(allChars, char)
         end
     end
@@ -1656,7 +1700,7 @@ local function UpdateRows()
     -- The Cooldowns view with nobody to list says how cooldowns get there (#543).
     -- A filter that leaves nobody says so (#513), on any tab of the sheet.
     if viewStrip.SetEmpty and not activeSection.transposed then
-        local filtered = #displayList == 0 and (viewStrip.filteredOut or 0) > 0
+        local filtered = #displayList == 0 and FilterLeavesOut()
         viewStrip.SetEmpty(filtered or (activeSection.cdFields and #displayList == 0),
                            filtered and AltStable.Filter.EMPTY or nil)
     end
@@ -1728,7 +1772,7 @@ local function UpdateTotalsBar()
     -- Compute iLvl average across visible characters
     local totalIlvl, ilvlCount = 0, 0
     local store = GetCharacterStore()
-    local matches = ActiveFilter()
+    local matches = FooterFilter()
     for _, char in next, store do
         if type(char)=="table" and char.name and not IsHidden(char) and not OnOtherRuleset(char)
         and (matches == nil or matches(char)) then
@@ -8586,6 +8630,10 @@ local function CreateFrameIfNeeded()
         local elapsed = 0
         function viewStrip.Tick()
             viewStrip.Update()
+            -- The clock can take a character out of the filter (its mail
+            -- expired) or let one in: then rows, columns and footer all
+            -- change, so the whole sheet refreshes, which keeps its place.
+            if viewStrip.FilterMoved() then AltStable.RefreshSheet(); return end
             if not (activeSection and activeSection.cdFields) then return end
             -- Against the count of the last sort (BuildDisplayList keeps it),
             -- not the badge's: a hover or a data refresh between ticks must
@@ -8685,8 +8733,9 @@ local function RebuildDataDrivenColumns()
     -- level, hidden state or record can change with the same columns, and the
     -- header holds its label, tooltip and right-click target (#566).
     if ColumnSignature() ~= before or activeSection.transposed then
-        -- The faction the rows were sorted by may be the column that went.
-        ResetSortIfInvalid()
+        -- The column the rows were sorted by may be the one that went: the
+        -- tab's default sort then, and its own again once the column is back.
+        LoadSortFor(activeSection)
         AdjustHeaderHeight(activeSection.headerHeight or HEADER_HEIGHT)
         BuildHeaders()
     end
