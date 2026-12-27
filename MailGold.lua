@@ -18,11 +18,13 @@
 --               characters seen in reads that weren't whole (the game shows 100
 --               mails). Each ends one send, also one that syncs later, so it
 --               outlives the next whole read by KEEP
---   mail_sent   "<receiver>,<at>,<copper>;...", what it sent. On the SENDER's
+--   mail_sent   "<receiver>,<at>,<copper>[,r];...", what it sent, "r" for a
+--               mail it returned (its balance never had that gold). On the SENDER's
 --               record, never the receiver's: each character writes only its
 --               own, which sync ownership rests on
--- A send stops counting after 30 days, when the game has returned it. One that
--- is over stays on the record for KEEP, for the other account's history.
+-- A send stops counting after 31 days, when the game has returned it (a letter
+-- of 2026-12-27 expired 31 days after its send, to the minute). One that is over
+-- stays on the record for KEEP, for the other account's history.
 --
 -- Money on the draft is readable in the SendMail post-hook and gone by
 -- MAIL_SEND_SUCCESS; a ReturnInboxItem post-hook still finds the mail, which
@@ -34,7 +36,8 @@
 local M = {}
 AltStable.MailGold = M
 
-local TTL = 30 * 86400
+local TTL = 31 * 86400     -- a player's mail; the Auction House's has 30
+M.TTL = TTL
 local KEEP = 7 * 86400
 local SAME = 120           -- a mail's expiry, read twice, agrees within this
 local pending              -- { to, copper }, from the SendMail post-hook
@@ -113,27 +116,33 @@ function M.Sends(now)
     for from, c in pairs(Records()) do
         if type(c) == "table" and c.name then
             for _, r in ipairs(Rows(c.mail_sent)) do
-                local e = { from = from, to = r[1], at = r[2], copper = r[3] }
+                local e = { from = from, to = r[1], at = r[2], copper = r[3], returned = r[4] == "r" or nil }
                 if now - e.at > TTL then e.stop = e.at + TTL end
                 out[#out + 1] = e
             end
         end
     end
     table.sort(out, function(a, b) return a.at < b.at end)
-    -- Seen in a read that wasn't whole: each ends the oldest send it can be.
+    -- Seen in a read that wasn't whole: each ends one send, the one whose expiry
+    -- is nearest its own. Within a day: a mail to another account may be held an
+    -- hour. How long a returned mail lasts isn't measured, so any of those can be it.
     local matched = {}
     for guid, c in pairs(Records()) do
         for _, seen in ipairs(type(c) == "table" and Rows(c.mail_seen) or {}) do
+            local best, off
             for _, e in ipairs(out) do
                 if not matched[e] and e.to == guid and e.from == seen[1] and e.copper == seen[3] and e.at <= seen[2] then
-                    matched[e] = true
-                    e.stop = seen[2]
-                    break
+                    local d = math.abs(seen[4] - TTL - e.at)
+                    if (d <= 86400 or e.returned) and (not off or d < off) then best, off = e, d end
                 end
+            end
+            if best then
+                matched[best] = true
+                best.stop = math.min(best.stop or seen[2], seen[2])
             end
         end
     end
-    -- Whatever comes first ends it: seen, the inbox read whole, or 30 days.
+    -- Whatever comes first ends it: seen, the inbox read whole, or 31 days.
     for _, e in ipairs(out) do
         local to = Records()[e.to]
         local read = type(to) == "table" and M.ReadAt(to)
@@ -173,7 +182,8 @@ end
 -- The played character sent `copper` to `to`. Its sends over for KEEP go at the
 -- same time, but not one ended by mail_seen: that would leave the receiver
 -- ending another of the same amount.
-local function Record(to, copper)
+-- at: when the gold left, now when not given.
+local function Record(to, copper, at, returned)
     local me = UnitGUID("player")
     local c = me and Records()[me]
     if type(c) ~= "table" or to == me then return false end
@@ -181,10 +191,17 @@ local function Record(to, copper)
     for _, r in ipairs(Rows(c.mail_sent)) do
         local rec = Records()[r[1]]
         local read = type(rec) == "table" and M.ReadAt(rec) or 0
-        local age = now - r[2]
-        if type(rec) == "table" and (age <= KEEP or r[2] > read and age <= TTL) then keep[#keep + 1] = r end
+        -- When it was over: the first read known, not the latest.
+        local over
+        if r[2] <= read then
+            over = AltStable.GoldHistory and AltStable.GoldHistory.SendStop(me, r[1], r[2], r[3]) or read
+            over = math.min(over, r[2] + TTL)
+        elseif now - r[2] > TTL then
+            over = r[2] + TTL
+        end
+        if type(rec) == "table" and (not over or now - over <= KEEP) then keep[#keep + 1] = r end
     end
-    keep[#keep + 1] = { to, now, copper }
+    keep[#keep + 1] = { to, at or now, copper, returned and "r" or nil }
     c.mail_sent = Text(keep)
     AltStable.TouchCharacter(me)
     return true
@@ -214,10 +231,19 @@ local function CountMails(mails, r, now)
     return n
 end
 
+-- The inbox last read is about to be replaced: the history first takes what has
+-- expired in it since, which only this copy still dates.
+function M.BeforeReplaced(char, now)
+    if AltStable.GoldHistory and #M.Expiries(char, tonumber(char.mail_at) or 0, now) > 0 then
+        AltStable.GoldHistory.NoteMail(now)
+    end
+end
+
 -- ScanMail (Core.lua) read the headers into `char`; `changed`: its summary
 -- moved. The read is kept then, at a visit's first read, and when the gold in
 -- it moved. True when something was written.
 function M.InboxRead(char, scan, changed, now)
+    M.BeforeReplaced(char, now)
     local LM = LibStub("LibMailbox-1.0", true)
     local golds, own = {}, {}
     for _, m in ipairs(scan.mails) do
@@ -270,7 +296,7 @@ function M.InboxRead(char, scan, changed, now)
         local r = returning[i]
         if CountMails(scan.mails, r, now) < r.count then
             table.remove(returning, i)
-            if Record(r.to, r.copper) then changed = true end
+            if Record(r.to, r.copper, now, true) then changed = true end
         end
     end
     return changed
@@ -280,7 +306,7 @@ local function OnSend(recipient)
     pending = nil
     local copper = Plain(GetSendMailMoney())
     local to = copper and copper > 0 and AltStable.OwnCharacterGuid(recipient)
-    if to then pending = { to = to, copper = copper } end
+    if to then pending = { to = to, copper = copper, money = Plain(GetMoney()), at = time() } end
 end
 
 -- Alike mails already on their way out: the next one leaves one fewer.
@@ -311,6 +337,15 @@ local function OnReturn(index)
     end
 end
 
+-- When the gold left: the balance's own date when it already shows it, so the
+-- history finds that balance and never an earlier one.
+local function LeftAt(p)
+    local c = Records()[UnitGUID("player")]
+    local money, at = c and Plain(c.money), c and tonumber(c.moneyAt)
+    if money and at and p.money and at >= p.at and money <= p.money - p.copper then return at end
+    return time()
+end
+
 -- Post-hooks: an error here must never surface from Blizzard's own send.
 if type(rawget(_G, "SendMail")) == "function" then
     hooksecurefunc("SendMail", function(recipient) pcall(OnSend, recipient) end)
@@ -331,6 +366,6 @@ frame:SetScript("OnEvent", function(_, event)
         local p = pending
         pending = nil
         if event == "MAIL_FAILED" then wipe(returning) end
-        if p and event == "MAIL_SEND_SUCCESS" and Record(p.to, p.copper) then M.Changed() end
+        if p and event == "MAIL_SEND_SUCCESS" and Record(p.to, p.copper, LeftAt(p)) then M.Changed() end
     end
 end)

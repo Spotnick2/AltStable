@@ -21,7 +21,8 @@
 -- `sends` is each send between our characters, a transfer no total moves by:
 --   at, stop   counted for the receiver between them
 --   debit      when the sender's points first show the gold gone. A record that
---              syncs after several sends dates them all at the last one
+--              syncs after several sends dates them all at the last one. For a
+--              returned mail, its inbox's points: the gold was there
 --   start = 0  the sender was first seen here after it: its first balance,
 --              held all along, never had the gold
 --   included   the receiver was first seen here after it: its first balance or
@@ -51,7 +52,6 @@ local SLOT = 900                  -- 15 minutes
 local FINE_DAYS = 8               -- kept to the slot this long
 local KEEP_DAYS = 400
 local WEEK = 7 * 86400
-local MAIL_DAYS = 30 * 86400      -- a mail goes back after this
 
 local function Plain(v)
     return AltStable.API and AltStable.API.PlainNumber and AltStable.API.PlainNumber(v) or nil
@@ -180,10 +180,10 @@ function G.NoteMail(now)
             s.sends[key] = known
             -- The sender's first balance seen here is from after the send: the
             -- gold was never counted before, so it counts as held all along.
-            local pts = s.chars[e.from] or {}
-            if pts[1] and pts[1][1] >= e.at - 5 then known.start = 0 end
+            local pts = (e.returned and s.inbox or s.chars)[e.from] or {}
+            if pts[1] and pts[1][1] >= e.at then known.start = 0 end
             for _, p in ipairs(pts) do
-                if p[1] >= e.at - 5 then known.debit = p[1]; break end
+                if p[1] >= e.at then known.debit = p[1]; break end
             end
             known.debit = known.debit or now
         end
@@ -192,14 +192,20 @@ function G.NoteMail(now)
         known.stop = stop
         if stop and known.included == nil then
             local first = s.inbox[e.to] and s.inbox[e.to][1]
-            known.included = first ~= nil and first[1] >= stop and stop < e.at + MAIL_DAYS
+            known.included = first ~= nil and first[1] >= stop and stop < e.at + MG.TTL
         end
     end
     for key, known in pairs(s.sends) do
         if not present[key] then
-            known.stop = math.min(known.stop or now, FirstRead(known.to, known.at) or now, known.at + MAIL_DAYS)
+            known.stop = math.min(known.stop or now, FirstRead(known.to, known.at) or now, known.at + MG.TTL)
         end
     end
+end
+
+-- When a send stopped counting, as first known here; nil when it isn't.
+function G.SendStop(from, to, at, copper)
+    local e = Store().sends[from .. "," .. to .. "," .. at .. "," .. copper]
+    return type(e) == "table" and e.stop or nil
 end
 
 -- A plain reading of a character's gold, before the record `c` stores it:

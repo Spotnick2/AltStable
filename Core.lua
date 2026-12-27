@@ -2001,6 +2001,7 @@ local function MergeIncoming(c, sender)
         local priorStamp = tonumber(existing.lastUpdate) or 0
         local priorName = existing.name
         local gearBefore = Provenance.GearSig(existing)
+        if held and AltStable.MailGold then AltStable.MailGold.BeforeReplaced(held, time()) end
         advanced = DispatchPluginPayloads(c, false, sender)
         ClearSyncedStateFields(existing)
         for k,v in pairs(c) do
