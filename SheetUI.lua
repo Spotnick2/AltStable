@@ -1117,7 +1117,7 @@ function AltStable.SetColumnShown(sectionId, field, shown)
     local flipped
     if col and col.defaultHidden then flipped = shown else flipped = not shown end
     copy[sectionId .. "." .. field] = flipped and true or nil
-    AltStable.SetConfigValue("sheetHiddenColumns", copy)
+    AltStable.KeepSheetFit(sectionId, function() AltStable.SetConfigValue("sheetHiddenColumns", copy) end)
     if AltStable.RefreshSheet then AltStable.RefreshSheet() end
 end
 
@@ -3177,8 +3177,8 @@ function winSize.Floor()
     return math.max(fl[1], SIDEBAR_WIDTH + 200), math.max(fl[2], sideH, 200)
 end
 
-function winSize.Remember(w, h)
-    local id = activeSection and activeSection.id
+function winSize.Remember(w, h, id)
+    id = id or (activeSection and activeSection.id)
     if not id then return end
     local all = {}
     for k, v in pairs((AltStableConfig and type(AltStableConfig.windowSizes) == "table") and AltStableConfig.windowSizes or {}) do
@@ -3186,6 +3186,37 @@ function winSize.Remember(w, h)
     end
     all[id] = (w and h) and { w, h } or nil
     AltStable.SetConfigValue("windowSizes", next(all) and all or nil)
+end
+
+-- Runs `change`, a setting that can widen a sheet tab's columns (one ticked,
+-- a world buff picked). A size dragged for the tab that fitted them all grows
+-- to fit them still, or the last column is cut off; one that was already
+-- scrolling sideways was dragged so, and stays (#764).
+function AltStable.KeepSheetFit(sectionId, change)
+    local section
+    for _, s in ipairs(SECTIONS) do
+        if s.id == sectionId and s.fields and not s._isPlugin then section = s end
+    end
+    local function Needs()
+        local w = SIDEBAR_WIDTH + (FROZEN_WIDTH or 156) + 10
+        for _, col in ipairs(EligibleColumns(section)) do
+            if ColumnOn(section, col) then w = w + col.width + 6 end   -- as GetScrollableWidth
+        end
+        return w
+    end
+    local all = AltStableConfig and AltStableConfig.windowSizes
+    local size = section and type(all) == "table" and all[sectionId]
+    local w, h = nil, nil
+    if type(size) == "table" then w, h = tonumber(size[1]), tonumber(size[2]) end
+    if not (w and h) then change(); return end
+    -- The vertical scrollbar's room: known for the open tab at its own size,
+    -- else left in case.
+    local known = activeSection == section and not maxState.on and not dock.on
+    local scrolls = known and frame and frame._layoutNeedsVScroll
+    local fitted = w >= Needs() + (scrolls and SCROLLBAR_GUTTER_W or 4)
+    change()
+    local need = Needs() + ((scrolls or not known) and SCROLLBAR_GUTTER_W or 4)
+    if fitted and need > w then winSize.Remember(need, h, sectionId) end
 end
 
 function winSize.Start()

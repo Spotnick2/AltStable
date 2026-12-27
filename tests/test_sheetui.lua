@@ -6049,6 +6049,45 @@ do
     eq("  the untouched ones keep their default", AltStableConfig.worldBuffs.dragonslayer, nil)
     eq("  and the shown column widens at once", Col() and Col().width, 192)
     check("  stamped for the settings sync", (AltStableConfig.prefsStamps or {}).worldbuffs ~= nil)
+    -- A dragged window that fitted the columns grows with them (#764); one
+    -- that already scrolled sideways, or has room to spare, stays as dragged.
+    local heldSizes = AltStableConfig.windowSizes
+    -- `scrolls`: whether rows overflow, set by hand (the stub's scroll frame
+    -- has one fixed size).
+    local function Fit(w, scrolls)
+        AltStableConfig.sheetHiddenColumns, AltStableConfig.worldBuffs = {}, nil
+        AltStableConfig.windowSizes = nil
+        AltStable.RefreshSheet()
+        local own = (T.ComputeContentSize())
+        AltStableConfig.windowSizes = { summary = { own + w, 700 } }
+        AltStable.RefreshSheet()
+        _G.AltStableSheet._layoutNeedsVScroll = scrolls or false
+        return own
+    end
+    local function Dragged() return AltStableConfig.windowSizes.summary[1] end
+    local own = Fit(20)
+    AltStable.SetColumnShown("summary", "worldBuffs", true)
+    eq("a dragged window grows to fit a column ticked", Dragged(), own + 134)
+    eq("  its height as dragged", AltStableConfig.windowSizes.summary[2], 700)
+    eq("  exactly what the tab needs", Dragged(), (T.ComputeContentSize()))
+    _G.AltStableSheet._layoutNeedsVScroll = false
+    boxes.songflower:SetChecked(true); boxes.songflower:GetScript("OnClick")(boxes.songflower)
+    eq("  and to fit one more buff picked", Dragged(), own + 134 + 64)
+    AltStable.SetColumnShown("summary", "worldBuffs", false)
+    eq("  hiding the column keeps the size", Dragged(), own + 134 + 64)
+    own = Fit(20, true)
+    AltStable.SetColumnShown("summary", "worldBuffs", true)
+    eq("  with the vertical scrollbar's room when it shows", Dragged(), own + 134 + 14)
+    own = Fit(10, true)
+    AltStable.SetColumnShown("summary", "worldBuffs", true)
+    eq("  which counts in whether it fitted", Dragged(), own + 10)
+    own = Fit(-30)
+    AltStable.SetColumnShown("summary", "worldBuffs", true)
+    eq("one dragged narrower than its columns stays", Dragged(), own - 30)
+    own = Fit(300)
+    AltStable.SetColumnShown("summary", "worldBuffs", true)
+    eq("one with room to spare stays", Dragged(), own + 300)
+    AltStableConfig.windowSizes = heldSizes
     AltStableConfig.sheetHiddenColumns, AltStableConfig.worldBuffs, AltStableConfig.prefsStamps =
         heldHidden, heldBuffs, heldStamps
     AltStable.RefreshSheet()

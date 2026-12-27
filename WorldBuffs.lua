@@ -92,7 +92,9 @@ function WB.SetPicked(b, on)
     local copy, t = {}, AltStableConfig and AltStableConfig.worldBuffs
     for k, v in pairs(type(t) == "table" and t or {}) do copy[k] = v end
     copy[b.key] = on and true or false
-    AltStable.SetConfigValue("worldBuffs", copy)
+    local function Save() AltStable.SetConfigValue("worldBuffs", copy) end
+    -- The column widens with the picks: a window that fitted it still does.
+    if AltStable.KeepSheetFit then AltStable.KeepSheetFit("summary", Save) else Save() end
     if AltStable.RefreshSheet then AltStable.RefreshSheet() end
 end
 
