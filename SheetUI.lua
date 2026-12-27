@@ -7726,7 +7726,7 @@ local function CreateFrameIfNeeded()
             value:SetTextColor(unpack(AltStable.C.TEXT_DIM))
             s.label, s.value = lbl, value
             local updating = false
-            local function Refresh()
+            local function ShowSaved()
                 updating = true
                 s:SetValue(get())
                 updating = false
@@ -7742,7 +7742,7 @@ local function CreateFrameIfNeeded()
                 if key[1] == "toastScale" then AltStable.ShowToastSample() end
             end)
             optionsPanel.refreshers = optionsPanel.refreshers or {}
-            optionsPanel.refreshers[#optionsPanel.refreshers + 1] = Refresh
+            optionsPanel.refreshers[#optionsPanel.refreshers + 1] = ShowSaved
             s.parentRow, s.labelColor = optToastsCheck, AltStable.C.TEXT_NORM
             optionsPanel.dependents[#optionsPanel.dependents + 1] = s
             Y = Y - 40

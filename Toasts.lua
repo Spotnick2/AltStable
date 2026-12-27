@@ -208,7 +208,7 @@ local function BuildToastFrame()
     badge:SetSize(TOAST_ICON, TOAST_ICON)
     badge:SetPoint("BOTTOMRIGHT", f, "BOTTOMLEFT", -TOAST_ICON_GAP, (TOAST_ONE_LINE_H - TOAST_ICON) / 2)
     badge:SetFrameLevel((f:GetFrameLevel() or 0) + 2)   -- the pill goes one level under it
-    if not (AltStable.SkinPill and AltStable.SkinPill(badge)) then
+    if not (AltStable.SkinPill and AltStable.SkinPill(badge, { highlight = false })) then
         local bg = badge:CreateTexture(nil, "BACKGROUND")
         bg:SetAllPoints()
         bg:SetColorTexture(0.08, 0.08, 0.1, 0.85)

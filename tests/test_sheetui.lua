@@ -3236,6 +3236,9 @@ do
     x.size.value:SetText("")
     panel:GetScript("OnShow")(panel)
     eq("opening Options shows what is saved", x.size.value:GetText(), "120%")
+    AltStableConfig.toastScale = 1.23
+    panel:GetScript("OnShow")(panel)
+    check("  and doesn't round it", AltStableConfig.toastScale == 1.23 and samples == 2)
     AltStableConfig.toastsEnabled = false
     panel:GetScript("OnShow")(panel)
     check("toasts off: both greyed", not x.size:IsEnabled() and not x.remind:IsEnabled())
