@@ -186,14 +186,16 @@ eq("  the total is the same", Total(), before)
 ReturnInboxItem(1)
 eq("  to a stranger: nobody's", AltStableDB[ME].mail_sent, C .. "," .. (NOW + 1) .. "," .. 4 * GOLD)
 
-reset()
-inbox = { { sender = "Kalmor Sun", money = GOLD }, { sender = "Kalmor Sun", money = GOLD } }
-WoW.fire("MAIL_SHOW"); T.ScanMail()
-ReturnInboxItem(2); ReturnInboxItem(1)
-table.remove(inbox, 2); T.ScanMail()
-eq("two alike returned, one gone: one counted", In(C), GOLD)
-table.remove(inbox, 1); T.ScanMail()
-eq("  then both", In(C), 2 * GOLD)
+for _, days in ipairs({ 30, 9 }) do     -- the same expiry, or another
+    reset()
+    inbox = { { sender = "Kalmor Sun", money = GOLD }, { sender = "Kalmor Sun", money = GOLD, days = days } }
+    WoW.fire("MAIL_SHOW"); T.ScanMail()
+    ReturnInboxItem(2); ReturnInboxItem(1)
+    table.remove(inbox, 2); T.ScanMail()
+    eq("two alike returned, one gone: one counted", In(C), GOLD)
+    table.remove(inbox, 1); T.ScanMail()
+    eq("  then both", In(C), 2 * GOLD)
+end
 inbox = { { sender = "Kalmor Sun", money = GOLD } }
 WoW.fire("MAIL_SHOW"); T.ScanMail()
 ReturnInboxItem(1)
