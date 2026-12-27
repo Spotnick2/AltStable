@@ -1661,8 +1661,8 @@ GetContainerNumSlots(7)              ->  0     with no bag in the slot (legitima
 
 A reader that took any 0 for "not loaded yet" never read this bank again (#439). Compat's
 `API.BankContainerSlots` tells them apart with `C_Item.DoesItemExist` on that item location.
-`API.BankBagItem` reads the bag itself with `C_Item.GetItemID` on the same location (#758; in the
-71619 API, not yet seen in game). Players see "Bag Slots", never "tabs": don't write "tabs" in the UI.
+`API.BankBagItem` reads the bag itself with `C_Item.GetItemID` on the same location (#758; seen
+in game 2026-12-27: two bank bags, 12 and 10 slots, by name). Players see "Bag Slots", never "tabs": don't write "tabs" in the UI.
 
 ### A bank move's events, and the close (probe `/fp steps as bankclose`, #419, 71037)
 
