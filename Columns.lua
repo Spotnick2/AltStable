@@ -143,6 +143,12 @@ AltStable.Columns = {
     -- wrapped onto two lines whenever the columns sat at their own widths.
     { label="Rested XP",   field="restPercent", width=80,  align="RIGHT", type="restXP",     group="always",
       sortValue=RestedSortValue },
+    -- World Buffs (#764): the picked ones held and the time left (WorldBuffs.lua).
+    -- Hidden until chosen. As wide as the picked buffs one character can hold.
+    { label="World Buffs", field="worldBuffs",  width=128, align="LEFT",  type="worldBuffs", group="always",
+      defaultHidden=true, orderWords={ "least time first", "most time first" },
+      widthOf=function() return AltStable.WorldBuffs.Width() end,
+      sortValue=function(c) return AltStable.WorldBuffs.SortValue(c) end },
     { label="Gold",        field="money",       width=150, align="RIGHT", type="money",      group="always" },
     -- Bag space (#346): free / total in the bags that take anything. Sorted by
     -- the free slots, so the fullest bags come first or last.

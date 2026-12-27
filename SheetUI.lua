@@ -83,7 +83,7 @@ local SECTIONS = {
         preferH = 400,
         fields = {
             "class","race","level","talentSpec","ilvl",
-            "guild","guildRank","restPercent","money","bags_free","mail_count","durMin","bind","zone","lastUpdate","played","taxi",
+            "guild","guildRank","restPercent","worldBuffs","money","bags_free","mail_count","durMin","bind","zone","lastUpdate","played","taxi",
         },
     },
     {
@@ -1085,6 +1085,8 @@ local function EligibleColumns(section)
         -- only while that plugin is loaded.
         if col and col.available and not col.available() then col = nil end
         if col and col.whenRecorded and not Recorded(col.field) then col = nil end
+        -- A width that follows a setting (World Buffs).
+        if col and col.widthOf then col.width = col.widthOf() end
         if col then out[#out + 1] = col end
         if field == "race" and ungrouped then out[#out + 1] = ColumnFor("ruleset") end
     end
@@ -6638,6 +6640,28 @@ local function CreateFrameIfNeeded()
         AltStable._test.OptRulesetOnly = only
     end
     Y = Y - 44
+
+    -- The buffs the World Buffs column shows (WorldBuffs.lua), in two columns.
+    OptSection("WORLD BUFFS")
+    do
+        local note = MakeLabel("Shown in the Account Summary's World Buffs column, which is off until you "
+            .. "tick it with the Columns button.", "GameFontNormalSmall")
+        note:SetPoint("TOPRIGHT", -P, Y)
+        note:SetJustifyH("LEFT"); note:SetWordWrap(true)
+        note:SetTextColor(unpack(AltStable.C.TEXT_HELP))
+        Y = Y - 32
+        local WB, boxes = AltStable.WorldBuffs, {}
+        local half = math.ceil(#WB.LIST / 2)
+        for i, b in ipairs(WB.LIST) do
+            local second = i > half
+            local cb = MakeOptCheckRow("worldBuffs", WB.Name(b), Y - 20 * ((second and i - half or i) - 1),
+                function(checked) WB.SetPicked(b, checked) end,
+                function() return WB.Picked(b) end, second and 270 or 0)
+            boxes[b.key] = cb
+        end
+        Y = Y - 20 * half - 10
+        AltStable._test.OptWorldBuffs = boxes
+    end
 
     -- ── Item tooltips (#304, #403) ─────────────────────────
     -- Who holds an item, in its tooltip everywhere: the main box, the layout,

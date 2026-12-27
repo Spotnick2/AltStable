@@ -1447,6 +1447,11 @@ local PREF_GROUPS = {
     { id = "columns", keys = {
         { key = "sheetHiddenColumns", kind = "cols", default = {} },
     } },
+    -- The world buffs picked (WorldBuffs.lua): only those the player changed,
+    -- the others keep their own default. Its own group, as columns is.
+    { id = "worldbuffs", keys = {
+        { key = "worldBuffs", kind = "flags", default = {} },
+    } },
 }
 local PREF_KEYS, PREF_GROUP = {}, {}
 for _, g in ipairs(PREF_GROUPS) do

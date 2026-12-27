@@ -39,6 +39,7 @@ dofile("Scanner.lua")
 dofile("Played.lua")
 dofile("Reputations.lua")
 dofile("Config.lua")
+dofile("WorldBuffs.lua")
 dofile("Toasts.lua")
 dofile("Columns.lua")
 dofile("Cooldowns.lua")
@@ -5097,10 +5098,11 @@ do
     eq("  a hidden Ruleset is listed unticked when the groups go off", MenuHas("Ruleset"), OFF .. "Ruleset")
     AltStableConfig.sheetGroupByRealm = nil
     AltStable.RefreshSheet()
-    -- Everything shown: no hidden one saved, and the four hidden by default
+    -- Everything shown: no hidden one saved, and the five hidden by default
     -- turned on (their keys say shown; Mail since #617, Flight Paths #601).
     AltStableConfig.sheetHiddenColumns = { ["summary.zone"] = true, ["summary.guildRank"] = true,
-                                           ["summary.mail_count"] = true, ["summary.taxi"] = true }
+                                           ["summary.mail_count"] = true, ["summary.taxi"] = true,
+                                           ["summary.worldBuffs"] = true }
     AltStable.RefreshSheet()
     check("  a sync clearing the only saved one greys out Show all", T.MenuEntry("__all")._disabled)
     T.MenuEscape()
@@ -5118,7 +5120,7 @@ do
 
     -- Every column hidden: Name alone, and the menu still opens from it.
     AltStable.ShowAllColumns()
-    eq("Options' Show all clears every tab: only the shown-by-key ones left", ShownKeys(), "summary.guildRank,summary.mail_count,summary.taxi,summary.zone")
+    eq("Options' Show all clears every tab: only the shown-by-key ones left", ShownKeys(), "summary.guildRank,summary.mail_count,summary.taxi,summary.worldBuffs,summary.zone")
     Open("summary")
     check("  and Bags is back", HasColumn("bags_free") and HasColumn("level"))
     local all = {}
@@ -5181,14 +5183,14 @@ do
     AltStable.SetColumnShown("gear", "gear_head", false)
     local sa = T.OptShowAllColumns
     sa:GetScript("OnClick")(sa)
-    eq("Options' Show all columns clears the set but for the shown-by-key ones", ShownKeys(), "summary.guildRank,summary.mail_count,summary.taxi,summary.zone")
+    eq("Options' Show all columns clears the set but for the shown-by-key ones", ShownKeys(), "summary.guildRank,summary.mail_count,summary.taxi,summary.worldBuffs,summary.zone")
 
     -- A tab switch with the menu open: a pick there changes nothing and closes it.
     Open("summary")
     OpenColumns()
     Open("gear")
     T.MenuClick("money")
-    eq("a pick after a tab switch changes nothing", ShownKeys(), "summary.guildRank,summary.mail_count,summary.taxi,summary.zone")
+    eq("a pick after a tab switch changes nothing", ShownKeys(), "summary.guildRank,summary.mail_count,summary.taxi,summary.worldBuffs,summary.zone")
     eq("  and the menu closes", T.MenuIsShown(), false)
     AltStableConfig.sheetHiddenColumns = nil
 
@@ -6015,6 +6017,41 @@ do
     check("  as a new table", AltStableConfig.toastProfessions ~= before and before.Tailoring == true)
     check("  and stamps the alerts", (AltStableConfig.prefsStamps or {}).alerts ~= nil)
     AltStableConfig.toastProfessions = before
+end
+
+------------------------------------------------------------
+-- The World Buffs column and its picker (WorldBuffs.lua)
+------------------------------------------------------------
+
+do
+    local T = AltStable._test
+    local heldHidden, heldBuffs, heldStamps =
+        AltStableConfig.sheetHiddenColumns, AltStableConfig.worldBuffs, AltStableConfig.prefsStamps
+    AltStableConfig.sheetHiddenColumns, AltStableConfig.worldBuffs = {}, nil
+    AltStable.EnsureSheetVisible()
+    for _, b in ipairs(T.sidebarBtns) do
+        if b.sectionId == "summary" then b:GetScript("OnClick")(b) end
+    end
+    local function Col()
+        for _, c in ipairs((T.ColumnLayout())) do if c.field == "worldBuffs" then return c end end
+    end
+    check("World Buffs is off until chosen", Col() == nil)
+    AltStable.SetColumnShown("summary", "worldBuffs", true)
+    check("  shown once ticked in Columns", Col() ~= nil)
+    eq("  two buffs wide: Rallying Cry and the faction's own", Col() and Col().width, 128)
+    local boxes = T.OptWorldBuffs
+    check("Options has a box per buff", boxes and boxes.dragonslayer and boxes.sayge and true or false)
+    eq("  the three asked for ticked", tostring(boxes.dragonslayer._getter()) .. tostring(boxes.warchief._getter())
+        .. tostring(boxes.stormwind._getter()), "truetruetrue")
+    check("  the others not", not boxes.songflower._getter() and not boxes.zandalar._getter())
+    boxes.songflower:SetChecked(true); boxes.songflower:GetScript("OnClick")(boxes.songflower)
+    eq("ticking one saves only it", AltStableConfig.worldBuffs.songflower, true)
+    eq("  the untouched ones keep their default", AltStableConfig.worldBuffs.dragonslayer, nil)
+    eq("  and the shown column widens at once", Col() and Col().width, 192)
+    check("  stamped for the settings sync", (AltStableConfig.prefsStamps or {}).worldbuffs ~= nil)
+    AltStableConfig.sheetHiddenColumns, AltStableConfig.worldBuffs, AltStableConfig.prefsStamps =
+        heldHidden, heldBuffs, heldStamps
+    AltStable.RefreshSheet()
 end
 
 ------------------------------------------------------------

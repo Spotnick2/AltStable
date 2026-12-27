@@ -1081,7 +1081,8 @@ local function MakeColumnWidgets(row, col, height)
     or col.field=="level" or col.type=="restXP"
     or col.field=="restPercent" or col.type=="profSkill" or col.type=="bags"
     or col.type=="played" or col.type=="spec" or col.type=="cooldown" or col.type=="bisCount"
-    or col.type=="durability" or col.type=="guild" or col.type=="mail" or col.type=="taxi" then
+    or col.type=="durability" or col.type=="guild" or col.type=="mail" or col.type=="taxi"
+    or col.type=="worldBuffs" then
         local tip = CreateFrame("Button", nil, row)
         tip:SetSize(col.width, height)
         -- The Bags tooltip (#346) is built on hover, not at render: the
@@ -1090,6 +1091,11 @@ local function MakeColumnWidgets(row, col, height)
         if col.type == "bags" then
             tip.refresh = function(t)
                 if t.bagsChar then t.line1, t.cdLines = AltStable.BagSpaceTooltip(t.bagsChar) end
+            end
+        end
+        if col.type == "worldBuffs" then
+            tip.refresh = function(t)
+                if t.buffsChar then t.line1, t.cdLines = AltStable.WorldBuffs.Tooltip(t.buffsChar) end
             end
         end
         -- A cooldown's (#545): its recipes and where each is learned are read
@@ -1730,6 +1736,11 @@ function AltStable.RenderRow(row, char, index, columns)
                 tip.line1, tip.cdLines = AltStable.TaxiTooltip(char)
                 tip.line2, tip.line3 = nil, nil
             end
+        elseif col.type=="worldBuffs"   then
+            -- World Buffs: icon and time left each, a dash until read. The
+            -- hover is built when shown (tip.refresh), so its times are now's.
+            value = AltStable.WorldBuffs.Text(char) or DASH
+            if tip then tip.buffsChar = char end
         elseif col.type=="location"     then
             -- Location (#395): "Subzone, Zone", a dim dash until read.
             value = AltStable.LocationText(char) or DASH
