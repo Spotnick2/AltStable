@@ -18,7 +18,7 @@ already hold the reagents, and where to find the patterns nobody has.
 ![The Recipe Book for Enchanting, Craftable: your enchanters on the left, the recipes they can make in the middle, and Enchant Bracer - Inferior Stamina open on the right with its materials and each enchanter's status](https://media.forgecdn.net/attachments/2435/625/professions-enchanting-jpg.jpg)
 
 **Whose cooldown is up?** Every transmute, Mooncloth and Salt Shaker across your alts, counting
-down live, and with the Recipe Book, who could learn the ones they're missing.
+down live, with a toast when one is ready, and with the Recipe Book, who could learn the ones they're missing.
 
 **Who can raid tonight?** Who's saved to which raid, which bosses are down, and when each lockout
 resets.
@@ -97,17 +97,18 @@ If your WoW accounts share a Battle.net account, they find each other and sync a
 whenever both are online with AltStable, even across factions and rulesets. Nothing to set up.
 Playing both at once? They can stay in step as you play.
 
-## New in 1.29
+## New in 1.30
 
-**Boss portraits.** Every Barrow Deeps, Hyjal Summit and Onyxia boss shows its own face in the
-Raids tab: in the Performance view, and in Raid Lockouts, where hovering a save shows who's down,
-with portraits when AltStable can match its bosses.
+**Never miss a cooldown.** A toast lets you know when a transmute or Mooncloth is ready on any alt, while
+you play (after the fight, if you're in combat). Put it where you like, size it, and have it remind you ahead of time.
 
-**Loremaster follows Forever's raids:** quests of raids that aren't open yet no longer count, and
-the quest data is the newest.
+**Gold on its way still counts.** Mail gold to an alt, and your total no longer drops until it's
+collected. Playing on two accounts? Update both.
 
-**Fixes:** a sold auction no longer shows up in the mail, and the character window's AltStable tab
-sits right with Chonky Character Sheet.
+**Find the right alt faster.** Filter your characters by level, class, waiting mail or full rested XP.
+Make a Warband tab for just the mail, and see the size of every alt's bank bags.
+
+**Best in slot at a glance:** a gold star marks those items on each character in the Armory.
 
 ## Getting started
 

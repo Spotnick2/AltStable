@@ -5,6 +5,50 @@
 AltStable = AltStable or {}
 AltStable.RELEASES = {
     {
+        version = "1.30.0",
+        date = "2026-12-27",
+        summary = {
+            "The cooldown toast now comes up while you play, above the chat, and you can move it, resize it and have it remind you ahead of time. Gold in the mail counts in your totals, the sheet has a Filter, a Warband tab can show only what's in the mail (or the bags, the bank, the auctions), and the Bags column lists each alt's bank bags.",
+        },
+        sections = {
+            {
+                title = "New",
+                items = {
+                    "• |cffffd100The cooldown toast, during play|r (#627, #759). It came up only at login, in the middle of the screen.",
+                    "    – When: as soon as a cooldown is ready, on any of your characters. In combat, or with the game's interface hidden, it waits until that's over.",
+                    "    – Where: above the chat, like the game's own toasts. Alt+drag moves it, Alt+right-click puts it back. The new-portrait toast shares its place.",
+                    "    – Options, Notifications: its size, from 70% to 150%, and Remind me, which also shows it up to an hour before a cooldown is ready (off by default). Show a sample brings one up to place.",
+                    "• |cffffd100Filter the sheet|r (#513). A Filter button beside Columns lists only some characters: by level range, by class, with mail, with mail expiring soon, fully rested, or with Legacy points to spend. The totals at the bottom are then those characters', and say so (\"Total for 4 of 12 chars\").",
+                    "• |cffffd100Warband tabs by place|r (#749). Where, in a tab's settings, limits it to bags, bank, mail or auctions: a Mail tab shows what's waiting in your alts' mailboxes. Your tabs stay as they are until you change one. Copies no tab covers go to Other.",
+                    "• |cffffd100Bank bags|r (#758). Hovering the Bags column lists each bag in the bank with its size, the empty bag slots and the ones not bought yet. Each character shows them after its next bank visit.",
+                    "• |cffffd100Best in slot in the Armory|r (#213). A gold star marks each best-in-slot item on a character's paper doll, by the same lists as the BiS column. Hover the slot for the list's name.",
+                },
+            },
+            {
+                title = "Changed",
+                items = {
+                    "• |cffffd100Gold in the mail counts|r (#604). Gold mailed to one of your own characters left your total until it was collected.",
+                    "    – Totals: the footer, the gold tooltip and the LibDataBroker text include it, and the tooltip has a line for it, \"In the mail\". The Gold column still shows what each character carries.",
+                    "    – Changes and chart: a transfer between your characters is no longer a loss, then a gain.",
+                    "    – What counts: what your characters sent each other, plus the gold seen in each mailbox at its last visit, auction money included.",
+                    "    – On two accounts: update both. While one is still on an older version, gold mailed between them can leave the total until it's collected.",
+                    "• |cffffd100Loremaster's quests|r come from QuestieDB 1.1.17 and Questie 12.22.1 (#751).",
+                    "    – New rows: Hyjal Summit and The Barrow Deeps under Raids, and Ruins of Lordaeron under Dungeons, whose quests counted in Tirisfal Glades.",
+                    "    – Orgrimmar can reach 100% again for the Horde: two old \"Betrayed\" quests that Forever doesn't have are gone.",
+                    "    – The Timbermaw quests filed under Azshara count in Felwood. Mount Hyjal's raid armor turn-ins and both steps of Secret of the Barrow Deeps count, and several chains follow the right order.",
+                    "    – Each alt's quest lists show again once that alt logs in, since they were counted with the old data.",
+                },
+            },
+            {
+                title = "Fixed",
+                items = {
+                    "• |cffffd100A running transmute or Mooncloth could show as Available|r (#748), and one crafted just before closing the profession window wasn't recorded. A cooldown now runs its full time, and is recorded as you craft.",
+                    "• |cffffd100Logging in cleared a character's mail count and its expiry warning|r until its next mailbox visit (#604).",
+                },
+            },
+        },
+    },
+    {
         version = "1.29.0",
         date = "2026-12-21",
         summary = {
@@ -288,36 +332,6 @@ AltStable.RELEASES = {
                     "    – The difficulty colours (orange, yellow, green, grey) are the game's own.",
                     "    – \"Meets skill\" and \"Skill too low\" follow, in the Recipe Book and in the recipe item tooltips.",
                     "• |cffffd100Recipe items linked to the right recipe|r: the two Spiritcaller patterns were swapped, and some patterns whose name a Season of Discovery recipe shares (Pattern: Guardian Belt) were linked to none.",
-                },
-            },
-        },
-    },
-    {
-        version = "1.22.0",
-        date = "2026-12-06",
-        summary = {
-            "A What's new window: after an update, the first login shows what changed. Also a fix for an error in the gold tooltip's chart, and the export window now follows the theme you picked.",
-        },
-        sections = {
-            {
-                title = "New",
-                items = {
-                    "• |cffffd100What's new after an update|r (#511): the first login after an update opens a window with that version's changes. It waits for a quiet moment: a few seconds after the loading screen, and never in combat.",
-                    "    – This time it shows 1.22.0's notes. From now on it remembers the last version you saw, so an update that skips versions shows each one since, newest first (up to the last ten releases).",
-                    "    – Closing it keeps it shut until the next update. Never show What's new turns it off for good; Options > General > What's new turns it back on, and that page's button or |cffa8d8f0/alts whatsnew|r opens it whenever you like.",
-                    "    – It shows nothing after a fresh install, and follows the theme you picked in Options.",
-                },
-            },
-            {
-                title = "Changed",
-                items = {
-                    "• |cffffd100The export window follows your theme|r: with the glass theme, |cffa8d8f0/alts export|r opens on the same glass as the item search, no longer on the old gold-bordered dialog.",
-                },
-            },
-            {
-                title = "Fixed",
-                items = {
-                    "• |cffffd100Gold tooltip chart error|r (#623): \"attempt to perform arithmetic on a secret number value\" could come up when the gold tooltip drew its chart after the game's tooltip had shown something it protects. The chart no longer errors; when the game won't let it be drawn, the tooltip shows the range line without it. Thanks to the player who reported it on CurseForge.",
                 },
             },
         },

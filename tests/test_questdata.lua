@@ -199,7 +199,7 @@ for id, row in pairs({ [97266] = 618, [97271] = 357, [99234] = 357 }) do
     check(id .. " has a known starter now, and counts", Q[id] and Q[id][KEY] == row and Q[id][FLAGS] == 0)
 end
 eq("First One's Free is anyone's, not a Horde rogue's", Q[97266] and Q[97266][4] + Q[97266][5], 0)
--- Its title says NYI in the game too, and nobody is known to give it: only once done.
+-- Its title says NYI in the game too, and QuestieDB gives its starter no zone: only once done.
 eq("Praise from the Emerald Circle counts only once done", Q[7741] and Q[7741][FLAGS], 1)
 -- The Scourge Invasion's quests don't: the event isn't on.
 check("Under the Shadow (Scourge Invasion) is not in the table", Q[9153] == nil)

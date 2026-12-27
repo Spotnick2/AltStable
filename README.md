@@ -78,6 +78,11 @@ mailbox visit shows what came back. A cancelled piece of
 gear AltStable had already read counts as in the mail right away (with **Track mailbox items** on);
 other cancels show once the mailbox is read. Find an item lists them as "on the auction house".
 
+**A tab for one place:** right-click a tab to configure it, and **Where** limits it to bags, bank,
+mail or auctions. A tab with every category and only Mail ticked shows what's waiting in your alts'
+mailboxes. It counts only those copies, and copies no tab covers go to **Other**. All four are ticked
+unless you change them.
+
 ### AltStable beside the game's own windows
 
 The bank, the character window, the profession window and the Legacy window each get a tab with
@@ -225,9 +230,12 @@ without it, the view lists only the profession cooldowns your characters have re
 has taken it, with its 23-hour countdown. It doesn't need the Recipe Book, and there's no window to
 open: it's read when the character logs in and whenever its cooldown changes.
 
-A notification at login tells you which cooldowns came up while you were away. **Options,
-Notifications** chooses the professions it covers (Dedicated Study's goes with the notifications
-as a whole). A profession cooldown is read when the character opens its profession window, or
+A toast above the chat says when a cooldown comes up, on any of your characters: while you play (after the
+fight, in combat, or once the game's interface is back if it's hidden), and at login for the ones that came up while you were away. Alt+drag moves it and
+Alt+right-click puts it back; the new-portrait toast shares its place. **Options, Notifications**
+chooses the professions it covers (Dedicated Study's goes with the notifications as a whole) and its
+size, with **Show a sample** to place it. **Remind me**, off by default, also shows it up to an hour
+before a cooldown is ready. A profession cooldown is read when the character opens its profession window, or
 carries the Salt Shaker.
 
 ### Which characters are saved to a raid, and when do they reset?
@@ -337,6 +345,13 @@ seen since then has no server to show. Rested XP keeps counting up while you're
 away, worked out from where the character logged out, up to the cap of 1.5 levels, and faster and
 higher with the Well Rested Legacy talent, by its rank.
 
+**Filter**, beside Columns, lists only the characters you're after: by level range, by class, with
+mail, with mail expiring soon, fully rested, or with unspent Legacy points. Level ranges and classes
+add up; each quick filter narrows the list further. The title bar says what's on, with a cross to
+clear it, and the totals along the bottom are those of the characters shown. It applies to the
+sheet's own tabs, not to the Armory, the Recipe Book and the other plugin tabs, and it stays on until
+you clear it.
+
 Playing on one ruleset only? **Show only this ruleset's characters**, in **Options** > **Character
 list**, takes the characters on other rulesets out of every view, the item tooltip counts and the
 totals, until you untick it. Nothing is forgotten, and sync carries on. **Show hidden** doesn't
@@ -349,8 +364,9 @@ along the bottom. Hover a reputation for its progress within the standing, such 
 1234 / 12000".
 
 The **Bags** column shows each character's free and total bag slots, to see who needs a bigger
-bag. Hover it for that character's bags, its bank tabs (as of its last bank visit) and the spare
-bags it carries or keeps in the bank or the mail.
+bag. Hover it for that character's bags, its bank (each bag there with its size, the empty bag
+slots and the ones not bought yet, as of its last bank visit) and the spare bags it carries or keeps
+in the bank or the mail.
 
 The **Hearthstone** column shows the inn each character is bound to.
 
@@ -396,7 +412,10 @@ the character's menu. The choice is kept on this computer.
 
 Hover the gold in the game's bag window to see the total across your characters and how much
 each one holds, richest first. (Bagnon and Baganator replace that window and have their own.)
-Under the total, how much it went up or down **this session**, **today** and **this week** (since
+The total counts the gold in the mail too, on a line of its own, **In the mail**: what your characters
+sent each other, from the moment it's sent, and what was in each mailbox at its last visit, until it
+expires. So mailing gold to an alt changes nothing but the postage. The **Gold** column shows what
+each character carries. Under the total, how much it went up or down **this session**, **today** and **this week** (since
 the weekly reset), green for a gain and red for a loss. Below them, a chart of the total at the end
 of each day for the last 30 days, with the lowest and highest totals under it. Hold **Shift** for
 the last year, a point a week. Nothing shows until AltStable has a history to compare with; the
@@ -519,7 +538,8 @@ installed and need to be **online at the same time**.
   other, level up or loot, and the other usually sees it within a minute or two instead of at its
   next login. Tick **Options** > **Accounts & sync** > **Keep your online accounts in step during
   play** on each account. It's off by default and needs Battle.net sync. It waits while either
-  character is in combat. Gold sent by mail counts on the receiving character once it's collected.
+  character is in combat. Gold sent by mail stays in your total on the way, and shows on
+  the receiving character once it's collected, when both accounts run version 1.30.0 or later.
 - **Another account or player** can be added with `/alts whitelist <name>`. This goes by
   whisper, so it only works between characters on the **same faction and ruleset**.
 - **Nobody gets your characters without asking.** Someone you haven't allowed gets a prompt on
@@ -554,6 +574,9 @@ the larger window.
 ![A character opened from the Armory: its portrait in the middle, each equipped item's name in its quality's colour beside its slot with a gold ! where an enchant is missing, and its gold, talents, Legacy points, health, mana, attributes and combat stats on the right](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/roster-character.jpg)
 
 *Click a character for its paper doll and stats. The Audit tab beside Character lists its enchants.*
+
+A gold star on a slot's corner marks a best-in-slot item, by the same list as the sheet's BiS column;
+hover the slot for the list's name.
 
 A worn-down slot's border on the paper doll turns orange below 50 % durability and red below 25 %.
 With room, the paper doll spreads out as on Blizzard's Armory: each item's name in its quality colour
