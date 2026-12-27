@@ -242,7 +242,10 @@ WoW.now = NOW + 80
 total, inbox = nil, { { sender = "Eldwyn Moon", money = 20 * GOLD } }
 T.ScanMail()
 eq("the whole inbox read: what it holds, nothing else", In(ME), 20 * GOLD)
-eq("  and nothing left to match", AltStableDB[ME].mail_seen, nil)
+check("  what was seen is kept a week, for sends that sync late", AltStableDB[ME].mail_seen ~= nil)
+WoW.now = NOW + 8 * DAY
+T.ScanMail()
+eq("  then goes", AltStableDB[ME].mail_seen, nil)
 
 -- What a partial read saw ends one send: that sender's, that amount, sent by then.
 reset()
@@ -378,9 +381,10 @@ for _, day in ipairs({ 1, 3 }) do
     G.NoteMail()
 end
 AltStableDB[B].mail_sent = C .. "," .. (NOW + 100) .. "," .. 6 * GOLD
-G.NoteMail()
-eq("a late send ends at the first visit after it", G.TotalAt(NOW + 2 * DAY), 111 * GOLD)
-eq("  and counts until then", G.TotalAt(NOW + 200), 117 * GOLD)
+AltStableDB[B].money, AltStableDB[B].moneyAt = 4 * GOLD, NOW + 100
+G.Note(B); G.NoteMail()
+eq("a late send ends at the first visit after it", G.TotalAt(NOW + 2 * DAY), 105 * GOLD)
+eq("  and counts until then", G.TotalAt(NOW + 200), 111 * GOLD)
 
 -- The sender drops a send before the receiver's visit syncs here.
 reset()
@@ -431,6 +435,114 @@ newer.mail_sent = C .. "," .. (NOW + 30) .. "," .. 8 * GOLD
 T.ReceiveCharacter(T.DeserializeChar(T.SerializeChar(newer)), "Friend")
 eq("(the record merged)", AltStableDB[B].money, 2 * GOLD)
 eq("a synced send: the history doesn't move", G.Changes(WoW.now).session, 0)
+
+------------------------------------------------------------
+-- Codex's follow-up review of #757
+------------------------------------------------------------
+-- Upgraded with the mailbox last read by the older version.
+reset()
+AltStableDB[B].scannedHere = nil
+Send("Eldwyn Moon", 20 * GOLD)
+AltStableDB[B].mail_count, AltStableDB[B].mail_money, AltStableDB[B].mail_expiry = 1, 20 * GOLD, NOW + 29 * DAY
+AltStableDB[B].mail_v = 1
+eq("upgraded since its last mailbox visit: still once", In(B), 20 * GOLD)
+AltStableDB[B].scannedHere = true
+eq("  on this account too", In(B), 20 * GOLD)
+AltStableDB[B].mail_golds, AltStableDB[B].mail_read = (NOW + 29 * DAY) .. "," .. 4 * GOLD, NOW - 10
+eq("  once read by this version, the send is apart", In(B), 24 * GOLD)
+
+-- Two sends in one record: its one balance is dated at the last of them.
+reset()
+AltStableDB[B].scannedHere = nil
+WoW.now = NOW + 3 * DAY
+AltStableDB[B].money, AltStableDB[B].moneyAt = 1 * GOLD, NOW + 2 * DAY
+AltStableDB[B].mail_sent = C .. "," .. (NOW + DAY) .. "," .. 5 * GOLD .. ";" .. C .. "," .. (NOW + 2 * DAY) .. "," .. 4 * GOLD
+G.Note(B); G.NoteMail()
+for _, d in ipairs({ 0.5, 1.5, 2.5, 3 }) do
+    eq("two sends synced at once, day " .. d, G.TotalAt(NOW + d * DAY), 111 * GOLD)
+end
+eq("  by character: the first had left", G.ValueAt(B, NOW + 1.5 * DAY), 5 * GOLD)
+
+-- A send that is over stays for the other account a week.
+reset()
+Send("Eldwyn Moon", 3 * GOLD)
+AltStableDB[B].mail_read = NOW + 50
+WoW.now = NOW + 6 * DAY
+Send("Kalmor Sun", 1 * GOLD)
+check("a send that is over stays a week", AltStableDB[ME].mail_sent:find(B, 1, true) ~= nil)
+WoW.now = NOW + 8 * DAY
+Send("Kalmor Sun", 1 * GOLD)
+check("  then the next send drops it", not AltStableDB[ME].mail_sent:find(B, 1, true))
+check("  not one still waiting", AltStableDB[ME].mail_sent:find(C .. "," .. (NOW + 6 * DAY), 1, true) ~= nil)
+
+-- Seen in a partial read, then the whole inbox read, then the send syncs.
+reset()
+total, inbox = 60, { { sender = "Eldwyn Moon", money = 3 * GOLD } }
+WoW.now = NOW + DAY
+WoW.fire("MAIL_SHOW"); T.ScanMail()
+WoW.now = NOW + 2 * DAY
+total, inbox = nil, {}
+AltStableDB[ME].money = 103 * GOLD
+G.Note(ME, WoW.now); T.ScanMail()
+AltStableDB[B].money, AltStableDB[B].moneyAt = 7 * GOLD, NOW + 50
+SentBy(B, 3 * GOLD, NOW + 50)
+G.Note(B); G.NoteMail()
+for _, d in ipairs({ 0, 0.5, 1.5, 2 }) do
+    eq("seen in part, read whole, then its send synced, day " .. d, G.TotalAt(NOW + d * DAY), 111 * GOLD)
+end
+
+-- The receiver first seen here with the gold already in its inbox.
+for _, collected in ipairs({ false, true }) do
+    reset()
+    AltStableDB[B].scannedHere = nil
+    AltStableDB[C] = nil
+    AltStableGoldHistory = nil
+    G.NoteAll()
+    WoW.now = NOW + 3 * DAY
+    AltStableDB[B].money, AltStableDB[B].moneyAt = 4 * GOLD, NOW + DAY
+    AltStableDB[B].mail_sent = C .. "," .. (NOW + DAY) .. "," .. 6 * GOLD
+    local r = NOW + 2 * DAY
+    AltStableDB[C] = { guid = C, name = "Kalmor Sun", money = (collected and 7 or 1) * GOLD, moneyAt = collected and r or NOW - DAY,
+                       lastUpdate = r, mail_v = 1, mail_at = r, mail_read = r,
+                       mail_golds = collected and "" or (NOW + 31 * DAY) .. "," .. 6 * GOLD }
+    G.Note(B); G.Note(C); G.NoteMail()
+    for _, d in ipairs({ 0.5, 1.5, 2.5, 3 }) do
+        eq("first seen with the gold " .. (collected and "collected" or "in its inbox") .. ", day " .. d,
+           G.TotalAt(NOW + d * DAY), 111 * GOLD)
+    end
+end
+
+-- Expired before the receiver's first visit, both heard of later.
+reset()
+AltStableDB[C].mail_v = 1
+WoW.now = NOW + 41 * DAY
+AltStableDB[B].money, AltStableDB[B].moneyAt = 4 * GOLD, NOW + DAY
+AltStableDB[B].mail_sent = C .. "," .. (NOW + DAY) .. "," .. 6 * GOLD
+AltStableDB[C].mail_read, AltStableDB[C].mail_at = NOW + 40 * DAY, NOW + 40 * DAY
+G.Note(B); G.NoteMail()
+eq("a send ends at its expiry, not at a later visit", G.TotalAt(NOW + 35 * DAY), 105 * GOLD)
+eq("  (counted until then)", G.TotalAt(NOW + 30 * DAY), 111 * GOLD)
+reset()
+Send("Eldwyn Moon", 30 * GOLD)
+WoW.now = NOW + 31 * DAY
+local week = G.Changes(WoW.now)
+eq("an expiry with no mail event since: the tooltip's history has it", G.TotalAt(WoW.now), 81 * GOLD)
+eq("  as this week's loss", week.week, -30 * GOLD)
+reset()
+Send("Eldwyn Moon", 30 * GOLD)
+WoW.now = NOW + 31 * DAY
+local chart = G.Series(3, 1, WoW.now)
+eq("  and the chart", chart.values[3], 81 * GOLD)
+
+-- A returned mail whose place an alike one takes.
+reset()
+total, inbox = 51, { { sender = "Kalmor Sun", money = 4 * GOLD, days = 9 } }
+WoW.fire("MAIL_SHOW"); T.ScanMail()
+ReturnInboxItem(1)
+total, inbox = nil, { { sender = "Kalmor Sun", money = 4 * GOLD, days = 5 } }
+WoW.now = NOW + 1
+T.ScanMail()
+eq("returned, an alike older mail in its place: counted", In(C), 4 * GOLD)
 
 ------------------------------------------------------------
 -- The history before #604, hidden and forgotten characters

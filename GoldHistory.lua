@@ -18,8 +18,15 @@
 -- gold to an alt, and the alt collecting it, moves nothing. `inbox` is a second
 -- series per character, the inbox as last read (its first point too counts as
 -- held all along, so the version that began counting it showed no gain).
--- `sends` is each send between our characters, with when it left and when it
--- stopped counting; `reads`, when each character read its whole inbox.
+-- `sends` is each send between our characters, a transfer no total moves by:
+--   at, stop   counted for the receiver between them
+--   debit      when the sender's points first show the gold gone. A record that
+--              syncs after several sends dates them all at the last one
+--   start = 0  the sender was first seen here after it: its first balance,
+--              held all along, never had the gold
+--   included   the receiver was first seen here after it: its first balance or
+--              inbox, held all along, already has the gold
+-- `reads` is when each character read its whole inbox.
 --
 -- The changes shown (Changes): this session (since this login), today (since
 -- local midnight) and this week (since the weekly reset; the last 7 days when
@@ -44,6 +51,7 @@ local SLOT = 900                  -- 15 minutes
 local FINE_DAYS = 8               -- kept to the slot this long
 local KEEP_DAYS = 400
 local WEEK = 7 * 86400
+local MAIL_DAYS = 30 * 86400      -- a mail goes back after this
 
 local function Plain(v)
     return AltStable.API and AltStable.API.PlainNumber and AltStable.API.PlainNumber(v) or nil
@@ -172,16 +180,24 @@ function G.NoteMail(now)
             s.sends[key] = known
             -- The sender's first balance seen here is from after the send: the
             -- gold was never counted before, so it counts as held all along.
-            local first = s.chars[e.from] and s.chars[e.from][1]
-            if first and first[1] >= e.at - 5 then known.start = 0 end
+            local pts = s.chars[e.from] or {}
+            if pts[1] and pts[1][1] >= e.at - 5 then known.start = 0 end
+            for _, p in ipairs(pts) do
+                if p[1] >= e.at - 5 then known.debit = p[1]; break end
+            end
+            known.debit = known.debit or now
         end
         local stop = e.stop
         if stop then stop = math.min(stop, known.stop or stop, FirstRead(e.to, e.at) or stop) end
         known.stop = stop
+        if stop and known.included == nil then
+            local first = s.inbox[e.to] and s.inbox[e.to][1]
+            known.included = first ~= nil and first[1] >= stop and stop < e.at + MAIL_DAYS
+        end
     end
     for key, known in pairs(s.sends) do
         if not present[key] then
-            known.stop = math.min(known.stop or now, FirstRead(known.to, known.at) or now)
+            known.stop = math.min(known.stop or now, FirstRead(known.to, known.at) or now, known.at + MAIL_DAYS)
         end
     end
 end
@@ -249,7 +265,15 @@ function G.ValueAt(guid, t)
     local v = PointAt(s.chars, guid, t)
     if not v then return nil end
     for _, e in pairs(type(s.sends) == "table" and s.sends or {}) do
-        if e.to == guid and (e.start or e.at) <= t and (e.stop == nil or t < e.stop) then v = v + e.copper end
+        if e.to == guid then
+            if e.included then
+                if not e.start and t < e.at then v = v - e.copper end
+            elseif (e.start or e.at) <= t and (e.stop == nil or t < e.stop) then
+                v = v + e.copper
+            end
+        elseif e.from == guid and not e.start and e.at <= t and t < (e.debit or e.at) then
+            v = v - e.copper
+        end
     end
     return v + (PointAt(s.inbox, guid, t) or 0)
 end
@@ -293,6 +317,7 @@ end
 -- history at all.
 function G.Changes(now)
     now = now or time()
+    G.NoteMail(now)      -- mail may have expired since
     local current = G.TotalAt(now)
     if current == nil then return nil end
     local weekStart, weekLabel = G.WeekStart(now)
@@ -315,6 +340,7 @@ end
 -- have a total; low and high are theirs (nil when none).
 function G.Series(count, step, now)
     now = now or time()
+    G.NoteMail(now)
     local values, low, high, known = {}, nil, nil, 0
     local first
     local s, filter = rawget(_G, "AltStableGoldHistory"), Scope()
@@ -386,7 +412,7 @@ function G.Compact(now)
     -- reads (each day's close). A read older than any send still counting ends
     -- none.
     for key, e in pairs(s.sends) do
-        local stop = e.stop
+        local stop = e.stop and math.max(e.stop, e.debit or 0)
         if stop and stop < now - FINE_DAYS * 86400
            and (stop < now - KEEP_DAYS * 86400 or DayKey(e.start or e.at) == DayKey(stop)) then
             s.sends[key] = nil

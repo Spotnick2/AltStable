@@ -16,11 +16,13 @@
 --   mail_golds  "<expires>,<copper>;...", the inbox's gold by mail
 --   mail_seen   "<sender>,<read>,<copper>,<expires>;...": gold from our own
 --               characters seen in reads that weren't whole (the game shows 50
---               mails), since the last whole one. Each ends one send
+--               mails). Each ends one send, also one that syncs later, so it
+--               outlives the next whole read by KEEP
 --   mail_sent   "<receiver>,<at>,<copper>;...", what it sent. On the SENDER's
 --               record, never the receiver's: each character writes only its
 --               own, which sync ownership rests on
--- A send stops counting after 30 days, when the game has returned it.
+-- A send stops counting after 30 days, when the game has returned it. One that
+-- is over stays on the record for KEEP, for the other account's history.
 --
 -- Money on the draft is readable in the SendMail post-hook and gone by
 -- MAIL_SEND_SUCCESS; a ReturnInboxItem post-hook still finds the mail, which
@@ -33,6 +35,7 @@ local M = {}
 AltStable.MailGold = M
 
 local TTL = 30 * 86400
+local KEEP = 7 * 86400
 local SAME = 120           -- a mail's expiry, read twice, agrees within this
 local pending              -- { to, copper }, from the SendMail post-hook
 local returning = {}       -- { to, copper, count }: returned, still in the inbox
@@ -111,25 +114,30 @@ function M.Sends(now)
         if type(c) == "table" and c.name then
             for _, r in ipairs(Rows(c.mail_sent)) do
                 local e = { from = from, to = r[1], at = r[2], copper = r[3] }
-                local to = Records()[e.to]
-                local read = type(to) == "table" and M.ReadAt(to)
-                if read and read >= e.at then e.stop = read
-                elseif now - e.at > TTL then e.stop = e.at + TTL end
+                if now - e.at > TTL then e.stop = e.at + TTL end
                 out[#out + 1] = e
             end
         end
     end
     table.sort(out, function(a, b) return a.at < b.at end)
     -- Seen in a read that wasn't whole: each ends the oldest send it can be.
+    local matched = {}
     for guid, c in pairs(Records()) do
         for _, seen in ipairs(type(c) == "table" and Rows(c.mail_seen) or {}) do
             for _, e in ipairs(out) do
-                if not e.stop and e.to == guid and e.from == seen[1] and e.copper == seen[3] and e.at <= seen[2] then
-                    e.stop = seen[2]
+                if not matched[e] and e.to == guid and e.from == seen[1] and e.copper == seen[3] and e.at <= seen[2] then
+                    matched[e] = true
+                    e.stop = math.min(e.stop or seen[2], seen[2])
                     break
                 end
             end
         end
+    end
+    -- Whatever comes first ends it: seen, the inbox read whole, or 30 days.
+    for _, e in ipairs(out) do
+        local to = Records()[e.to]
+        local read = type(to) == "table" and M.ReadAt(to)
+        if read and read >= e.at then e.stop = math.min(e.stop or read, read) end
     end
     return out
 end
@@ -145,8 +153,9 @@ function M.All(now, sends)
     for guid, c in pairs(Records()) do
         if type(c) == "table" and c.name then
             local held = M.HeldAt(c, now)
-            -- A legacy inbox may already hold the sends: the larger of the two.
-            if M.Legacy(c) then held = math.max(0, held - (gold[guid] or 0)) end
+            -- An inbox with only its sum (an older version's read, before an
+            -- upgrade too) may already hold the sends: the larger of the two.
+            if type(c.mail_golds) ~= "string" then held = math.max(0, held - (gold[guid] or 0)) end
             if held > 0 then
                 inbox[guid] = held
                 gold[guid] = (gold[guid] or 0) + held
@@ -161,8 +170,8 @@ function M.Changed()
     if AltStable.RefreshSheet then AltStable.RefreshSheet() end
 end
 
--- The played character sent `copper` to `to`. Its sends that are over go at
--- the same time, but not one ended by mail_seen: that would leave the receiver
+-- The played character sent `copper` to `to`. Its sends over for KEEP go at the
+-- same time, but not one ended by mail_seen: that would leave the receiver
 -- ending another of the same amount.
 local function Record(to, copper)
     local me = UnitGUID("player")
@@ -172,7 +181,8 @@ local function Record(to, copper)
     for _, r in ipairs(Rows(c.mail_sent)) do
         local rec = Records()[r[1]]
         local read = type(rec) == "table" and M.ReadAt(rec) or 0
-        if type(rec) == "table" and r[2] > read and now - r[2] <= TTL then keep[#keep + 1] = r end
+        local age = now - r[2]
+        if type(rec) == "table" and (age <= KEEP or r[2] > read and age <= TTL) then keep[#keep + 1] = r end
     end
     keep[#keep + 1] = { to, now, copper }
     c.mail_sent = Text(keep)
@@ -189,10 +199,17 @@ local function SameGolds(a, b)
     return true
 end
 
-local function CountMails(mails, sender, copper)
+local function ExpiresAt(m, now)
+    return m.daysLeft and LibStub("LibMailbox-1.0", true).Expires(m.daysLeft, now) or 0
+end
+
+-- The mails like `r`: its sender, gold and expiry. The expiry tells it from an
+-- older one that takes its place among the 50 shown.
+local function CountMails(mails, r, now)
     local n = 0
     for _, m in ipairs(mails) do
-        if not m.secret and m.sender == sender and Plain(m.money) == copper then n = n + 1 end
+        if not m.secret and m.sender == r.sender and Plain(m.money) == r.copper
+           and math.abs(ExpiresAt(m, now) - r.expires) <= SAME then n = n + 1 end
     end
     return n
 end
@@ -217,8 +234,9 @@ function M.InboxRead(char, scan, changed, now)
         changed = true
     end
     local whole = (tonumber(scan.loaded) or 0) >= (tonumber(scan.total) or 0)
+    local seen = Rows(char.mail_seen)
     if not whole then
-        local seen, used = Rows(char.mail_seen), {}
+        local used = {}
         for _, o in ipairs(own) do
             local known
             for i, s in ipairs(seen) do
@@ -233,10 +251,14 @@ function M.InboxRead(char, scan, changed, now)
             end
             used[known] = true
         end
-        char.mail_seen = Text(seen)
-    elseif char.mail_seen ~= nil then
-        char.mail_seen, changed = nil, true
     end
+    for i = #seen, 1, -1 do
+        if now - seen[i][2] > (whole and KEEP or TTL) then
+            table.remove(seen, i)
+            changed = true
+        end
+    end
+    char.mail_seen = Text(seen)
     changed = changed or newVisit
     newVisit = false
     if changed then
@@ -246,7 +268,7 @@ function M.InboxRead(char, scan, changed, now)
     -- A returned mail counts for its sender once it has left this inbox.
     for i = #returning, 1, -1 do
         local r = returning[i]
-        if CountMails(scan.mails, r.sender, r.copper) < r.count then
+        if CountMails(scan.mails, r, now) < r.count then
             table.remove(returning, i)
             if Record(r.to, r.copper) then changed = true end
         end
@@ -262,10 +284,10 @@ local function OnSend(recipient)
 end
 
 -- Alike mails already on their way out: the next one leaves one fewer.
-local function Waiting(sender, copper)
+local function Waiting(new)
     local n = 0
     for _, r in ipairs(returning) do
-        if r.sender == sender and r.copper == copper then n = n + 1 end
+        if r.sender == new.sender and r.copper == new.copper and math.abs(r.expires - new.expires) <= SAME then n = n + 1 end
     end
     return n
 end
@@ -279,8 +301,10 @@ local function OnReturn(index)
             local copper = not m.secret and Plain(m.money)
             local to = copper and copper > 0 and AltStable.OwnCharacterGuid(m.sender)
             if to then
-                returning[#returning + 1] = { to = to, copper = copper, sender = m.sender,
-                                              count = CountMails(mails, m.sender, copper) - Waiting(m.sender, copper) }
+                local now = time()
+                local r = { to = to, copper = copper, sender = m.sender, expires = ExpiresAt(m, now) }
+                r.count = CountMails(mails, r, now) - Waiting(r)
+                returning[#returning + 1] = r
             end
             return
         end
