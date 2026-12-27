@@ -190,6 +190,8 @@ local STRAY_FRAMES = { "AltStableSheet", "AltStableCopyPrompt", "AltStableForget
 -- click during the capture.
 local function CloseStrayMenu()
     if AltStable.CloseCharacterMenu then pcall(AltStable.CloseCharacterMenu) end
+    -- The toast's sample, lifted the same way: its fade owns its alpha.
+    if AltStable.CloseLiftedToast then pcall(AltStable.CloseLiftedToast) end
 end
 local strays
 

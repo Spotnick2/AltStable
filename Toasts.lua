@@ -127,6 +127,15 @@ end
 local BOX_REACH = (TOAST_ONE_LINE_H - TOAST_ICON) / 2   -- the box reaches this far past its icon
 local OVER_PORTRAIT = BOX_REACH + 6                     -- its box's bottom, above the portrait's icon
 
+-- The toast's size on screen, against UIParent's: they differ from its own scale
+-- while the sample is lifted off UIParent, for a hidden game UI.
+local function UIScale(f) return f:GetParent() and 1 or UIParent:GetEffectiveScale() end
+
+-- Out from under the hidden game UI (the showcase), or back.
+local function Lift(f, state)
+    if AltStable.LiftAboveHiddenUI then AltStable.LiftAboveHiddenUI(f, state) end
+end
+
 local placedAt, dragging
 local StartFade
 
@@ -157,7 +166,7 @@ local function DragStop(f)
     f:StopMovingOrSizing()
     f:SetUserPlaced(false)      -- ours to keep, not the client's layout cache
     -- Its icon's bottom left, against UIParent's: what the portrait toast saves.
-    local scale = f:GetScale()
+    local scale = f:GetScale() / UIScale(f)
     local x, y = f.badge:GetLeft(), f.badge:GetBottom()
     if x and y then
         x, y = x * scale, y * scale
@@ -268,6 +277,7 @@ local function BuildToastFrame()
     -- Hidden with the interface mid-drag: the release may never be reported.
     f:SetScript("OnHide", function(self)
         DragStop(self)
+        Lift(self, false)
         if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
     end)
 
@@ -336,10 +346,11 @@ function AltStable.PlaceCooldownToast()
     else
         rel, relPoint, x, y = UIParent, "BOTTOMLEFT", 20, 220
     end
-    local key = tostring(rel) .. relPoint .. x .. "," .. y .. "," .. scale
+    local own = scale * UIScale(f)
+    local key = tostring(rel) .. relPoint .. x .. "," .. y .. "," .. own
     if placedAt == key then return end
     placedAt = key
-    f:SetScale(scale)
+    f:SetScale(own)
     f:ClearAllPoints()
     f:SetPoint("BOTTOMLEFT", rel, relPoint, x / scale + TOAST_ICON + TOAST_ICON_GAP, y / scale - BOX_REACH)
 end
@@ -354,8 +365,8 @@ function StartFade(f)
     end)
 end
 
--- readyList = { { charName, charClass, cdName, profKey, soon }, ... }; soon is
--- the minutes left on a reminder, nil when ready.
+-- readyList = { { charName, charClass, cdName, profKey, key, soon }, ... }; key
+-- is "guid:cdKey", and soon the minutes left on a reminder, nil when ready.
 function AltStable.ShowAggregateToast(readyList)
     if not readyList or #readyList == 0 then return end
 
@@ -363,10 +374,16 @@ function AltStable.ShowAggregateToast(readyList)
 
     -- One that comes up while the toast is still there joins the list, at the top:
     -- a full toast names only its first lines (Codex on #753).
+    -- A cooldown's new line replaces its old one: ready now, reminded of before.
     if f:IsShown() and f.list and not f.list.sample then
-        local all = {}
-        for _, r in ipairs(readyList) do all[#all + 1] = r end
-        for _, r in ipairs(f.list) do all[#all + 1] = r end
+        local all, new = {}, {}
+        for _, r in ipairs(readyList) do
+            all[#all + 1] = r
+            if r.key then new[r.key] = true end
+        end
+        for _, r in ipairs(f.list) do
+            if not new[r.key or false] then all[#all + 1] = r end
+        end
         readyList = all
     end
 
@@ -425,10 +442,11 @@ function AltStable.ShowAggregateToast(readyList)
 end
 
 -- For Options: something to look at while sizing it, and to drag. A real toast
--- that is up serves as well.
+-- that is up serves as well. Options is often open with the game UI hidden.
 function AltStable.ShowToastSample()
-    local f = toastFrame
-    if f and f:IsShown() and f.list and not f.list.sample then
+    local f = BuildToastFrame()
+    if AltStable.IsGameUIHidden then Lift(f, AltStable.IsGameUIHidden()) end
+    if f:IsShown() and f.list and not f.list.sample then
         AltStable.PlaceCooldownToast()
         StartFade(f)
         return
@@ -437,6 +455,11 @@ function AltStable.ShowToastSample()
         charName = UnitName("player") or "You", charClass = select(2, UnitClass("player")),
         cdName = "Mooncloth (sample)", profKey = "Tailoring",
     } })
+end
+
+-- For a portrait capture: hiding the game UI doesn't hide a lifted one.
+function AltStable.CloseLiftedToast()
+    if toastFrame and not toastFrame:GetParent() then AltStable.DismissToast() end
 end
 
 ------------------------------------------------------------
@@ -477,6 +500,8 @@ end
 -- What this session's looks have found: [guid:cdKey] = expiry, nil before the
 -- first one.
 local sighted
+-- Those cast this session with less time than the reminder's: none until a relog.
+local short = {}
 
 local function Same(a, b) return a ~= nil and math.abs(a - b) <= SAME_COOLDOWN end
 
@@ -493,14 +518,14 @@ local function AddReminders(list, now)
         if expiry <= now then return end
         local base, left = guid .. ":" .. k, expiry - now
         seen[base] = expiry
-        if left > lead or Same(set[base], expiry) then return end
-        set[base], changed = expiry, true
+        if left > lead or Same(set[base], expiry) or Same(short[base], expiry) then return end
         -- One that shows up during play already this close was just cast, and is
         -- shorter than the reminder: nothing to remind of.
-        if sighted and not Same(sighted[base], expiry) then return end
+        if sighted and not Same(sighted[base], expiry) then short[base] = expiry; return end
+        set[base], changed = expiry, true
         list[#list + 1] = {
             charName = char.name, charClass = char.class or "WARRIOR", cdName = label, profKey = profKey,
-            soon = math.ceil(left / 60),
+            key = base, soon = math.ceil(left / 60),
         }
     end)
     sighted = seen
@@ -540,6 +565,7 @@ local function ScanCooldowns()
             charClass = char.class or "WARRIOR",
             cdName    = label,
             profKey   = profKey,
+            key       = base,
         })
         newlyNotified[base .. ":" .. expiry] = expiry
     end)
@@ -618,7 +644,7 @@ events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_REGEN_ENABLED")
 events:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_LOGIN" then
-        sighted = nil
+        sighted, short = nil, {}
         WatchIn(LOGIN_SCAN_DELAY)
     elseif waitingForCombat then
         waitingForCombat = nil

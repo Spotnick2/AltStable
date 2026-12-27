@@ -336,6 +336,60 @@ eq("    but stays longer", fades(), 1)
 AltStable.DismissToast()
 QuickJoinToastButton = nil
 
+-- With the game UI hidden (the showcase), the sample is lifted off UIParent, as
+-- LibShowcase does it.
+do
+    local hidden, lifted = true, false
+    AltStable.IsGameUIHidden = function() return hidden end
+    AltStable.LiftAboveHiddenUI = function(frame, state)
+        if state and not lifted then
+            local eff = frame:GetEffectiveScale()
+            frame:SetParent(nil); frame:SetScale(eff)
+        elseif not state and lifted then
+            local eff = frame:GetEffectiveScale()
+            frame:SetParent(UIParent); frame:SetScale(eff / UIParent:GetEffectiveScale())
+        end
+        lifted = state
+    end
+    local ui = UIParent:GetEffectiveScale()
+    check("(the interface has a scale of its own)", ui ~= 1)
+    AltStableConfig.toastScale, AltStableConfig.portraitToastPos = 1.2, { x = 400, y = 300 }
+    AltStable.ShowToastSample()
+    eq("UI hidden: the sample is lifted off it", f:GetParent(), nil)
+    check("  at the same size", math.abs(f:GetEffectiveScale() - 1.2 * ui) < 0.001, tostring(f:GetEffectiveScale()))
+    local function onScreen()       -- its icon, in UIParent's units
+        local _, _, _, px, py = at()
+        return math.floor((px - 30) * f:GetEffectiveScale() / ui + 0.5), math.floor((py + 14) * f:GetEffectiveScale() / ui + 0.5)
+    end
+    local x1, y1 = onScreen()
+    check("  and place", x1 == 400 and y1 == 300, x1 .. "," .. y1)
+    AltStableConfig.toastScale = 1.5
+    AltStable.ShowToastSample()
+    check("  resized there", math.abs(f:GetEffectiveScale() - 1.5 * ui) < 0.001)
+    altDown = true
+    drag(200 * ui / f:GetEffectiveScale(), 150 * ui / f:GetEffectiveScale())
+    altDown = false
+    check("  dragged there: saved in the screen's scale",
+          AltStableConfig.portraitToastPos.x == 200 and AltStableConfig.portraitToastPos.y == 150)
+    f:Hide(); f:GetScript("OnHide")(f)
+    eq("closed: back under it", f:GetParent(), UIParent)
+    hidden = false
+    AltStable.ShowAggregateToast({ item("Ann") })
+    check("  the next toast at its size", math.abs(f:GetScale() - 1.5) < 0.001, tostring(f:GetScale()))
+    x1, y1 = onScreen()
+    check("  and place", x1 == 200 and y1 == 150, x1 .. "," .. y1)
+    AltStable.CloseLiftedToast()
+    check("a capture leaves one under the UI alone", up())
+    hidden = true
+    AltStable.ShowToastSample()
+    eq("a real one that is up is lifted too", f:GetParent(), nil)
+    AltStable.CloseLiftedToast()
+    check("  and closed for a capture", not up())
+    AltStable.LiftAboveHiddenUI(f, false)
+    AltStable.IsGameUIHidden, AltStable.LiftAboveHiddenUI = nil, nil
+    AltStableConfig.toastScale, AltStableConfig.portraitToastPos = nil, nil
+end
+
 ------------------------------------------------------------
 -- A reminder before one is ready
 ------------------------------------------------------------
@@ -377,12 +431,24 @@ eq("already that close at login: reminded, with the ready ones", f.title:GetText
 check("  the ready first", (line(1) or ""):find("Zed", 1, true) and (line(2) or ""):find("Ann", 1, true), line(1))
 AltStable.DismissToast()
 
+-- Ready while its reminder is still up: one line, not two.
+AltStableConfig.toastsReminded = nil
+login({ a = alt("Ann", clock + 20), b = alt("Bob", clock + 300) })
+due(); due()
+eq("ready while its reminder is up: the reminder's line goes", f.title:GetText(), "Cooldowns: 1 ready, 1 soon")
+check("  another's stays", (line(1) or ""):find("Ann", 1, true) and (line(2) or ""):find("Bob", 1, true) and not line(3))
+AltStable.DismissToast()
+
 AltStableConfig.toastsReminded = nil
 login({ a = alt("Ann", clock + 90000) })
 due()
 AltStableDB.a["cd_Alchemy@Elemental Fire"] = clock + 600
 wait(120)
 eq("a cooldown shorter than the reminder: none as it is cast", shows, 0)
+fire("PLAYER_LOGIN"); due()
+eq("  after a relog: one", shows, 1)
+AltStable.DismissToast()
+shows = 0
 AltStableDB.a[KEY] = clock + 1000
 wait(60)
 eq("  one still further off when first seen", shows, 0)
