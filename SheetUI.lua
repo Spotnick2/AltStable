@@ -2066,18 +2066,35 @@ end
 
 -- The World Buffs column counts down for the character being played, the only
 -- one whose time runs: its rows are painted again when what its cell says
--- changes, and sorted again when that column sorts. Never UpdateScroll, which
--- would put the scrollbars back to the start.
+-- changes, and sorted again when that column sorts and it passes another
+-- character, by the second. Never UpdateScroll, which would put the
+-- scrollbars back to the start; but a character the clock takes out of the
+-- filter (its mail expired) changes the footer and the length too, so then
+-- the whole sheet refreshes, which keeps its place (as viewStrip.Tick).
 function viewStrip.BuffTick()
     local shown = false
     if activeSection and activeSection.fields and not activeSection._isPlugin then
         for _, col in ipairs(scrollableCols) do if col.field == "worldBuffs" then shown = true end end
     end
-    if not shown then viewStrip.buffText = nil; return end
-    local text = AltStable.WorldBuffs.Text(GetCharacterStore()[UnitGUID("player")] or {}) or ""
-    if text == viewStrip.buffText then return end
-    viewStrip.buffText = text
-    if sortColumn == "worldBuffs" then BuildDisplayList() end
+    if not shown then viewStrip.buffText, viewStrip.buffRank = nil, nil; return end
+    if viewStrip.FilterMoved() then AltStable.RefreshSheet(); return end
+    local WB, rank = AltStable.WorldBuffs, nil
+    local me = GetCharacterStore()[UnitGUID("player")] or {}
+    if sortColumn == "worldBuffs" then
+        -- Its place: how many have more time left, and how many the same.
+        local mine, more, same = WB.SortValue(me) or 0, 0, 0
+        for _, item in ipairs(displayList) do
+            if item.kind == "char" and item.data ~= me then
+                local v = WB.SortValue(item.data) or 0
+                if v > mine then more = more + 1 elseif v == mine then same = same + 1 end
+            end
+        end
+        rank = more .. "/" .. same
+    end
+    local text = WB.Text(me) or ""
+    if text == viewStrip.buffText and rank == viewStrip.buffRank then return end
+    if rank ~= viewStrip.buffRank and rank then BuildDisplayList() end
+    viewStrip.buffText, viewStrip.buffRank = text, rank
     UpdateRows()
 end
 
@@ -3226,14 +3243,20 @@ function AltStable.KeepSheetFit(sectionId, change)
     local w, h = nil, nil
     if type(size) == "table" then w, h = tonumber(size[1]), tonumber(size[2]) end
     if not (w and h) then change(); return end
-    -- The vertical scrollbar's room: known for the open tab at its own size,
-    -- else left in case.
-    local known = activeSection == section and not maxState.on and not dock.on
-    local scrolls = known and frame and frame._layoutNeedsVScroll
-    local fitted = w >= Needs() + (scrolls and SCROLLBAR_GUTTER_W or 4)
+    local before = Needs()
+    -- The room beside the columns: the vertical scrollbar's when the open tab
+    -- shows one. For another tab that isn't known: what it had, up to that.
+    local room = 4
+    if activeSection ~= section or maxState.on or dock.on then
+        room = math.max(4, math.min(SCROLLBAR_GUTTER_W, w - before))
+    elseif frame and frame._layoutNeedsVScroll then
+        room = SCROLLBAR_GUTTER_W
+    end
     change()
-    local need = Needs() + ((scrolls or not known) and SCROLLBAR_GUTTER_W or 4)
-    if fitted and need > w then winSize.Remember(need, h, sectionId) end
+    local after = Needs()
+    if after > before and w >= before + room and w < after + room then
+        winSize.Remember(after + room, h, sectionId)
+    end
 end
 
 function winSize.Start()

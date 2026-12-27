@@ -6088,6 +6088,22 @@ do
         eq("a minute on, the open sheet counted down", Cells(), "49m")
         now = now + 540; Tick()
         eq("  and past the other one, it moved below it", Cells(), "48m")
+
+        -- Passing it by a second, with the same minutes on both.
+        AltStableDB[ME].worldBuffs = now .. ";22888:2910"
+        AltStable.RefreshSheet(); Tick()
+        local function Top()
+            local cols, _, _, rows = T.ColumnLayout()
+            for _, row in ipairs(rows) do
+                for i, c in ipairs(cols) do
+                    local tip = c.field == "worldBuffs" and row:IsShown() and row.cellTips[i]
+                    if tip and (row.cells[i]:GetText() or ""):find("|t 48m", 1, true) then return tip.buffsChar.name end
+                end
+            end
+        end
+        eq("ten seconds ahead: on top", Top(), "Runner")
+        now = now + 11; Tick()
+        eq("  a second behind, both at 48m: below", Top(), "Still")
         time, AltStableDB = realTime, store
         T.ResetWorldBuffs()
         AltStable.RefreshSheet()
@@ -6125,6 +6141,31 @@ do
     own = Fit(10, true)
     AltStable.SetColumnShown("summary", "worldBuffs", true)
     eq("  which counts in whether it fitted", Dragged(), own + 10)
+    -- From another tab (the picks are in Options), whose scrollbar isn't known.
+    for _, b in ipairs(T.sidebarBtns) do
+        if b.sectionId == "gear" then b:GetScript("OnClick")(b) end
+    end
+    local function Pick(on)
+        boxes.songflower:SetChecked(on); boxes.songflower:GetScript("OnClick")(boxes.songflower)
+    end
+    AltStableConfig.worldBuffs = nil
+    AltStableConfig.windowSizes = { summary = { own, 700 } }
+    AltStableConfig.sheetHiddenColumns = {}
+    Pick(true)
+    eq("a pick with the column hidden leaves the size alone", Dragged(), own)
+    Pick(false)
+    AltStable.SetColumnShown("summary", "worldBuffs", true)
+    eq("a tab that isn't open grows by the column", Dragged(), own + 134)
+    Pick(true)
+    eq("  and by the pick", Dragged(), own + 134 + 64)
+    Pick(false)
+    AltStableConfig.sheetHiddenColumns = {}
+    AltStableConfig.windowSizes = { summary = { own + 100, 700 } }
+    AltStable.SetColumnShown("summary", "worldBuffs", true)
+    eq("  spare width is used first, keeping room for a scrollbar", Dragged(), own - 4 + 134 + 18)
+    for _, b in ipairs(T.sidebarBtns) do
+        if b.sectionId == "summary" then b:GetScript("OnClick")(b) end
+    end
     own = Fit(-30)
     AltStable.SetColumnShown("summary", "worldBuffs", true)
     eq("one dragged narrower than its columns stays", Dragged(), own - 30)
