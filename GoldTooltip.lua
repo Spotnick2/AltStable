@@ -34,6 +34,8 @@ local function ClassIconMarkup(class)
         math.floor(t[3] * 256), math.floor(t[4] * 256))
 end
 
+local MAIL_ICON = "|TInterface\\Icons\\INV_Letter_15:14:14:0:0|t "
+
 local function Money(copper)
     if AltStable.FormatMoney then return AltStable.FormatMoney(copper) end
     return tostring(copper)
@@ -249,7 +251,7 @@ function AltStable.AddGoldTooltipLines(tt, totals, rows)
     -- No character in the scope at all (only other rulesets', #615 review):
     -- nothing here, 0, not unknown.
     local total = (totals.characters == 0 or totals.characters - totals.unknown > 0)
-        and Money(totals.money) or "?"
+        and Money(totals.money + (totals.mail or 0)) or "?"
     -- The scope's name as a player says it: "Gold on PvE characters" (#600).
     local scopeName = totals.scope and AltStable.RulesetName({ ruleset = totals.scope })
     tt:AddDoubleLine(scopeName and ("Gold on " .. scopeName .. " characters") or "Gold on all characters",
@@ -273,10 +275,14 @@ function AltStable.AddGoldTooltipLines(tt, totals, rows)
             tt:AddDoubleLine(left, "?", cc.r, cc.g, cc.b, .55, .55, .55)
         end
     end
+    -- In the total above (#604), on nobody's own line: it isn't in their bags.
+    if (totals.mail or 0) > 0 then
+        tt:AddDoubleLine(MAIL_ICON .. "In the mail", Money(totals.mail), .8, .8, .8, 1, 1, 1)
+    end
     -- The rest, in one line, so the scope never hides gold silently (#600).
     if (totals.others or 0) > 0 then
         local known = totals.others - (totals.othersUnknown or 0)
-        local amount = (known > 0) and Money(totals.othersMoney or 0) or "?"
+        local amount = (known > 0) and Money((totals.othersMoney or 0) + (totals.othersMail or 0)) or "?"
         if known > 0 and (totals.othersUnknown or 0) > 0 then amount = amount .. " ?" end
         tt:AddDoubleLine("Other rulesets (" .. Plural(totals.others, "character", "characters") .. ")",
             amount, .55, .55, .55, .55, .55, .55)

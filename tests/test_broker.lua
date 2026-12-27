@@ -68,6 +68,19 @@ eq("  and a text from the start", obj.text, "?")
 -- The text
 ------------------------------------------------------------
 
+-- Gold in the mail counts (#604), as in the footer.
+do
+    local db = AltStableDB
+    AltStableDB = { m = { guid = "m", name = "Mia", class = "MAGE", money = 1000 } }
+    AltStable.MailGold = { All = function() return { m = 234 } end }
+    AltStable._test.broker.update()
+    eq("the text has the gold in the mail", obj.text, "m1234")
+    AltStable.MailGold = nil
+    AltStableDB = db
+    AltStable._test.broker.update()
+    heard = {}
+end
+
 local ME = UnitGUID("player")
 AltStableConfig.hiddenCharacters = {}
 AltStableDB = {

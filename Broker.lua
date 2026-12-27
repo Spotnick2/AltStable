@@ -43,7 +43,7 @@ local function GoldText()
     -- The scope's characters all hidden, others there (#615 review): 0 here.
     if t.characters == 0 and (t.others or 0) > 0 then return AltStable.FormatMoney(0) end
     if t.characters - t.unknown <= 0 then return "?" end
-    local text = AltStable.FormatMoney(t.money)
+    local text = AltStable.FormatMoney(t.money + (t.mail or 0))
     if t.unknown > 0 then text = text .. " ?" end
     return text
 end

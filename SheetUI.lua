@@ -1553,7 +1553,8 @@ local function CountTotals()
     -- With the filter on (#513), only who it lets through: the footer is the
     -- total of the rows above it, and says of how many (UpdateTotalsBar).
     local t = AltStable.CharacterTotals(FooterFilter())
-    totalChars, totalLevel, totalGold = t.characters, t.levels, t.money
+    totalChars, totalLevel = t.characters, t.levels
+    totalGold = t.money + (t.mail or 0)   -- gold in the mail too (#604): its hover says how much
     goldUnknown, hiddenCount = t.unknown, t.hidden
     totalPlayed, playedUnknown = t.played, t.playedUnknown
     viewStrip.filteredOut = t.others   -- nil with no filter

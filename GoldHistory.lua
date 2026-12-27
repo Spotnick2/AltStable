@@ -14,6 +14,11 @@
 --     are still written, so turning it off loses nothing;
 --   - gold that can't be read (a secret) adds no point: the last known stays.
 --
+-- Gold in the mail (#604, MailGold.lua) is a second series per character,
+-- `mail` beside `chars`, added to it in every total: mailing gold to an alt, and
+-- the alt collecting it, moves nothing. Its first point too counts as held all
+-- along, so the version that began counting it showed no gain.
+--
 -- The changes shown (Changes): this session (since this login), today (since
 -- local midnight) and this week (since the weekly reset; the last 7 days when
 -- the client can't say when that was).
@@ -48,6 +53,7 @@ local function Store()
     local s = AltStableGoldHistory
     s.version = s.version or 1
     if type(s.chars) ~= "table" then s.chars = {} end
+    if type(s.mail) ~= "table" then s.mail = {} end
     return s
 end
 
@@ -80,6 +86,24 @@ local function Scope()
     return AltStable.GoldFilter and AltStable.GoldFilter() or nil
 end
 
+-- A point in `pts`: `value` as of `at`, when it changed since the last one.
+local function AddPoint(pts, at, value)
+    local last = pts[#pts]
+    if last then
+        if last[2] == value then return false end
+        if at < last[1] then at = last[1] end   -- never before the last point
+        -- Never into the first point: it is the balance the character was
+        -- first seen with, which every earlier total reads (Codex review of
+        -- #588: 10g then 15g in one slot lost the 5g gain).
+        if #pts > 1 and math.floor(at / SLOT) == math.floor(last[1] / SLOT) and last[1] >= SESSION_START then
+            last[1], last[2] = at, value
+            return true
+        end
+    end
+    pts[#pts + 1] = { at, value }
+    return true
+end
+
 -- Writes a character's current gold, when it changed since its last point.
 -- at: when it was so; the record's lastUpdate when not given.
 function G.Note(guid, at)
@@ -91,20 +115,30 @@ function G.Note(guid, at)
     local chars = Store().chars
     local pts = chars[guid]
     if type(pts) ~= "table" then pts = {}; chars[guid] = pts end
-    local last = pts[#pts]
-    if last then
-        if last[2] == money then return false end
-        if at < last[1] then at = last[1] end   -- never before the last point
-        -- Never into the first point: it is the balance the character was
-        -- first seen with, which every earlier total reads (Codex review of
-        -- #588: 10g then 15g in one slot lost the 5g gain).
-        if #pts > 1 and math.floor(at / SLOT) == math.floor(last[1] / SLOT) and last[1] >= SESSION_START then
-            last[1], last[2] = at, money
-            return true
+    return AddPoint(pts, at, money)
+end
+
+-- Every character's gold in the mail, 0 included: a character's first point
+-- has to be there before the first mail to it. More of it is dated by the
+-- newest send, even one that synced late; less by the receiver's mailbox visit,
+-- or now when the mail only ran out of time.
+function G.NoteMail(now)
+    local MG = AltStable.MailGold
+    if not MG then return end
+    now = now or time()
+    local gold, newest = MG.All(now)
+    local series = Store().mail
+    for guid, c in pairs(type(AltStableDB) == "table" and AltStableDB or {}) do
+        if type(c) == "table" and c.name then
+            local value = gold[guid] or 0
+            local pts = series[guid]
+            if type(pts) ~= "table" then pts = {}; series[guid] = pts end
+            local last = pts[#pts]
+            local at = math.max(newest[guid] or 0, tonumber(c.mail_read) or 0)
+            if at == 0 or (last and value < last[2] and at <= last[1]) then at = now end
+            AddPoint(pts, at, value)
         end
     end
-    pts[#pts + 1] = { at, money }
-    return true
 end
 
 -- A plain reading of a character's gold, before the record `c` stores it:
@@ -134,18 +168,19 @@ end
 -- Every character's current gold, as Note does for one.
 function G.NoteAll()
     for guid in pairs(type(AltStableDB) == "table" and AltStableDB or {}) do G.Note(guid) end
+    G.NoteMail()
 end
 
 function G.Forget(guid)
     local s = rawget(_G, "AltStableGoldHistory")
     if type(s) == "table" and type(s.chars) == "table" then s.chars[guid] = nil end
+    if type(s) == "table" and type(s.mail) == "table" then s.mail[guid] = nil end
 end
 
--- A character's gold at `t`: its last point at or before then, else its first
+-- A series' value at `t`: its last point at or before then, else its first
 -- (held since before it was first seen). nil with no point.
-function G.ValueAt(guid, t)
-    local s = rawget(_G, "AltStableGoldHistory")
-    local pts = type(s) == "table" and type(s.chars) == "table" and s.chars[guid]
+local function PointAt(series, guid, t)
+    local pts = type(series) == "table" and series[guid]
     if type(pts) ~= "table" or #pts == 0 then return nil end
     local v = pts[1][2]
     for i = 1, #pts do
@@ -153,6 +188,15 @@ function G.ValueAt(guid, t)
         v = pts[i][2]
     end
     return v
+end
+
+-- A character's gold at `t`, what it had in the mail included. nil with no
+-- point of the gold it carries.
+function G.ValueAt(guid, t)
+    local s = rawget(_G, "AltStableGoldHistory")
+    if type(s) ~= "table" then return nil end
+    local v = PointAt(s.chars, guid, t)
+    return v and v + (PointAt(s.mail, guid, t) or 0)
 end
 
 -- The total at `t` over the counted characters with a point.
@@ -251,9 +295,7 @@ end
 
 -- Older points thinned (one per local day past FINE_DAYS), the oldest dropped,
 -- and the characters no longer in AltStableDB (forgotten) dropped.
-function G.Compact(now)
-    now = now or time()
-    local chars = Store().chars
+local function CompactSeries(chars, now)
     local fine, keep = now - FINE_DAYS * 86400, now - KEEP_DAYS * 86400
     for guid, pts in pairs(chars) do
         if type(AltStableDB) == "table" and AltStableDB[guid] == nil or type(pts) ~= "table" then
@@ -278,6 +320,13 @@ function G.Compact(now)
             chars[guid] = out
         end
     end
+end
+
+function G.Compact(now)
+    now = now or time()
+    local s = Store()
+    CompactSeries(s.chars, now)
+    CompactSeries(s.mail, now)
 end
 
 G._test = {
