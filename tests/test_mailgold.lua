@@ -187,7 +187,7 @@ ReturnInboxItem(1)
 eq("  to a stranger: nobody's", AltStableDB[ME].mail_sent, C .. "," .. (NOW + 1) .. "," .. 4 * GOLD)
 
 reset()
-inbox = { { sender = "Kalmor Sun", money = GOLD }, { sender = "Kalmor Sun", money = GOLD, days = 9 } }
+inbox = { { sender = "Kalmor Sun", money = GOLD }, { sender = "Kalmor Sun", money = GOLD } }
 WoW.fire("MAIL_SHOW"); T.ScanMail()
 ReturnInboxItem(2); ReturnInboxItem(1)
 table.remove(inbox, 2); T.ScanMail()
