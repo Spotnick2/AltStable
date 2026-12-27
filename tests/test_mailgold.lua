@@ -244,6 +244,43 @@ T.ScanMail()
 eq("the whole inbox read: what it holds, nothing else", In(ME), 20 * GOLD)
 eq("  and nothing left to match", AltStableDB[ME].mail_seen, nil)
 
+-- What a partial read saw ends one send: that sender's, that amount, sent by then.
+reset()
+local function SentBy(guid, copper, ...)
+    local out = {}
+    for i, at in ipairs({ ... }) do out[i] = ME .. "," .. at .. "," .. copper end
+    AltStableDB[guid].mail_sent = table.concat(out, ";")
+end
+total, inbox = 60, { { sender = "Eldwyn Moon", money = 3 * GOLD } }
+WoW.fire("MAIL_SHOW"); T.ScanMail()
+eq("(3g seen, its send not synced yet)", In(ME), 3 * GOLD)
+SentBy(B, 3 * GOLD, NOW - 50)
+eq("the send syncs: still once", In(ME), 3 * GOLD)
+SentBy(B, 3 * GOLD, NOW - 50, NOW - 40)
+eq("  a second alike is another mail", In(ME), 6 * GOLD)
+SentBy(B, 3 * GOLD, NOW + 5)
+eq("  one sent after the read wasn't the one seen", In(ME), 6 * GOLD)
+SentBy(B, 3 * GOLD)
+SentBy(C, 3 * GOLD, NOW - 50)
+eq("  nor one from somebody else", In(ME), 6 * GOLD)
+-- In the history a send ends when it was seen, not at the whole read later.
+reset()
+SentBy(B, 3 * GOLD, NOW - 50)
+total, inbox = 60, { { sender = "Eldwyn Moon", money = 3 * GOLD } }
+WoW.fire("MAIL_SHOW"); T.ScanMail()
+WoW.now = NOW + 1000
+total, inbox = nil, {}
+T.ScanMail()
+eq("seen, then the whole inbox read: counted once in between", G.TotalAt(NOW + 500), 114 * GOLD)
+
+-- A visit where nothing changed still ends what was sent before it.
+reset()
+WoW.fire("MAIL_SHOW"); T.ScanMail()
+SentBy(B, 3 * GOLD, NOW + 10)
+WoW.now = NOW + 20
+WoW.fire("MAIL_SHOW"); T.ScanMail()
+eq("a second visit to an empty mailbox ends a send already collected", In(ME), 0)
+
 ------------------------------------------------------------
 -- 30 days, and what a new send drops
 ------------------------------------------------------------
@@ -331,6 +368,34 @@ for _, order in ipairs({ { B, C }, { C, B } }) do
     G.NoteMail()
     eq("  and once the sender drops it", G.TotalAt(NOW + 3 * DAY) + G.TotalAt(NOW + 1.5 * DAY), 262 * GOLD)
 end
+
+-- Two visits heard of before the send: the first after it ended it.
+reset()
+AltStableDB[C].mail_v = 1
+for _, day in ipairs({ 1, 3 }) do
+    WoW.now = NOW + day * DAY
+    AltStableDB[C].mail_read, AltStableDB[C].mail_at = WoW.now, WoW.now
+    G.NoteMail()
+end
+AltStableDB[B].mail_sent = C .. "," .. (NOW + 100) .. "," .. 6 * GOLD
+G.NoteMail()
+eq("a late send ends at the first visit after it", G.TotalAt(NOW + 2 * DAY), 111 * GOLD)
+eq("  and counts until then", G.TotalAt(NOW + 200), 117 * GOLD)
+
+-- The sender drops a send before the receiver's visit syncs here.
+reset()
+AltStableDB[C].scannedHere, AltStableDB[C].mail_v = nil, 1
+AltStableDB[B].mail_sent = C .. "," .. (NOW + 100) .. "," .. 6 * GOLD
+WoW.now = NOW + DAY
+G.NoteMail()
+AltStableDB[B].mail_sent = nil
+WoW.now = NOW + 3 * DAY
+G.NoteMail()
+eq("a send its sender dropped no longer counts", G.TotalAt(WoW.now), 111 * GOLD)
+AltStableDB[C].mail_read, AltStableDB[C].mail_at = NOW + 2 * DAY, NOW + 2 * DAY
+G.NoteMail()
+eq("  then ends at the visit that ended it", G.TotalAt(NOW + 2.5 * DAY), 111 * GOLD)
+eq("    not before", G.TotalAt(NOW + 1.5 * DAY), 117 * GOLD)
 
 -- A character first seen after its send: that gold was never in a total here.
 reset()
