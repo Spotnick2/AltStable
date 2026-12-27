@@ -63,7 +63,7 @@ To keep an item's tooltip as it is, like the Hearthstone every character carries
 
 Bags are read as you play. A bank is only readable while it's open, so its count is from your
 last visit, and the tooltip warns when that is more than a week old. A mailbox works the same way:
-its items are from that character's last visit to a mailbox, and a mailbox shows 50 mails at a
+its items are from that character's last visit to a mailbox, and a mailbox shows 100 mails at a
 time, so the tooltip says when some weren't read yet. Mail you send or return to one of your own
 characters counts for it right away, until it next opens its mailbox. Unticking **Track mailbox items**
 (Options, General) leaves mail out. Equipped gear appears on the sheet

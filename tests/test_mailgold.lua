@@ -278,6 +278,27 @@ total, inbox = nil, {}
 T.ScanMail()
 eq("seen, then the whole inbox read: counted once in between", G.TotalAt(NOW + 500), 114 * GOLD)
 
+-- Only while a mailbox is open: the inbox update at login reads as empty.
+reset()
+SentBy(B, 5 * GOLD, NOW - 50)
+AltStableDB[ME].mail_count, AltStableDB[ME].mail_expiry = 3, NOW + DAY
+WoW.fire("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", 17)
+WoW.fire("MAIL_INBOX_UPDATE")
+eq("the inbox update at login ends no send", In(ME), 5 * GOLD)
+eq("  nor the mail summary", AltStableDB[ME].mail_count, 3)
+eq("  and isn't a read", AltStableDB[ME].mail_read, nil)
+inbox = { { sender = "Eldwyn Moon", money = 5 * GOLD } }
+WoW.fire("MAIL_SHOW")
+WoW.fire("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", 8)
+WoW.fire("MAIL_INBOX_UPDATE")
+eq("a mailbox open: read (another window's close is no close)", AltStableDB[ME].mail_count, 1)
+eq("  the gold once", In(ME), 5 * GOLD)
+eq("  no gain in the history", G.Changes(NOW).session, 0)
+WoW.fire("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", 17)
+inbox = {}
+WoW.fire("MAIL_INBOX_UPDATE")
+eq("  closed again: not read", In(ME), 5 * GOLD)
+
 -- A visit where nothing changed still ends what was sent before it.
 reset()
 WoW.fire("MAIL_SHOW"); T.ScanMail()

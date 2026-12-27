@@ -14,7 +14,7 @@
 --       bags = { [itemID] = count },   -- summed across the carried bags + keyring
 --       bank = { [itemID] = count },   -- summed across the purchased bank tabs
 --       mail = { [itemID] = count },   -- the inbox at the last mailbox visit (#312)
---       mailMore,                      -- mails the game held back (50 shown at a time)
+--       mailMore,                      -- mails the game held back (100 shown at a time)
 --       outbox = { { to = guid, at = time, items = { [itemID] = count } } },
 --                                      -- mail sent/returned to our own characters
 --       ah = { { id, item, n, x, r } },  -- its auctions at the last visit (#505)
@@ -459,7 +459,7 @@ end
 -- after the read, from another one. Between those, an unchanged read is not
 -- recorded, so a visit doesn't churn the sync (Codex review of #313).
 --
--- The game shows 50 mails at a time; GetInboxNumItems' second return is how
+-- The game shows 100 mails at a time; GetInboxNumItems' second return is how
 -- many there are. The rest can't be read until some are cleared, so a read
 -- keeps how many it could not see (mailMore) and the tooltip says so.
 --

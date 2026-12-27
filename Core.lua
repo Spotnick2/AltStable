@@ -3744,7 +3744,9 @@ AltStable.RequestLockouts = function() if RequestRaidInfo then RequestRaidInfo()
 -- Mail with expiry (P2)
 --
 -- Mail is only readable while a mailbox is open, so we scan on
--- MAIL_INBOX_UPDATE and snapshot a tiny synced summary onto the character
+-- MAIL_INBOX_UPDATE then, and only then: one also comes at login, with an inbox
+-- not loaded yet that reads as empty (seen in game 2026-12-27: it cleared the
+-- summary, and ended the gold on its way there, #604). We snapshot a tiny synced summary onto the character
 -- record: how many mails carry something to lose (items or money), the
 -- soonest expiry, and the total money. `daysLeft` from GetInboxHeaderInfo
 -- gives the client's own remaining lifetime, so we don't have to model the
@@ -3990,6 +3992,8 @@ frame:RegisterEvent("PLAYER_UPDATE_RESTING")
 frame:RegisterEvent("PLAYER_XP_UPDATE")
 frame:RegisterEvent("UPDATE_INSTANCE_INFO")   -- saved raid lockouts
 frame:RegisterEvent("MAIL_INBOX_UPDATE")      -- mail with expiry
+frame:RegisterEvent("MAIL_SHOW")
+frame:RegisterEvent("PLAYER_INTERACTION_MANAGER_FRAME_HIDE")   -- a mailbox's close: MAIL_CLOSED never fires on Forever
 frame:RegisterEvent("CHAT_MSG_SYSTEM")    -- detect peer "X has come online" notifications
 frame:RegisterEvent("PLAYER_LEVEL_UP")        -- level, skills, reputation between scans (#426)
 frame:RegisterEvent("SKILL_LINES_CHANGED")
@@ -4695,7 +4699,16 @@ frame:SetScript("OnEvent", function(self, event, ...)
     end
 
     if event == "MAIL_INBOX_UPDATE" then
-        ScanMail()
+        if frame._mailOpen then ScanMail() end
+        return
+    end
+    if event == "MAIL_SHOW" then
+        frame._mailOpen = true
+        return
+    end
+    if event == "PLAYER_INTERACTION_MANAGER_FRAME_HIDE" then
+        local kind = Enum and Enum.PlayerInteractionType and Enum.PlayerInteractionType.MailInfo or 17
+        if ... == kind then frame._mailOpen = nil end
         return
     end
 
@@ -6677,7 +6690,7 @@ function AltStable.AppendItemCounts(tt, total, holders, split, now)
     end
     if notes.stale then tt:AddLine("Bank data may be out of date", .55, .55, .55) end
     if notes.mailStale then tt:AddLine("Mail data may be out of date", .55, .55, .55) end
-    if notes.mailMore then tt:AddLine("Some mail not read yet: a mailbox shows 50 at a time", .55, .55, .55) end
+    if notes.mailMore then tt:AddLine("Some mail not read yet: a mailbox shows 100 at a time", .55, .55, .55) end
     if notes.ahStale then tt:AddLine("Auction data may be out of date", .55, .55, .55) end
     tt:Show()
 end

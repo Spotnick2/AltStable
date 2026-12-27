@@ -15,7 +15,7 @@
 --   mail_read   when it was last read WHOLE: ends every send before it
 --   mail_golds  "<expires>,<copper>;...", the inbox's gold by mail
 --   mail_seen   "<sender>,<read>,<copper>,<expires>;...": gold from our own
---               characters seen in reads that weren't whole (the game shows 50
+--               characters seen in reads that weren't whole (the game shows 100
 --               mails). Each ends one send, also one that syncs later, so it
 --               outlives the next whole read by KEEP
 --   mail_sent   "<receiver>,<at>,<copper>;...", what it sent. On the SENDER's
@@ -204,7 +204,7 @@ local function ExpiresAt(m, now)
 end
 
 -- The mails like `r`: its sender, gold and expiry. The expiry tells it from an
--- older one that takes its place among the 50 shown.
+-- older one that takes its place among the 100 shown.
 local function CountMails(mails, r, now)
     local n = 0
     for _, m in ipairs(mails) do
