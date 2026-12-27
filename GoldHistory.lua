@@ -151,6 +151,10 @@ function G.NoteMail(now)
             local last = pts[#pts]
             if not MG.Legacy(c) then
                 local read = tonumber(c.mail_at)
+                -- Points past the read are expiries of an older one, taken before
+                -- this read synced: it says what was there (Codex on #757).
+                while read and #pts > 1 and pts[#pts][1] > read do table.remove(pts) end
+                last = pts[#pts]
                 local from = math.max(read or 0, last and last[1] or 0)
                 if read and not (last and read <= last[1]) then AddPoint(pts, read, MG.HeldAt(c, read)) end
                 for _, t in ipairs(from > 0 and MG.Expiries(c, from, now) or {}) do

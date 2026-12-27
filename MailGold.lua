@@ -14,9 +14,9 @@
 --   mail_at     when its inbox was last read
 --   mail_read   when it was last read WHOLE: ends every send before it
 --   mail_golds  "<expires>,<copper>;...", the inbox's gold by mail
---   mail_seen   "<sender>,<read>,<copper>,<expires>;...": gold from our own
+--   mail_seen   "<sender>,<read>,<copper>,<expires>[,r];...": gold from our own
 --               characters seen in reads that weren't whole (the game shows 100
---               mails). Each ends one send, also one that syncs later, so it
+--               mails), "r" on a returned mail. Each ends one send, also one that syncs later, so it
 --               outlives the next whole read by KEEP
 --   mail_sent   "<receiver>,<at>,<copper>[,r];...", what it sent, "r" for a
 --               mail it returned (its balance never had that gold). On the SENDER's
@@ -124,16 +124,18 @@ function M.Sends(now)
     end
     table.sort(out, function(a, b) return a.at < b.at end)
     -- Seen in a read that wasn't whole: each ends one send, the one whose expiry
-    -- is nearest its own. Within a day: a mail to another account may be held an
-    -- hour. How long a returned mail lasts isn't measured, so any of those can be it.
+    -- is nearest its own. Up to an hour later: a mail to another account may be
+    -- held that long. No other is taken for it: the right one may not have synced
+    -- yet. How long a returned mail lasts isn't measured, so it can be any return.
     local matched = {}
     for guid, c in pairs(Records()) do
         for _, seen in ipairs(type(c) == "table" and Rows(c.mail_seen) or {}) do
             local best, off
             for _, e in ipairs(out) do
-                if not matched[e] and e.to == guid and e.from == seen[1] and e.copper == seen[3] and e.at <= seen[2] then
-                    local d = math.abs(seen[4] - TTL - e.at)
-                    if (d <= 86400 or e.returned) and (not off or d < off) then best, off = e, d end
+                if not matched[e] and e.to == guid and e.returned == (seen[5] == "r" or nil) and e.from == seen[1] and e.copper == seen[3] and e.at <= seen[2] then
+                    local held = seen[4] - TTL - e.at
+                    local d = math.abs(held)
+                    if (e.returned or held >= -SAME and held <= 3600 + SAME) and (not off or d < off) then best, off = e, d end
                 end
             end
             if best then
@@ -252,7 +254,7 @@ function M.InboxRead(char, scan, changed, now)
             local expires = LM.Expires(m.daysLeft, now)
             golds[#golds + 1] = { expires, copper }
             local from = AltStable.OwnCharacterGuid(m.sender)
-            if from then own[#own + 1] = { from, now, copper, expires } end
+            if from then own[#own + 1] = { from, now, copper, expires, m.wasReturned and "r" or nil } end
         end
     end
     if type(char.mail_golds) ~= "string" or not SameGolds(Rows(char.mail_golds), golds) then
@@ -266,7 +268,7 @@ function M.InboxRead(char, scan, changed, now)
         for _, o in ipairs(own) do
             local known
             for i, s in ipairs(seen) do
-                if not used[i] and s[1] == o[1] and s[3] == o[3] and math.abs(s[4] - o[4]) <= SAME then
+                if not used[i] and s[1] == o[1] and s[3] == o[3] and s[5] == o[5] and math.abs(s[4] - o[4]) <= SAME then
                     known = i
                     break
                 end

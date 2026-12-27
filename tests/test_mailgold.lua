@@ -21,7 +21,7 @@ GetInboxNumItems = function() return #inbox, total or #inbox end
 GetInboxHeaderInfo = function(i)
     local m = inbox[i]
     if not m or m.missing then return nil end
-    return nil, nil, m.sender, "subject", m.money or 0, m.cod or 0, m.days or 31, 0
+    return nil, nil, m.sender, "subject", m.money or 0, m.cod or 0, m.days or 31, 0, true, m.returned
 end
 GetInboxItem = function() return nil end
 GetInboxItemLink = function() return nil end
@@ -287,12 +287,23 @@ WoW.fire("MAIL_SHOW"); T.ScanMail()
 eq("two alike, the first settled: the second is the one seen", In(ME), 5 * GOLD)
 AltStableDB[ME].mail_read = nil
 eq("  nor the first, still waiting", In(ME), 10 * GOLD)
-AltStableDB[ME].mail_seen = B .. "," .. NOW .. "," .. 5 * GOLD .. "," .. (NOW + 31 * DAY - 3600 - DAY)
+AltStableDB[ME].mail_seen = B .. "," .. NOW .. "," .. 5 * GOLD .. "," .. (NOW + 31 * DAY + 3600 - DAY)
 eq("  one held an hour on its way", In(ME), 10 * GOLD)
 SentBy(B, 5 * GOLD, NOW - 3 * DAY)
 eq("  the right one not synced yet: no other is taken for it", In(ME), 10 * GOLD)
+SentBy(B, 5 * GOLD, NOW - DAY - 4 * 3600)
+eq("  not even one sent four hours before it", In(ME), 10 * GOLD)
+SentBy(B, 5 * GOLD, NOW - DAY + 4 * 3600)
+eq("    or after", In(ME), 10 * GOLD)
 AltStableDB[B].mail_sent = AltStableDB[B].mail_sent .. ",r"
-eq("  but a returned mail, whose expiry isn't known, can be", In(ME), 5 * GOLD)
+eq("  nor a return, for a mail that isn't one", In(ME), 10 * GOLD)
+inbox[1].returned, AltStableDB[ME].mail_seen = true, nil
+WoW.fire("MAIL_SHOW"); T.ScanMail()
+eq("  a returned mail seen: the return, whatever its expiry", In(ME), 5 * GOLD)
+SentBy(B, 5 * GOLD, NOW - DAY)
+eq("    and never a send", In(ME), 10 * GOLD)
+inbox[1].returned = nil; T.ScanMail()
+eq("  alike but for that: another mail", select(2, AltStableDB[ME].mail_seen:gsub(";", "")), 1)
 SentBy(B, 5 * GOLD, NOW - 40 * DAY)
 AltStableDB[ME].mail_seen = B .. "," .. NOW .. "," .. 5 * GOLD .. "," .. (NOW - 9 * DAY)
 eq("  one seen past its expiry ended then", M.Sends()[1].stop, NOW - 9 * DAY)
@@ -392,6 +403,25 @@ for k, v in pairs(AltStableDB[B]) do rec[k] = v end
 rec.mail_golds, rec.mail_at, rec.mail_read, rec.lastUpdate = "", WoW.now - 10, WoW.now - 10, WoW.now - 10
 T.ReceiveCharacter(T.DeserializeChar(T.SerializeChar(rec)), "Friend")
 eq("  read on the other account: the same", G.TotalAt(NOW + 3 * DAY), 111 * GOLD)
+
+-- Collected before its expiry, heard of after it: the read's time counts.
+for _, noted in ipairs({ false, true }) do
+    reset()
+    AltStableDB[B].scannedHere, AltStableDB[B].mail_v = nil, 1
+    AltStableDB[B].mail_golds, AltStableDB[B].mail_at, AltStableDB[B].mail_read = (NOW + 3 * DAY) .. "," .. 6 * GOLD, NOW + 60, NOW + 60
+    WoW.now = NOW + 70
+    G.NoteMail()
+    WoW.now = NOW + 4 * DAY
+    if noted then G.NoteMail() end          -- the expiry already in the history
+    rec = {}
+    for k, v in pairs(AltStableDB[B]) do rec[k] = v end
+    rec.mail_golds, rec.mail_at, rec.mail_read, rec.lastUpdate = "", NOW + 2 * DAY, NOW + 2 * DAY, NOW + 2 * DAY
+    rec.money, rec.moneyAt = 16 * GOLD, NOW + 2 * DAY
+    T.ReceiveCharacter(T.DeserializeChar(T.SerializeChar(rec)), "Friend")
+    for _, d in ipairs({ 1, 2.5, 3.5, 4 }) do
+        eq("collected before the expiry, synced after it, day " .. d, G.TotalAt(NOW + d * DAY), 117 * GOLD)
+    end
+end
 
 -- Only while a mailbox is open: the inbox update at login reads as empty.
 reset()
@@ -623,7 +653,7 @@ check("  not one still waiting", AltStableDB[ME].mail_sent:find(C .. "," .. (NOW
 
 -- Seen in a partial read, then the whole inbox read, then the send syncs.
 reset()
-total, inbox = 60, { { sender = "Eldwyn Moon", money = 3 * GOLD } }
+total, inbox = 60, { { sender = "Eldwyn Moon", money = 3 * GOLD, days = 30 } }
 WoW.now = NOW + DAY
 WoW.fire("MAIL_SHOW"); T.ScanMail()
 WoW.now = NOW + 2 * DAY
