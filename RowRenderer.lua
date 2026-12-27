@@ -77,7 +77,22 @@ end
 
 AltStable.RestedCap = RestedCap
 
-local function ComputeLiveRestedPercent(char)
+-- The snapshot's rested %, from the raw XP saved with it: restPercent is that
+-- rounded down, and starting from 149 instead of 149.9 costs an alt over an
+-- hour in an inn (Codex, #756). Only while the two agree: xpMax is also
+-- written when the rested read fails, and an older record may lack the raw XP.
+local function StoredRested(char)
+    local percent = tonumber(char.restPercent) or 0
+    local xp, max = tonumber(char.restXP), tonumber(char.xpMax)
+    if xp and max and max > 0 then
+        local exact = (xp / max) * 100
+        if math.floor(exact) == percent then return exact end
+    end
+    return percent
+end
+
+-- Unrounded, for comparing with the cap (IsFullyRested): 149.6% is not 150%.
+local function LiveRested(char)
     if not char then return 0, 0 end
 
     -- Characters at the level cap don't accrue rested XP
@@ -96,7 +111,7 @@ local function ComputeLiveRestedPercent(char)
         local liveRest = AltStable.API.RestedXP()
         local liveMax  = AltStable.API.PlainNumber(UnitXPMax("player"))
         if liveRest and liveMax and liveMax > 0 then
-            return math.min(RestedCap(char), math.floor((liveRest / liveMax) * 100 + 0.5)), 0
+            return math.min(RestedCap(char), (liveRest / liveMax) * 100), 0
         end
         -- Unreadable live values: fall through to the stored snapshot rather
         -- than reporting 0% rested, which reads as fact.
@@ -107,7 +122,7 @@ local function ComputeLiveRestedPercent(char)
     local now          = time()
     local elapsed      = math.max(0, now - snapshotTime)
 
-    local storedPercent = char.restPercent or 0
+    local storedPercent = StoredRested(char)
 
     local addedPercent = (elapsed / 3600) * RestedPerHour(char)
 
@@ -115,7 +130,19 @@ local function ComputeLiveRestedPercent(char)
     local cap  = RestedCap(char)
     if live > cap then live = cap end
 
-    return math.floor(live + 0.5), addedPercent
+    return live, addedPercent
+end
+
+-- As shown: whole percents.
+local function ComputeLiveRestedPercent(char)
+    local live, added = LiveRested(char)
+    return math.floor(live + 0.5), added
+end
+
+-- At the cap itself, not a percent that rounds to it. The margin is only for
+-- the division's own error. At the level cap nobody accrues rest: never full.
+function AltStable.IsFullyRested(char)
+    return (LiveRested(char)) >= RestedCap(char) - 0.000001
 end
 
 AltStable.ComputeLiveRestedPercent = ComputeLiveRestedPercent
