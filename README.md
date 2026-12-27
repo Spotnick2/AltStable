@@ -230,8 +230,8 @@ without it, the view lists only the profession cooldowns your characters have re
 has taken it, with its 23-hour countdown. It doesn't need the Recipe Book, and there's no window to
 open: it's read when the character logs in and whenever its cooldown changes.
 
-A toast above the chat says when a cooldown comes up, on any of your characters: while you play, once
-a fight is over, and at login for the ones that came up while you were away. Alt+drag moves it and
+A toast above the chat says when a cooldown comes up, on any of your characters: while you play (after the
+fight, in combat, or once the game's interface is back if it's hidden), and at login for the ones that came up while you were away. Alt+drag moves it and
 Alt+right-click puts it back; the new-portrait toast shares its place. **Options, Notifications**
 chooses the professions it covers (Dedicated Study's goes with the notifications as a whole) and its
 size, with **Show a sample** to place it. **Remind me**, off by default, also shows it up to an hour
@@ -539,7 +539,7 @@ installed and need to be **online at the same time**.
   next login. Tick **Options** > **Accounts & sync** > **Keep your online accounts in step during
   play** on each account. It's off by default and needs Battle.net sync. It waits while either
   character is in combat. Gold sent by mail stays in your total on the way, and shows on
-  the receiving character once it's collected.
+  the receiving character once it's collected, when both accounts run version 1.30.0 or later.
 - **Another account or player** can be added with `/alts whitelist <name>`. This goes by
   whisper, so it only works between characters on the **same faction and ruleset**.
 - **Nobody gets your characters without asking.** Someone you haven't allowed gets a prompt on

@@ -99,11 +99,11 @@ Playing both at once? They can stay in step as you play.
 
 ## New in 1.30
 
-**Never miss a cooldown.** A toast tells you the moment a transmute or Mooncloth is ready on any alt,
-while you play. Put it where you like, size it, and have it remind you ahead of time.
+**Never miss a cooldown.** A toast lets you know when a transmute or Mooncloth is ready on any alt, while
+you play (after the fight, if you're in combat). Put it where you like, size it, and have it remind you ahead of time.
 
 **Gold on its way still counts.** Mail gold to an alt, and your total no longer drops until it's
-collected.
+collected. Playing on two accounts? Update both.
 
 **Find the right alt faster.** Filter your characters by level, class, waiting mail or full rested XP.
 Make a Warband tab for just the mail, and see the size of every alt's bank bags.

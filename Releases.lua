@@ -15,7 +15,7 @@ AltStable.RELEASES = {
                 title = "New",
                 items = {
                     "• |cffffd100The cooldown toast, during play|r (#627, #759). It came up only at login, in the middle of the screen.",
-                    "    – When: as soon as a cooldown is ready, on any of your characters. In combat, it waits for the end of the fight.",
+                    "    – When: as soon as a cooldown is ready, on any of your characters. In combat, or with the game's interface hidden, it waits until that's over.",
                     "    – Where: above the chat, like the game's own toasts. Alt+drag moves it, Alt+right-click puts it back. The new-portrait toast shares its place.",
                     "    – Options, Notifications: its size, from 70% to 150%, and Remind me, which also shows it up to an hour before a cooldown is ready (off by default). Show a sample brings one up to place.",
                     "• |cffffd100Filter the sheet|r (#513). A Filter button beside Columns lists only some characters: by level range, by class, with mail, with mail expiring soon, fully rested, or with Legacy points to spend. The totals at the bottom are then those characters', and say so (\"Total for 4 of 12 chars\").",
@@ -31,6 +31,7 @@ AltStable.RELEASES = {
                     "    – Totals: the footer, the gold tooltip and the LibDataBroker text include it, and the tooltip has a line for it, \"In the mail\". The Gold column still shows what each character carries.",
                     "    – Changes and chart: a transfer between your characters is no longer a loss, then a gain.",
                     "    – What counts: what your characters sent each other, plus the gold seen in each mailbox at its last visit, auction money included.",
+                    "    – On two accounts: update both. While one is still on an older version, gold mailed between them can leave the total until it's collected.",
                     "• |cffffd100Loremaster's quests|r come from QuestieDB 1.1.17 and Questie 12.22.1 (#751).",
                     "    – New rows: Hyjal Summit and The Barrow Deeps under Raids, and Ruins of Lordaeron under Dungeons, whose quests counted in Tirisfal Glades.",
                     "    – Orgrimmar can reach 100% again for the Horde: two old \"Betrayed\" quests that Forever doesn't have are gone.",

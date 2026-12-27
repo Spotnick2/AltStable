@@ -22,8 +22,8 @@ characters' Warcraft Logs rankings for the Raids tab's Performance view. Get it 
 - **The cooldown toast, during play** ([#627](https://github.com/Spotnick2/AltStable/issues/627),
   [#759](https://github.com/Spotnick2/AltStable/issues/759)). It came up only at login, in the
   middle of the screen.
-  - **When:** as soon as a cooldown is ready, on any of your characters. In combat, it waits for the
-    end of the fight.
+  - **When:** as soon as a cooldown is ready, on any of your characters. In combat, or with the game's
+    interface hidden, it waits until that's over.
   - **Where:** above the chat, like the game's own toasts. Alt+drag moves it, Alt+right-click puts it
     back. The new-portrait toast shares its place.
   - **Options, Notifications:** its size, from 70% to 150%, and **Remind me**, which also shows it up
@@ -51,6 +51,8 @@ characters' Warcraft Logs rankings for the Raids tab's Performance view. Get it 
   - **Changes and chart:** a transfer between your characters is no longer a loss, then a gain.
   - **What counts:** what your characters sent each other, plus the gold seen in each mailbox at its
     last visit, auction money included.
+  - **On two accounts:** update both. While one is still on an older version, gold mailed between
+    them can leave the total until it's collected.
 - **Loremaster's quests** come from QuestieDB 1.1.17 and Questie 12.22.1
   ([#751](https://github.com/Spotnick2/AltStable/issues/751)).
   - **New rows:** Hyjal Summit and The Barrow Deeps under Raids, and Ruins of Lordaeron under
