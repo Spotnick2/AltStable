@@ -535,7 +535,11 @@ do
     UIParent:Show()
     check("the interface starts up", UIParent:IsShown())
 
+    local toastClosed
+    AltStable.CloseLiftedToast = function() toastClosed = true end
     check("the blackout reports success", T.HideUI())
+    AltStable.CloseLiftedToast = nil
+    check("  a lifted toast is closed", toastClosed)
     check("  UIParent is down", UIParent:IsShown() == false)
     eq("  and the lifted sheet is invisible too", sheet:GetAlpha(), 0)
     eq("  as is the lifted tooltip", GameTooltip:GetAlpha(), 0)

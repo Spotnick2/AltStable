@@ -573,7 +573,7 @@ again when the look changes). Like Blizzard's world-refresh toast, it shrinks to
 line after a few seconds (hover for the full text), and the icon to its left puts
 the box away and brings it back while the countdown carries on. Alt+drag (the icon or
 the box) moves it and the spot is kept; Alt+right-click on the icon puts it back above
-the chat. When the countdown ends, the capture waits for two
+the chat. The cooldown toast (`Toasts.lua`) shares that spot: moving either moves both. When the countdown ends, the capture waits for two
 clear seconds in a row: not in combat, dead, a dungeon or moving, the interface
 showing and nobody typing. An automatic capture does not offer the reload; the
 record is written at the next reload or logout. `AutoCapture.lua` decides when;

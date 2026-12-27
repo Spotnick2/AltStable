@@ -109,7 +109,8 @@ end
 -- Unless the player moved it (Alt+drag): then where they put it, kept in
 -- AltStableConfig.portraitToastPos as the icon's bottom left against UIParent's.
 --
--- The cooldown toast goes by the same rule (Toasts.lua, #627).
+-- The cooldown toast goes by the same rule (Toasts.lua, #627), and moving
+-- either one moves both (#759).
 function AltStable.ChatToastAnchor()
     local pos = AltStableConfig and AltStableConfig.portraitToastPos
     if type(pos) == "table" and tonumber(pos.x) and tonumber(pos.y) then
@@ -206,6 +207,11 @@ local function DragStop()
     end
     placedAt = nil      -- StartMoving re-anchored it: put it where it was saved
     Paint()
+end
+
+-- The cooldown toast was dropped elsewhere, or put back: this one goes along.
+function AltStable.PlacePortraitToast()
+    if toast and not dragging then Place(toast.toggle) end
 end
 
 local function PlaceSymbol(t, pressed)

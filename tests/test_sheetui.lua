@@ -3210,6 +3210,45 @@ do
     panel:Hide()
 end
 
+-- The cooldown toast's size and reminder (#759).
+do
+    local x = AltStable._test.OptToastExtras
+    local samples, real = 0, AltStable.ShowToastSample
+    AltStable.ShowToastSample = function() samples = samples + 1 end
+    AltStableConfig.toastScale, AltStableConfig.toastRemindMinutes = nil, nil
+    local panel = AltStable._test.optionsPanel
+    panel:GetScript("OnShow")(panel)
+    eq("the toast is at full size", x.size.value:GetText(), "100%")
+    eq("  with no reminder", x.remind.value:GetText(), "Off")
+    check("  and opening Options writes neither", AltStableConfig.toastScale == nil and AltStableConfig.toastRemindMinutes == nil and samples == 0)
+    x.size:GetScript("OnValueChanged")(x.size, 122.4)
+    eq("the size, in steps of 5", AltStableConfig.toastScale, 1.2)
+    eq("  said beside it", x.size.value:GetText(), "120%")
+    eq("  and shown", samples, 1)
+    x.size:GetScript("OnValueChanged")(x.size, 121)
+    eq("  not again within a step", samples, 1)
+    x.remind:GetScript("OnValueChanged")(x.remind, 14)
+    eq("the reminder, in minutes", AltStableConfig.toastRemindMinutes, 15)
+    eq("  said beside it", x.remind.value:GetText(), "15 min before")
+    eq("  with no sample", samples, 1)
+    x.sample:GetScript("OnClick")(x.sample)
+    eq("Show a sample", samples, 2)
+    x.size.value:SetText("")
+    panel:GetScript("OnShow")(panel)
+    eq("opening Options shows what is saved", x.size.value:GetText(), "120%")
+    AltStableConfig.toastScale = 1.23
+    panel:GetScript("OnShow")(panel)
+    check("  and doesn't round it", AltStableConfig.toastScale == 1.23 and samples == 2)
+    AltStableConfig.toastsEnabled = false
+    panel:GetScript("OnShow")(panel)
+    check("toasts off: both greyed", not x.size:IsEnabled() and not x.remind:IsEnabled())
+    AltStableConfig.toastsEnabled = true
+    panel:GetScript("OnShow")(panel)
+    check("  and back", x.size:IsEnabled() and x.remind:IsEnabled())
+    AltStable.ShowToastSample = real
+    AltStableConfig.toastScale, AltStableConfig.toastRemindMinutes = nil, nil
+end
+
 -- The Portrait angle slider (#149): 5-degree steps, through the shared setter,
 -- Reset to the default, and Options shows what is saved.
 do

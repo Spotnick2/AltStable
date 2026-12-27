@@ -7706,6 +7706,76 @@ local function CreateFrameIfNeeded()
     end
     AltStable._test.OptProfChecks = optProfChecks
 
+    -- The toast's size, and a reminder before a cooldown is ready (#759).
+    do -- (scoped: the builder is at Lua 5.1's 200 locals)
+        Y = Y - 8
+        local function ToastSlider(label, low, high, step, ticks, key, get, text)
+            local lbl = optionsFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+            lbl:SetPoint("TOPLEFT", P + 18, Y - 6)
+            lbl:SetText(label)
+            lbl:SetTextColor(unpack(AltStable.C.TEXT_NORM))
+            local s = CreateFrame("Slider", nil, optionsFrame, "OptionsSliderTemplate")
+            s:SetPoint("TOPLEFT", P + 120, Y - 2)
+            s:SetWidth(220); s:SetHeight(16)
+            s:SetMinMaxValues(low, high)
+            s:SetValueStep(step)
+            if s.Low then s.Low:SetText(ticks[1]) end
+            if s.High then s.High:SetText(ticks[2]) end
+            local value = optionsFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            value:SetPoint("LEFT", s, "RIGHT", 12, 0)
+            value:SetTextColor(unpack(AltStable.C.TEXT_DIM))
+            s.label, s.value = lbl, value
+            local updating = false
+            local function ShowSaved()
+                updating = true
+                s:SetValue(get())
+                updating = false
+                value:SetText(text(get()))
+            end
+            s:SetScript("OnValueChanged", function(_, v)
+                if updating then return end
+                v = math.max(low, math.min(high, math.floor(v / step + 0.5) * step))
+                -- A drag fires this on every pixel: only when the step changes.
+                if v == get() then return end
+                AltStable.SetConfigValue(key[1], v / key[2])
+                value:SetText(text(v))
+                if key[1] == "toastScale" then AltStable.ShowToastSample() end
+            end)
+            optionsPanel.refreshers = optionsPanel.refreshers or {}
+            optionsPanel.refreshers[#optionsPanel.refreshers + 1] = ShowSaved
+            s.parentRow, s.labelColor = optToastsCheck, AltStable.C.TEXT_NORM
+            optionsPanel.dependents[#optionsPanel.dependents + 1] = s
+            Y = Y - 40
+            return s
+        end
+        local size = ToastSlider("Toast size", 70, 150, 5, { "70%", "150%" }, { "toastScale", 100 },
+            function() return math.floor((tonumber(AltStableConfig.toastScale) or 1) * 100 + 0.5) end,
+            function(v) return v .. "%" end)
+        local remind = ToastSlider("Remind me", 0, 60, 5, { "Off", "60 min" }, { "toastRemindMinutes", 1 },
+            function() return tonumber(AltStableConfig.toastRemindMinutes) or 0 end,
+            function(v) return v > 0 and v .. " min before" or "Off" end)
+
+        local sample = CreateFrame("Button", nil, optionsFrame, "BackdropTemplate")
+        sample:SetSize(110, 20)
+        sample:SetPoint("TOPLEFT", P + 18, Y)
+        AltStable.ApplyBackdrop(sample, 0.12, 0.12, 0.12, 1)
+        sample.label = sample:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        sample.label:SetAllPoints(); sample.label:SetJustifyH("CENTER")
+        sample.label:SetText("Show a sample")
+        sample:SetScript("OnClick", function() AltStable.ShowToastSample() end)
+        Y = Y - 26
+
+        local hint = optionsFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        hint:SetPoint("TOPLEFT", P + 18, Y)
+        hint:SetPoint("TOPRIGHT", -P, Y)
+        hint:SetJustifyH("LEFT"); hint:SetWordWrap(true)
+        hint:SetTextColor(unpack(AltStable.C.TEXT_HELP))
+        hint:SetText("Alt+drag the toast to move it, Alt+right-click it to put it back above the chat. "
+            .. "The new-portrait toast shares its place.")
+        Y = Y - 30
+        AltStable._test.OptToastExtras = { size = size, remind = remind, sample = sample }
+    end
+
     Y = Y - 12
 
     -- ── Mail section ──────────────────────────────────────
@@ -8536,7 +8606,7 @@ local function CreateFrameIfNeeded()
                     GameTooltip:AddDoubleLine(l[1], l[2], 1, 0.82, 0)
                 end
             end
-            GameTooltip:AddLine("Click to change it in Options > Notifications.", 0.6, 0.6, 0.6, true)
+            GameTooltip:AddLine("Click to change it in Options > Notifications: professions, size, a reminder before.", 0.6, 0.6, 0.6, true)
             GameTooltip:Show()
         end)
         note:SetScript("OnLeave", function(self)
