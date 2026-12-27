@@ -1,5 +1,81 @@
 # Changelog
 
+## v1.30.0 - 2026-12-27
+
+**The cooldown toast** now comes up while you play, above the chat, and you can move it, resize it
+and have it remind you ahead of time. **Gold in the mail** counts in your totals, the sheet has a
+**Filter**, a Warband tab can show only what's in the mail (or the bags, the bank, the auctions), and
+the Bags column lists each alt's bank bags. Built for client 1.60.1.71619, the live build. v1.30.0
+syncs with everything v1.29.0 does.
+
+### AltStable Companion
+
+The Armory's character portraits come from **AltStable Companion**, a free Windows app that turns
+your `/alts portrait` captures into the transparent cutouts the scene draws (and can enhance them).
+It can also keep your characters in a Google Sheet in your own Google Drive, and fetch your
+characters' Warcraft Logs rankings for the Raids tab's Performance view. Get it from
+[AltStable Companion releases](https://github.com/Spotnick2/AltStableCompanion/releases).
+**Companion v1.6.0** is still the current version: nothing in this release needs a newer one.
+
+### New
+
+- **The cooldown toast, during play** ([#627](https://github.com/Spotnick2/AltStable/issues/627),
+  [#759](https://github.com/Spotnick2/AltStable/issues/759)). It came up only at login, in the
+  middle of the screen.
+  - **When:** as soon as a cooldown is ready, on any of your characters. In combat, it waits for the
+    end of the fight.
+  - **Where:** above the chat, like the game's own toasts. Alt+drag moves it, Alt+right-click puts it
+    back. The new-portrait toast shares its place.
+  - **Options, Notifications:** its size, from 70% to 150%, and **Remind me**, which also shows it up
+    to an hour before a cooldown is ready (off by default). **Show a sample** brings one up to place.
+- **Filter the sheet** ([#513](https://github.com/Spotnick2/AltStable/issues/513)). A **Filter** button
+  beside Columns lists only some characters: by level range, by class, with mail, with mail expiring
+  soon, fully rested, or with Legacy points to spend. The totals at the bottom are then those
+  characters', and say so ("Total for 4 of 12 chars").
+- **Warband tabs by place** ([#749](https://github.com/Spotnick2/AltStable/issues/749)). **Where**, in a
+  tab's settings, limits it to bags, bank, mail or auctions: a Mail tab shows what's waiting in your
+  alts' mailboxes. Your tabs stay as they are until you change one. Copies no tab covers go to Other.
+- **Bank bags** ([#758](https://github.com/Spotnick2/AltStable/issues/758)). Hovering the Bags column
+  lists each bag in the bank with its size, the empty bag slots and the ones not bought yet. Each
+  character shows them after its next bank visit.
+- **Best in slot in the Armory** ([#213](https://github.com/Spotnick2/AltStable/issues/213)). A gold
+  star marks each best-in-slot item on a character's paper doll, by the same lists as the BiS column.
+  Hover the slot for the list's name.
+
+### Changed
+
+- **Gold in the mail counts** ([#604](https://github.com/Spotnick2/AltStable/issues/604)). Gold mailed
+  to one of your own characters left your total until it was collected.
+  - **Totals:** the footer, the gold tooltip and the LibDataBroker text include it, and the tooltip
+    has a line for it, "In the mail". The Gold column still shows what each character carries.
+  - **Changes and chart:** a transfer between your characters is no longer a loss, then a gain.
+  - **What counts:** what your characters sent each other, plus the gold seen in each mailbox at its
+    last visit, auction money included.
+- **Loremaster's quests** come from QuestieDB 1.1.17 and Questie 12.22.1
+  ([#751](https://github.com/Spotnick2/AltStable/issues/751)).
+  - **New rows:** Hyjal Summit and The Barrow Deeps under Raids, and Ruins of Lordaeron under
+    Dungeons, whose quests counted in Tirisfal Glades.
+  - **Orgrimmar can reach 100% again** for the Horde: two old "Betrayed" quests that Forever doesn't
+    have are gone.
+  - The Timbermaw quests filed under Azshara count in Felwood. Mount Hyjal's raid armor turn-ins and
+    both steps of Secret of the Barrow Deeps count, and several chains follow the right order.
+  - **Each alt's quest lists show again once that alt logs in**, since they were counted with the old
+    data.
+
+### Fixed
+
+- **A running transmute or Mooncloth could show as Available**
+  ([#748](https://github.com/Spotnick2/AltStable/issues/748)), and one crafted just before closing the
+  profession window wasn't recorded. A cooldown now runs its full time, and is recorded as you craft.
+- **Logging in cleared a character's mail count and its expiry warning** until its next mailbox visit
+  ([#604](https://github.com/Spotnick2/AltStable/issues/604)).
+
+### For addon authors
+
+- `AltStable.GetTotals()` gives the gold in the mail as `mail`, apart from `money`, which keeps its
+  meaning. AltStable's own total is the two together. See
+  [docs/PUBLIC-API.md](https://github.com/Spotnick2/AltStable/blob/main/docs/PUBLIC-API.md).
+
 ## v1.29.0 - 2026-12-21
 
 **Boss portraits** in the Raids tab: each boss's own face in the Performance view and in the Raid
