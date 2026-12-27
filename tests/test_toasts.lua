@@ -386,6 +386,17 @@ do
     AltStable.CloseLiftedToast()
     check("  and closed for a capture", not up())
     AltStable.LiftAboveHiddenUI(f, false)
+    -- A size that, lifted, is the very scale it had under the UI, and back.
+    hidden, AltStableConfig.toastScale = false, ui
+    AltStable.ShowAggregateToast({ item("Ann") })
+    hidden, AltStableConfig.toastScale = true, 1
+    AltStable.ShowToastSample()
+    check("lifted and resized to the same scale: still resized", math.abs(f:GetEffectiveScale() - ui) < 0.001, tostring(f:GetEffectiveScale()))
+    AltStable.LiftAboveHiddenUI(f, false)          -- the showcase closes
+    hidden, AltStableConfig.toastScale = false, ui
+    AltStable.PlaceCooldownToast()
+    check("  and dropped", math.abs(f:GetScale() - ui) < 0.001, tostring(f:GetScale()))
+    AltStable.DismissToast()
     AltStable.IsGameUIHidden, AltStable.LiftAboveHiddenUI = nil, nil
     AltStableConfig.toastScale, AltStableConfig.portraitToastPos = nil, nil
 end

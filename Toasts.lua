@@ -347,7 +347,8 @@ function AltStable.PlaceCooldownToast()
         rel, relPoint, x, y = UIParent, "BOTTOMLEFT", 20, 220
     end
     local own = scale * UIScale(f)
-    local key = tostring(rel) .. relPoint .. x .. "," .. y .. "," .. own
+    -- The parent too: lifted or dropped, its scale changed under this one's feet.
+    local key = tostring(f:GetParent()) .. tostring(rel) .. relPoint .. x .. "," .. y .. "," .. own
     if placedAt == key then return end
     placedAt = key
     f:SetScale(own)
