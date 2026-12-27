@@ -127,7 +127,7 @@ function M.Sends(now)
             for _, e in ipairs(out) do
                 if not matched[e] and e.to == guid and e.from == seen[1] and e.copper == seen[3] and e.at <= seen[2] then
                     matched[e] = true
-                    e.stop = math.min(e.stop or seen[2], seen[2])
+                    e.stop = seen[2]
                     break
                 end
             end

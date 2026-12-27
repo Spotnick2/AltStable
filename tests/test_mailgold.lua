@@ -398,6 +398,9 @@ G.NoteMail()
 eq("a send its sender dropped no longer counts", G.TotalAt(WoW.now), 111 * GOLD)
 AltStableDB[C].mail_read, AltStableDB[C].mail_at = NOW + 2 * DAY, NOW + 2 * DAY
 G.NoteMail()
+AltStableGoldHistory.sends.old = { from = B, to = C, at = NOW - 40 * DAY, copper = 1 }
+G.NoteMail()
+eq("  (one dropped after its 30 days ended with them)", AltStableGoldHistory.sends.old.stop, NOW - 10 * DAY)
 eq("  then ends at the visit that ended it", G.TotalAt(NOW + 2.5 * DAY), 111 * GOLD)
 eq("    not before", G.TotalAt(NOW + 1.5 * DAY), 117 * GOLD)
 
@@ -434,7 +437,8 @@ newer.money, newer.moneyAt, newer.lastUpdate = 2 * GOLD, NOW + 30, NOW + 30
 newer.mail_sent = C .. "," .. (NOW + 30) .. "," .. 8 * GOLD
 T.ReceiveCharacter(T.DeserializeChar(T.SerializeChar(newer)), "Friend")
 eq("(the record merged)", AltStableDB[B].money, 2 * GOLD)
-eq("a synced send: the history doesn't move", G.Changes(WoW.now).session, 0)
+eq("a synced send: the merge notes it", G.TotalAt(WoW.now), 111 * GOLD)
+eq("  the history doesn't move", G.Changes(WoW.now).session, 0)
 
 ------------------------------------------------------------
 -- Codex's follow-up review of #757
@@ -490,6 +494,45 @@ G.Note(B); G.NoteMail()
 for _, d in ipairs({ 0, 0.5, 1.5, 2 }) do
     eq("seen in part, read whole, then its send synced, day " .. d, G.TotalAt(NOW + d * DAY), 111 * GOLD)
 end
+
+-- (still, once the partial read is forgotten)
+WoW.now = NOW + 10 * DAY
+WoW.fire("MAIL_SHOW"); T.ScanMail(); G.NoteMail()
+eq("  the partial read gone from the record", AltStableDB[ME].mail_seen, nil)
+eq("    its send still ended then", G.TotalAt(NOW + 1.5 * DAY), 111 * GOLD)
+
+-- Two alike seen in part end two sends.
+reset()
+total, inbox = 60, { { sender = "Eldwyn Moon", money = 3 * GOLD, days = 9 }, { sender = "Eldwyn Moon", money = 3 * GOLD, days = 5 } }
+WoW.fire("MAIL_SHOW"); T.ScanMail()
+SentBy(B, 3 * GOLD, NOW - 50, NOW - 40)
+eq("two alike seen in part: two sends ended", In(ME), 6 * GOLD)
+
+-- Both ends first seen here after two sends, one still in the mail.
+reset()
+AltStableDB[B], AltStableDB[C] = nil, nil
+AltStableGoldHistory = nil
+G.NoteAll()
+WoW.now = NOW + 4 * DAY
+AltStableDB[B] = { guid = B, name = "Eldwyn Moon", money = GOLD, moneyAt = NOW + 3 * DAY, lastUpdate = NOW + 3 * DAY, mail_v = 1,
+                   mail_sent = C .. "," .. (NOW + DAY) .. "," .. 6 * GOLD .. ";" .. C .. "," .. (NOW + 3 * DAY) .. "," .. 2 * GOLD }
+AltStableDB[C] = { guid = C, name = "Kalmor Sun", money = 7 * GOLD, moneyAt = NOW + 2 * DAY, lastUpdate = NOW + 2 * DAY, mail_v = 1,
+                   mail_at = NOW + 2 * DAY, mail_read = NOW + 2 * DAY, mail_golds = "" }
+G.Note(B); G.Note(C); G.NoteMail()
+for _, d in ipairs({ 0.5, 1.5, 2.5, 3.5, 4 }) do
+    eq("both first seen after their sends, day " .. d, G.TotalAt(NOW + d * DAY), 110 * GOLD)
+end
+
+-- A receiver first seen after a send to it expired never had that gold.
+reset()
+WoW.now = NOW + 40 * DAY
+AltStableGoldHistory.inbox[C], AltStableGoldHistory.chars[C] = nil, nil
+AltStableDB[C].mail_v, AltStableDB[C].mail_at, AltStableDB[C].mail_read = 1, NOW + 39 * DAY, NOW + 39 * DAY
+AltStableDB[B].money, AltStableDB[B].moneyAt = 4 * GOLD, NOW + DAY
+AltStableDB[B].mail_sent = C .. "," .. (NOW + DAY) .. "," .. 6 * GOLD
+G.Note(B); G.Note(C); G.NoteMail()
+eq("a receiver first seen after the expiry: before the send", G.TotalAt(NOW + 0.5 * DAY), 111 * GOLD)
+eq("  the loss at the expiry", G.TotalAt(NOW + 35 * DAY), 105 * GOLD)
 
 -- The receiver first seen here with the gold already in its inbox.
 for _, collected in ipairs({ false, true }) do
@@ -563,6 +606,7 @@ reset()
 local s = AltStableGoldHistory
 s.sends = { day = { from = ME, to = B, at = NOW - 20 * DAY, stop = NOW - 20 * DAY + 5, copper = 1 },
             days = { from = ME, to = B, at = NOW - 20 * DAY, stop = NOW - 18 * DAY, copper = 1 },
+            debited = { from = ME, to = B, at = NOW - 20 * DAY, stop = NOW - 20 * DAY + 5, debit = NOW - 18 * DAY, copper = 1 },
             open = { from = ME, to = B, at = NOW - 20 * DAY, copper = 1 },
             ancient = { from = ME, to = B, at = NOW - 420 * DAY, stop = NOW - 401 * DAY, copper = 1 } }
 s.reads[B] = { NOW - 70 * DAY, NOW - 9 * DAY }
@@ -570,7 +614,7 @@ for i = 1, 20 do AltStableGoldHistory.inbox[B][i] = { NOW - 20 * DAY + i, i } en
 G.Compact(NOW)
 eq("old mail points are thinned, as gold's are", #AltStableGoldHistory.inbox[B], 1)
 check("  a send that ended the day it left goes, one over a day's close stays",
-      not s.sends.day and s.sends.days and s.sends.open and not s.sends.ancient)
+      not s.sends.day and s.sends.days and s.sends.debited and s.sends.open and not s.sends.ancient)
 eq("  old reads go", #s.reads[B], 1)
 G.Forget(B)
 eq("  a forgotten character's sends go", next(s.sends), nil)
