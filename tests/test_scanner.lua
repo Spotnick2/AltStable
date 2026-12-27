@@ -2351,7 +2351,33 @@ do
     C_Item.DoesItemExist = nil
     check("  no C_Item.DoesItemExist: a 0 aborts", not AltStable.ScanBankSpace({}))
     C_Item.DoesItemExist = realExists
-    WoW.containers[7] = { size = 48 }
+    -- Each bag slot's bag and size (#758), by container; not the main bank.
+    WoW.bankTabs = { 6, 7, 8, 9, 10 }
+    WoW.containers[7] = { size = 14 }
+    WoW.containers[8] = { size = 8, family = 1 }
+    WoW.containers[9] = { size = 0 }
+    WoW.containers[10] = { size = 6 }
+    WoW.bankBags = { [2] = 4245, [3] = 2101, [5] = true }
+    local b4 = { bank_bag_12 = "4245,6,0" }
+    check("#758: a bank with bags is read", AltStable.ScanBankSpace(b4))
+    eq("  a bag: its item, slots and family", b4.bank_bag_7, "4245,14,0")
+    eq("  a special bag keeps its family", b4.bank_bag_8, "2101,8,1")
+    eq("  an empty bag slot", b4.bank_bag_9, "0,0,0")
+    eq("  a bag whose item isn't told still has its size", b4.bank_bag_10, "0,6,0")
+    eq("  nothing for the main bank", b4.bank_bag_6, nil)
+    eq("  a slot no longer there goes", b4.bank_bag_12, nil)
+    eq("  the totals count them all", b4.bank_slots .. "," .. b4.bank_free, "76,75")
+    local realID = C_Item.GetItemID
+    C_Item.GetItemID = nil
+    check("  no C_Item.GetItemID: the bank still reads", AltStable.ScanBankSpace(b4))
+    eq("    with the sizes", b4.bank_bag_7, "0,14,0")
+    C_Item.GetItemID = realID
+    AltStable.ScanBankSpace(b4)
+    WoW.containers[10] = { size = 0 }
+    check("  a bag whose slots haven't arrived: nothing is written", not AltStable.ScanBankSpace(b4))
+    eq("    and the last read stays", b4.bank_bag_10, "0,6,0")
+    WoW.bankTabs, WoW.bankBags = { 6, 7 }, {}
+    WoW.containers[7], WoW.containers[8], WoW.containers[9], WoW.containers[10] = { size = 48 }, nil, nil, nil
 
     -- The scan writes the bags (not the bank: it waits for a visit).
     AltStableDB = {}
@@ -2398,8 +2424,11 @@ do
     eq("  the bags in slot order", table.concat({ lines[1], lines[2], lines[3], lines[4], lines[5] }, "|"),
        "Backpack: 16 slots|Linen Bag: 6 slots||cff888888Empty bag slot|r"
        .. "|Light Quiver: 8 slots |cff888888(Quiver, not counted)|r|Linen Bag: 6 slots")
-    check("  the bank: tabs of the most, free of its slots",
-          text:find("Bank: 2 of 9 tabs, 95 free of 96", 1, true) ~= nil, text)
+    check("  the bank: free of its slots", text:find("|Bank: 95 free of 96|", 1, true) ~= nil, text)
+    check("  read by an older version: its bags at the next visit",
+          text:find("|  |cff888888Its bags show after the next bank visit|r|", 1, true) ~= nil, text)
+    check("  the bag slots not bought", text:find("|  |cff8888887 bag slots not bought yet|r|", 1, true) ~= nil, text)
+    check("  never called tabs", not text:find("tab", 1, true), text)
     check("  and when it was seen", text:find("Last visit:|r |cff88ff882m ago|r", 1, true) ~= nil, text)
     check("  the spare bags, carried", text:find("  Linen Bag x2 |cff888888(carried)|r", 1, true) ~= nil, text)
     check("  and in the bank", text:find("  Linen Bag |cff888888(in the bank)|r", 1, true) ~= nil, text)
@@ -2429,6 +2458,27 @@ do
     c.bags_free = 20
 
     AltStable.ItemMapsFor = nil
+    -- The bank's bags, in slot order (#758).
+    local function Bank(char)
+        local _, l = AltStable.BagSpaceTooltip(char)
+        return table.concat(l, "|")
+    end
+    b4.bank_at = time() - 120
+    WoW.itemLoadRequests = {}
+    eq("#758: the bank's bags in slot order", Bank(b4),
+       " |Bank: 75 free of 76|  Main bank: 48 slots|  Linen Bag: 14 slots"
+       .. "|  Light Quiver: 8 slots |cff888888(Quiver)|r|  |cff888888Empty bag slot|r|  6-slot bag: 6 slots"
+       .. "|  |cff8888884 bag slots not bought yet|r||cff888888Last visit:|r |cff88ff882m ago|r")
+    eq("  an unknown bag's name isn't asked for", #WoW.itemLoadRequests, 0)
+    local order = { bank_tabs = 9, bank_slots = 84, bank_free = 1, bank_at = time() }
+    for i = 7, 14 do order["bank_bag_" .. i] = "0," .. (i - 5) .. ",0" end
+    text = Bank(order)
+    check("  container 10 after 9", text:find("4-slot bag: 4 slots|  5-slot bag: 5 slots", 1, true) ~= nil, text)
+    check("  every slot bought: nothing about it", not text:find("not bought", 1, true), text)
+    text = Bank({ bank_tabs = 1, bank_slots = 48, bank_free = 4, bank_at = time() })
+    check("  no bag slot bought: the main bank", text:find("  Main bank: 48 slots|  |cff8888888 bag slots not bought yet", 1, true) ~= nil, text)
+    order.bank_tabs = 8
+    check("  one left, in the singular", Bank(order):find("1 bag slot not bought yet", 1, true) ~= nil)
     _, lines = AltStable.BagSpaceTooltip(c)
     check("without the Warband plugin, no spare bags", not table.concat(lines, "|"):find("Spare", 1, true))
     _, lines = AltStable.BagSpaceTooltip({ bags_slots = 20, bags_free = 3 })

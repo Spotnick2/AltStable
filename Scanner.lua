@@ -827,7 +827,11 @@ AltStable.ReadPet = ReadPet
 --                     reagent bag holds only some items, so it is listed
 --                     but not counted.
 --   bank_tabs, bank_slots, bank_free, bank_at   the bank at its last visit:
---                     it can only be read while it is open.
+--                     it can only be read while it is open. A "tab" is the
+--                     API's word: the first is the 48-slot main bank, each
+--                     further one a purchased bag slot.
+--   bank_bag_<container> = "itemID,slots,family" for each of those bag slots
+--                     (#758; "0,0,0" when empty, itemID 0 when unknown)
 -- The keyring is left out.
 ------------------------------------------------------------
 
@@ -897,19 +901,29 @@ function AltStable.ScanBankSpace(char)
     if not (char and API.GetContainerNumSlots and API.GetContainerNumFreeSlots) then return false end
     local tabs = API.GetCharacterBankTabIDs()
     if not tabs then return false end
-    local slots, free = 0, 0
+    local slots, free, bags = 0, 0, {}
+    local main = Enum.BagIndex and Enum.BagIndex.CharacterBankTab_1
     for _, tab in ipairs(tabs) do
+        local family
         -- 0 for a purchased bag slot with no bag (nothing, #439); nil when the
         -- main bank or a bag's slots aren't loaded yet (Compat BankContainerSlots).
         local n = API.BankContainerSlots and API.BankContainerSlots(tab)
         if n == nil then return false end                    -- not loaded yet
         if n > 0 then
-            local ok, f = pcall(API.GetContainerNumFreeSlots, tab)
+            local ok, f, fam = pcall(API.GetContainerNumFreeSlots, tab)
             f = ok and plain(f) or nil
+            family = ok and plain(fam) or nil
             if not f then return false end                   -- not loaded yet
             slots, free = slots + n, free + f
         end
+        if tab ~= main then
+            bags["bank_bag_" .. tab] = (n > 0 and API.BankBagItem(tab) or 0) .. "," .. n .. "," .. (family or 0)
+        end
     end
+    for k in pairs(char) do
+        if type(k) == "string" and k:find("^bank_bag_") and not bags[k] then char[k] = nil end
+    end
+    for k, v in pairs(bags) do char[k] = v end
     -- bank_tabs stays the purchased count (shown against the maximum), an
     -- empty bag slot included: 6:48 + an empty slot is 2 tabs, 48 slots.
     char.bank_tabs, char.bank_slots, char.bank_free = #tabs, slots, free

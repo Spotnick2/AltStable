@@ -354,6 +354,18 @@ function API.BankContainerSlots(id)
     return 0
 end
 
+-- The item ID of the bag in a purchased bank container, 0 when the client
+-- doesn't say. The main bank has none.
+function API.BankBagItem(id)
+    local B = Enum and Enum.BagIndex
+    local first, holder = B and B.CharacterBankTab_1, B and B.Characterbanktab
+    if type(first) ~= "number" or type(holder) ~= "number" or type(id) ~= "number" or id <= first then return 0 end
+    local ok, item = pcall(function()
+        return C_Item.GetItemID(ItemLocation:CreateFromBagAndSlot(holder, id - first + 1))
+    end)
+    return ok and API.PlainNumber(item) or 0
+end
+
 -- The same question for a carried bag (backpack, the four bag slots, the
 -- reagent bag; not the keyring, which has no bag slot), by Core's bag-space
 -- rule (Scanner.lua BagRead): the backpack at 0 is not loaded yet; a bag slot
