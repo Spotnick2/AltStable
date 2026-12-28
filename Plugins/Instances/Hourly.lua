@@ -184,13 +184,14 @@ end
 
 local function Clock(t) return date("%H:%M", t) end
 
--- The footer line, or nil with nothing to count.
+-- The footer line, or nil with nothing to count. Never "8 of 5": a count that was
+-- too careful is full, and the hover lists them all.
 function H.Text(runs)
     if runs.full then
         return ("|cffffd100Dungeons this hour:|r %d of %d, next by %s"):format(LIMIT, LIMIT, Clock(runs.full))
     end
     if #runs == 0 then return nil end
-    return ("|cffffd100Dungeons this hour:|r %d of %d%s"):format(#runs, LIMIT,
+    return ("|cffffd100Dungeons this hour:|r %d of %d%s"):format(math.min(#runs, LIMIT), LIMIT,
         runs.free and (", next at " .. Clock(runs.free)) or "")
 end
 

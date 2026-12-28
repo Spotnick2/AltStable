@@ -319,6 +319,8 @@ eq("  the footer says when", H.Text(H.Recent()),
    "|cffffd100Dungeons this hour:|r 5 of 5, next at " .. date("%H:%M", 1700003700))
 run(RFC, 100)
 eq("six, on a count that was too careful: the second one's hour", H.Recent().free, 1700000200 + 3600)
+eq("  the footer says full, not six", H.Text(H.Recent()),
+   "|cffffd100Dungeons this hour:|r 5 of 5, next at " .. date("%H:%M", 1700003800))
 eq("the timer wakes for the soonest end", H.NextEnd(), 1700000100 + 3600)
 load()
 go(RFC)
