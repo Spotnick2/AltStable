@@ -33,7 +33,10 @@ local SI = AltStable.RaidsPlugin
 
 local RFC, DM = { 389, "Ragefire Chasm" }, { 36, "The Deadmines" }
 local H
-local function event(...) H.frame:GetScript("OnEvent")(H.frame, ...) end
+local function event(name, ...)
+    if not H.frame:IsEventRegistered(name) then error("not listening to " .. name) end
+    H.frame:GetScript("OnEvent")(H.frame, name, ...)
+end
 local function pass(sec) WoW.now = WoW.now + sec end
 local function go(where, kind)
     WoW.instance, WoW.instanceType = where, where and (kind or "party") or "none"
@@ -154,7 +157,8 @@ WoW.ghost = false
 go(RFC)
 event("PLAYER_LOGOUT")
 load(true)
-go(RFC); go(nil)
+event("PLAYER_ENTERING_WORLD", true, false)
+go(nil)
 eq("  nor after logging out inside", count(RFC), 2)
 load()
 group(true, false)
@@ -254,8 +258,50 @@ group(true, true)
 go(RFC)
 event("PLAYER_LOGOUT")
 load(true)
-go(RFC)
+event("PLAYER_ENTERING_WORLD", true, false)
 eq("logged out inside with a group, which may have reset it: a new run (Codex on #769)", count(RFC), 2)
+group(false)
+
+-- Leading, with a /reload or a logout between (Codex on #769).
+local function closed(login)
+    event("PLAYER_LOGOUT")
+    load(true)
+    event("PLAYER_ENTERING_WORLD", login, not login)
+end
+for _, inside in ipairs({ true, false }) do
+    local where = inside and "inside" or "outside"
+    load()
+    group(true, true)
+    go(RFC)
+    if not inside then go(nil) end
+    closed(false)
+    go(nil); go(RFC); go(nil)
+    eq("the leader, a /reload " .. where .. ": back in is the same run", count(RFC), 1)
+end
+closed(true)
+go(RFC); go(nil)
+eq("  a logout outside: the group may have reset it", count(RFC), 2)
+WoW.ghost = true
+go(RFC); go(nil)
+closed(true)
+WoW.ghost = false
+go(RFC); go(nil)
+eq("  as a ghost too", count(RFC), 3)
+closed(false); group(false); closed(true); group(true, true)
+go(RFC); go(nil)
+eq("  a /reload with the group, then a logout alone: not this one", count(RFC), 3)
+
+-- The lead given away and taken back (Codex on #769).
+load()
+group(true, true)
+go(RFC); go(nil)
+event("PARTY_LEADER_CHANGED")
+go(RFC); go(nil)
+eq("the lead changed to this player: the same run", count(RFC), 1)
+group(true, false); event("PARTY_LEADER_CHANGED")
+group(true, true); event("PARTY_LEADER_CHANGED")
+go(RFC); go(nil)
+eq("given away and back: the other may have reset it", count(RFC), 2)
 group(false)
 
 local function reload(where)

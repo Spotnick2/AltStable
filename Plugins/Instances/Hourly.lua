@@ -14,12 +14,13 @@
 -- Raids aren't counted, but for the two of 20 with a short lockout. Runs made on another PC aren't known, and nothing here
 -- is synced: the hover calls the count an estimate.
 --
--- AltStableConfig.dungeonRuns: { guid, who, map, name, seen, mine, ghost, reset },
--- in the order made. A run counts while the character is in it, then until an
+-- AltStableConfig.dungeonRuns: { guid, who, map, name, seen, mine, ghost, reset,
+-- away }, in the order made. A run counts while the character is in it, then until an
 -- hour after `seen`, the last moment it was known to be inside.
 --   mine    entered "alone" or as the group's "leader": a reset is this player's
 --   ghost   left as a ghost, so the way back in is to the same copy
 --   reset   a reset was announced since, or the group left: the next is fresh
+--   away    the interface was closed while in a group
 -- AltStableConfig.dungeonsFull: the game refused a new one while fewer were
 -- counted. Until this time, unless a new one gets in before.
 ------------------------------------------------------------
@@ -89,7 +90,6 @@ function H.World(isReload)
     end
     if last and Same(last, isReload) then
         current = last
-        current.ghost = nil
     else
         current = { guid = guid, who = AltStable.API.PlayerFullName(), map = map, name = name, seen = time(),
             mine = Mine() }
@@ -143,14 +143,30 @@ function H.Refused(msg)
     Changed()
 end
 
--- The interface closing: a /reload or a logout. While this character is logged
--- out its group can reset the dungeon, so what it led is no longer sure.
+-- The lead given away: the new leader's resets aren't announced to this player,
+-- even once they lead again (Codex on #769).
+function H.LeadChanged()
+    if Mine() then return end
+    local guid = UnitGUID("player")
+    for _, r in ipairs(Runs()) do
+        if r.guid == guid and r.mine == "leader" then r.mine = nil end
+    end
+end
+
+-- The interface closing: a /reload or a logout, which only the next start tells
+-- apart. A group can reset the dungeon while this character is logged out, so
+-- after a login its next time in is a new run. A /reload changes nothing.
 function H.Leave()
     if current then current.seen = time() end
     local guid = UnitGUID("player")
-    if not IsInGroup() then return end
     for _, r in ipairs(Runs()) do
-        if r.guid == guid then r.mine = nil end
+        if r.guid == guid then r.away = IsInGroup() or nil end
+    end
+end
+
+function H.Login()
+    for _, r in ipairs(Runs()) do
+        if r.away then r.reset = true end
     end
 end
 
@@ -216,14 +232,18 @@ f:RegisterEvent("PLAYER_ENTERING_WORLD")
 f:RegisterEvent("PLAYER_LOGOUT")
 f:RegisterEvent("CHAT_MSG_SYSTEM")
 f:RegisterEvent("GROUP_LEFT")
+f:RegisterEvent("PARTY_LEADER_CHANGED")
 f:RegisterEvent("SYSMSG")
 f:RegisterEvent("UI_ERROR_MESSAGE")
 f:SetScript("OnEvent", function(_, event, a, b)
-    if event == "PLAYER_ENTERING_WORLD" then H.World(b)
+    if event == "PLAYER_ENTERING_WORLD" then
+        if a then H.Login() end
+        H.World(b)
     elseif event == "CHAT_MSG_SYSTEM" then H.System(a); H.Refused(a)
     elseif event == "SYSMSG" then H.Refused(a)
     elseif event == "UI_ERROR_MESSAGE" then H.Refused(b)
     elseif event == "GROUP_LEFT" then H.GroupLeft()
+    elseif event == "PARTY_LEADER_CHANGED" then H.LeadChanged()
     else H.Leave() end
 end)
 H.frame = f   -- tests
