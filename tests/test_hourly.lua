@@ -1,8 +1,8 @@
 ------------------------------------------------------------
 -- test_hourly.lua - the dungeons entered this hour, in the Raids footer (#502)
 --
--- What has to hold: a new copy is a run and a walk back into the same one
--- isn't; a run counts from entering until an hour after leaving; every
+-- What has to hold: a visit is a run unless a cast shows a copy already
+-- counted; a run counts from entering until an hour after leaving; every
 -- character of the account and every dungeon count together; five is full, and
 -- says when a place comes back; and the footer and its hover show it, on a
 -- roster with nothing else to explain too.
@@ -42,7 +42,6 @@ local function cast(copy, map)
     event("UNIT_SPELLCAST_SUCCEEDED", "player",
         ("Cast-3-1-%d-%s-6603-00001"):format(map or WoW.instance[1], copy), 6603)
 end
-local function said(name) event("CHAT_MSG_SYSTEM", INSTANCE_RESET_SUCCESS:format(name)) end
 -- The file again: a login or a /reload, with the saved tables kept.
 local function load(keep)
     if not keep then AltStableConfig.dungeonRuns = nil; WoW.now = 1700000000; WoW.instanceType = "none" end
@@ -86,42 +85,45 @@ eq("a copy the leader reset unseen: two", count(RFC), 2)
 run(RFC, "a")
 eq("back to the first group's copy: still two", count(RFC), 2)
 go(RFC); cast("b"); cast("zz")
-eq("asked once a visit: a second ID in the same visit adds nothing", count(RFC), 2)
+eq("asked once: a second ID in the same visit adds nothing", count(RFC), 2)
 go(nil)
+run(RFC, "zz")
+eq("  and was not kept: that copy is a run of its own", count(RFC), 3)
 
+-- Codex on #769: a cast-free visit, then a copy the leader reset unseen.
 load()
 go(RFC); pass(60); go(nil)
-said("The Deadmines")
+run(RFC, "b")
+eq("a first visit with no cast, then another copy: two", count(RFC), 2)
+run(RFC, "b")
+eq("  and back into that one: still two", count(RFC), 2)
+load()
 go(RFC); pass(60); go(nil)
-eq("another dungeon's reset, no cast: the same run", count(RFC), 1)
-said("Ragefire Chasm")
 go(RFC); pass(60); go(nil)
-eq("this one's reset, no cast: a new run", count(RFC), 2)
-event("CHAT_MSG_SYSTEM", "Someone Else has come online.")
-go(RFC); go(nil)
-eq("any other line resets nothing", count(RFC), 2)
+eq("two visits, no cast in either: counted as two, the cautious way", count(RFC), 2)
 
 load()
 run(RFC, "a")
 pass(600)
-go(RFC); cast("x", 1)
-eq("a cast begun outside says nothing of the copy", count(RFC), 1)
-event("UNIT_SPELLCAST_SUCCEEDED", "player", WoW.Secret and WoW.Secret("Cast-3-1-389-q-1-1") or nil, 1)
-eq("  nor one that can't be read", count(RFC), 1)
-pass(300)
-cast("b")
+go(RFC)
+eq("back in, before a cast: a run of its own", count(RFC), 2)
+cast("a", 1)
+eq("  a cast begun outside says nothing of the copy", count(RFC), 2)
+event("UNIT_SPELLCAST_SUCCEEDED", "player", WoW.Secret and WoW.Secret("Cast-3-1-389-a-1-1") or nil, 1)
+eq("  nor one that can't be read", count(RFC), 2)
+pass(100)
+cast("a")
+eq("  a cast in the same copy: one run", count(RFC), 1)
+eq("    the one the character is in", select(2, count(RFC)).runs[1].ends, nil)
 pass(100); go(nil)
-local _, d = count(RFC)
-eq("a copy found out late: two runs", #d.runs, 2)
-eq("  the first still ends an hour after ITS last exit", d.runs[1].ends, 1700000000 + 60 + 3600)
+eq("    which ends an hour after the last exit", select(2, count(RFC)).runs[1].ends, 1700000860 + 3600)
 
 load()
 run(RFC, "a")
-go(DM); cast("b")
-eq("another dungeon is another run", count(DM), 1)
-eq("  and leaves the first alone", count(RFC), 1)
+go(DM); cast("a")
+eq("another dungeon is another run, whatever the ID", count(DM), 1)
 eq("  both in the one count", #H.Recent(), 2)
-go(RFC)
+go(RFC); cast("a")
 eq("from one dungeon straight into another", count(RFC), 1)
 check("  the one left is over", select(2, count(DM)).runs[1].ends ~= nil)
 
@@ -143,10 +145,6 @@ local n
 n, d = count(RFC)
 eq("another character's run counts with the first's", n, 2)
 eq("  each under its name", d.runs[1].who .. "," .. d.runs[2].who, "First Alt,Second Alt")
-said("Ragefire Chasm")
-load(true)
-go(RFC)
-eq("the second one's reset isn't the first one's: back in its own copy", count(RFC), 2)
 
 load()
 go(RFC); cast("a")
@@ -155,13 +153,40 @@ event("PLAYER_LOGOUT")
 load(true)
 eq("logged out inside: it still counts", count(RFC), 1)
 eq("  until an hour after the logout", select(2, count(RFC)).runs[1].ends, 1700001000 + 3600)
+pass(299)
 go(RFC)
-eq("back in it: the same run", count(RFC), 1)
+eq("back in it within five minutes, no cast: the same run", count(RFC), 1)
 eq("  inside again, so no end", select(2, count(RFC)).runs[1].ends, nil)
-WoW.inWorld = true
+go(nil); go(RFC)
+eq("  out and in after that is a visit like any other", count(RFC), 2)
+load()
+go(RFC); cast("a")
+event("PLAYER_LOGOUT")
 load(true)
+pass(300)
+go(RFC)
+eq("back later: a run of its own", count(RFC), 2)
+cast("a")
+eq("  until a cast says it's the same copy", count(RFC), 1)
+load()
+go(RFC)
+event("PLAYER_LOGOUT")
+load(true)
+WoW.player.guid = "Player-1-0000000B"
+go(RFC)
+eq("another character logging in there isn't the first one's visit", count(RFC), 2)
+load()
+go(RFC); cast("a")
+event("PLAYER_LOGOUT")
+load(true)
+go(nil)
+run(RFC, "b")
+eq("logged in outside, then a new copy at once: two", count(RFC), 2)
+load()
+WoW.instance, WoW.instanceType, WoW.inWorld = RFC, "party", true
+dofile("Plugins/Instances/Hourly.lua"); H = SI.Hourly
 WoW.inWorld = false
-eq("the plugin turned on inside a dungeon: the run is known", select(2, count(RFC)).runs[1].ends, nil)
+eq("the plugin turned on inside a dungeon: the run is known", count(RFC), 1)
 
 ------------------------------------------------------------
 -- Full
@@ -215,11 +240,12 @@ check("  called an estimate", text:find("estimate", 1, true) ~= nil, text)
 go(RFC)
 WoW.tooltipLines = {}
 WoW.flushTimers()
+check("back in: a second run for now", T.StatsText():find("2 of 5", 1, true) ~= nil, T.StatsText())
 check("  redrawn under the resting mouse: inside now",
       table.concat(WoW.tooltipLines, " / "):find("inside now", 1, true) ~= nil, table.concat(WoW.tooltipLines, " / "))
-cast("b")
+cast("a")
 WoW.flushTimers()
-check("a cast that finds another copy redraws it too", T.StatsText():find("2 of 5", 1, true) ~= nil, T.StatsText())
+check("a cast that finds the same copy redraws it too", T.StatsText():find("1 of 5", 1, true) ~= nil, T.StatsText())
 tip:GetScript("OnLeave")(tip)
 AltStableDB["Player-2"] = { guid = "Player-2", name = "Low Alt", class = "MAGE", level = 10 }
 T.Refresh()

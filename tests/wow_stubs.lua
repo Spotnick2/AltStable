@@ -817,7 +817,6 @@ function GetInstanceInfo()
 end
 WoW.inWorld = false    -- a login's addons load before it; true from then on
 function IsPlayerInWorld() return WoW.inWorld end
-INSTANCE_RESET_SUCCESS = "%s has been reset."
 
 WoW.speed, WoW.falling = 0, false
 function GetUnitSpeed(unit)

@@ -7,11 +7,12 @@
 -- for, so this keeps one. What the notes don't say is taken the cautious
 -- way, so a mistake says "wait" too long:
 --   * the limit is per game account, not per character;
---   * the hour runs from leaving the dungeon, not from entering it.
+--   * the hour runs from leaving the dungeon, not from entering it;
+--   * a visit is a new run until its first cast says it's a copy already counted.
 -- Raids aren't counted. Runs made on another PC aren't known, and nothing here
 -- is synced: the hover calls the count an estimate.
 --
--- AltStableConfig.dungeonRuns: { guid, who, map, name, seen, copy, reset }, in
+-- AltStableConfig.dungeonRuns: { guid, who, map, name, seen, copy, inside }, in
 -- the order made. A run counts while the character is in it, then until an
 -- hour after `seen`, the last moment it was known to be inside.
 ------------------------------------------------------------
@@ -20,13 +21,12 @@ local SI = AltStable and AltStable.RaidsPlugin
 if not SI then return end
 
 local LIMIT, HOUR = 5, 3600
+local BACK = 300      -- logged out inside and back within this: the same visit
 
 local H = { LIMIT = LIMIT }
 SI.Hourly = H
 
--- This session's: the run the character is in, when this visit to it began,
--- and whether a cast has said which copy it is.
-local current, began, settled
+local current      -- the run the character is in, this session
 
 local function Runs()
     AltStableConfig = AltStableConfig or {}
@@ -42,18 +42,12 @@ local function Changed()
     if SI.isActive then SI.RequestRefresh() end
 end
 
-local function NewRun(guid, map, name, seen)
-    local runs = Runs()
-    current = { guid = guid, who = AltStable.API.PlayerFullName(), map = map, name = name, seen = seen }
-    runs[#runs + 1] = current
-end
-
--- The newest run of this character in this dungeon it could still be in.
-local function Find(guid, map, copy)
+-- This character's newest run in this dungeon that `fits`.
+local function Find(guid, map, fits)
     local runs = Runs()
     for i = #runs, 1, -1 do
         local r = runs[i]
-        if r.guid == guid and r.map == map and not r.reset and (copy == nil or r.copy == copy) then return r end
+        if r.guid == guid and r.map == map and fits(r) then return r, i end
     end
 end
 
@@ -63,7 +57,6 @@ function H.World()
     local _, kind = IsInInstance()
     local name, map
     if kind == "party" then
-        local _
         name, _, _, _, _, _, _, map = GetInstanceInfo()
     end
     if current and current.map == map then return end
@@ -73,45 +66,40 @@ function H.World()
         Changed()
     end
     local guid = UnitGUID("player")
-    if not (map and name and guid) then return end
-    began, settled = time(), false
-    -- Back into the same copy, as far as anyone can tell yet: a run back from
-    -- the graveyard, a step outside. Its first cast says so if it isn't.
-    current = Find(guid, map)
-    if not current then NewRun(guid, map, name, began) end
+    if not guid then return end
+    -- After a /reload or a quick relog inside: the visit goes on. Not once the
+    -- character was seen anywhere else.
+    current = map and Find(guid, map, function(r) return r.inside and time() - r.seen < BACK end)
+    for _, r in ipairs(Runs()) do
+        if r.guid == guid then r.inside = nil end
+    end
+    if not (map and name) then return end
+    if not current then
+        current = { guid = guid, who = AltStable.API.PlayerFullName(), map = map, name = name, seen = time() }
+        local runs = Runs()
+        runs[#runs + 1] = current
+    end
     Changed()
 end
 
 -- The copy a cast was made in: Cast-type-server-map-COPY-spell-n. Asked once a
--- visit, and only of a cast made in this dungeon, not one begun outside.
--- Another copy than the run's: the leader reset it, or it's another group's.
+-- run, and only of a cast made in this dungeon, not one begun outside. A copy
+-- already counted: back in it, from the graveyard or a step outside, so this
+-- visit is no run of its own.
 function H.Cast(castGUID)
-    if not current or settled then return end
+    if not current or current.copy then return end
     if type(castGUID) ~= "string" or AltStable.API.IsSecretValue(castGUID) then return end
     local kind, _, _, map, copy = strsplit("-", castGUID)
     if kind ~= "Cast" or not copy or tonumber(map) ~= current.map then return end
-    settled = true
-    if not current.copy then current.copy = copy end
-    if current.copy == copy then return end
-    local was = current
-    current = Find(was.guid, was.map, copy)
-    if not current then
-        NewRun(was.guid, was.map, was.name, began)
+    local same = Find(current.guid, current.map, function(r) return r.copy == copy end)
+    if not same then
         current.copy = copy
+        return
     end
+    local _, at = Find(current.guid, current.map, function(r) return r == current end)
+    table.remove(AltStableConfig.dungeonRuns, at)
+    current = same
     Changed()
-end
-
--- "%s has been reset.": the next time in is a new copy, cast or no cast.
-function H.System(msg)
-    local said = _G.INSTANCE_RESET_SUCCESS
-    if type(said) ~= "string" or type(msg) ~= "string" or AltStable.API.IsSecretValue(msg) then return end
-    local guid = UnitGUID("player")
-    for _, r in ipairs(Runs()) do
-        if r ~= current and r.guid == guid and msg == said:gsub("%%s", function() return r.name end) then
-            r.reset = true
-        end
-    end
 end
 
 ------------------------------------------------------------
@@ -165,13 +153,11 @@ end
 local f = CreateFrame("Frame")
 f:RegisterEvent("PLAYER_ENTERING_WORLD")
 f:RegisterEvent("PLAYER_LOGOUT")
-f:RegisterEvent("CHAT_MSG_SYSTEM")
 f:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
-f:SetScript("OnEvent", function(_, event, a, b)
+f:SetScript("OnEvent", function(_, event, _, castGUID)
     if event == "PLAYER_ENTERING_WORLD" then H.World()
-    elseif event == "UNIT_SPELLCAST_SUCCEEDED" then H.Cast(b)
-    elseif event == "CHAT_MSG_SYSTEM" then H.System(a)
-    elseif current then current.seen = time() end        -- a logout or a /reload inside
+    elseif event == "UNIT_SPELLCAST_SUCCEEDED" then H.Cast(castGUID)
+    elseif current then current.seen, current.inside = time(), true end        -- a logout or a /reload
 end)
 H.frame = f   -- tests
 -- Turned on inside a dungeon: that entry is past.
