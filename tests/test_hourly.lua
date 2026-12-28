@@ -446,19 +446,16 @@ eq("  never for the run being made", H.NextEnd(), nil)
 -- The game refusing a new one while fewer were counted.
 local NO = TRANSFER_ABORT_TOO_MANY_INSTANCES
 load()
-event("UI_ERROR_MESSAGE", 1, "Another error")
 event("CHAT_MSG_SYSTEM", "Another line")
-event("SYSMSG", WoW.Secret and WoW.Secret(NO) or nil)
+event("CHAT_MSG_SYSTEM", WoW.Secret and WoW.Secret(NO) or nil)
 eq("other messages, or one that can't be read: nothing", H.Text(H.Recent()), nil)
-for _, by in ipairs({ { "UI_ERROR_MESSAGE", 1, NO }, { "SYSMSG", NO }, { "CHAT_MSG_SYSTEM", NO } }) do
-    load()
-    event(by[1], by[2], by[3])
-    eq("refused, by " .. by[1] .. ": full, for an hour at most", H.Text(H.Recent()),
-       "|cffffd100Dungeons this hour:|r 5 of 5, next by " .. date("%H:%M", 1700003600))
-end
+load()
+event("CHAT_MSG_SYSTEM", NO)
+eq("refused: full, for an hour at most", H.Text(H.Recent()),
+   "|cffffd100Dungeons this hour:|r 5 of 5, next by " .. date("%H:%M", 1700003600))
 eq("  the timer wakes for it", H.NextEnd(), 1700003600)
 pass(100)
-event("SYSMSG", NO)
+event("CHAT_MSG_SYSTEM", NO)
 eq("  refused again: no later", H.Recent().full, 1700003600)
 pass(3499)
 check("  still, to the last second", H.Recent().full ~= nil)
@@ -467,7 +464,7 @@ eq("  then nothing", H.Text(H.Recent()), nil)
 load()
 run(RFC, 100)
 pass(50)
-event("SYSMSG", NO)
+event("CHAT_MSG_SYSTEM", NO)
 eq("with one known: free when its hour is up", H.Recent().full, 1700000100 + 3600)
 load(true)
 eq("  kept over a /reload, for every character", H.Recent().full, 1700000100 + 3600)
@@ -476,7 +473,7 @@ eq("  until a new one gets in", H.Text(H.Recent()), "|cffffd100Dungeons this hou
 go(nil)
 load()
 for _ = 1, 5 do run(RFC, 100) end
-event("SYSMSG", NO)
+event("CHAT_MSG_SYSTEM", NO)
 eq("five counted: the refusal adds nothing", AltStableConfig.dungeonsFull, nil)
 
 ------------------------------------------------------------
@@ -500,7 +497,7 @@ end
 check("no run: the footer says nothing of it", not T.StatsText():find("this hour", 1, true), T.StatsText())
 eq("  and has no hover", hover(), "")
 tip:GetScript("OnLeave")(tip)
-event("SYSMSG", NO)
+event("CHAT_MSG_SYSTEM", NO)
 WoW.flushTimers()
 check("refused with none counted: the footer says full", T.StatsText():find("5 of 5, next by", 1, true) ~= nil, T.StatsText())
 local said = hover()

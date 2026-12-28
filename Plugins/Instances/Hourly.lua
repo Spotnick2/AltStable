@@ -141,8 +141,8 @@ end
 -- "You have entered too many instances recently.": the limit is reached, whatever
 -- was counted. A place is free again when the first run known of stops counting,
 -- or in an hour at most, all of them having been left by now. The group's own
--- (ERR_LFG_FARM_LIMIT) can be about another member. Which event brings it isn't
--- measured on Forever.
+-- (ERR_LFG_FARM_LIMIT) can be about another member. It comes as a system message
+-- in the chat, and only there (seen in game 2026-12-28).
 function H.Refused(msg)
     if type(msg) ~= "string" or AltStable.API.IsSecretValue(msg) then return end
     if msg ~= TRANSFER_ABORT_TOO_MANY_INSTANCES then return end
@@ -246,16 +246,12 @@ f:RegisterEvent("CHAT_MSG_SYSTEM")
 f:RegisterEvent("GROUP_LEFT")
 f:RegisterEvent("PARTY_LEADER_CHANGED")
 f:RegisterEvent("PLAYER_UNGHOST")
-f:RegisterEvent("SYSMSG")
-f:RegisterEvent("UI_ERROR_MESSAGE")
 f:SetScript("OnEvent", function(_, event, a, b)
     if event == "PLAYER_ENTERING_WORLD" then
         started = true
         if a then H.Login() end
         H.World(b)
     elseif event == "CHAT_MSG_SYSTEM" then H.System(a); H.Refused(a)
-    elseif event == "SYSMSG" then H.Refused(a)
-    elseif event == "UI_ERROR_MESSAGE" then H.Refused(b)
     elseif event == "GROUP_LEFT" then H.GroupLeft()
     elseif event == "PARTY_LEADER_CHANGED" then H.LeadChanged()
     elseif event == "PLAYER_UNGHOST" then alive = time()
