@@ -142,9 +142,9 @@ eq("a member, back in: may be another copy each time", count(RFC), 3)
 WoW.ghost = false
 go(RFC)
 WoW.ghost = true
-go(nil)
+go(nil); go(RFC)
 WoW.ghost = false
-go(RFC); go(nil)
+go(nil)
 eq("a member who left as a ghost: back to the same copy", count(RFC), 4)
 go(RFC); go(nil)
 eq("  once only: the next walk in may be another", count(RFC), 5)
@@ -152,9 +152,8 @@ load()
 group(true, false)
 go(RFC)
 WoW.ghost = true
-go(nil)
+go(nil); go(RFC)
 WoW.ghost = false
-go(RFC)
 event("PLAYER_LOGOUT")
 load(true)
 event("PLAYER_ENTERING_WORLD", true, false)
@@ -284,8 +283,9 @@ eq("  a logout outside: the group may have reset it", count(RFC), 2)
 WoW.ghost = true
 go(RFC); go(nil)
 closed(true)
+go(RFC)
 WoW.ghost = false
-go(RFC); go(nil)
+go(nil)
 eq("  as a ghost too", count(RFC), 3)
 closed(false); group(false); closed(true); group(true, true)
 go(RFC); go(nil)
@@ -302,6 +302,77 @@ group(true, false); event("PARTY_LEADER_CHANGED")
 group(true, true); event("PARTY_LEADER_CHANGED")
 go(RFC); go(nil)
 eq("given away and back: the other may have reset it", count(RFC), 2)
+go(RFC)
+WoW.ghost = true
+go(nil)
+group(true, false); event("PARTY_LEADER_CHANGED")
+group(true, true); event("PARTY_LEADER_CHANGED")
+go(RFC)
+WoW.ghost = false
+eq("  as a ghost too", count(RFC), 3)
+group(true, false); event("PARTY_LEADER_CHANGED")
+WoW.ghost = true
+go(nil); go(RFC)
+WoW.ghost = false
+eq("given away inside: a ghost's way back is still to it", count(RFC), 3)
+
+-- A ghost made alive outside walks in like anyone else.
+for _, case in ipairs({ { 29, 1, "just now, as by the way in: the same run" }, { 30, 2, "a while ago: may be another copy" } }) do
+    load()
+    group(true, false)
+    go(RFC)
+    WoW.ghost = true
+    go(nil)
+    WoW.ghost = false
+    event("PLAYER_UNGHOST")
+    pass(case[1])
+    go(RFC); go(nil)
+    eq("a member's ghost, alive " .. case[3], count(RFC), case[2])
+end
+
+-- The plugin off at the login and turned on after it (Codex on #769).
+load()
+group(true, true)
+go(RFC); go(nil)
+event("PLAYER_LOGOUT")
+load(true)
+WoW.inWorld = true
+WoW.flushTimers()
+WoW.inWorld = false
+go(RFC); go(nil)
+eq("logged out with a group, turned on after the login: a new run", count(RFC), 2)
+
+-- The late look, around a /reload's event.
+for _, first in ipairs({ true, false }) do
+    load()
+    group(true, true)
+    go(RFC); go(nil)
+    event("PLAYER_LOGOUT")
+    load(true)
+    if first then event("PLAYER_ENTERING_WORLD", false, true) end
+    WoW.inWorld = first
+    WoW.flushTimers()
+    WoW.inWorld = false
+    if not first then event("PLAYER_ENTERING_WORLD", false, true) end
+    go(RFC); go(nil)
+    eq("a /reload, the late look " .. (first and "after" or "before") .. " its event: the same run", count(RFC), 1)
+end
+
+load()
+group(true, true)
+go(RFC)
+group(true, false); event("PARTY_LEADER_CHANGED")
+go(nil)
+group(true, true); event("PARTY_LEADER_CHANGED")
+go(RFC); go(nil)
+eq("the lead given away inside, taken back outside: may be another copy", count(RFC), 2)
+load()
+group(true, false)
+go(RFC); go(nil)
+WoW.ghost = true
+go(RFC)
+WoW.ghost = false
+eq("a member who walked out and died outside: may be another copy", count(RFC), 2)
 group(false)
 
 local function reload(where)

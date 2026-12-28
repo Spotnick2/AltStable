@@ -2943,4 +2943,6 @@ Measured by the owner on 2026-12-28 in Ragefire Chasm, alone.
 - **So whether a dungeon is a new copy has to be inferred** (`Plugins/Instances/Hourly.lua`): a reset
   message, or the group left outside the dungeon, which gives a fresh one with no message (the owner).
 - **The limit is 5 an hour for all dungeons together, per account** (the hotfix notes of 2026-11-20, and
-  the owner).
+  the owner). Seen on 2026-12-28, one character, Ragefire Chasm only: after five copies that were surely
+  distinct (four resets) within an hour, the next was refused. A run entered as a group's leader and one after
+  disbanding outside came in between, and seem not to have cost a place of their own.

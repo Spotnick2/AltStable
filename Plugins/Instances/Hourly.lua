@@ -38,6 +38,8 @@ local H = { LIMIT = LIMIT }
 SI.Hourly = H
 
 local current      -- the run the character is in, this session
+local started      -- the login's or the /reload's PLAYER_ENTERING_WORLD came
+local alive        -- when the character last stopped being a ghost
 
 local function Runs()
     AltStableConfig = AltStableConfig or {}
@@ -59,12 +61,19 @@ local function Mine()
     return not IsInGroup() and "alone" or UnitIsGroupLeader("player") and "leader" or nil
 end
 
+-- On the way back to one's body, which the way in may just have ended: alive for
+-- longer, it's a walk in like any other.
+local CORPSE_RUN = 30
+local function AsGhost()
+    return UnitIsGhost("player") or (alive and time() - alive < CORPSE_RUN)
+end
+
 -- Whether going into a dungeon again is going back to run r. A group's member
 -- isn't told of the leader's reset, so only a ghost's way back is sure there.
 local function Same(r, isReload)
     if isReload then return true end
     if time() - r.seen >= EMPTY then return false end
-    return not r.reset and (r.ghost or (r.mine and r.mine == Mine())) and true or false
+    return not r.reset and ((r.ghost and AsGhost()) or (r.mine and r.mine == Mine())) and true or false
 end
 
 -- Where the character is now. Right at PLAYER_ENTERING_WORLD, in and out and
@@ -144,12 +153,15 @@ function H.Refused(msg)
 end
 
 -- The lead given away: the new leader's resets aren't announced to this player,
--- even once they lead again (Codex on #769).
+-- even once they lead again. The one they're in, they can still run back to.
 function H.LeadChanged()
     if Mine() then return end
     local guid = UnitGUID("player")
     for _, r in ipairs(Runs()) do
-        if r.guid == guid and r.mine == "leader" then r.mine = nil end
+        if r.guid == guid and r.mine == "leader" then
+            r.mine = nil
+            if r ~= current then r.reset = true end
+        end
     end
 end
 
@@ -233,10 +245,12 @@ f:RegisterEvent("PLAYER_LOGOUT")
 f:RegisterEvent("CHAT_MSG_SYSTEM")
 f:RegisterEvent("GROUP_LEFT")
 f:RegisterEvent("PARTY_LEADER_CHANGED")
+f:RegisterEvent("PLAYER_UNGHOST")
 f:RegisterEvent("SYSMSG")
 f:RegisterEvent("UI_ERROR_MESSAGE")
 f:SetScript("OnEvent", function(_, event, a, b)
     if event == "PLAYER_ENTERING_WORLD" then
+        started = true
         if a then H.Login() end
         H.World(b)
     elseif event == "CHAT_MSG_SYSTEM" then H.System(a); H.Refused(a)
@@ -244,12 +258,17 @@ f:SetScript("OnEvent", function(_, event, a, b)
     elseif event == "UI_ERROR_MESSAGE" then H.Refused(b)
     elseif event == "GROUP_LEFT" then H.GroupLeft()
     elseif event == "PARTY_LEADER_CHANGED" then H.LeadChanged()
+    elseif event == "PLAYER_UNGHOST" then alive = time()
     else H.Leave() end
 end)
 H.frame = f   -- tests
 -- This player's own reset, from the game's menu or an addon: the message for it
 -- could be one that can't be read.
 hooksecurefunc("ResetInstances", Fresh)
--- Turned on inside a dungeon: that entry is past. After a moment, so at a login
--- or a /reload the event comes first and this finds nothing left to do.
-C_Timer.After(1, function() if IsPlayerInWorld() then H.World() end end)
+-- Turned on later than the login, which this then stands for; inside a dungeon,
+-- its entry is past too. After a moment, so the event comes first when it's due.
+C_Timer.After(1, function()
+    if started or not IsPlayerInWorld() then return end
+    H.Login()
+    H.World()
+end)
