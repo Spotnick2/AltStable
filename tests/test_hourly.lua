@@ -316,6 +316,17 @@ go(nil); go(RFC)
 WoW.ghost = false
 eq("given away inside: a ghost's way back is still to it", count(RFC), 3)
 
+load()
+group(true, true)
+go(RFC)
+WoW.ghost = true
+go(nil)
+WoW.ghost = false
+event("PLAYER_UNGHOST")
+group(true, false); event("PARTY_LEADER_CHANGED")
+go(RFC); go(nil)
+eq("a leader's ghost made alive, the lead given away: may be another copy (Codex on #769)", count(RFC), 2)
+
 -- A ghost made alive outside walks in like anyone else.
 for _, case in ipairs({ { 29, 1, "just now, as by the way in: the same run" }, { 30, 2, "a while ago: may be another copy" } }) do
     load()
@@ -474,13 +485,14 @@ load()
 go(RFC)
 eq("  never for the run being made", H.NextEnd(), nil)
 
--- Two chat tabs that show system messages, and one that doesn't.
-for i, shows in ipairs({ true, false, true }) do
+-- Two chat tabs that show system messages, one that doesn't and a whisper's own.
+for i, shows in ipairs({ true, false, true, true }) do
     local frame = CreateFrame("Frame", "TestChat" .. i)
     if shows then frame:RegisterEvent("CHAT_MSG_SYSTEM") end
     frame.AddMessage = function(_, m) WoW.chatOut[#WoW.chatOut + 1] = i .. m end
     CHAT_FRAMES[i] = "TestChat" .. i
 end
+TestChat4.chatType = "WHISPER"
 
 -- The game refusing a new one while fewer were counted.
 local NO = TRANSFER_ABORT_TOO_MANY_INSTANCES

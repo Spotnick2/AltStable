@@ -7,7 +7,7 @@
 -- for, so this keeps one. What the notes don't say is taken the cautious
 -- way, so a mistake says "wait" too long:
 --   * the limit is per game account, not per character;
---   * the hour runs from leaving the dungeon, not from entering it;
+--   * the hour runs from leaving the dungeon, not from entering it (seen in game);
 --   * a visit is a new run unless it can only be the copy left before.
 -- No ID tells copies apart: a cast GUID's fields differ from cast to cast since
 -- the hotfix of that day (measured 2026-12-28, docs/forever-api-notes.md).
@@ -162,20 +162,27 @@ function H.Refused(msg)
     C_Timer.After(0, function()      -- the chat shows the game's own line first
         local line = ("|cff00ccff[AltStable]|r You should be able to enter a new dungeon by %s (in %d min).")
             :format(Clock(at), minutes)
-        for _, name in ipairs(CHAT_FRAMES) do       -- in each tab that showed it
+        -- In each tab that showed it. One of a whisper's own is registered too, but
+        -- shows only what's about that player (ChatFrameOverrides.lua).
+        for _, name in ipairs(CHAT_FRAMES) do
             local frame = _G[name]
-            if frame:IsEventRegistered("CHAT_MSG_SYSTEM") then frame:AddMessage(line) end
+            if frame:IsEventRegistered("CHAT_MSG_SYSTEM") and frame.chatType ~= "WHISPER" then
+                frame:AddMessage(line)
+            end
         end
     end)
 end
 
 -- The lead given away: the new leader's resets aren't announced to this player,
--- even once they lead again.
+-- even once they lead again. The one they're in, they can still run back to.
 function H.LeadChanged()
     if Mine() then return end
     local guid = UnitGUID("player")
     for _, r in ipairs(Runs()) do
-        if r.guid == guid and r.mine == "leader" then r.mine = nil end
+        if r.guid == guid and r.mine == "leader" then
+            r.mine = nil
+            if r ~= current then r.reset = true end
+        end
     end
 end
 

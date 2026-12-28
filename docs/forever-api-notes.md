@@ -2947,3 +2947,5 @@ Measured by the owner on 2026-12-28 in Ragefire Chasm, alone.
   distinct (four resets) within an hour, the next was refused, by `TRANSFER_ABORT_TOO_MANY_INSTANCES` as a
   yellow system message in the chat and nowhere else. A run entered as a group's leader and one after
   disbanding outside came in between, and seem not to have cost a place of their own.
+- **The hour runs from leaving, not from entering.** Same test: the first copy was entered before 12:06:08 and
+  last left at 12:11:18. Still refused at 13:06:10, 13:08 and 13:09, let in at 13:13.
