@@ -817,6 +817,7 @@ function GetInstanceInfo()
 end
 WoW.inWorld = false    -- a login's addons load before it; true from then on
 function IsPlayerInWorld() return WoW.inWorld end
+function ResetInstances() end
 INSTANCE_RESET_SUCCESS = "%s has been reset."
 INSTANCE_RESET_FAILED = "Cannot reset %s.  There are players still inside the instance."
 

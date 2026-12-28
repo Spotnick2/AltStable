@@ -26,6 +26,9 @@ local SI = AltStable and AltStable.RaidsPlugin
 if not SI then return end
 
 local LIMIT, HOUR = 5, 3600
+-- The game drops an empty dungeon after a while: about 30 minutes in Classic, not
+-- measured on Forever.
+local EMPTY = 1800
 local SMALL_RAIDS = { [309] = true, [509] = true }      -- Zul'Gurub, Ruins of Ahn'Qiraj
 
 local H = { LIMIT = LIMIT }
@@ -57,6 +60,7 @@ end
 -- isn't told of the leader's reset, so only a ghost's way back is sure there.
 local function Same(r, isReload)
     if isReload then return true end
+    if time() - r.seen >= EMPTY then return false end
     return not r.reset and (r.ghost or (r.mine and r.mine == Mine())) and true or false
 end
 
@@ -196,6 +200,9 @@ f:SetScript("OnEvent", function(_, event, a, isReload)
     else H.Leave() end
 end)
 H.frame = f   -- tests
+-- This player's own reset, from the game's menu or an addon: the message for it
+-- could be one that can't be read.
+hooksecurefunc("ResetInstances", Fresh)
 -- Turned on inside a dungeon: that entry is past. After a moment, so at a login
 -- or a /reload the event comes first and this finds nothing left to do.
 C_Timer.After(1, function() if IsPlayerInWorld() then H.World() end end)
