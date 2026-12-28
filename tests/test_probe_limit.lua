@@ -139,10 +139,10 @@ local function Play(name, rule, opts)
             say = tostring(say)
             if done then pass(1)
             elseif say:find("cast any spell", 1, true) then
-                pass(2)
+                if not opts.instant then pass(2) end
                 fireProbeEvent("UNIT_SPELLCAST_SUCCEEDED", "player",
                     ("Cast-3-1-%d-%d-6603-0000%06d"):format(where[1], inside.copy, _), 6603)
-                pass(1)
+                if opts.instant then d:Advance(1) else pass(1) end     -- a poll in the same second
             elseif say:find("DON'T LEAVE", 1, true) or say:find("wait ", 1, true) then pass(5)
             elseif say:find("walk out", 1, true) then leave()
             elseif say:find("other character", 1, true) then login(2)
@@ -174,7 +174,7 @@ for _, unit in ipairs({ "copies", "entries" }) do
                 local rule = { unit = unit, scope = scope, whose = whose, clock = clock }
                 local name = table.concat({ unit, scope, whose, clock }, ", ")
                 local v = Play(name, rule)
-                eq(name .. ": what counts", v["what counts"], unit)
+                eq(name .. ": what counts", v["what counts"], unit .. ", if the limit is 5")
                 eq(name .. ": scope", v.scope, scope)
                 eq(name .. ": whose", v.whose, whose)
                 eq(name .. ": the hour", v["the hour runs"], clock)
@@ -200,7 +200,7 @@ eq("never refused: nothing is claimed", v["what counts"], "void")
 eq("  not the scope", v.scope, "unknown")
 eq("  not the hour", v["the hour runs"], "unknown")
 v = Play("silent", base, { silent = true })
-eq("a refusal Lua can't read: the owner's Yes counts", v["what counts"], "copies")
+eq("a refusal Lua can't read: the owner's Yes counts", v["what counts"], "copies, if the limit is 5")
 eq("  the scope too", v.scope, "per dungeon")
 eq("  whose", v.whose, "per account")
 eq("  the hour", v["the hour runs"], "from entering")
@@ -208,7 +208,13 @@ v = Play("unsure", base, { silent = true, answer = "Not sure" })
 eq("Not sure: nothing is claimed", v["what counts"], "void")
 eq("  nor whose", v.whose, "unknown")
 v = Play("window", with({ window = true }))
-check("a fixed window is never called one by one", v["places come back"] ~= "one by one", v["places come back"])
+eq("a fixed window: the places came back together", v["places come back"], "several at once")
+eq("  so where the hour starts isn't claimed", v["the hour runs"], "unknown")
+check("  and when each try was let in is kept", v.retry1 == "entered" and v.retry1b == "entered"
+    and tostring(v["retry1?"]):find("^%d+ s after") ~= nil, v["retry1?"])
+v = Play("instant", base, { instant = true })
+eq("an instant cast on arrival: one visit isn't two tries", v["places come back"], "one by one")
+eq("  and the hour is still told", v["the hour runs"], "from entering")
 v = Play("slow", with({ clock = "from leaving" }), { slow = 13, slowBy = 600 })
 check("a first try made too late doesn't say from entering", v["the hour runs"] == "unknown", v["the hour runs"])
 
@@ -249,7 +255,7 @@ eq("  a copy that changed mid-visit voids it", (L.Unit(st, true)), "void")
 -- An attempt counts only what it asked for: the character, the dungeon, a new copy.
 local function outcome(attempt, visit)
     local s2 = L.New(1)
-    attempt.at, attempt.refusals = 100, 0
+    attempt.at, attempt.visits, attempt.refusals = 100, visit.before and 1 or 0, 0
     s2.attempts.x = attempt
     visit.at, visit.fresh = visit.at or 110, visit.fresh ~= false
     s2.visits[1] = visit
@@ -261,20 +267,25 @@ eq("  not another dungeon", outcome({ notWho = 1, map = 1 }, { who = 2, map = 9 
 eq("dungeon B's attempt: another dungeon", outcome({ who = 1, notMap = 1 }, { who = 1, map = 9 }), "entered")
 eq("  not A", outcome({ who = 1, notMap = 1 }, { who = 1, map = 1 }), nil)
 eq("  not an old copy", outcome({ who = 1, notMap = 1 }, { who = 1, map = 9, fresh = false }), nil)
-eq("  not a visit from before it", outcome({ who = 1, notMap = 1 }, { who = 1, map = 9, at = 90 }), nil)
+eq("  not a visit from before it", outcome({ who = 1, notMap = 1 }, { who = 1, map = 9, before = true }), nil)
 
 -- The timed try pressed on before the hour is up (Done, by hand).
-local function hour(at)
+local function hour(at, second)
     local s2 = L.New(1)
     s2.map = 1
     s2.visits = { { who = 1, map = 1, at = 0, left = 400, copy = "a", fresh = true },
                   { who = 1, map = 1, at = 420, left = 620, copy = "b", fresh = true },
                   { who = 1, map = 1, at = at, copy = "c", fresh = true } }
     s2.refusals[1] = 900
-    s2.attempts.retry1 = { at = at - 1, refusals = 1, who = 1, map = 1 }
+    s2.attempts.retry1 = { at = at - 1, visits = 2, refusals = 1, who = 1, map = 1 }
+    if second then
+        s2.refusals[2] = at + 30
+        s2.attempts.retry1b = { at = at + 5, visits = 3, refusals = 1, who = 1, map = 1 }
+    end
     for _, line in ipairs(L.Verdict(s2)) do if line[1] == "the hour runs" then return line[2] end end
 end
-eq("let in at 61 minutes: the hour runs from entering", hour(3660), "from entering")
-eq("  let in at 50 minutes proves something else", hour(3000), "unknown")
+eq("let in at 61 minutes: the hour runs from entering", hour(3660, true), "from entering")
+eq("  but not with no second try", hour(3660), "unknown")
+eq("  let in at 50 minutes proves something else", hour(3000, true), "unknown")
 
 WoW.finish("test_probe_limit", passed, failed)

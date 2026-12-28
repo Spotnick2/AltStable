@@ -19,8 +19,8 @@
 -- else is "inconclusive" and proves nothing. An attempt made too late to tell
 -- two rules apart is inconclusive as well.
 --
--- /fp steps as limitbase is for the OTHER account, only when the first count
--- is ambiguous: new copies with no re-entry, until refused.
+-- /fp steps as limitbase is for the OTHER account, to settle the limit itself
+-- (5 copies and 7 entries fit two rules): new copies with no re-entry, until refused.
 --
 -- Listens only while a procedure runs. Results: AltStableProbeDB.limit, kept
 -- across the change of character. A character is a number there (its GUID is
@@ -44,7 +44,7 @@ NS.Limit = L
 ------------------------------------------------------------
 -- st.visits   { who, map, name, at, left, copy, fresh }, oldest first
 -- st.resets, st.resetFails, st.refusals   times
--- st.attempts[label] = { at, refusals (how many before it), who, map (or notMap), notWho, answer }
+-- st.attempts[label] = { at, visits and refusals (how many before it), who, map (or notMap), notWho, answer }
 
 function L.New(who)
     return { main = who, visits = {}, resets = {}, resetFails = {}, refusals = {}, attempts = {}, secret = 0 }
@@ -111,8 +111,10 @@ function L.Outcome(st, label)
     -- By number, not by time: the refusal that ended the step before can share
     -- this one's first second.
     local refused = st.refusals[(a.refusals or 0) + 1]
-    for _, v in ipairs(st.visits) do
-        if v.at >= a.at and v.fresh and not v.changed
+    -- Visits by number too: an instant cast ends a step in its visit's own second.
+    for i = (a.visits or 0) + 1, #st.visits do
+        local v = st.visits[i]
+        if v.fresh and not v.changed
            and (a.notWho and v.who ~= a.notWho or a.who == v.who)
            and (a.notMap and v.map ~= a.notMap or a.map == v.map) then
             -- Whichever came first: a later attempt's refusal isn't this one's.
@@ -144,6 +146,9 @@ function L.Verdict(st)
     local t, out = L.Times(st), {}
     local function Add(q, a, why) out[#out + 1] = { q, a, why } end
     local unit, why = L.Unit(st)
+    -- 5 copies and 7 entries also fit a limit of 7 entries: only the plain
+    -- count (limitbase) settles the limit itself.
+    if unit == "copies" or unit == "entries" then unit = unit .. ", if the limit is 5" end
     Add("what counts", unit, why)
     local full = t.in1 and t.in1 + HOUR
     local b, bWhy = InTime(st, "other", full)
@@ -164,13 +169,23 @@ function L.Verdict(st)
             clock, second, nextOne = "from leaving", "retry2b", t.out2 and t.out2 + HOUR
         end
     end
-    Add("the hour runs", clock, note)
+    local sWhy = "no timed entry"
     if second then
-        local s, sWhy = InTime(st, second, nextOne)
+        local s
+        s, sWhy = InTime(st, second, nextOne)
         rolling = s == "refused" and "one by one" or s == "entered" and "several at once" or "unknown"
-        Add("places come back", rolling, sWhy)
-    else
-        Add("places come back", rolling, "no timed entry")
+        -- One place back, and only one: an hour of its own. Otherwise every
+        -- place may have come back together, whatever the first entry was.
+        if rolling ~= "one by one" then
+            clock, note = "unknown", "let in when it would run " .. clock .. ", but a fixed window fits too"
+        end
+    end
+    Add("the hour runs", clock, note)
+    Add("places come back", rolling, sWhy)
+    -- When each timed try was let in or refused, in seconds after copy 1's entry.
+    for _, label in ipairs({ "retry1", "retry1b", "retry2", "retry2b" }) do
+        local what, at = L.Outcome(st, label)
+        if what and at and t.in1 then Add(label, what, (at - t.in1) .. " s after the first entry") end
     end
     return out
 end
@@ -382,7 +397,7 @@ end
 local function Begin(label, what)
     local st = db.st
     if not st.attempts[label] then
-        what.at, what.refusals = time(), #st.refusals
+        what.at, what.visits, what.refusals = time(), #st.visits, #st.refusals
         st.attempts[label] = what
     end
     return st
@@ -415,7 +430,7 @@ local function Try(label, what, todo)
         local out = L.Outcome(st, label)
         if out then return true, out end
         local v = Here()
-        if v and v.at >= st.attempts[label].at then
+        if v and v == st.visits[#st.visits] and #st.visits > st.attempts[label].visits then
             if v.copy and not v.fresh then return false, "an old copy: walk out, " .. RESET_HOW .. ", walk in" end
             if not v.copy then return false, "cast any spell in here" end
         end
@@ -515,12 +530,12 @@ Probe:Steps("limit", Steps({
           local unit, why = L.Unit(db.st)
           return unit == "copies" or unit == "entries", unit .. ": " .. why
       end },
-    { text = "That count can be read two ways. When you have time, on your OTHER account, run "
-          .. "/fp steps as limitbase. It can run while you go on here. Go on now.",
+    { text = "This count alone can't prove the limit is 5. To settle it, run /fp steps as limitbase on your "
+          .. "OTHER account: about 10 minutes, now or later. Go on here now.",
       when = function()
           if not db then return false end
           local unit, why = L.Unit(db.st)
-          return unit == "ambiguous", why
+          return unit ~= "void", why
       end },
     { text = "Dungeon B. Go there with this character, walk in and cast any spell.\n\n"
           .. "If the game refuses and this doesn't move on, press Done.",
