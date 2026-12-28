@@ -2065,10 +2065,10 @@ AltStable._test.ColumnLayout = function()
 end
 
 -- The World Buffs column counts down for the character being played, the only
--- one whose time runs: its rows are painted again when what its cell says
--- changes, and sorted again when that column sorts and it passes another
--- character, by the second. Never UpdateScroll, which would put the
--- scrollbars back to the start; but a character the clock takes out of the
+-- one whose time runs: the rows are painted again when what its cell says
+-- changes, or each second while that column sorts, by the sheet's own sort
+-- (blanks last, collapsed groups counted). Never UpdateScroll, which would put
+-- the scrollbars back to the start; but a character the clock takes out of the
 -- filter (its mail expired) changes the footer and the length too, so then
 -- the whole sheet refreshes, which keeps its place (as viewStrip.Tick).
 function viewStrip.BuffTick()
@@ -2076,25 +2076,14 @@ function viewStrip.BuffTick()
     if activeSection and activeSection.fields and not activeSection._isPlugin then
         for _, col in ipairs(scrollableCols) do if col.field == "worldBuffs" then shown = true end end
     end
-    if not shown then viewStrip.buffText, viewStrip.buffRank = nil, nil; return end
+    if not shown then viewStrip.buffText = nil; return end
     if viewStrip.FilterMoved() then AltStable.RefreshSheet(); return end
-    local WB, rank = AltStable.WorldBuffs, nil
-    local me = GetCharacterStore()[UnitGUID("player")] or {}
-    if sortColumn == "worldBuffs" then
-        -- Its place: how many have more time left, and how many the same.
-        local mine, more, same = WB.SortValue(me) or 0, 0, 0
-        for _, item in ipairs(displayList) do
-            if item.kind == "char" and item.data ~= me then
-                local v = WB.SortValue(item.data) or 0
-                if v > mine then more = more + 1 elseif v == mine then same = same + 1 end
-            end
-        end
-        rank = more .. "/" .. same
-    end
-    local text = WB.Text(me) or ""
-    if text == viewStrip.buffText and rank == viewStrip.buffRank then return end
-    if rank ~= viewStrip.buffRank and rank then BuildDisplayList() end
-    viewStrip.buffText, viewStrip.buffRank = text, rank
+    local text = AltStable.WorldBuffs.Text(GetCharacterStore()[UnitGUID("player")] or {}) or ""
+    local same = text == viewStrip.buffText
+    viewStrip.buffText = text
+    -- Nothing running, or nothing to see: the same text, and no order to keep.
+    if same and (text == "" or sortColumn ~= "worldBuffs") then return end
+    if sortColumn == "worldBuffs" then BuildDisplayList() end
     UpdateRows()
 end
 
@@ -2157,6 +2146,8 @@ local function UpdateScroll()
     if frame then
         frame._layoutNeedsHScroll = needsH
         frame._layoutNeedsVScroll = needsV
+        -- Kept for the tab, for KeepSheetFit while another one is open.
+        if viewStrip.AtOwnSize() then activeSection.vScroll = needsV end
     end
 end
 
@@ -3222,6 +3213,9 @@ function winSize.Remember(w, h, id)
     AltStable.SetConfigValue("windowSizes", next(all) and all or nil)
 end
 
+-- Whether the window has the open tab's own size, not the screen's or a dock's.
+function viewStrip.AtOwnSize() return not maxState.on and not dock.on end
+
 -- Runs `change`, a setting that can widen a sheet tab's columns (one ticked,
 -- a world buff picked). A size dragged for the tab that fitted them all grows
 -- to fit them still, or the last column is cut off; one that was already
@@ -3244,14 +3238,9 @@ function AltStable.KeepSheetFit(sectionId, change)
     if type(size) == "table" then w, h = tonumber(size[1]), tonumber(size[2]) end
     if not (w and h) then change(); return end
     local before = Needs()
-    -- The room beside the columns: the vertical scrollbar's when the open tab
-    -- shows one. For another tab that isn't known: what it had, up to that.
-    local room = 4
-    if activeSection ~= section or maxState.on or dock.on then
-        room = math.max(4, math.min(SCROLLBAR_GUTTER_W, w - before))
-    elseif frame and frame._layoutNeedsVScroll then
-        room = SCROLLBAR_GUTTER_W
-    end
+    -- The room beside the columns, as the tab was last laid out at its own
+    -- size: the vertical scrollbar's when it showed one.
+    local room = section.vScroll and SCROLLBAR_GUTTER_W or 4
     change()
     local after = Needs()
     if after > before and w >= before + room and w < after + room then
