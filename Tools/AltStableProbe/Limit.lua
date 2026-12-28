@@ -141,6 +141,24 @@ local function InTime(st, label, before, from)
     return what, what
 end
 
+-- The limit this session can't prove. An answer that leans on it says so: each
+-- one was once given flatly, and a limit of 3 or 7 made it wrong (Codex, #768).
+local LIMIT = 5
+local IF_LIMIT = ", if the limit is " .. LIMIT
+
+-- Whether an attempt was refused with fewer visits since the first refusal than
+-- a new hour's places: then the limit had not reset in between.
+local function StillFull(st, label)
+    local what, at = L.Outcome(st, label)
+    if what ~= "refused" then return false end
+    local _, stop = FirstRun(st)
+    local since = 0
+    for _, v in ipairs(st.visits) do
+        if stop and v.at >= stop and v.at <= at then since = since + 1 end
+    end
+    return stop ~= nil and since < LIMIT
+end
+
 -- Every answer, as { question, answer, why }.
 function L.Verdict(st)
     local t, out = L.Times(st), {}
@@ -148,16 +166,15 @@ function L.Verdict(st)
     local unit, why = L.Unit(st)
     -- 5 copies and 7 entries also fit a limit of 7 entries: only the plain
     -- count (limitbase) settles the limit itself.
-    if unit == "copies" or unit == "entries" then unit = unit .. ", if the limit is 5" end
+    if unit == "copies" or unit == "entries" then unit = unit .. IF_LIMIT end
     Add("what counts", unit, why)
     local full = t.in1 and t.in1 + HOUR
     -- Being let in there proves something only if A stayed full meanwhile. A
-    -- window that reset in between would have let the timed tries at A in too
-    -- (B, the alt and the first of them use 3 places of it), so one of those
-    -- refused says there was no reset.
+    -- window that reset in between would have let the timed tries at A in too,
+    -- so one of those refused says there was no reset, if the limit is 5.
     local stayedFull = false
     for _, label in ipairs({ "retry1", "retry1b", "retry2", "retry2b" }) do
-        if L.Outcome(st, label) == "refused" then stayedFull = true end
+        if StillFull(st, label) then stayedFull = true end
     end
     local function Compared(label)
         local what, note = InTime(st, label, full)
@@ -167,9 +184,9 @@ function L.Verdict(st)
         return what, note
     end
     local b, bWhy = Compared("other")
-    Add("scope", b == "entered" and "per dungeon" or b == "refused" and "all dungeons together" or "unknown", bWhy)
+    Add("scope", b == "entered" and "per dungeon" .. IF_LIMIT or b == "refused" and "all dungeons together" or "unknown", bWhy)
     local c, cWhy = Compared("alt")
-    Add("whose", c == "entered" and "per character" or c == "refused" and "per account" or "unknown", cWhy)
+    Add("whose", c == "entered" and "per character" .. IF_LIMIT or c == "refused" and "per account" or "unknown", cWhy)
 
     -- Entered an hour after going IN, before an hour after coming OUT.
     local clock, rolling, note = "unknown", "unknown", nil
@@ -188,11 +205,14 @@ function L.Verdict(st)
     if second then
         local s
         s, sWhy = InTime(st, second, nextOne)
+        if s == "refused" and not StillFull(st, second) then s, sWhy = nil, "refused, after too many visits to tell" end
         rolling = s == "refused" and "one by one" or s == "entered" and "several at once" or "unknown"
         -- One place back, and only one: an hour of its own. Otherwise every
         -- place may have come back together, whatever the first entry was.
         if rolling ~= "one by one" then
             clock, note = "unknown", "let in when it would run " .. clock .. ", but a fixed window fits too"
+        else
+            clock, rolling = clock .. IF_LIMIT, rolling .. IF_LIMIT
         end
     end
     Add("the hour runs", clock, note)

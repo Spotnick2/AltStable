@@ -166,7 +166,9 @@ end
 
 ------------------------------------------------------------
 -- Every rule the plan tells apart
+-- (an answer that leans on the limit being 5 says so)
 ------------------------------------------------------------
+local IF5 = ", if the limit is 5"
 for _, unit in ipairs({ "copies", "entries" }) do
     for _, scope in ipairs({ "per dungeon", "all dungeons together" }) do
         for _, whose in ipairs({ "per account", "per character" }) do
@@ -174,11 +176,11 @@ for _, unit in ipairs({ "copies", "entries" }) do
                 local rule = { unit = unit, scope = scope, whose = whose, clock = clock }
                 local name = table.concat({ unit, scope, whose, clock }, ", ")
                 local v = Play(name, rule)
-                eq(name .. ": what counts", v["what counts"], unit .. ", if the limit is 5")
-                eq(name .. ": scope", v.scope, scope)
-                eq(name .. ": whose", v.whose, whose)
-                eq(name .. ": the hour", v["the hour runs"], clock)
-                eq(name .. ": places", v["places come back"], "one by one")
+                eq(name .. ": what counts", v["what counts"], unit .. IF5)
+                eq(name .. ": scope", v.scope, scope == "per dungeon" and scope .. IF5 or scope)
+                eq(name .. ": whose", v.whose, whose == "per character" and whose .. IF5 or whose)
+                eq(name .. ": the hour", v["the hour runs"], clock .. IF5)
+                eq(name .. ": places", v["places come back"], "one by one" .. IF5)
             end
         end
     end
@@ -201,9 +203,9 @@ eq("  not the scope", v.scope, "unknown")
 eq("  not the hour", v["the hour runs"], "unknown")
 v = Play("silent", base, { silent = true })
 eq("a refusal Lua can't read: the owner's Yes counts", v["what counts"], "copies, if the limit is 5")
-eq("  the scope too", v.scope, "per dungeon")
+eq("  the scope too", v.scope, "per dungeon" .. IF5)
 eq("  whose", v.whose, "per account")
-eq("  the hour", v["the hour runs"], "from entering")
+eq("  the hour", v["the hour runs"], "from entering" .. IF5)
 v = Play("unsure", base, { silent = true, answer = "Not sure" })
 eq("Not sure: nothing is claimed", v["what counts"], "void")
 eq("  nor whose", v.whose, "unknown")
@@ -213,8 +215,8 @@ eq("  so where the hour starts isn't claimed", v["the hour runs"], "unknown")
 check("  and when each try was let in is kept", v.retry1 == "entered" and v.retry1b == "entered"
     and tostring(v["retry1?"]):find("^%d+ s after") ~= nil, v["retry1?"])
 v = Play("instant", base, { instant = true })
-eq("an instant cast on arrival: one visit isn't two tries", v["places come back"], "one by one")
-eq("  and the hour is still told", v["the hour runs"], "from entering")
+eq("an instant cast on arrival: one visit isn't two tries", v["places come back"], "one by one" .. IF5)
+eq("  and the hour is still told", v["the hour runs"], "from entering" .. IF5)
 v = Play("slow", with({ clock = "from leaving" }), { slow = 13, slowBy = 600 })
 check("a first try made too late doesn't say from entering", v["the hour runs"] == "unknown", v["the hour runs"])
 
@@ -223,6 +225,13 @@ eq("a window that reset before dungeon B: one shared limit isn't called per dung
 eq("  nor per character", v.whose, "unknown")
 check("  because it let both in", tostring(v["scope?"]):find("may have reset", 1, true) ~= nil
     and tostring(v["whose?"]):find("may have reset", 1, true) ~= nil, v["scope?"])
+-- A limit of 3 copies reads like 5 entries. B, the alt and one timed try fill the
+-- new window, so the last try is refused with a reset in between.
+v = Play("reset, limit 3", with({ window = true, scope = "all dungeons together", limit = 3 }), { slow = 8, slowBy = 2200 })
+eq("a limit of 3 copies: the last try is refused after a reset", v.retry1b, "refused")
+for _, q in ipairs({ "what counts", "scope", "whose", "the hour runs", "places come back" }) do
+    check("  " .. q .. ": never given flatly", v[q] == "unknown" or v[q]:sub(-#IF5) == IF5, v[q])
+end
 v = Play("late B", with({ scope = "all dungeons together" }), { slow = 8, slowBy = 3120 })
 eq("dungeon B tried once one place is back: the scope isn't claimed", v.scope, "unknown")
 check("  because it was late, though A was refused after it", tostring(v["scope?"]):find("entered, but too late", 1, true) ~= nil
@@ -280,7 +289,7 @@ eq("  not an old copy", outcome({ who = 1, notMap = 1 }, { who = 1, map = 9, fre
 eq("  not a visit from before it", outcome({ who = 1, notMap = 1 }, { who = 1, map = 9, before = true }), nil)
 
 -- The timed try pressed on before the hour is up (Done, by hand).
-local function hour(at, second)
+local function hour(at, second, more)
     local s2 = L.New(1)
     s2.map = 1
     s2.visits = { { who = 1, map = 1, at = 0, left = 400, copy = "a", fresh = true },
@@ -288,13 +297,15 @@ local function hour(at, second)
                   { who = 1, map = 1, at = at, copy = "c", fresh = true } }
     s2.refusals[1] = 900
     s2.attempts.retry1 = { at = at - 1, visits = 2, refusals = 1, who = 1, map = 1 }
+    for _ = 1, more or 0 do s2.visits[#s2.visits + 1] = { who = 1, map = 1, at = at + 10, left = at + 11, copy = "c" } end
     if second then
         s2.refusals[2] = at + 30
         s2.attempts.retry1b = { at = at + 5, visits = 3, refusals = 1, who = 1, map = 1 }
     end
     for _, line in ipairs(L.Verdict(s2)) do if line[1] == "the hour runs" then return line[2] end end
 end
-eq("let in at 61 minutes: the hour runs from entering", hour(3660, true), "from entering")
+eq("let in at 61 minutes: the hour runs from entering", hour(3660, true), "from entering" .. IF5)
+eq("  but not after five more visits, a new hour's worth", hour(3660, true, 5), "unknown")
 eq("  but not with no second try", hour(3660), "unknown")
 eq("  let in at 50 minutes proves something else", hour(3000, true), "unknown")
 
