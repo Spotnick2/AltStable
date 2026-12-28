@@ -1224,7 +1224,7 @@ function P.Refresh()
         if newest then text = text .. dot .. "Updated " .. P.Ago(newest) end
     end
     statsFS:SetText(text)
-    SI.footerRule = nil   -- Raid Lockouts' own
+    SI.footerRule, SI.footerRuns = nil, nil   -- Raid Lockouts' own
     statsBar:Show()
 
     if nCols == 0 then

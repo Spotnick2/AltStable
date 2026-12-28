@@ -31,4 +31,3 @@ Stack.lua
 Auctions.lua
 GuildBank.lua
 Bosses.lua
-Limit.lua

@@ -1,0 +1,243 @@
+------------------------------------------------------------
+-- test_hourly.lua - the dungeons entered this hour, in the Raids footer (#502)
+--
+-- What has to hold: a new copy is a run and a walk back into the same one
+-- isn't; a run counts from entering until an hour after leaving; every
+-- character of the account counts, together; five of a dungeon is full, and
+-- says when a place comes back; and the footer and its hover show it, on a
+-- roster with nothing else to explain too.
+------------------------------------------------------------
+
+dofile("tests/wow_stubs.lua")
+
+local passed, failed = 0, 0
+local function check(name, ok, detail)
+    if ok then passed = passed + 1
+    else failed = failed + 1; print("  FAIL: " .. name .. (detail and ("  -- " .. detail) or "")) end
+end
+local function eq(name, got, want)
+    check(name, got == want, "got " .. tostring(got) .. ", want " .. tostring(want))
+end
+
+AltStable, AltStableDB, AltStableConfig = {}, {}, {}
+dofile("Compat.lua")
+dofile("Theme.lua")
+assert(loadfile("Core.lua"))()
+dofile("Config.lua")
+dofile("tests/libglass.lua"); LoadGlass("AltStable")
+dofile("Skin.lua")
+dofile("Plugins/Instances/AltStableInstances.lua")
+dofile("Plugins/Instances/Performance.lua")
+local SI = AltStable.RaidsPlugin
+
+local RFC, DM = { 389, "Ragefire Chasm" }, { 36, "The Deadmines" }
+local H
+local function event(...) H.frame:GetScript("OnEvent")(H.frame, ...) end
+local function pass(sec) WoW.now = WoW.now + sec end
+local function go(where, kind)
+    WoW.instance, WoW.instanceType = where, where and (kind or "party") or "none"
+    event("PLAYER_ENTERING_WORLD", false, false)
+end
+local function cast(copy, map)
+    event("UNIT_SPELLCAST_SUCCEEDED", "player",
+        ("Cast-3-1-%d-%s-6603-00001"):format(map or WoW.instance[1], copy), 6603)
+end
+local function said(name) event("CHAT_MSG_SYSTEM", INSTANCE_RESET_SUCCESS:format(name)) end
+-- The file again: a login or a /reload, with the saved tables kept.
+local function load(keep)
+    if not keep then AltStableConfig.dungeonRuns = nil; WoW.now = 1700000000; WoW.instanceType = "none" end
+    WoW.player.guid, WoW.player.name = "Player-1-0000000A", "First Alt"
+    dofile("Plugins/Instances/Hourly.lua")
+    H = SI.Hourly
+end
+local function count(where)
+    for _, d in ipairs(H.Dungeons()) do if d.name == where[2] then return d.n, d end end
+    return 0
+end
+local function run(where, copy, sec)
+    go(where); cast(copy); pass(sec or 60); go(nil)
+end
+
+------------------------------------------------------------
+-- What counts
+------------------------------------------------------------
+load()
+eq("nothing entered: nothing to show", H.Text(H.Dungeons()), nil)
+go(RFC)
+eq("in a dungeon: a run", count(RFC), 1)
+event("PLAYER_ENTERING_WORLD", false, true)
+eq("  the world entered again in it: the same run", count(RFC), 1)
+cast("a")
+pass(7200)
+eq("  two hours in, it still counts", count(RFC), 1)
+go(nil)
+pass(3599)
+eq("  and for an hour after leaving", count(RFC), 1)
+pass(1)
+eq("  then no more", count(RFC), 0)
+eq("  and nothing is left saved", #AltStableConfig.dungeonRuns, 0)
+
+load()
+run(RFC, "a"); run(RFC, "a")
+eq("back into the same copy: one run", count(RFC), 1)
+run(RFC, "b")
+eq("a copy the leader reset unseen: two", count(RFC), 2)
+run(RFC, "a")
+eq("back to the first group's copy: still two", count(RFC), 2)
+go(RFC); cast("b"); cast("zz")
+eq("asked once a visit: a second ID in the same visit adds nothing", count(RFC), 2)
+go(nil)
+
+load()
+go(RFC); pass(60); go(nil)
+said("The Deadmines")
+go(RFC); pass(60); go(nil)
+eq("another dungeon's reset, no cast: the same run", count(RFC), 1)
+said("Ragefire Chasm")
+go(RFC); pass(60); go(nil)
+eq("this one's reset, no cast: a new run", count(RFC), 2)
+event("CHAT_MSG_SYSTEM", "Someone Else has come online.")
+go(RFC); go(nil)
+eq("any other line resets nothing", count(RFC), 2)
+
+load()
+run(RFC, "a")
+pass(600)
+go(RFC); cast("x", 1)
+eq("a cast begun outside says nothing of the copy", count(RFC), 1)
+event("UNIT_SPELLCAST_SUCCEEDED", "player", WoW.Secret and WoW.Secret("Cast-3-1-389-q-1-1") or nil, 1)
+eq("  nor one that can't be read", count(RFC), 1)
+pass(300)
+cast("b")
+pass(100); go(nil)
+local _, d = count(RFC)
+eq("a copy found out late: two runs", d.n, 2)
+eq("  the first still ends an hour after ITS last exit", d.runs[1].ends, 1700000000 + 60 + 3600)
+
+load()
+run(RFC, "a")
+go(DM); cast("b")
+eq("another dungeon has its own count", count(DM), 1)
+eq("  and leaves the first alone", count(RFC), 1)
+go(RFC)
+eq("from one dungeon straight into another", count(RFC), 1)
+check("  the one left is over", select(2, count(DM)).runs[1].ends ~= nil)
+
+load()
+go({ 249, "Onyxia's Lair" }, "raid")
+eq("a raid isn't counted", #H.Dungeons(), 0)
+go({ 489, "Warsong Gulch" }, "pvp")
+eq("  nor a battleground", #H.Dungeons(), 0)
+
+------------------------------------------------------------
+-- Another character, a /reload, logging out inside
+------------------------------------------------------------
+load()
+run(RFC, "a")
+load(true)
+WoW.player.guid, WoW.player.name = "Player-1-0000000B", "Second Alt"
+run(RFC, "a")
+local n
+n, d = count(RFC)
+eq("another character's run counts with the first's", n, 2)
+eq("  each under its name", d.runs[1].who .. "," .. d.runs[2].who, "First Alt,Second Alt")
+said("Ragefire Chasm")
+load(true)
+go(RFC)
+eq("the second one's reset isn't the first one's: back in its own copy", count(RFC), 2)
+
+load()
+go(RFC); cast("a")
+pass(1000)
+event("PLAYER_LOGOUT")
+load(true)
+eq("logged out inside: it still counts", count(RFC), 1)
+eq("  until an hour after the logout", select(2, count(RFC)).runs[1].ends, 1700001000 + 3600)
+go(RFC)
+eq("back in it: the same run", count(RFC), 1)
+eq("  inside again, so no end", select(2, count(RFC)).runs[1].ends, nil)
+WoW.inWorld = true
+load(true)
+WoW.inWorld = false
+eq("the plugin turned on inside a dungeon: the run is known", select(2, count(RFC)).runs[1].ends, nil)
+
+------------------------------------------------------------
+-- Full
+------------------------------------------------------------
+load()
+for i = 1, 4 do run(RFC, "c" .. i, 100) end
+check("four of five: no time to wait for", H.Text(H.Dungeons()):find("4 of 5 this hour$") ~= nil, H.Text(H.Dungeons()))
+run(DM, "x")
+run(RFC, "c5", 100)
+n, d = count(RFC)
+eq("five: full, until the first one's hour is up", d.free, 1700000100 + 3600)
+eq("  the footer names the fullest, and when", H.Text(H.Dungeons()),
+   "|cffffd100Ragefire Chasm:|r 5 of 5 this hour, next at " .. date("%H:%M", 1700003700))
+run(RFC, "c6", 100)
+eq("six, on a count that was too careful: the second one's hour", select(2, count(RFC)).free, 1700000200 + 3600)
+eq("the timer wakes for the soonest end", H.NextEnd(), 1700000100 + 3600)
+load()
+go(RFC)
+eq("  never for the run being made", H.NextEnd(), nil)
+
+------------------------------------------------------------
+-- The footer and its hover
+------------------------------------------------------------
+WoW.flushTimers()
+local plugin
+for _, p in ipairs(AltStable.plugins or {}) do if p.id == "instances" then plugin = p end end
+load()
+AltStableDB = { ["Player-1-0000000A"] = { guid = "Player-1-0000000A", name = "First Alt", class = "MAGE", level = 60 } }
+local main = CreateFrame("Frame", "AltStableSheet", UIParent)
+main:SetSize(900, 600)
+plugin.OnActivate(main)
+local T = plugin._test
+local tip = SI.footerTip
+local function hover()
+    WoW.tooltipLines = {}
+    tip:GetScript("OnEnter")(tip)
+    return table.concat(WoW.tooltipLines, " / ")
+end
+check("no run: the footer says nothing of it", not T.StatsText():find("this hour", 1, true), T.StatsText())
+eq("  and has no hover", hover(), "")
+tip:GetScript("OnLeave")(tip)
+run(RFC, "a")
+WoW.flushTimers()
+check("a run while the tab is open: the footer shows it",
+      T.StatsText():find("Characters tracked:|r 1       |cffffd100Ragefire Chasm:|r 1 of 5 this hour", 1, true) ~= nil, T.StatsText())
+local text = hover()
+check("  a hover, with nobody left out to explain", text:find("Dungeons entered this hour", 1, true) ~= nil, text)
+check("  no word on who is tracked", not text:find("Characters tracked", 1, true), text)
+check("  the character and until when", text:find("First Alt", 1, true) ~= nil
+      and text:find("until " .. date("%H:%M", 1700000060 + 3600), 1, true) ~= nil, text)
+check("  called an estimate", text:find("estimate", 1, true) ~= nil, text)
+go(RFC)
+WoW.tooltipLines = {}
+WoW.flushTimers()
+check("  redrawn under the resting mouse: inside now",
+      table.concat(WoW.tooltipLines, " / "):find("inside now", 1, true) ~= nil, table.concat(WoW.tooltipLines, " / "))
+cast("b")
+WoW.flushTimers()
+check("a cast that finds another copy redraws it too", T.StatsText():find("2 of 5", 1, true) ~= nil, T.StatsText())
+tip:GetScript("OnLeave")(tip)
+AltStableDB["Player-2"] = { guid = "Player-2", name = "Low Alt", class = "MAGE", level = 10 }
+T.Refresh()
+text = hover()
+check("with someone left out: both, in one hover", text:find("at level 60", 1, true) ~= nil
+      and text:find("Dungeons entered", 1, true) ~= nil, text)
+tip:GetScript("OnLeave")(tip)
+SI.SetView("performance")
+eq("the Performance view's footer has neither", hover(), "")
+tip:GetScript("OnLeave")(tip)
+SI.SetView("lockouts")
+go(nil)
+T.Refresh()
+check("a run's end wakes the tab", SI._expiryTimer ~= nil)
+pass(3600)
+T.Refresh()
+check("  and then it is gone", not T.StatsText():find("this hour", 1, true), T.StatsText())
+
+local toc = assert(io.open("Plugins/Instances/AltStableInstances.toc", "rb")):read("*a")
+check("the TOC loads it after the plugin", (toc:find("Hourly.lua", 1, true) or 0) > toc:find("AltStableInstances.lua", 1, true))
+
+WoW.finish("test_hourly", passed, failed)

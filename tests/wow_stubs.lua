@@ -807,6 +807,17 @@ WoW.instanceType = "none"
 function IsInInstance()
     return WoW.instanceType ~= "none", WoW.instanceType
 end
+-- GetInstanceInfo() -> name, instanceType, difficultyID, difficultyName,
+-- maxPlayers, dynamicDifficulty, isDynamic, instanceID, instanceGroupSize.
+-- Outdoors it names the continent (measured, the porting guide).
+WoW.instance = nil     -- { map, name } while instanceType isn't "none"
+function GetInstanceInfo()
+    local i = WoW.instanceType ~= "none" and WoW.instance or { 1, "Kalimdor" }
+    return i[2], WoW.instanceType, 1, "Normal", 5, 0, false, i[1], 1
+end
+WoW.inWorld = false    -- a login's addons load before it; true from then on
+function IsPlayerInWorld() return WoW.inWorld end
+INSTANCE_RESET_SUCCESS = "%s has been reset."
 
 WoW.speed, WoW.falling = 0, false
 function GetUnitSpeed(unit)
