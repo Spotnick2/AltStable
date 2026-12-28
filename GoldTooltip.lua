@@ -25,7 +25,7 @@
 
 -- Inline class-icon texture escape for a tooltip line (empty if unknown), as
 -- the Warband tab's item counts draw it.
-local function ClassIconMarkup(class)
+function AltStable.TooltipClassIcon(class)
     local t = CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[class]
     if not t then return "" end
     return string.format(
@@ -34,6 +34,7 @@ local function ClassIconMarkup(class)
         math.floor(t[3] * 256), math.floor(t[4] * 256))
 end
 
+local ClassIconMarkup = AltStable.TooltipClassIcon
 local MAIL_ICON = "|TInterface\\Icons\\INV_Letter_15:14:14:0:0|t "
 
 local function Money(copper)

@@ -147,6 +147,21 @@ end
 
 AltStable.ComputeLiveRestedPercent = ComputeLiveRestedPercent
 
+-- "120%", coloured: 0% red, half the cap yellow, the cap green. Clamped: the
+-- logged-in character reads the live value, which can pass the cap we assume,
+-- and a negative red would print as ffffffff and break the colour code (#352).
+-- The Rested XP column's and the broker tooltip's (#766).
+function AltStable.RestedText(char, p)
+    local half = RestedCap(char) / 2
+    local r, g
+    if p <= half then
+        r = 1; g = p / half
+    else
+        r = 1 - math.min(1, (p - half) / half); g = 1
+    end
+    return string.format("|cff%02x%02x00%d%%|r", math.floor(r*255), math.floor(g*255), p)
+end
+
 
 ------------------------------------------------------------
 -- Profession icons
@@ -1579,18 +1594,7 @@ function AltStable.RenderRow(row, char, index, columns)
                 -- placeholder rather than a red 0%, which reads like an error.
                 value = "|cff888888—|r"
             else
-                -- Gradient: 0%=red, half the cap=yellow, the cap=green. Clamped:
-                -- the logged-in character reads the live value, which can pass
-                -- the cap we assume, and a negative red would print as ffffffff
-                -- and break the colour code (#352).
-                local half = RestedCap(char) / 2
-                local r, g
-                if p <= half then
-                    r = 1; g = p / half
-                else
-                    r = 1 - math.min(1, (p - half) / half); g = 1
-                end
-                value = string.format("|cff%02x%02x00%d%%|r", math.floor(r*255), math.floor(g*255), p)
+                value = AltStable.RestedText(char, p)
             end
             -- The cap needs saying (1.5 levels of XP, more with Well Rested),
             -- and a bare "to reach 150%" read like a strange target (asked by a user).

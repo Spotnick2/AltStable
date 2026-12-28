@@ -26,6 +26,8 @@ AltStable, AltStableDB, AltStableConfig = {}, {}, {}
 dofile("Compat.lua")
 assert(loadfile("Core.lua"))()
 dofile("Config.lua")
+dofile("Theme.lua")
+dofile("RowRenderer.lua")   -- the rested XP (#766)
 AltStable.FormatMoney = function(c) return "m" .. tostring(c) end
 
 -- The sheet, reduced: PublicAPI.lua wraps RefreshSheet and ScanCharacter at
@@ -181,6 +183,55 @@ check("  the right-click hint", all:find("Right-click: options", 1, true) ~= nil
 check("  never owned here", not tt.owned)
 check("  never shown here", not tt.shown)
 eq("  and GameTooltip untouched", #WoW.tooltipLines, 0)
+
+-- Rested XP (#766): off by default, under the gold when on.
+do
+    local held, heldHidden = AltStableDB, AltStableConfig.hiddenCharacters
+    local cap = AltStable.API.LevelCap()
+    local now = time()
+    local function char(guid, name, level, rest, class)
+        return { guid = guid, name = name, class = class or "MAGE", level = level, money = 1,
+                 restPercent = rest, restTimestamp = now, lastUpdate = now }
+    end
+    AltStableDB = {
+        a = char("a", "Low", 20, 30), b = char("b", "Zed", 20, 150), c = char("c", "Abe", 12, 150),
+        d = char("d", "Capped", cap, 0), e = char("e", "Hid", 20, 90),
+        f = { guid = "f", name = "Unknown", money = 1 },
+    }
+    AltStableConfig.hiddenCharacters = { e = true }
+    local function Rested()
+        local t, on, out = displayTooltip(), false, {}
+        obj.OnTooltipShow(t)
+        for _, l in ipairs(t.lines) do
+            if l == "Rested XP" then on = true
+            elseif on and l == " " then break
+            elseif on then out[#out + 1] = l:gsub("|T.-|t ?", "") end
+        end
+        return table.concat(out, "\n"), t.lines
+    end
+    eq("rested XP is off by default", (Rested()), "")
+    AltStableConfig.brokerRested = true
+    local text, lines = Rested()
+    eq("on: below the cap, not hidden, the most rested first, then by name", text,
+        "Abe |cff88888812|r||cff00ff00150%|r\nZed |cff88888820|r||cff00ff00150%|r\nLow |cff88888820|r||cffff660030%|r")
+    check("  the gold still first", lines[2]:find("Gold on all characters", 1, true) ~= nil, lines[2])
+    eq("  the hints still last", lines[#lines], "Right-click: options")
+    WoW.tooltipLines = {}
+    AltStable.AddGoldTooltipLines(GameTooltip, AltStable.GoldTooltipRows())
+    check("  not in the bags' gold tooltip", not table.concat(WoW.tooltipLines, "\n"):find("Rested XP", 1, true))
+    -- An alt logged out in an inn went on resting: the sheet's live figure.
+    AltStableDB = { a = char("a", "Low", 20, 30) }
+    AltStableDB.a.restTimestamp = now - 48 * 3600
+    eq("  with the rest gained since", (Rested()):match("|cff%x%x%x%x%x%x(%d+)%%"),
+        tostring((AltStable.ComputeLiveRestedPercent(AltStableDB.a))))
+    check("    more than was saved", tonumber((Rested()):match("|cff%x%x%x%x%x%x(%d+)%%")) > 30, (Rested()))
+    AltStableDB = { d = char("d", "Capped", cap, 0) }
+    local _, only = Rested()
+    check("  everyone at the cap: no section", not table.concat(only, "\n"):find("Rested XP", 1, true))
+    AltStableConfig.brokerRested = nil
+    AltStableDB, AltStableConfig.hiddenCharacters = held, heldHidden
+    WoW.tooltipLines = {}
+end
 
 AltStableDB = {}
 tt = displayTooltip()
