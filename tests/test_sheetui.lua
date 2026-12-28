@@ -39,6 +39,7 @@ dofile("Scanner.lua")
 dofile("Played.lua")
 dofile("Reputations.lua")
 dofile("Config.lua")
+dofile("WorldBuffs.lua")
 dofile("Toasts.lua")
 dofile("Columns.lua")
 dofile("Cooldowns.lua")
@@ -5097,10 +5098,11 @@ do
     eq("  a hidden Ruleset is listed unticked when the groups go off", MenuHas("Ruleset"), OFF .. "Ruleset")
     AltStableConfig.sheetGroupByRealm = nil
     AltStable.RefreshSheet()
-    -- Everything shown: no hidden one saved, and the four hidden by default
+    -- Everything shown: no hidden one saved, and the five hidden by default
     -- turned on (their keys say shown; Mail since #617, Flight Paths #601).
     AltStableConfig.sheetHiddenColumns = { ["summary.zone"] = true, ["summary.guildRank"] = true,
-                                           ["summary.mail_count"] = true, ["summary.taxi"] = true }
+                                           ["summary.mail_count"] = true, ["summary.taxi"] = true,
+                                           ["summary.worldBuffs"] = true }
     AltStable.RefreshSheet()
     check("  a sync clearing the only saved one greys out Show all", T.MenuEntry("__all")._disabled)
     T.MenuEscape()
@@ -5118,7 +5120,7 @@ do
 
     -- Every column hidden: Name alone, and the menu still opens from it.
     AltStable.ShowAllColumns()
-    eq("Options' Show all clears every tab: only the shown-by-key ones left", ShownKeys(), "summary.guildRank,summary.mail_count,summary.taxi,summary.zone")
+    eq("Options' Show all clears every tab: only the shown-by-key ones left", ShownKeys(), "summary.guildRank,summary.mail_count,summary.taxi,summary.worldBuffs,summary.zone")
     Open("summary")
     check("  and Bags is back", HasColumn("bags_free") and HasColumn("level"))
     local all = {}
@@ -5181,14 +5183,14 @@ do
     AltStable.SetColumnShown("gear", "gear_head", false)
     local sa = T.OptShowAllColumns
     sa:GetScript("OnClick")(sa)
-    eq("Options' Show all columns clears the set but for the shown-by-key ones", ShownKeys(), "summary.guildRank,summary.mail_count,summary.taxi,summary.zone")
+    eq("Options' Show all columns clears the set but for the shown-by-key ones", ShownKeys(), "summary.guildRank,summary.mail_count,summary.taxi,summary.worldBuffs,summary.zone")
 
     -- A tab switch with the menu open: a pick there changes nothing and closes it.
     Open("summary")
     OpenColumns()
     Open("gear")
     T.MenuClick("money")
-    eq("a pick after a tab switch changes nothing", ShownKeys(), "summary.guildRank,summary.mail_count,summary.taxi,summary.zone")
+    eq("a pick after a tab switch changes nothing", ShownKeys(), "summary.guildRank,summary.mail_count,summary.taxi,summary.worldBuffs,summary.zone")
     eq("  and the menu closes", T.MenuIsShown(), false)
     AltStableConfig.sheetHiddenColumns = nil
 
@@ -6015,6 +6017,214 @@ do
     check("  as a new table", AltStableConfig.toastProfessions ~= before and before.Tailoring == true)
     check("  and stamps the alerts", (AltStableConfig.prefsStamps or {}).alerts ~= nil)
     AltStableConfig.toastProfessions = before
+end
+
+------------------------------------------------------------
+-- The World Buffs column and its picker (WorldBuffs.lua)
+------------------------------------------------------------
+
+do
+    local T = AltStable._test
+    local heldHidden, heldBuffs, heldStamps =
+        AltStableConfig.sheetHiddenColumns, AltStableConfig.worldBuffs, AltStableConfig.prefsStamps
+    AltStableConfig.sheetHiddenColumns, AltStableConfig.worldBuffs = {}, nil
+    AltStable.EnsureSheetVisible()
+    for _, b in ipairs(T.sidebarBtns) do
+        if b.sectionId == "summary" then b:GetScript("OnClick")(b) end
+    end
+    local function Col()
+        for _, c in ipairs((T.ColumnLayout())) do if c.field == "worldBuffs" then return c end end
+    end
+    check("World Buffs is off until chosen", Col() == nil)
+    AltStable.SetColumnShown("summary", "worldBuffs", true)
+    check("  shown once ticked in Columns", Col() ~= nil)
+    eq("  two buffs wide: Rallying Cry and the faction's own", Col() and Col().width, 128)
+    local boxes = T.OptWorldBuffs
+    check("Options has a box per buff", boxes and boxes.dragonslayer and boxes.sayge and true or false)
+    eq("  the three asked for ticked", tostring(boxes.dragonslayer._getter()) .. tostring(boxes.warchief._getter())
+        .. tostring(boxes.stormwind._getter()), "truetruetrue")
+    check("  the others not", not boxes.songflower._getter() and not boxes.zandalar._getter())
+    boxes.songflower:SetChecked(true); boxes.songflower:GetScript("OnClick")(boxes.songflower)
+    eq("ticking one saves only it", AltStableConfig.worldBuffs.songflower, true)
+    eq("  the untouched ones keep their default", AltStableConfig.worldBuffs.dragonslayer, nil)
+    eq("  and the shown column widens at once", Col() and Col().width, 192)
+    check("  stamped for the settings sync", (AltStableConfig.prefsStamps or {}).worldbuffs ~= nil)
+    -- The countdown while the sheet is open: the played character's row is
+    -- painted again when its cell changes, and moves when the column sorts.
+    do
+        local ME, store = UnitGUID("player"), AltStableDB
+        local now = 1800000000
+        local realTime = time
+        time = function() return now end
+        T.ResetWorldBuffs()
+        AltStableDB = {
+            [ME] = { guid = ME, name = "Runner", class = "MAGE", level = 9, lastUpdate = now,
+                     worldBuffs = now .. ";22888:3000" },
+            ["Player-9-1"] = { guid = "Player-9-1", name = "Still", class = "MAGE", level = 9, lastUpdate = now,
+                               worldBuffs = now .. ";22888:2900" },
+        }
+        local function Cells()
+            local out = {}
+            local cols, _, _, rows = T.ColumnLayout()
+            for _, row in ipairs(rows) do
+                if row:IsShown() then
+                    for i, c in ipairs(cols) do
+                        local t = c.field == "worldBuffs" and row.cells[i]:GetText() or nil
+                        t = t and t:match("|t (%d+m)")
+                        if t then out[#out + 1] = t end
+                    end
+                end
+            end
+            return table.concat(out, " ")
+        end
+        local function Tick() T.BuffClock:GetScript("OnUpdate")(T.BuffClock, 1) end
+        AltStable.RefreshSheet()
+        for _, b in ipairs((select(2, T.ColumnLayout()))) do
+            if b.col and b.col.field == "worldBuffs" then b:GetScript("OnClick")(b) end
+        end
+        -- The stub's viewport draws one character: the top one.
+        eq("sorted by World Buffs, the longest on top", Cells(), "50m")
+        Tick(); now = now + 60; Tick()
+        eq("a minute on, the open sheet counted down", Cells(), "49m")
+        now = now + 540; Tick()
+        eq("  and past the other one, it moved below it", Cells(), "48m")
+
+        -- Passing it by a second, with the same minutes on both.
+        AltStableDB[ME].worldBuffs = now .. ";22888:2910"
+        AltStable.RefreshSheet(); Tick()
+        local function Top()
+            local cols, _, _, rows = T.ColumnLayout()
+            for _, row in ipairs(rows) do
+                for i, c in ipairs(cols) do
+                    local tip = c.field == "worldBuffs" and row:IsShown() and row.cellTips[i]
+                    if tip and (row.cells[i]:GetText() or ""):find("|t 48m", 1, true) then return tip.buffsChar.name end
+                end
+            end
+        end
+        eq("ten seconds ahead: on top", Top(), "Runner")
+        now = now + 11; Tick()
+        eq("  a second behind, both at 48m: below", Top(), "Still")
+
+        -- The order itself, as T.DisplayList has it (the characters' names, or
+        -- the groups' keys).
+        local function Order(kind)
+            local out = {}
+            for _, it in ipairs(T.DisplayList()) do
+                if it.kind == kind then out[#out + 1] = kind == "group" and it.key or it.data.name end
+            end
+            return table.concat(out, ",")
+        end
+        local function ClickHeader()
+            for _, b in ipairs((select(2, T.ColumnLayout()))) do
+                if b.col and b.col.field == "worldBuffs" then b:GetScript("OnClick")(b) end
+            end
+        end
+        -- Shortest first, and the shortest runs out: blanks go last.
+        AltStableDB[ME].worldBuffs = now .. ";22888:100"
+        ClickHeader(); Tick()
+        eq("ascending: the shortest first", Order("char"), "Runner,Still")
+        now = now + 101; Tick()
+        eq("  run out, with no read: last", Order("char"), "Still,Runner")
+        ClickHeader()
+
+        -- A collapsed group still places its header by its first character.
+        local heldRealm, heldFaction = AltStableConfig.sheetGroupByRealm, AltStableConfig.sheetGroupByFaction
+        AltStableConfig.sheetGroupByRealm, AltStableConfig.sheetGroupByFaction = false, true
+        AltStableDB[ME].faction, AltStableDB["Player-9-1"].faction = "Horde", "Alliance"
+        AltStableDB[ME].worldBuffs = now .. ";22888:2910"
+        AltStable.RefreshSheet()
+        AltStable.ToggleGroup("Alliance"); Tick()
+        eq("a group ahead of a collapsed one", Order("group"), "Horde,Alliance")
+        now = now + 11; Tick()
+        eq("  moves below it once passed", Order("group"), "Alliance,Horde")
+        AltStable.ToggleGroup("Alliance")
+        AltStableConfig.sheetGroupByRealm, AltStableConfig.sheetGroupByFaction = heldRealm, heldFaction
+
+        time, AltStableDB = realTime, store
+        T.ResetWorldBuffs()
+        AltStable.RefreshSheet()
+    end
+
+    -- A dragged window that fitted the columns grows with them (#764); one
+    -- that already scrolled sideways, or has room to spare, stays as dragged.
+    local heldSizes = AltStableConfig.windowSizes
+    -- `scrolls`: whether rows overflow, set by hand (the stub's scroll frame
+    -- has one fixed size).
+    local summary = T.ActiveSection()
+    local function Fit(w, scrolls)
+        AltStableConfig.sheetHiddenColumns, AltStableConfig.worldBuffs = {}, nil
+        AltStableConfig.windowSizes = nil
+        AltStable.RefreshSheet()
+        local own = (T.ComputeContentSize())
+        AltStableConfig.windowSizes = { summary = { own + w, 700 } }
+        AltStable.RefreshSheet()
+        summary.vScroll = scrolls or false
+        return own
+    end
+    local function Dragged() return AltStableConfig.windowSizes.summary[1] end
+    local own = Fit(20)
+    AltStable.SetColumnShown("summary", "worldBuffs", true)
+    eq("a dragged window grows to fit a column ticked", Dragged(), own + 134)
+    eq("  its height as dragged", AltStableConfig.windowSizes.summary[2], 700)
+    eq("  exactly what the tab needs", Dragged(), (T.ComputeContentSize()))
+    summary.vScroll = false
+    boxes.songflower:SetChecked(true); boxes.songflower:GetScript("OnClick")(boxes.songflower)
+    eq("  and to fit one more buff picked", Dragged(), own + 134 + 64)
+    AltStable.SetColumnShown("summary", "worldBuffs", false)
+    eq("  hiding the column keeps the size", Dragged(), own + 134 + 64)
+    own = Fit(20, true)
+    AltStable.SetColumnShown("summary", "worldBuffs", true)
+    eq("  with the vertical scrollbar's room when it shows", Dragged(), own + 134 + 14)
+    own = Fit(10, true)
+    AltStable.SetColumnShown("summary", "worldBuffs", true)
+    eq("  which counts in whether it fitted", Dragged(), own + 10)
+    summary.vScroll = nil
+    AltStable.RefreshSheet()
+    eq("  as the tab was last laid out", summary.vScroll, _G.AltStableSheet._layoutNeedsVScroll)
+    summary.vScroll = nil
+    AltStable.SetWindowMaximized(true); AltStable.RefreshSheet()
+    eq("  at its own size, not maximized", summary.vScroll, nil)
+    AltStable.SetWindowMaximized(false)
+    -- From another tab (the picks are in Options), by how it was last laid out.
+    for _, b in ipairs(T.sidebarBtns) do
+        if b.sectionId == "gear" then b:GetScript("OnClick")(b) end
+    end
+    local function Pick(on)
+        boxes.songflower:SetChecked(on); boxes.songflower:GetScript("OnClick")(boxes.songflower)
+    end
+    summary.vScroll = false
+    AltStableConfig.worldBuffs = nil
+    AltStableConfig.windowSizes = { summary = { own, 700 } }
+    AltStableConfig.sheetHiddenColumns = {}
+    Pick(true)
+    eq("a pick with the column hidden leaves the size alone", Dragged(), own)
+    Pick(false)
+    AltStable.SetColumnShown("summary", "worldBuffs", true)
+    eq("a tab that isn't open grows by the column", Dragged(), own + 134)
+    Pick(true)
+    eq("  and by the pick", Dragged(), own + 134 + 64)
+    Pick(false)
+    AltStableConfig.sheetHiddenColumns = {}
+    AltStableConfig.windowSizes = { summary = { own + 100, 700 } }
+    AltStable.SetColumnShown("summary", "worldBuffs", true)
+    eq("  spare width is used first", Dragged(), own + 134)
+    AltStableConfig.sheetHiddenColumns, summary.vScroll = {}, true
+    AltStableConfig.windowSizes = { summary = { own + 6, 700 } }
+    AltStable.SetColumnShown("summary", "worldBuffs", true)
+    eq("  one its scrollbar already made scroll sideways stays", Dragged(), own + 6)
+    for _, b in ipairs(T.sidebarBtns) do
+        if b.sectionId == "summary" then b:GetScript("OnClick")(b) end
+    end
+    own = Fit(-30)
+    AltStable.SetColumnShown("summary", "worldBuffs", true)
+    eq("one dragged narrower than its columns stays", Dragged(), own - 30)
+    own = Fit(300)
+    AltStable.SetColumnShown("summary", "worldBuffs", true)
+    eq("one with room to spare stays", Dragged(), own + 300)
+    AltStableConfig.windowSizes = heldSizes
+    AltStableConfig.sheetHiddenColumns, AltStableConfig.worldBuffs, AltStableConfig.prefsStamps =
+        heldHidden, heldBuffs, heldStamps
+    AltStable.RefreshSheet()
 end
 
 ------------------------------------------------------------

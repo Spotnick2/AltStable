@@ -1267,7 +1267,7 @@ end
 -- The flight points (#601) too: a lone node ID or continent ("2", "0") would
 -- otherwise turn into a number.
 local TEXT_FIELDS = { guild = true, guildRank = true, zone = true, subzone = true,
-                      taxi = true, taxiRead = true }
+                      taxi = true, taxiRead = true, worldBuffs = true }
 
 local function DeserializeChar(msg)
 
@@ -1729,6 +1729,11 @@ end
 
 function AltStable.TouchCharacter(guid)
     if guid and AltStableDB[guid] then
+        -- The world buffs' time counts from their stamp to lastUpdate: a stamp
+        -- from before this session moves first, or time offline counts as played.
+        if AltStable.WorldBuffs and guid == UnitGUID("player") then
+            AltStable.WorldBuffs.Rebase(AltStableDB[guid])
+        end
         AltStableDB[guid].lastUpdate = time()
         LiveBump()
     end
@@ -1871,6 +1876,8 @@ local function ClearSyncedStateFields(t)
     t.bind = nil
     -- The flight points known (#601): the same.
     t.taxi = nil; t.taxiRead = nil
+    -- World buffs (WorldBuffs.lua): the same.
+    t.worldBuffs = nil
     -- Time played (#378): the same.
     t.played = nil; t.playedLevel = nil
     -- The Legacy talents (#500): the same.

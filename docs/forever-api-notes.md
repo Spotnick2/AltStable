@@ -2920,3 +2920,14 @@ The display IDs in use are `P.BOSS_DISPLAY` in `Plugins/Instances/Performance.lu
 fight with several bosses: Vaelorian 136165, Astraea 142976, Stormwraith 140324, Elder Sendariel
 136168, Baelin Ashleaf 136171, Mave Whisperwind 136170, Darlissa 2834, and the creatures named "The
 Wild King" 139553 (NPC 256409), 139559 (256411), 139561 (256412), 139660 (256466).
+
+## World buffs (WorldBuffs.lua)
+
+- **The IDs that land** (GlassPearls' saved log on two accounts, 2026-12-27, build 71619, the same
+  `C_UnitAuras.GetPlayerAuraBySpellID` read): 22888 Rallying Cry of the Dragonslayer and 16609
+  Warchief's Blessing. Not the 3553xx or 1304xxx copies in the spell table.
+- **Might of Stormwind:** 460939 has the same shape as 16609 in SpellMisc and SpellEffect (460940 and
+  1304678 are its copies). **Not seen landing yet.**
+- **Logged out:** SpellMisc `Attributes_4` lacks `0x4` (the aura expires offline) for all of them, as
+  for ordinary buffs, and Deserter (26013) has it. So their time should stop while logged out.
+  **Not measured yet:** log out with one, wait, log in, compare.

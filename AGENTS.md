@@ -57,7 +57,7 @@ Lua files at the repo root, loaded in the order listed in `AltStable.toc` (order
 `Libs\LibTaxiTime-1.0\LibTaxiTime-1.0.xml` →
 `Libs/` (LibStub, CallbackHandler-1.0, LibDataBroker-1.1, LibDeflate, ChatThrottleLib) →
 `Compat.lua` → `Glass.lua` → `Theme.lua` → `Skin.lua` → `Prompt.lua` → `Core.lua` →
-`Scanner.lua` → `Reputations.lua` → `Config.lua` → `Toasts.lua` → `Columns.lua` →
+`Scanner.lua` → `Reputations.lua` → `Config.lua` → `WorldBuffs.lua` → `Toasts.lua` → `Columns.lua` →
 `Cooldowns.lua` → `BisData.lua` → `Bis.lua` → `RowRenderer.lua` → `CharacterMenu.lua` → `ItemActions.lua` → `Appearance.lua` → `SidebarLayout.lua` → `Filter.lua` → `SheetUI.lua` → `Capture.lua` → `AutoCapture.lua` → `MailGold.lua` → `GoldHistory.lua` → `GoldTooltip.lua` → `PublicAPI.lua` → `Broker.lua` → `Export.lua` → `Search.lua` → `Releases.lua` → `WhatsNew.lua`.
 
 `ItemActions.lua` (`AltStable.Items`, #584) is every item's hover, clicks, menu and link popup.
@@ -84,6 +84,11 @@ class and quick filters. It is a view, as Show hidden is: `ShouldShowInGrid` ask
 public API and the gold tooltips don't, and `sheetFilter` isn't synced. With it on, the footer
 totals only who it lets through (on the Cooldowns view, of those it lists), and says so. The view
 strip's tick refreshes the whole sheet when the clock changes who matches.
+
+`WorldBuffs.lua` (`AltStable.WorldBuffs`) is the World Buffs column: which world buffs each character
+holds and the time left, read from the player's own auras on every `UNIT_AURA` that can be read. A
+new buff is one line in `WB.LIST` (every one is recorded; `on` and Options pick what shows). Time
+counts only while the character was played, so `TouchCharacter` calls `WB.Rebase` first.
 
 `Broker.lua` is the LibDataBroker-1.1 data source for Titan Panel and other displays (#466):
 gold text from `CharacterTotals`, the gold tooltip's lines, the minimap button's clicks.

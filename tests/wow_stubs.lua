@@ -2111,6 +2111,21 @@ C_Spell = {
     IsSpellDataCached = function(id) return not (WoW.uncachedSpells or {})[id] end,
 }
 
+-- The player's buffs (WorldBuffs.lua): WoW.auras[spellID] = seconds left, or
+-- the aura's own table. Forever's by-ID read answers a quiet nil while auras
+-- are secret (WoW.aurasSecret), as measured.
+C_Secrets = { ShouldAurasBeSecret = function() return WoW.aurasSecret or false end }
+C_UnitAuras = {
+    GetPlayerAuraBySpellID = function(id)
+        if WoW.aurasSecret then return nil end
+        local a = (WoW.auras or {})[id]
+        if type(a) == "number" then
+            return { spellId = id, expirationTime = GetTime() + a, duration = 7200 }
+        end
+        return a
+    end,
+}
+
 -- An item's cooldown by its ID (#460): the three readers the 71037 dump
 -- declares, each in its own shape. C_Container's flag is a number, C_Item's a
 -- boolean, C_Spell's a SpellCooldownInfo struct.

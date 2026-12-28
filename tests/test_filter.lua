@@ -26,6 +26,7 @@ dofile("Played.lua")
 dofile("LegacyTalents.lua")
 dofile("Reputations.lua")
 dofile("Config.lua")
+dofile("WorldBuffs.lua")
 dofile("Toasts.lua")
 dofile("Columns.lua")
 dofile("Cooldowns.lua")
@@ -271,6 +272,29 @@ check("  the cap is", AltStable.IsFullyRested(me))
 me.level = 60
 check("  never at the level cap", not AltStable.IsFullyRested(me))
 WoW.level, WoW.xpMax, WoW.restXP = oldLevel, oldMax, oldRest
+
+------------------------------------------------------------
+-- The World Buffs column's clock, with a character leaving the filter
+------------------------------------------------------------
+do
+    local heldNow, heldCols = WoW.now, AltStableConfig.sheetHiddenColumns
+    local heldMail, heldExpiry = AltStableDB.d.mail_count, AltStableDB.d.mail_expiry
+    Open("summary")
+    AltStable.SetColumnShown("summary", "worldBuffs", true)
+    AltStableDB.d.mail_count, AltStableDB.d.mail_expiry = 1, now + 100
+    With({ mail = true })
+    local function Tick() T.BuffClock:GetScript("OnUpdate")(T.BuffClock, 1) end
+    Tick()
+    check("one with mail is listed", ("," .. Names() .. ","):find(",Dan,", 1, true), Names())
+    local footer = Footer()
+    WoW.now = now + 101
+    Tick()
+    check("its mail expired: gone on the buffs' tick", not ("," .. Names() .. ","):find(",Dan,", 1, true), Names())
+    check("  the footer with it", Footer() ~= footer, Footer())
+    WoW.now, AltStableConfig.sheetHiddenColumns = heldNow, heldCols
+    AltStableDB.d.mail_count, AltStableDB.d.mail_expiry = heldMail, heldExpiry
+    With({})
+end
 
 ------------------------------------------------------------
 -- The Cooldowns view: its own characters (Codex, #756)

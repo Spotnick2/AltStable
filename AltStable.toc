@@ -35,6 +35,7 @@ Drawn.lua
 LegacyTalents.lua
 Reputations.lua
 Config.lua
+WorldBuffs.lua
 Toasts.lua
 Columns.lua
 Cooldowns.lua

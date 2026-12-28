@@ -83,7 +83,7 @@ local SECTIONS = {
         preferH = 400,
         fields = {
             "class","race","level","talentSpec","ilvl",
-            "guild","guildRank","restPercent","money","bags_free","mail_count","durMin","bind","zone","lastUpdate","played","taxi",
+            "guild","guildRank","restPercent","worldBuffs","money","bags_free","mail_count","durMin","bind","zone","lastUpdate","played","taxi",
         },
     },
     {
@@ -1085,6 +1085,8 @@ local function EligibleColumns(section)
         -- only while that plugin is loaded.
         if col and col.available and not col.available() then col = nil end
         if col and col.whenRecorded and not Recorded(col.field) then col = nil end
+        -- A width that follows a setting (World Buffs).
+        if col and col.widthOf then col.width = col.widthOf() end
         if col then out[#out + 1] = col end
         if field == "race" and ungrouped then out[#out + 1] = ColumnFor("ruleset") end
     end
@@ -1115,7 +1117,7 @@ function AltStable.SetColumnShown(sectionId, field, shown)
     local flipped
     if col and col.defaultHidden then flipped = shown else flipped = not shown end
     copy[sectionId .. "." .. field] = flipped and true or nil
-    AltStable.SetConfigValue("sheetHiddenColumns", copy)
+    AltStable.KeepSheetFit(sectionId, function() AltStable.SetConfigValue("sheetHiddenColumns", copy) end)
     if AltStable.RefreshSheet then AltStable.RefreshSheet() end
 end
 
@@ -2062,6 +2064,29 @@ AltStable._test.ColumnLayout = function()
            bodyContent, headerContent
 end
 
+-- The World Buffs column counts down for the character being played, the only
+-- one whose time runs: the rows are painted again when what its cell says
+-- changes, or each second while that column sorts, by the sheet's own sort
+-- (blanks last, collapsed groups counted). Never UpdateScroll, which would put
+-- the scrollbars back to the start; but a character the clock takes out of the
+-- filter (its mail expired) changes the footer and the length too, so then
+-- the whole sheet refreshes, which keeps its place (as viewStrip.Tick).
+function viewStrip.BuffTick()
+    local shown = false
+    if activeSection and activeSection.fields and not activeSection._isPlugin then
+        for _, col in ipairs(scrollableCols) do if col.field == "worldBuffs" then shown = true end end
+    end
+    if not shown then viewStrip.buffText = nil; return end
+    if viewStrip.FilterMoved() then AltStable.RefreshSheet(); return end
+    local text = AltStable.WorldBuffs.Text(GetCharacterStore()[UnitGUID("player")] or {}) or ""
+    local same = text == viewStrip.buffText
+    viewStrip.buffText = text
+    -- Nothing running, or nothing to see: the same text, and no order to keep.
+    if same and (text == "" or sortColumn ~= "worldBuffs") then return end
+    if sortColumn == "worldBuffs" then BuildDisplayList() end
+    UpdateRows()
+end
+
 local function UpdateScroll()
     local totalH   = #displayList * ROW_HEIGHT
     local contentW = GetScrollableWidth()
@@ -2121,6 +2146,8 @@ local function UpdateScroll()
     if frame then
         frame._layoutNeedsHScroll = needsH
         frame._layoutNeedsVScroll = needsV
+        -- Kept for the tab, for KeepSheetFit while another one is open.
+        if viewStrip.AtOwnSize() then activeSection.vScroll = needsV end
     end
 end
 
@@ -3175,8 +3202,8 @@ function winSize.Floor()
     return math.max(fl[1], SIDEBAR_WIDTH + 200), math.max(fl[2], sideH, 200)
 end
 
-function winSize.Remember(w, h)
-    local id = activeSection and activeSection.id
+function winSize.Remember(w, h, id)
+    id = id or (activeSection and activeSection.id)
     if not id then return end
     local all = {}
     for k, v in pairs((AltStableConfig and type(AltStableConfig.windowSizes) == "table") and AltStableConfig.windowSizes or {}) do
@@ -3184,6 +3211,41 @@ function winSize.Remember(w, h)
     end
     all[id] = (w and h) and { w, h } or nil
     AltStable.SetConfigValue("windowSizes", next(all) and all or nil)
+end
+
+-- Whether the window has the open tab's own size, not the screen's or a dock's.
+function viewStrip.AtOwnSize() return not maxState.on and not dock.on end
+
+-- Runs `change`, a setting that can widen a sheet tab's columns (one ticked,
+-- a world buff picked). A size dragged for the tab that fitted them all grows
+-- to fit them still, or the last column is cut off; one that was already
+-- scrolling sideways was dragged so, and stays (#764).
+function AltStable.KeepSheetFit(sectionId, change)
+    local section
+    for _, s in ipairs(SECTIONS) do
+        if s.id == sectionId and s.fields and not s._isPlugin then section = s end
+    end
+    local function Needs()
+        local w = SIDEBAR_WIDTH + (FROZEN_WIDTH or 156) + 10
+        for _, col in ipairs(EligibleColumns(section)) do
+            if ColumnOn(section, col) then w = w + col.width + 6 end   -- as GetScrollableWidth
+        end
+        return w
+    end
+    local all = AltStableConfig and AltStableConfig.windowSizes
+    local size = section and type(all) == "table" and all[sectionId]
+    local w, h = nil, nil
+    if type(size) == "table" then w, h = tonumber(size[1]), tonumber(size[2]) end
+    if not (w and h) then change(); return end
+    local before = Needs()
+    -- The room beside the columns, as the tab was last laid out at its own
+    -- size: the vertical scrollbar's when it showed one.
+    local room = section.vScroll and SCROLLBAR_GUTTER_W or 4
+    change()
+    local after = Needs()
+    if after > before and w >= before + room and w < after + room then
+        winSize.Remember(after + room, h, sectionId)
+    end
 end
 
 function winSize.Start()
@@ -6639,6 +6701,28 @@ local function CreateFrameIfNeeded()
     end
     Y = Y - 44
 
+    -- The buffs the World Buffs column shows (WorldBuffs.lua), in two columns.
+    OptSection("WORLD BUFFS")
+    do
+        local note = MakeLabel("Shown in the Account Summary's World Buffs column, which is off until you "
+            .. "tick it with the Columns button.", "GameFontNormalSmall")
+        note:SetPoint("TOPRIGHT", -P, Y)
+        note:SetJustifyH("LEFT"); note:SetWordWrap(true)
+        note:SetTextColor(unpack(AltStable.C.TEXT_HELP))
+        Y = Y - 32
+        local WB, boxes = AltStable.WorldBuffs, {}
+        local half = math.ceil(#WB.LIST / 2)
+        for i, b in ipairs(WB.LIST) do
+            local second = i > half
+            local cb = MakeOptCheckRow("worldBuffs", WB.Name(b), Y - 20 * ((second and i - half or i) - 1),
+                function(checked) WB.SetPicked(b, checked) end,
+                function() return WB.Picked(b) end, second and 270 or 0)
+            boxes[b.key] = cb
+        end
+        Y = Y - 20 * half - 10
+        AltStable._test.OptWorldBuffs = boxes
+    end
+
     -- ── Item tooltips (#304, #403) ─────────────────────────
     -- Who holds an item, in its tooltip everywhere: the main box, the layout,
     -- what "matching" means, and a preview on the right that shows the
@@ -8720,6 +8804,18 @@ local function CreateFrameIfNeeded()
         end)
         AltStable._test.ViewStrip = viewStrip
         AltStable._test.ViewTabs = function() return levelsTab, cdTab, note, empty end
+    end
+
+    -- The World Buffs column's clock, once a second while the sheet shows.
+    do
+        local elapsed, clock = 0, CreateFrame("Frame", nil, frame)
+        clock:SetScript("OnUpdate", function(_, dt)
+            elapsed = elapsed + (dt or 0)
+            if elapsed < 1 then return end
+            elapsed = 0
+            viewStrip.BuffTick()
+        end)
+        AltStable._test.BuffClock = clock
     end
 
     -- Activate the first section: it builds the headers. Not animated: the
