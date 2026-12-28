@@ -1016,7 +1016,7 @@ function AT_SI.Refresh()
     AT_SI.footerRule = shownNote ~= "" and (("A column for each character at level %d, and for any with a raid lockout.")
         :format(COL_LEVEL_MIN)) or nil
     -- The dungeons entered this hour (#502), only while one counts.
-    local runs = AT_SI.Hourly and AT_SI.Hourly.Dungeons() or {}
+    local runs = AT_SI.Hourly and AT_SI.Hourly.Recent() or {}
     AT_SI.footerRuns = #runs > 0 and runs or nil
     -- Under a resting mouse: the rule changed, went, or came back (Codex on
     -- #712). A tooltip something else put up meanwhile stays (on #722).

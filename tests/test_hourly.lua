@@ -3,7 +3,7 @@
 --
 -- What has to hold: a new copy is a run and a walk back into the same one
 -- isn't; a run counts from entering until an hour after leaving; every
--- character of the account counts, together; five of a dungeon is full, and
+-- character of the account and every dungeon count together; five is full, and
 -- says when a place comes back; and the footer and its hover show it, on a
 -- roster with nothing else to explain too.
 ------------------------------------------------------------
@@ -51,8 +51,9 @@ local function load(keep)
     H = SI.Hourly
 end
 local function count(where)
-    for _, d in ipairs(H.Dungeons()) do if d.name == where[2] then return d.n, d end end
-    return 0
+    local d = { runs = {} }
+    for _, x in ipairs(H.Recent()) do if x.name == where[2] then d.runs[#d.runs + 1] = x end end
+    return #d.runs, d
 end
 local function run(where, copy, sec)
     go(where); cast(copy); pass(sec or 60); go(nil)
@@ -62,7 +63,7 @@ end
 -- What counts
 ------------------------------------------------------------
 load()
-eq("nothing entered: nothing to show", H.Text(H.Dungeons()), nil)
+eq("nothing entered: nothing to show", H.Text(H.Recent()), nil)
 go(RFC)
 eq("in a dungeon: a run", count(RFC), 1)
 event("PLAYER_ENTERING_WORLD", false, true)
@@ -111,23 +112,24 @@ pass(300)
 cast("b")
 pass(100); go(nil)
 local _, d = count(RFC)
-eq("a copy found out late: two runs", d.n, 2)
+eq("a copy found out late: two runs", #d.runs, 2)
 eq("  the first still ends an hour after ITS last exit", d.runs[1].ends, 1700000000 + 60 + 3600)
 
 load()
 run(RFC, "a")
 go(DM); cast("b")
-eq("another dungeon has its own count", count(DM), 1)
+eq("another dungeon is another run", count(DM), 1)
 eq("  and leaves the first alone", count(RFC), 1)
+eq("  both in the one count", #H.Recent(), 2)
 go(RFC)
 eq("from one dungeon straight into another", count(RFC), 1)
 check("  the one left is over", select(2, count(DM)).runs[1].ends ~= nil)
 
 load()
 go({ 249, "Onyxia's Lair" }, "raid")
-eq("a raid isn't counted", #H.Dungeons(), 0)
+eq("a raid isn't counted", #H.Recent(), 0)
 go({ 489, "Warsong Gulch" }, "pvp")
-eq("  nor a battleground", #H.Dungeons(), 0)
+eq("  nor a battleground", #H.Recent(), 0)
 
 ------------------------------------------------------------
 -- Another character, a /reload, logging out inside
@@ -165,16 +167,15 @@ eq("the plugin turned on inside a dungeon: the run is known", select(2, count(RF
 -- Full
 ------------------------------------------------------------
 load()
-for i = 1, 4 do run(RFC, "c" .. i, 100) end
-check("four of five: no time to wait for", H.Text(H.Dungeons()):find("4 of 5 this hour$") ~= nil, H.Text(H.Dungeons()))
-run(DM, "x")
-run(RFC, "c5", 100)
-n, d = count(RFC)
-eq("five: full, until the first one's hour is up", d.free, 1700000100 + 3600)
-eq("  the footer names the fullest, and when", H.Text(H.Dungeons()),
-   "|cffffd100Ragefire Chasm:|r 5 of 5 this hour, next at " .. date("%H:%M", 1700003700))
+for i = 1, 3 do run(RFC, "c" .. i, 100) end
+run(DM, "x", 100)
+eq("four, in two dungeons: no time to wait for", H.Text(H.Recent()), "|cffffd100Dungeons this hour:|r 4 of 5")
+run(DM, "y", 100)
+eq("five in all: full, until the first one's hour is up", H.Recent().free, 1700000100 + 3600)
+eq("  the footer says when", H.Text(H.Recent()),
+   "|cffffd100Dungeons this hour:|r 5 of 5, next at " .. date("%H:%M", 1700003700))
 run(RFC, "c6", 100)
-eq("six, on a count that was too careful: the second one's hour", select(2, count(RFC)).free, 1700000200 + 3600)
+eq("six, on a count that was too careful: the second one's hour", H.Recent().free, 1700000200 + 3600)
 eq("the timer wakes for the soonest end", H.NextEnd(), 1700000100 + 3600)
 load()
 go(RFC)
@@ -204,11 +205,11 @@ tip:GetScript("OnLeave")(tip)
 run(RFC, "a")
 WoW.flushTimers()
 check("a run while the tab is open: the footer shows it",
-      T.StatsText():find("Characters tracked:|r 1       |cffffd100Ragefire Chasm:|r 1 of 5 this hour", 1, true) ~= nil, T.StatsText())
+      T.StatsText():find("Characters tracked:|r 1       |cffffd100Dungeons this hour:|r 1 of 5", 1, true) ~= nil, T.StatsText())
 local text = hover()
 check("  a hover, with nobody left out to explain", text:find("Dungeons entered this hour", 1, true) ~= nil, text)
 check("  no word on who is tracked", not text:find("Characters tracked", 1, true), text)
-check("  the character and until when", text:find("First Alt", 1, true) ~= nil
+check("  the dungeon, the character and until when", text:find("Ragefire Chasm  |cffaaaaaaFirst Alt|r", 1, true) ~= nil
       and text:find("until " .. date("%H:%M", 1700000060 + 3600), 1, true) ~= nil, text)
 check("  called an estimate", text:find("estimate", 1, true) ~= nil, text)
 go(RFC)

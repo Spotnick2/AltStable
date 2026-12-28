@@ -1,9 +1,10 @@
 ------------------------------------------------------------
--- Hourly.lua - how many times each dungeon was entered this hour (#502)
+-- Hourly.lua - how many dungeons were entered this hour (#502)
 --
 -- "Players can now reset and enter each dungeon a maximum of 5 times per hour
--- (was 10)": Blizzard's hotfix notes, 2026-11-20. The game has no count to
--- ask for, so this keeps one. What the notes don't say is taken the cautious
+-- (was 10)": Blizzard's hotfix notes, 2026-11-20. In spite of "each", it is 5
+-- for all dungeons together (owner, 2026-12-28). The game has no count to ask
+-- for, so this keeps one. What the notes don't say is taken the cautious
 -- way, so a mistake says "wait" too long:
 --   * the limit is per game account, not per character;
 --   * the hour runs from leaving the dungeon, not from entering it.
@@ -117,29 +118,16 @@ end
 -- For the footer
 ------------------------------------------------------------
 
--- Each dungeon with a run that counts, the fullest first, then by name:
--- { name, n, free = when one of a full dungeon's places comes back, runs = {
--- { who, ends } } }, the runs in the order they stop counting. `ends` is nil
--- for the one the character is in.
-function H.Dungeons()
-    local byMap, out = {}, {}
-    for _, r in ipairs(Runs()) do
-        local d = byMap[r.map]
-        if not d then
-            d = { name = r.name, n = 0, runs = {} }
-            byMap[r.map], out[#out + 1] = d, d
-        end
-        d.n = d.n + 1
-        d.runs[d.n] = { who = r.who, ends = r ~= current and r.seen + HOUR or nil }
+-- The runs that count, in the order they stop counting: { name, who, ends },
+-- `ends` nil for the one the character is in. `free`, at the limit: when a
+-- place comes back.
+function H.Recent()
+    local out = {}
+    for i, r in ipairs(Runs()) do
+        out[i] = { name = r.name, who = r.who, ends = r ~= current and r.seen + HOUR or nil }
     end
-    for _, d in ipairs(out) do
-        table.sort(d.runs, function(a, b) return (a.ends or math.huge) < (b.ends or math.huge) end)
-        if d.n >= LIMIT then d.free = d.runs[d.n - LIMIT + 1].ends end
-    end
-    table.sort(out, function(a, b)
-        if a.n ~= b.n then return a.n > b.n end
-        return a.name < b.name
-    end)
+    table.sort(out, function(a, b) return (a.ends or math.huge) < (b.ends or math.huge) end)
+    if #out >= LIMIT then out.free = out[#out - LIMIT + 1].ends end
     return out
 end
 
@@ -154,25 +142,21 @@ end
 
 local function Clock(t) return date("%H:%M", t) end
 
--- The fullest dungeon, for the footer line, or nil.
-function H.Text(dungeons)
-    local d = dungeons[1]
-    if not d then return nil end
-    return ("|cffffd100%s:|r %d of %d this hour%s"):format(d.name, d.n, LIMIT,
-        d.free and (", next at " .. Clock(d.free)) or "")
+-- The footer line, or nil with nothing to count.
+function H.Text(runs)
+    if #runs == 0 then return nil end
+    return ("|cffffd100Dungeons this hour:|r %d of %d%s"):format(#runs, LIMIT,
+        runs.free and (", next at " .. Clock(runs.free)) or "")
 end
 
-function H.AddTip(tip, dungeons)
+function H.AddTip(tip, runs)
     tip:AddLine("Dungeons entered this hour", 1, 1, 1)
-    for _, d in ipairs(dungeons) do
-        tip:AddDoubleLine(d.name, d.n .. " of " .. LIMIT, 1, 0.82, 0, 1, 0.82, 0)
-        for _, r in ipairs(d.runs) do
-            tip:AddDoubleLine("  " .. (r.who or "?"), r.ends and ("until " .. Clock(r.ends)) or "inside now",
-                0.8, 0.8, 0.8, 0.8, 0.8, 0.8)
-        end
+    for _, r in ipairs(runs) do
+        tip:AddDoubleLine(r.name .. "  |cffaaaaaa" .. (r.who or "?") .. "|r",
+            r.ends and ("until " .. Clock(r.ends)) or "inside now", 1, 0.82, 0, 0.8, 0.8, 0.8)
     end
-    tip:AddLine(("The game allows %d new runs of each dungeon an hour. This is an estimate, from this account's "
-        .. "characters on this PC: an hour from leaving."):format(LIMIT), 0.6, 0.6, 0.6, true)
+    tip:AddLine(("The game allows %d new runs an hour, all dungeons together. This is an estimate, from this "
+        .. "account's characters on this PC: an hour from leaving."):format(LIMIT), 0.6, 0.6, 0.6, true)
 end
 
 ------------------------------------------------------------
