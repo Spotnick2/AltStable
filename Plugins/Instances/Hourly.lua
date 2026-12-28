@@ -20,6 +20,8 @@
 --   mine    entered "alone" or as the group's "leader": a reset is this player's
 --   ghost   left as a ghost, so the way back in is to the same copy
 --   reset   a reset was announced since, or the group left: the next is fresh
+-- AltStableConfig.dungeonsFull: the game refused a new one while fewer were
+-- counted. Until this time, unless a new one gets in before.
 ------------------------------------------------------------
 
 local SI = AltStable and AltStable.RaidsPlugin
@@ -92,6 +94,7 @@ function H.World(isReload)
         current = { guid = guid, who = AltStable.API.PlayerFullName(), map = map, name = name, seen = time(),
             mine = Mine() }
         runs[#runs + 1] = current
+        AltStableConfig.dungeonsFull = nil      -- it let this one in
     end
     Changed()
 end
@@ -129,6 +132,20 @@ function H.System(msg)
     end
 end
 
+-- "You have entered too many instances recently.": the limit is reached, whatever
+-- was counted. A place is free again when the first run known of stops counting,
+-- or in an hour at most, all of them having been left by now. The group's own
+-- (ERR_LFG_FARM_LIMIT) can be about another member. Which event brings it isn't
+-- measured on Forever.
+function H.Refused(msg)
+    if type(msg) ~= "string" or AltStable.API.IsSecretValue(msg) then return end
+    if msg ~= TRANSFER_ABORT_TOO_MANY_INSTANCES then return end
+    local runs = H.Recent()
+    if #runs >= LIMIT then return end
+    AltStableConfig.dungeonsFull = math.min(H.NextEnd() or math.huge, time() + HOUR)
+    Changed()
+end
+
 -- The interface closing: a /reload or a logout. While this character is logged
 -- out its group can reset the dungeon, so what it led is no longer sure.
 function H.Leave()
@@ -146,20 +163,22 @@ end
 
 -- The runs that count, in the order they stop counting: { name, who, ends },
 -- `ends` nil for the one the character is in. `free`, at the limit: when a
--- place comes back.
+-- place comes back. `full`, below it: until when the game's refusal holds.
 function H.Recent()
     local out = {}
     for i, r in ipairs(Runs()) do
         out[i] = { name = r.name, who = r.who, ends = r ~= current and r.seen + HOUR or nil }
     end
     table.sort(out, function(a, b) return (a.ends or math.huge) < (b.ends or math.huge) end)
-    if #out >= LIMIT then out.free = out[#out - LIMIT + 1].ends end
+    local full = AltStableConfig.dungeonsFull
+    if #out >= LIMIT then out.free = out[#out - LIMIT + 1].ends
+    elseif full and time() < full then out.full = full end
     return out
 end
 
--- When the next run stops counting, for the tab's timer.
+-- When the next run stops counting, or the refusal, for the tab's timer.
 function H.NextEnd()
-    local soonest
+    local soonest = H.Recent().full
     for _, r in ipairs(Runs()) do
         if r ~= current and (not soonest or r.seen + HOUR < soonest) then soonest = r.seen + HOUR end
     end
@@ -170,6 +189,9 @@ local function Clock(t) return date("%H:%M", t) end
 
 -- The footer line, or nil with nothing to count.
 function H.Text(runs)
+    if runs.full then
+        return ("|cffffd100Dungeons this hour:|r %d of %d, next by %s"):format(LIMIT, LIMIT, Clock(runs.full))
+    end
     if #runs == 0 then return nil end
     return ("|cffffd100Dungeons this hour:|r %d of %d%s"):format(#runs, LIMIT,
         runs.free and (", next at " .. Clock(runs.free)) or "")
@@ -180,6 +202,9 @@ function H.AddTip(tip, runs)
     for _, r in ipairs(runs) do
         tip:AddDoubleLine(r.name .. "  |cffaaaaaa" .. (r.who or "?") .. "|r",
             r.ends and ("until " .. Clock(r.ends)) or "inside now", 1, 0.82, 0, 0.8, 0.8, 0.8)
+    end
+    if runs.full then
+        tip:AddLine(("The game refused a new one: %d more count than are listed here."):format(LIMIT - #runs), 1, 0.82, 0, true)
     end
     tip:AddLine(("The game allows %d new runs an hour, all dungeons together. This is an estimate, from this "
         .. "account's characters on this PC: an hour from leaving."):format(LIMIT), 0.6, 0.6, 0.6, true)
@@ -193,9 +218,13 @@ f:RegisterEvent("PLAYER_ENTERING_WORLD")
 f:RegisterEvent("PLAYER_LOGOUT")
 f:RegisterEvent("CHAT_MSG_SYSTEM")
 f:RegisterEvent("GROUP_LEFT")
-f:SetScript("OnEvent", function(_, event, a, isReload)
-    if event == "PLAYER_ENTERING_WORLD" then H.World(isReload)
-    elseif event == "CHAT_MSG_SYSTEM" then H.System(a)
+f:RegisterEvent("SYSMSG")
+f:RegisterEvent("UI_ERROR_MESSAGE")
+f:SetScript("OnEvent", function(_, event, a, b)
+    if event == "PLAYER_ENTERING_WORLD" then H.World(b)
+    elseif event == "CHAT_MSG_SYSTEM" then H.System(a); H.Refused(a)
+    elseif event == "SYSMSG" then H.Refused(a)
+    elseif event == "UI_ERROR_MESSAGE" then H.Refused(b)
     elseif event == "GROUP_LEFT" then H.GroupLeft()
     else H.Leave() end
 end)

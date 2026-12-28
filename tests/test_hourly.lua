@@ -43,7 +43,7 @@ local function reset(name) event("CHAT_MSG_SYSTEM", INSTANCE_RESET_SUCCESS:forma
 local function group(on, leader) WoW.inGroup, WoW.groupLeader = on, leader or false end
 -- The file again: a login or a /reload, with the saved tables kept.
 local function load(keep)
-    if not keep then group(false); WoW.ghost = false; AltStableConfig.dungeonRuns = nil; WoW.now = 1700000000; WoW.instanceType = "none" end
+    if not keep then group(false); WoW.ghost = false; AltStableConfig.dungeonRuns, AltStableConfig.dungeonsFull = nil, nil; WoW.now = 1700000000; WoW.instanceType = "none" end
     WoW.player.guid, WoW.player.name = "Player-1-0000000A", "First Alt"
     WoW.timers = {}      -- the old session's are gone
     dofile("Plugins/Instances/Hourly.lua")
@@ -314,6 +314,42 @@ load()
 go(RFC)
 eq("  never for the run being made", H.NextEnd(), nil)
 
+-- The game refusing a new one while fewer were counted.
+local NO = TRANSFER_ABORT_TOO_MANY_INSTANCES
+load()
+event("UI_ERROR_MESSAGE", 1, "Another error")
+event("CHAT_MSG_SYSTEM", "Another line")
+event("SYSMSG", WoW.Secret and WoW.Secret(NO) or nil)
+eq("other messages, or one that can't be read: nothing", H.Text(H.Recent()), nil)
+for _, by in ipairs({ { "UI_ERROR_MESSAGE", 1, NO }, { "SYSMSG", NO }, { "CHAT_MSG_SYSTEM", NO } }) do
+    load()
+    event(by[1], by[2], by[3])
+    eq("refused, by " .. by[1] .. ": full, for an hour at most", H.Text(H.Recent()),
+       "|cffffd100Dungeons this hour:|r 5 of 5, next by " .. date("%H:%M", 1700003600))
+end
+eq("  the timer wakes for it", H.NextEnd(), 1700003600)
+pass(100)
+event("SYSMSG", NO)
+eq("  refused again: no later", H.Recent().full, 1700003600)
+pass(3499)
+check("  still, to the last second", H.Recent().full ~= nil)
+pass(1)
+eq("  then nothing", H.Text(H.Recent()), nil)
+load()
+run(RFC, 100)
+pass(50)
+event("SYSMSG", NO)
+eq("with one known: free when its hour is up", H.Recent().full, 1700000100 + 3600)
+load(true)
+eq("  kept over a /reload, for every character", H.Recent().full, 1700000100 + 3600)
+reset(); go(RFC)
+eq("  until a new one gets in", H.Text(H.Recent()), "|cffffd100Dungeons this hour:|r 2 of 5")
+go(nil)
+load()
+for _ = 1, 5 do run(RFC, 100) end
+event("SYSMSG", NO)
+eq("five counted: the refusal adds nothing", AltStableConfig.dungeonsFull, nil)
+
 ------------------------------------------------------------
 -- The footer and its hover
 ------------------------------------------------------------
@@ -335,6 +371,12 @@ end
 check("no run: the footer says nothing of it", not T.StatsText():find("this hour", 1, true), T.StatsText())
 eq("  and has no hover", hover(), "")
 tip:GetScript("OnLeave")(tip)
+event("SYSMSG", NO)
+WoW.flushTimers()
+check("refused with none counted: the footer says full", T.StatsText():find("5 of 5, next by", 1, true) ~= nil, T.StatsText())
+local said = hover()
+check("  the hover says why", said:find("refused a new one: 5 more count", 1, true) ~= nil, said)
+tip:GetScript("OnLeave")(tip)
 run(RFC)
 WoW.flushTimers()
 check("a run while the tab is open: the footer shows it",
@@ -344,6 +386,7 @@ check("  a hover, with nobody left out to explain", text:find("Dungeons entered 
 check("  no word on who is tracked", not text:find("Characters tracked", 1, true), text)
 check("  the dungeon, the character and until when", text:find("Ragefire Chasm  |cffaaaaaaFirst Alt|r", 1, true) ~= nil
       and text:find("until " .. date("%H:%M", 1700000060 + 3600), 1, true) ~= nil, text)
+check("  no refusal", not text:find("refused", 1, true), text)
 check("  called an estimate", text:find("estimate", 1, true) ~= nil, text)
 go(RFC)
 WoW.tooltipLines = {}

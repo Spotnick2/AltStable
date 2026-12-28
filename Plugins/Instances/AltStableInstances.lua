@@ -1015,9 +1015,9 @@ function AT_SI.Refresh()
         and (" (%d eligible%s)"):format(eligible, nCols < eligible and (", " .. nCols .. " shown") or "") or ""
     AT_SI.footerRule = shownNote ~= "" and (("A column for each character at level %d, and for any with a raid lockout.")
         :format(COL_LEVEL_MIN)) or nil
-    -- The dungeons entered this hour (#502), only while one counts.
+    -- The dungeons entered this hour (#502), only while one counts or the game refuses.
     local runs = AT_SI.Hourly and AT_SI.Hourly.Recent() or {}
-    AT_SI.footerRuns = #runs > 0 and runs or nil
+    AT_SI.footerRuns = (#runs > 0 or runs.full) and runs or nil
     -- Under a resting mouse: the rule changed, went, or came back (Codex on
     -- #712). A tooltip something else put up meanwhile stays (on #722).
     local tip = AT_SI.footerTip
