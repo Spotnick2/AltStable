@@ -109,14 +109,11 @@ end
 
 -- The group left or disbanded, which no message tells. Outside, the next time in
 -- is fresh; inside, the copy its leader is in stays theirs (owner, 2026-12-28).
--- A member's never was.
+-- A member's never was, so even a ghost's way back is to another.
 function H.GroupLeft()
-    local here = current and not current.reset
+    local mine = current and current.mine and not current.reset
     Fresh()
-    if here then
-        current.reset = nil
-        current.mine = current.mine and "alone"
-    end
+    if mine then current.reset, current.mine = nil, "alone" end
 end
 
 -- "%s has been reset.", or that it can't be with players still inside, which
