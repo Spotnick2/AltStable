@@ -819,6 +819,7 @@ WoW.inWorld = false    -- a login's addons load before it; true from then on
 function IsPlayerInWorld() return WoW.inWorld end
 function ResetInstances() end
 TRANSFER_ABORT_TOO_MANY_INSTANCES = "You have entered too many instances recently."
+CHAT_FRAMES = {}      -- the chat windows' names (FloatingChatFrame.lua)
 INSTANCE_RESET_SUCCESS = "%s has been reset."
 INSTANCE_RESET_FAILED = "Cannot reset %s.  There are players still inside the instance."
 

@@ -75,7 +75,8 @@ end
 local function Same(r, isReload)
     if isReload then return true end
     if time() - r.seen >= EMPTY then return false end
-    return not r.reset and ((r.ghost and AsGhost()) or (r.mine and r.mine == Mine())) and true or false
+    if r.reset or r.mine ~= Mine() then return false end      -- another one's copy
+    return (r.mine or (r.ghost and AsGhost())) and true or false
 end
 
 -- Where the character is now. Right at PLAYER_ENTERING_WORLD, in and out and
@@ -159,20 +160,22 @@ function H.Refused(msg)
     if not at then return end
     local minutes = math.ceil((at - time()) / 60)
     C_Timer.After(0, function()      -- the chat shows the game's own line first
-        AltStable.Print(("You should be able to enter a new dungeon by %s (in %d min)."):format(Clock(at), minutes))
+        local line = ("|cff00ccff[AltStable]|r You should be able to enter a new dungeon by %s (in %d min).")
+            :format(Clock(at), minutes)
+        for _, name in ipairs(CHAT_FRAMES) do       -- in each tab that showed it
+            local frame = _G[name]
+            if frame:IsEventRegistered("CHAT_MSG_SYSTEM") then frame:AddMessage(line) end
+        end
     end)
 end
 
 -- The lead given away: the new leader's resets aren't announced to this player,
--- even once they lead again. The one they're in, they can still run back to.
+-- even once they lead again.
 function H.LeadChanged()
     if Mine() then return end
     local guid = UnitGUID("player")
     for _, r in ipairs(Runs()) do
-        if r.guid == guid and r.mine == "leader" then
-            r.mine = nil
-            if r ~= current then r.reset = true end
-        end
+        if r.guid == guid and r.mine == "leader" then r.mine = nil end
     end
 end
 
@@ -257,8 +260,9 @@ f:RegisterEvent("PARTY_LEADER_CHANGED")
 f:RegisterEvent("PLAYER_UNGHOST")
 f:SetScript("OnEvent", function(_, event, a, b)
     if event == "PLAYER_ENTERING_WORLD" then
+        -- The first with neither: the plugin was turned on after the login.
+        if a or not (b or started) then H.Login() end
         started = true
-        if a then H.Login() end
         H.World(b)
     elseif event == "CHAT_MSG_SYSTEM" then H.System(a); H.Refused(a)
     elseif event == "GROUP_LEFT" then H.GroupLeft()

@@ -330,6 +330,26 @@ for _, case in ipairs({ { 29, 1, "just now, as by the way in: the same run" }, {
     eq("a member's ghost, alive " .. case[3], count(RFC), case[2])
 end
 
+load()
+go(RFC)
+WoW.ghost = true
+go(nil)
+WoW.ghost = false
+event("PLAYER_UNGHOST")
+group(true, false)
+go(RFC); go(nil)
+eq("alone, a ghost made alive, then in with a group: another copy (Codex on #769)", count(RFC), 2)
+group(false)
+load()
+group(true, true)
+go(RFC); go(nil)
+event("PLAYER_LOGOUT")
+load(true)
+go(RFC); go(nil)
+eq("turned on after the login, in before the late look: a new run (Codex on #769)", count(RFC), 2)
+go(RFC); go(nil)
+eq("  the next time in isn't a login", count(RFC), 2)
+
 -- The plugin off at the login and turned on after it (Codex on #769).
 load()
 group(true, true)
@@ -341,6 +361,17 @@ WoW.flushTimers()
 WoW.inWorld = false
 go(RFC); go(nil)
 eq("logged out with a group, turned on after the login: a new run", count(RFC), 2)
+
+load()
+group(true, true)
+go(RFC); go(nil)
+event("PLAYER_LOGOUT")
+load(true)
+WoW.instance, WoW.instanceType, WoW.inWorld = RFC, "party", true
+WoW.flushTimers()
+WoW.inWorld = false
+eq("  turned on inside: a new run too", count(RFC), 2)
+go(nil)
 
 -- The late look, around a /reload's event.
 for _, first in ipairs({ true, false }) do
@@ -443,6 +474,14 @@ load()
 go(RFC)
 eq("  never for the run being made", H.NextEnd(), nil)
 
+-- Two chat tabs that show system messages, and one that doesn't.
+for i, shows in ipairs({ true, false, true }) do
+    local frame = CreateFrame("Frame", "TestChat" .. i)
+    if shows then frame:RegisterEvent("CHAT_MSG_SYSTEM") end
+    frame.AddMessage = function(_, m) WoW.chatOut[#WoW.chatOut + 1] = i .. m end
+    CHAT_FRAMES[i] = "TestChat" .. i
+end
+
 -- The game refusing a new one while fewer were counted.
 local NO = TRANSFER_ABORT_TOO_MANY_INSTANCES
 load()
@@ -481,7 +520,8 @@ eq("five counted: the refusal adds nothing", AltStableConfig.dungeonsFull, nil)
 eq("  the chat isn't answered before the game's own line", #WoW.chatOut, 0)
 WoW.flushTimers()
 eq("  then says when: at the end of the first one's hour, minutes rounded up", table.concat(WoW.chatOut, " / "),
-   "|cff00ccff[AltStable]|r You should be able to enter a new dungeon by " .. date("%H:%M", 1700003700) .. " (in 54 min).")
+   "1|cff00ccff[AltStable]|r You should be able to enter a new dungeon by " .. date("%H:%M", 1700003700) .. " (in 54 min)."
+   .. " / 3|cff00ccff[AltStable]|r You should be able to enter a new dungeon by " .. date("%H:%M", 1700003700) .. " (in 54 min).")
 load()
 WoW.flushTimers()
 WoW.chatOut = {}
@@ -490,8 +530,8 @@ WoW.flushTimers()
 eq("nothing said for another line", #WoW.chatOut, 0)
 event("CHAT_MSG_SYSTEM", NO)
 WoW.flushTimers()
-eq("refused with none known: within the hour", table.concat(WoW.chatOut, " / "),
-   "|cff00ccff[AltStable]|r You should be able to enter a new dungeon by " .. date("%H:%M", 1700003600) .. " (in 60 min).")
+eq("refused with none known: within the hour", WoW.chatOut[1],
+   "1|cff00ccff[AltStable]|r You should be able to enter a new dungeon by " .. date("%H:%M", 1700003600) .. " (in 60 min).")
 
 ------------------------------------------------------------
 -- The footer and its hover
