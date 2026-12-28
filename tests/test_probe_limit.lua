@@ -218,6 +218,9 @@ eq("  and the hour is still told", v["the hour runs"], "from entering")
 v = Play("slow", with({ clock = "from leaving" }), { slow = 13, slowBy = 600 })
 check("a first try made too late doesn't say from entering", v["the hour runs"] == "unknown", v["the hour runs"])
 
+v = Play("late B", with({ scope = "all dungeons together" }), { slow = 8, slowBy = 3600 })
+eq("dungeon B tried once places are back: the scope isn't claimed", v.scope, "unknown")
+
 ------------------------------------------------------------
 -- What is kept
 ------------------------------------------------------------
