@@ -151,9 +151,24 @@ function L.Verdict(st)
     if unit == "copies" or unit == "entries" then unit = unit .. ", if the limit is 5" end
     Add("what counts", unit, why)
     local full = t.in1 and t.in1 + HOUR
-    local b, bWhy = InTime(st, "other", full)
+    -- Being let in there proves something only if A stayed full meanwhile. A
+    -- window that reset in between would have let the timed tries at A in too
+    -- (B, the alt and the first of them use 3 places of it), so one of those
+    -- refused says there was no reset.
+    local stayedFull = false
+    for _, label in ipairs({ "retry1", "retry1b", "retry2", "retry2b" }) do
+        if L.Outcome(st, label) == "refused" then stayedFull = true end
+    end
+    local function Compared(label)
+        local what, note = InTime(st, label, full)
+        if what == "entered" and not stayedFull then
+            return nil, "entered, but the limit may have reset before it"
+        end
+        return what, note
+    end
+    local b, bWhy = Compared("other")
     Add("scope", b == "entered" and "per dungeon" or b == "refused" and "all dungeons together" or "unknown", bWhy)
-    local c, cWhy = InTime(st, "alt", full)
+    local c, cWhy = Compared("alt")
     Add("whose", c == "entered" and "per character" or c == "refused" and "per account" or "unknown", cWhy)
 
     -- Entered an hour after going IN, before an hour after coming OUT.

@@ -218,8 +218,15 @@ eq("  and the hour is still told", v["the hour runs"], "from entering")
 v = Play("slow", with({ clock = "from leaving" }), { slow = 13, slowBy = 600 })
 check("a first try made too late doesn't say from entering", v["the hour runs"] == "unknown", v["the hour runs"])
 
-v = Play("late B", with({ scope = "all dungeons together" }), { slow = 8, slowBy = 3600 })
-eq("dungeon B tried once places are back: the scope isn't claimed", v.scope, "unknown")
+v = Play("reset before B", with({ window = true, scope = "all dungeons together" }), { slow = 8, slowBy = 2200 })
+eq("a window that reset before dungeon B: one shared limit isn't called per dungeon", v.scope, "unknown")
+eq("  nor per character", v.whose, "unknown")
+check("  because it let both in", tostring(v["scope?"]):find("may have reset", 1, true) ~= nil
+    and tostring(v["whose?"]):find("may have reset", 1, true) ~= nil, v["scope?"])
+v = Play("late B", with({ scope = "all dungeons together" }), { slow = 8, slowBy = 3120 })
+eq("dungeon B tried once one place is back: the scope isn't claimed", v.scope, "unknown")
+check("  because it was late, though A was refused after it", tostring(v["scope?"]):find("entered, but too late", 1, true) ~= nil
+    and v.retry1 == "refused", v["scope?"])
 
 ------------------------------------------------------------
 -- What is kept
