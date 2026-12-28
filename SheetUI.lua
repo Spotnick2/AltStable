@@ -7350,6 +7350,17 @@ local function CreateFrameIfNeeded()
     end
     Y = Y - 44
 
+    -- What the data source's tooltip adds to the gold (Broker.lua, #766).
+    OptSection("BROKER TOOLTIP")
+    do
+        local rested = MakeOptCheckRow("brokerRested", "Show rested XP in the broker tooltip", Y, nil,
+            function() return type(AltStableConfig) == "table" and AltStableConfig.brokerRested == true end)
+        OptDesc(rested, "Each character below the level cap, the most rested first, under the gold. For Titan Panel "
+            .. "and other broker displays, and the minimap's addon menu.")
+        AltStable._test.OptBrokerRested = rested
+    end
+    Y = Y - 56
+
     -- ── Tabs on the game's windows (#446, #445, #442) ──────
     -- A side tab on the bank, the character, profession and Legacy windows
     -- that slides the sheet out beside it (Drawers.lua). Each on unless

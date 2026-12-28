@@ -56,6 +56,34 @@ local function OnClick(_, button)
     end
 end
 
+-- Rested XP (#766), when Options turns it on: a line per character below the
+-- level cap, the most rested first, with the sheet's own percentage. Hidden
+-- characters are left out, as from the gold; the gold's ruleset scope doesn't
+-- apply, since it is about gold only.
+local function AddRested(tt)
+    if not (AltStableConfig and AltStableConfig.brokerRested == true) then return end
+    local cap, rows = AltStable.API.LevelCap(), {}
+    for _, c in pairs(type(AltStableDB) == "table" and AltStableDB or {}) do
+        if type(c) == "table" and c.name and (tonumber(c.level) or cap) < cap
+           and not AltStable.IsCharacterLeftOut(c.guid) then
+            rows[#rows + 1] = { char = c, percent = (AltStable.ComputeLiveRestedPercent(c)) }
+        end
+    end
+    if #rows == 0 then return end
+    table.sort(rows, function(a, b)
+        if a.percent ~= b.percent then return a.percent > b.percent end
+        return a.char.name < b.char.name
+    end)
+    tt:AddLine(" ")
+    tt:AddLine("Rested XP", 1, .82, 0)
+    for _, r in ipairs(rows) do
+        local c = r.char
+        local cc = (c.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[c.class]) or { r = .9, g = .9, b = .9 }
+        tt:AddDoubleLine(AltStable.TooltipClassIcon(c.class) .. c.name .. " |cff888888" .. c.level .. "|r",
+            AltStable.RestedText(c, r.percent), cc.r, cc.g, cc.b, 1, 1, 1)
+    end
+end
+
 local function OnTooltipShow(tt)
     if not tt then return end
     -- The live sync's safety net (#603), as the bags' gold tooltip does.
@@ -67,6 +95,7 @@ local function OnTooltipShow(tt)
     else
         tt:AddLine("No visible characters yet.", .55, .55, .55, true)
     end
+    AddRested(tt)
     tt:AddLine(" ")
     tt:AddLine("Left-click: open or close AltStable", HINT[1], HINT[2], HINT[3])
     tt:AddLine("Right-click: options", HINT[1], HINT[2], HINT[3])

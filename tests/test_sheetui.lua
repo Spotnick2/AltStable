@@ -5865,6 +5865,14 @@ do
     end
     -- #600: this ruleset's gold only, off unless ticked; a tick repaints the
     -- data source (through the sheet's refresh).
+    local br = AltStable._test.OptBrokerRested
+    local heldRested = AltStableConfig.brokerRested
+    AltStableConfig.brokerRested = nil
+    eq("Options: rested XP in the broker tooltip is off by default", br._getter(), false)
+    br:SetChecked(true); br:GetScript("OnClick")(br)
+    eq("  ticked: saved", AltStableConfig.brokerRested, true)
+    eq("  and shown ticked", br._getter(), true)
+    AltStableConfig.brokerRested = heldRested
     local rs = AltStable._test.OptGoldRulesetOnly
     check("Options has the ruleset gold box", rs ~= nil)
     if rs then
