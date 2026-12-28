@@ -28,6 +28,9 @@ function fireProbeEvent(event, ...)
     end
 end
 
+-- A /reload or a change of character: the old copies' frames are gone.
+function dropProbeFrames() frames = {} end
+
 function loadForeverProbe()
     -- $FOREVERPROBE, else ../ForeverProbe, else beside the main checkout (a worktree, #477).
     dofile("tests/checkouts.lua")
