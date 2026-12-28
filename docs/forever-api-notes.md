@@ -2931,3 +2931,16 @@ Wild King" 139553 (NPC 256409), 139559 (256411), 139561 (256412), 139660 (256466
 - **Logged out:** SpellMisc `Attributes_4` lacks `0x4` (the aura expires offline) for all of them, as
   for ordinary buffs, and Deserter (26013) has it. So their time should stop while logged out.
   **Not measured yet:** log out with one, wait, log in, compare.
+
+## Dungeon copies: no ID tells them apart (1.60.1.71619, #502)
+
+Measured by the owner on 2026-12-28 in Ragefire Chasm, alone.
+
+- **A cast GUID's fields 3 and 5 differ from cast to cast.** `Cast-3-<server>-<map>-<zoneUID>-<spell>-<n>`:
+  five casts in the dungeon gave five values of each. Two visits to one copy, its mobs still dead, gave
+  `126897` and `1162680`. Only the map (field 4) and the spell hold. Creature GUIDs changed the same way
+  with the 2026-11-20 hotfix (the porting guide), and are secret in instances.
+- **So whether a dungeon is a new copy has to be inferred** (`Plugins/Instances/Hourly.lua`): a reset
+  message, or the group left outside the dungeon, which gives a fresh one with no message (the owner).
+- **The limit is 5 an hour for all dungeons together, per account** (the hotfix notes of 2026-11-20, and
+  the owner).

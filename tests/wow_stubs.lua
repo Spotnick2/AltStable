@@ -817,6 +817,8 @@ function GetInstanceInfo()
 end
 WoW.inWorld = false    -- a login's addons load before it; true from then on
 function IsPlayerInWorld() return WoW.inWorld end
+INSTANCE_RESET_SUCCESS = "%s has been reset."
+INSTANCE_RESET_FAILED = "Cannot reset %s.  There are players still inside the instance."
 
 WoW.speed, WoW.falling = 0, false
 function GetUnitSpeed(unit)
@@ -1630,6 +1632,8 @@ function IsInGuild() return WoW.inGuild == true end
 -- WoW.inGroup / WoW.inRaid, and WoW.target = { name = "Name Surname",
 -- enemy = true?, player = false? }. GetUnitName joins the surname, as measured.
 function IsInGroup() return WoW.inGroup == true or WoW.inRaid == true end
+function UnitIsGroupLeader(unit) return unit == "player" and IsInGroup() and WoW.groupLeader == true end
+function UnitIsGhost(unit) return unit == "player" and WoW.ghost == true end
 function IsInRaid() return WoW.inRaid == true end
 function UnitIsPlayer(unit)
     if unit == "target" then return WoW.target ~= nil and WoW.target.player ~= false end

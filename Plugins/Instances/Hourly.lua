@@ -8,20 +8,25 @@
 -- way, so a mistake says "wait" too long:
 --   * the limit is per game account, not per character;
 --   * the hour runs from leaving the dungeon, not from entering it;
---   * a visit is a new run until its first cast says it's a copy already counted.
--- Raids aren't counted. Runs made on another PC aren't known, and nothing here
+--   * a visit is a new run unless it can only be the copy left before.
+-- No ID tells copies apart: a cast GUID's fields differ from cast to cast since
+-- the hotfix of that day (measured 2026-12-28, docs/forever-api-notes.md).
+-- Raids aren't counted, but for the two of 20 with a short lockout. Runs made on another PC aren't known, and nothing here
 -- is synced: the hover calls the count an estimate.
 --
--- AltStableConfig.dungeonRuns: { guid, who, map, name, seen, copy, inside }, in
--- the order made. A run counts while the character is in it, then until an
--- hour after `seen`, the last moment it was known to be inside. `inside`: the
--- interface was closed in it, by a /reload or a logout.
+-- AltStableConfig.dungeonRuns: { guid, who, map, name, seen, mine, ghost, reset },
+-- in the order made. A run counts while the character is in it, then until an
+-- hour after `seen`, the last moment it was known to be inside.
+--   mine    entered "alone" or as the group's "leader": a reset is this player's
+--   ghost   left as a ghost, so the way back in is to the same copy
+--   reset   a reset was announced since, or the group left: the next is fresh
 ------------------------------------------------------------
 
 local SI = AltStable and AltStable.RaidsPlugin
 if not SI then return end
 
 local LIMIT, HOUR = 5, 3600
+local SMALL_RAIDS = { [309] = true, [509] = true }      -- Zul'Gurub, Ruins of Ahn'Qiraj
 
 local H = { LIMIT = LIMIT }
 SI.Hourly = H
@@ -42,62 +47,93 @@ local function Changed()
     if SI.isActive then SI.RequestRefresh() end
 end
 
+-- Whose the dungeon's copy is, when a reset would be this player's own and so
+-- announced to them. Another one alone than with a group (owner, 2026-12-28).
+local function Mine()
+    return not IsInGroup() and "alone" or UnitIsGroupLeader("player") and "leader" or nil
+end
+
+-- Whether going into a dungeon again is going back to run r. A group's member
+-- isn't told of the leader's reset, so only a ghost's way back is sure there.
+local function Same(r, isReload)
+    if isReload then return true end
+    return not r.reset and (r.ghost or (r.mine and r.mine == Mine())) and true or false
+end
+
 -- Where the character is now. Right at PLAYER_ENTERING_WORLD, in and out and
--- after a /reload (the porting guide). Only a /reload goes on with the visit it
--- was made in: a party can reset a dungeon while someone in it is logged out,
--- so a login inside is a visit like any other (Codex on #769).
+-- after a /reload (the porting guide).
 function H.World(isReload)
     local _, kind = IsInInstance()
     local name, map
-    if kind == "party" then
+    if kind == "party" or kind == "raid" then
         name, _, _, _, _, _, _, map = GetInstanceInfo()
+        if kind == "raid" and not SMALL_RAIDS[map] then map = nil end
     end
     if current and current.map == map then return end
     if current then
-        current.seen = time()
+        current.seen, current.ghost = time(), UnitIsGhost("player") or nil
         current = nil
         Changed()
     end
     local guid = UnitGUID("player")
-    if not guid then return end
-    local runs = Runs()
+    if not (map and name and guid) then return end
+    local runs, last = Runs(), nil
     for _, r in ipairs(runs) do
-        if r.guid == guid then
-            if isReload and r.inside and r.map == map then current = r end
-            r.inside = nil
-        end
+        if r.guid == guid and r.map == map then last = r end
     end
-    if not (map and name) then return end
-    if not current then
-        current = { guid = guid, who = AltStable.API.PlayerFullName(), map = map, name = name, seen = time() }
+    if last and Same(last, isReload) then
+        current = last
+        current.ghost = nil
+    else
+        current = { guid = guid, who = AltStable.API.PlayerFullName(), map = map, name = name, seen = time(),
+            mine = Mine() }
         runs[#runs + 1] = current
     end
     Changed()
 end
 
--- The copy a cast was made in: Cast-type-server-map-COPY-spell-n. Asked once a
--- run, and only of a cast made in this dungeon, not one begun outside. A copy
--- already counted: back in it, from the graveyard or a step outside, so this
--- visit is no run of its own.
-function H.Cast(castGUID)
-    if not current or current.copy then return end
-    if type(castGUID) ~= "string" or AltStable.API.IsSecretValue(castGUID) then return end
-    local kind, _, _, map, copy = strsplit("-", castGUID)
-    if kind ~= "Cast" or not copy or tonumber(map) ~= current.map then return end
-    -- One reading of the list: a second could drop the run just matched, if its
-    -- hour ended in between.
-    local runs, same, at = Runs(), nil, nil
-    for i, r in ipairs(runs) do
-        if r == current then at = i
-        elseif r.guid == current.guid and r.map == current.map and r.copy == copy then same = r end
+-- This character's next time in any dungeon is a new run.
+local function Fresh()
+    local guid = UnitGUID("player")
+    for _, r in ipairs(Runs()) do
+        if r.guid == guid then r.reset = true end
     end
-    if not same then
-        current.copy = copy
-        return
+end
+
+-- The group left or disbanded, which no message tells. Outside, the next time in
+-- is fresh; inside, the copy its leader is in stays theirs (owner, 2026-12-28).
+-- A member's never was.
+function H.GroupLeft()
+    local here = current and not current.reset
+    Fresh()
+    if here then
+        current.reset = nil
+        current.mine = current.mine and "alone"
     end
-    table.remove(runs, at)
-    current = same
-    Changed()
+end
+
+-- "%s has been reset.", or that it can't be with players still inside, which
+-- does reset it for whoever is outside. A reset is for all of them at once.
+function H.System(msg)
+    if type(msg) ~= "string" or AltStable.API.IsSecretValue(msg) then return end
+    for _, said in ipairs({ INSTANCE_RESET_SUCCESS, INSTANCE_RESET_FAILED }) do
+        local before, after = said:match("^(.-)%%s(.*)$")
+        if before and #msg > #before + #after and msg:sub(1, #before) == before
+           and msg:sub(#msg - #after + 1) == after then
+            return Fresh()
+        end
+    end
+end
+
+-- The interface closing: a /reload or a logout. While this character is logged
+-- out its group can reset the dungeon, so what it led is no longer sure.
+function H.Leave()
+    if current then current.seen = time() end
+    local guid = UnitGUID("player")
+    if not IsInGroup() then return end
+    for _, r in ipairs(Runs()) do
+        if r.guid == guid then r.mine = nil end
+    end
 end
 
 ------------------------------------------------------------
@@ -151,11 +187,13 @@ end
 local f = CreateFrame("Frame")
 f:RegisterEvent("PLAYER_ENTERING_WORLD")
 f:RegisterEvent("PLAYER_LOGOUT")
-f:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
-f:SetScript("OnEvent", function(_, event, _, second)
-    if event == "PLAYER_ENTERING_WORLD" then H.World(second)          -- isInitialLogin, isReloadingUi
-    elseif event == "UNIT_SPELLCAST_SUCCEEDED" then H.Cast(second)     -- unit, castGUID
-    elseif current then current.seen, current.inside = time(), true end        -- a logout or a /reload
+f:RegisterEvent("CHAT_MSG_SYSTEM")
+f:RegisterEvent("GROUP_LEFT")
+f:SetScript("OnEvent", function(_, event, a, isReload)
+    if event == "PLAYER_ENTERING_WORLD" then H.World(isReload)
+    elseif event == "CHAT_MSG_SYSTEM" then H.System(a)
+    elseif event == "GROUP_LEFT" then H.GroupLeft()
+    else H.Leave() end
 end)
 H.frame = f   -- tests
 -- Turned on inside a dungeon: that entry is past. After a moment, so at a login
