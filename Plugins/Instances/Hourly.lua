@@ -14,14 +14,14 @@
 --
 -- AltStableConfig.dungeonRuns: { guid, who, map, name, seen, copy, inside }, in
 -- the order made. A run counts while the character is in it, then until an
--- hour after `seen`, the last moment it was known to be inside.
+-- hour after `seen`, the last moment it was known to be inside. `inside`: the
+-- interface was closed in it, by a /reload or a logout.
 ------------------------------------------------------------
 
 local SI = AltStable and AltStable.RaidsPlugin
 if not SI then return end
 
 local LIMIT, HOUR = 5, 3600
-local BACK = 300      -- logged out inside and back within this: the same visit
 
 local H = { LIMIT = LIMIT }
 SI.Hourly = H
@@ -42,18 +42,11 @@ local function Changed()
     if SI.isActive then SI.RequestRefresh() end
 end
 
--- This character's newest run in this dungeon that `fits`.
-local function Find(guid, map, fits)
-    local runs = Runs()
-    for i = #runs, 1, -1 do
-        local r = runs[i]
-        if r.guid == guid and r.map == map and fits(r) then return r, i end
-    end
-end
-
 -- Where the character is now. Right at PLAYER_ENTERING_WORLD, in and out and
--- after a /reload (the porting guide).
-function H.World()
+-- after a /reload (the porting guide). Only a /reload goes on with the visit it
+-- was made in: a party can reset a dungeon while someone in it is logged out,
+-- so a login inside is a visit like any other (Codex on #769).
+function H.World(isReload)
     local _, kind = IsInInstance()
     local name, map
     if kind == "party" then
@@ -67,16 +60,16 @@ function H.World()
     end
     local guid = UnitGUID("player")
     if not guid then return end
-    -- After a /reload or a quick relog inside: the visit goes on. Not once the
-    -- character was seen anywhere else.
-    current = map and Find(guid, map, function(r) return r.inside and time() - r.seen < BACK end)
-    for _, r in ipairs(Runs()) do
-        if r.guid == guid then r.inside = nil end
+    local runs = Runs()
+    for _, r in ipairs(runs) do
+        if r.guid == guid then
+            if isReload and r.inside and r.map == map then current = r end
+            r.inside = nil
+        end
     end
     if not (map and name) then return end
     if not current then
         current = { guid = guid, who = AltStable.API.PlayerFullName(), map = map, name = name, seen = time() }
-        local runs = Runs()
         runs[#runs + 1] = current
     end
     Changed()
@@ -91,13 +84,18 @@ function H.Cast(castGUID)
     if type(castGUID) ~= "string" or AltStable.API.IsSecretValue(castGUID) then return end
     local kind, _, _, map, copy = strsplit("-", castGUID)
     if kind ~= "Cast" or not copy or tonumber(map) ~= current.map then return end
-    local same = Find(current.guid, current.map, function(r) return r.copy == copy end)
+    -- One reading of the list: a second could drop the run just matched, if its
+    -- hour ended in between.
+    local runs, same, at = Runs(), nil, nil
+    for i, r in ipairs(runs) do
+        if r == current then at = i
+        elseif r.guid == current.guid and r.map == current.map and r.copy == copy then same = r end
+    end
     if not same then
         current.copy = copy
         return
     end
-    local _, at = Find(current.guid, current.map, function(r) return r == current end)
-    table.remove(AltStableConfig.dungeonRuns, at)
+    table.remove(runs, at)
     current = same
     Changed()
 end
@@ -154,11 +152,12 @@ local f = CreateFrame("Frame")
 f:RegisterEvent("PLAYER_ENTERING_WORLD")
 f:RegisterEvent("PLAYER_LOGOUT")
 f:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
-f:SetScript("OnEvent", function(_, event, _, castGUID)
-    if event == "PLAYER_ENTERING_WORLD" then H.World()
-    elseif event == "UNIT_SPELLCAST_SUCCEEDED" then H.Cast(castGUID)
+f:SetScript("OnEvent", function(_, event, _, second)
+    if event == "PLAYER_ENTERING_WORLD" then H.World(second)          -- isInitialLogin, isReloadingUi
+    elseif event == "UNIT_SPELLCAST_SUCCEEDED" then H.Cast(second)     -- unit, castGUID
     elseif current then current.seen, current.inside = time(), true end        -- a logout or a /reload
 end)
 H.frame = f   -- tests
--- Turned on inside a dungeon: that entry is past.
-if IsPlayerInWorld and IsPlayerInWorld() then H.World() end
+-- Turned on inside a dungeon: that entry is past. After a moment, so at a login
+-- or a /reload the event comes first and this finds nothing left to do.
+C_Timer.After(1, function() if IsPlayerInWorld() then H.World() end end)

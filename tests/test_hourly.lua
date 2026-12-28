@@ -28,6 +28,7 @@ dofile("tests/libglass.lua"); LoadGlass("AltStable")
 dofile("Skin.lua")
 dofile("Plugins/Instances/AltStableInstances.lua")
 dofile("Plugins/Instances/Performance.lua")
+WoW.flushTimers()
 local SI = AltStable.RaidsPlugin
 
 local RFC, DM = { 389, "Ragefire Chasm" }, { 36, "The Deadmines" }
@@ -46,6 +47,7 @@ end
 local function load(keep)
     if not keep then AltStableConfig.dungeonRuns = nil; WoW.now = 1700000000; WoW.instanceType = "none" end
     WoW.player.guid, WoW.player.name = "Player-1-0000000A", "First Alt"
+    WoW.timers = {}      -- the old session's are gone
     dofile("Plugins/Instances/Hourly.lua")
     H = SI.Hourly
 end
@@ -153,21 +155,71 @@ event("PLAYER_LOGOUT")
 load(true)
 eq("logged out inside: it still counts", count(RFC), 1)
 eq("  until an hour after the logout", select(2, count(RFC)).runs[1].ends, 1700001000 + 3600)
-pass(299)
 go(RFC)
-eq("back in it within five minutes, no cast: the same run", count(RFC), 1)
+eq("back in it: a visit like any other", count(RFC), 2)
+cast("a")
+eq("  until a cast says it's the same copy", count(RFC), 1)
 eq("  inside again, so no end", select(2, count(RFC)).runs[1].ends, nil)
-go(nil); go(RFC)
-eq("  out and in after that is a visit like any other", count(RFC), 2)
 load()
 go(RFC); cast("a")
 event("PLAYER_LOGOUT")
 load(true)
-pass(300)
+go(RFC); cast("b")
+eq("reset by the party while logged out inside: a new run (Codex on #769)", count(RFC), 2)
+
+local function reload(where)
+    event("PLAYER_LOGOUT")
+    load(true)
+    if where then WoW.instance = where end
+    event("PLAYER_ENTERING_WORLD", false, true)
+end
+load()
 go(RFC)
-eq("back later: a run of its own", count(RFC), 2)
+reload()
+eq("a /reload inside: the same run, cast or no cast", count(RFC), 1)
+eq("  with no end", select(2, count(RFC)).runs[1].ends, nil)
+WoW.inWorld = true
+WoW.flushTimers()
+WoW.inWorld = false
+eq("  and the late look finds nothing to add", count(RFC), 1)
+go(nil); go(RFC)
+eq("  out and in after that is a visit like any other", count(RFC), 2)
+load()
+run(RFC, "a"); run(RFC, "b")
+go(RFC); cast("a")
+reload()
+pass(50); go(nil)
+eq("a /reload in the older of two copies goes on with that one", AltStableConfig.dungeonRuns[1].seen, 1700000170)
+load()
+run(RFC, "a")
+go(RFC); cast("b")
+event("PLAYER_LOGOUT")
+load(true)
+go(RFC); cast("a")
+reload()
+pass(50); go(nil)
+eq("  though the newer one was logged out in", AltStableConfig.dungeonRuns[1].seen, 1700000110)
+load()
+go(RFC)
+reload(DM)
+eq("a /reload doesn't take one dungeon for another", count(DM), 1)
+
+-- The matched run's hour ends while the cast is handled (Codex on #769).
+load()
+run(RFC, "a", 0)
+pass(3599)
+go(RFC)
+local realTime, calls = time, 0
+time = function(...)
+    if ... then return realTime(...) end
+    calls = calls + 1
+    return WoW.now + (calls > 1 and 1 or 0)
+end
 cast("a")
-eq("  until a cast says it's the same copy", count(RFC), 1)
+time = realTime
+pass(1)
+eq("the first run's hour ends during the cast: the run being made is kept", count(RFC), 1)
+eq("  and still saved", #AltStableConfig.dungeonRuns, 1)
 load()
 go(RFC)
 event("PLAYER_LOGOUT")
@@ -184,9 +236,12 @@ run(RFC, "b")
 eq("logged in outside, then a new copy at once: two", count(RFC), 2)
 load()
 WoW.instance, WoW.instanceType, WoW.inWorld = RFC, "party", true
+WoW.timers = {}
 dofile("Plugins/Instances/Hourly.lua"); H = SI.Hourly
+eq("the plugin turned on: nothing at once", count(RFC), 0)
+WoW.flushTimers()
 WoW.inWorld = false
-eq("the plugin turned on inside a dungeon: the run is known", count(RFC), 1)
+eq("  inside a dungeon: the run is known", count(RFC), 1)
 
 ------------------------------------------------------------
 -- Full
