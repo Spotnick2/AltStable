@@ -51,6 +51,8 @@ local function Runs()
     return runs
 end
 
+local function Clock(t) return date("%H:%M", t) end
+
 local function Changed()
     if SI.isActive then SI.RequestRefresh() end
 end
@@ -142,14 +144,23 @@ end
 -- was counted. A place is free again when the first run known of stops counting,
 -- or in an hour at most, all of them having been left by now. The group's own
 -- (ERR_LFG_FARM_LIMIT) can be about another member. It comes as a system message
--- in the chat, and only there (seen in game 2026-12-28).
+-- in the chat, and only there (seen in game 2026-12-28). A line under it says when
+-- to try again.
 function H.Refused(msg)
     if type(msg) ~= "string" or AltStable.API.IsSecretValue(msg) then return end
     if msg ~= TRANSFER_ABORT_TOO_MANY_INSTANCES then return end
     local runs = H.Recent()
-    if #runs >= LIMIT then return end
-    AltStableConfig.dungeonsFull = math.min(H.NextEnd() or math.huge, time() + HOUR)
-    Changed()
+    local at = runs.free
+    if #runs < LIMIT then
+        at = math.min(H.NextEnd() or math.huge, time() + HOUR)
+        AltStableConfig.dungeonsFull = at
+        Changed()
+    end
+    if not at then return end
+    local minutes = math.ceil((at - time()) / 60)
+    C_Timer.After(0, function()      -- the chat shows the game's own line first
+        AltStable.Print(("You should be able to enter a new dungeon by %s (in %d min)."):format(Clock(at), minutes))
+    end)
 end
 
 -- The lead given away: the new leader's resets aren't announced to this player,
@@ -209,8 +220,6 @@ function H.NextEnd()
     end
     return soonest
 end
-
-local function Clock(t) return date("%H:%M", t) end
 
 -- The footer line, or nil with nothing to count. Never "8 of 5": a count that was
 -- too careful is full, and the hover lists them all.

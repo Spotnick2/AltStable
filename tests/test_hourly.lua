@@ -474,7 +474,24 @@ go(nil)
 load()
 for _ = 1, 5 do run(RFC, 100) end
 event("CHAT_MSG_SYSTEM", NO)
+WoW.flushTimers()
+WoW.chatOut = {}
+event("CHAT_MSG_SYSTEM", NO)
 eq("five counted: the refusal adds nothing", AltStableConfig.dungeonsFull, nil)
+eq("  the chat isn't answered before the game's own line", #WoW.chatOut, 0)
+WoW.flushTimers()
+eq("  then says when: at the end of the first one's hour, minutes rounded up", table.concat(WoW.chatOut, " / "),
+   "|cff00ccff[AltStable]|r You should be able to enter a new dungeon by " .. date("%H:%M", 1700003700) .. " (in 54 min).")
+load()
+WoW.flushTimers()
+WoW.chatOut = {}
+event("CHAT_MSG_SYSTEM", "Another line")
+WoW.flushTimers()
+eq("nothing said for another line", #WoW.chatOut, 0)
+event("CHAT_MSG_SYSTEM", NO)
+WoW.flushTimers()
+eq("refused with none known: within the hour", table.concat(WoW.chatOut, " / "),
+   "|cff00ccff[AltStable]|r You should be able to enter a new dungeon by " .. date("%H:%M", 1700003600) .. " (in 60 min).")
 
 ------------------------------------------------------------
 -- The footer and its hover
