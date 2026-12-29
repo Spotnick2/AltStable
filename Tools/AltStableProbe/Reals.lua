@@ -106,6 +106,29 @@ local FLAGS = {
     [100489] = "a crystal boss",
 }
 
+-- Encounter -> its flag; the crystal bosses' could be any of the four.
+local FLAG_OF = {
+    [3062] = 83955, [3063] = 83956, [3068] = 83957, [3069] = 83958, [267] = 83947, [268] = 83948,
+    [269] = 83949, [270] = 83950, [271] = 83951, [274] = 83953, [273] = 83952, [275] = 83954,
+    [235] = 83945, [232] = 83940, [234] = 83946, [236] = 83943, [237] = 83942, [238] = 83944,
+    [239] = 83941, [242] = 83939, [244] = 83938, [2790] = 83937, [2805] = 83971, [2804] = 83972,
+    [2811] = 83973, [2809] = 83974, [2813] = 83975, [2810] = 83976, [2803] = 83977, [2802] = 83978,
+    [2808] = 83979, [2812] = 83980, [2807] = 83981, [2806] = 83982, [2801] = 83983, [2797] = 83984,
+    [472] = 83985, [2798] = 83986, [474] = 83987, [476] = 83988, [475] = 83990, [477] = 83991,
+    [478] = 83992, [480] = 83994, [479] = 83996, [481] = 83995, [482] = 83993, [483] = 83997,
+    [484] = 83998, [2792] = 83959, [343] = 83962, [344] = 83961, [345] = 83960, [346] = 83963,
+    [350] = 83965, [347] = 83968, [348] = 83966, [349] = 83969, [361] = 83970, [368] = 83964,
+    [3582] = 96185, [3589] = 96186, [3588] = 96187, [3586] = 96188, [3583] = 96190, [3584] = 96189,
+    [3315] = 96193, [3316] = 96192, [3322] = 96191, [3323] = 96194, [3327] = 96195, [3334] = 96197,
+    [3336] = 96196, [3498] = 96198, [3499] = 96199, [3501] = 96200, [3500] = 96201, [3507] = 96202,
+    [3502] = 96203,
+}
+local CRYSTAL = { [3503] = true, [3597] = true, [3505] = true, [3600] = true }
+local function Matches(enc, flag)
+    if CRYSTAL[enc] then return flag >= 100486 and flag <= 100489 end
+    return FLAG_OF[enc] == flag
+end
+
 local function Out(s) Probe:Say("[reals] " .. tostring(s)) end
 
 local function DB()
@@ -226,51 +249,105 @@ local function Watch()
     end
 end
 
--- Kill or loot? Only a read made after the kill (GAP seconds, the flag's own
--- delay) and before the Real can tell, so each Real gets a verdict from the
--- reads before it, or none. Two bosses open at once: no verdict either, and no
--- boss for the flag.
+-- Kill or loot? Only a flag seen to appear can tell: absent from a read made
+-- after the kill (GAP seconds, the flag's own delay) and before the Real, then
+-- there after it, and the killed boss's own. Anything less is INCONCLUSIVE.
 local GAP = 1
 local kills = {}                -- the bosses down whose Real hasn't come
+local sample                    -- the Real whose flag is awaited
+
+local function RealFlags()
+    local set = {}
+    for id in pairs(FLAGS) do if last[id] then set[id] = true end end
+    return set
+end
+
+local function New(before)
+    local out = {}
+    for id in pairs(RealFlags()) do if not before[id] then out[#out + 1] = id end end
+    return out
+end
+
 local function PreLoot(why)
     local at = GetTime()
     if not Read(why) then return end
     for _, k in ipairs(kills) do
-        if at - k.at >= GAP then
-            k.before = 0
-            for id in pairs(FLAGS) do if last[id] and not k.had[id] then k.before = k.before + 1 end end
-        end
+        if at - k.at >= GAP then k.before = RealFlags() end
     end
 end
 
+local function Conclude(verdict)
+    if sample then Out(("VERDICT %s: %s"):format(sample.name, verdict)) end
+    sample = nil
+end
+
 local function Killed(id, name)
-    local k = { name = Probe.Show(id) .. " " .. Probe.Show(name, true), at = GetTime(), had = {} }
-    for flag in pairs(last or {}) do k.had[flag] = true end
-    if not last then k.had = nil else kills[#kills + 1] = k end
+    Conclude("INCONCLUSIVE, another boss died before the flag showed")
+    local k = { enc = id, name = Probe.Show(id) .. " " .. Probe.Show(name, true), at = GetTime() }
+    k.had = last and RealFlags()
+    kills[#kills + 1] = k
     Out("KILLED " .. k.name)
     Read("at the kill")
     for _, delay in ipairs({ 1, 2, 5 }) do
         C_Timer.After(delay, function()
             for _, open in ipairs(kills) do
-                if open == k then PreLoot(("killed, not looted +%s s: %s"):format(delay, k.name)) end
+                if open == k then PreLoot(("killed, not looted +%s s: %s"):format(delay, k.name)); return end
             end
         end)
     end
 end
 
-local lastReal
+-- One read after the Real: a verdict if exactly one Real flag is new and it is
+-- the boss's.
+local function PostLoot(mine, delay, final)
+    local read = Read(("Real looted +%s s"):format(delay))
+    if sample ~= mine then return end
+    local new = read and New(mine.before) or {}
+    if #new == 1 and Matches(mine.enc, new[1]) then
+        Conclude("SET BY THE LOOT: " .. Name(new[1]))
+    elseif #new > 0 then
+        Conclude("INCONCLUSIVE, not this boss's flag alone: " .. Names(new))
+    elseif final then
+        Conclude(("INCONCLUSIVE, no new flag %s s after the Real"):format(delay))
+    end
+end
+
 local function Looted(change, total)
-    local verdict
-    local k = kills[1]
-    if #kills == 0 then verdict = "no kill seen"
-    elseif #kills > 1 or (lastReal and GetTime() - lastReal < 5) then
-        verdict = ("INCONCLUSIVE, %d bosses open or two Reals together: this flag's boss isn't sure"):format(#kills)
-    elseif not k.before then verdict = ("INCONCLUSIVE, no read between the kill and the loot (%.1f s)"):format(GetTime() - k.at)
-    elseif k.before == 0 then verdict = "no flag before the loot: a flag below is SET BY THE LOOT"
-    else verdict = "a flag was there before the loot: SET BY THE KILL" end
-    Out(("REAL %s, now %s; %s; %s"):format(Probe.Show(change), Probe.Show(total), k and k.name or "?", verdict))
-    kills, lastReal = {}, GetTime()
-    ReadLater("Real looted", 0.5, 2, 5)
+    change = tonumber(change)
+    if not change or change <= 0 then
+        Out(("currency update, not a gain: change %s, now %s"):format(Probe.Show(change), Probe.Show(total)))
+        return
+    end
+    Out(("REAL %s, now %s"):format(Probe.Show(change), Probe.Show(total)))
+    local k, open = kills[1], #kills
+    kills = {}
+    if sample then
+        Conclude("INCONCLUSIVE, another Real came before the flag showed")
+        k = nil
+    end
+    local why
+    if not k then why = "no single kill for this Real"
+    elseif open > 1 then why = open .. " bosses open"
+    elseif not k.had or not k.before then
+        why = ("no read between the kill and the loot (%.1f s)"):format(GetTime() - k.at)
+    end
+    if why then
+        Out(("VERDICT %s: INCONCLUSIVE, %s"):format(k and k.name or "?", why))
+        ReadLater("Real looted", 0.5, 2, 5)
+        return
+    end
+    sample = { enc = k.enc, name = k.name, before = k.before }
+    local early = {}
+    for id in pairs(k.before) do if not k.had[id] then early[#early + 1] = id end end
+    if #early == 1 and Matches(k.enc, early[1]) then
+        Conclude("SET BY THE KILL: " .. Name(early[1]))
+    elseif #early > 0 then
+        Conclude("INCONCLUSIVE, set before the loot and not this boss's: " .. Names(early))
+    end
+    local mine = sample
+    for _, delay in ipairs({ 0.5, 2, 5 }) do
+        C_Timer.After(delay, function() PostLoot(mine, delay, delay == 5) end)
+    end
 end
 
 local f = CreateFrame("Frame")
@@ -281,6 +358,7 @@ f:SetScript("OnEvent", function(_, event, ...)
         C_Timer.After(3, function() Login(); C_Timer.NewTicker(WATCH_EVERY, Watch) end)
     elseif event == "PLAYER_ENTERING_WORLD" then
         kills = {}
+        Conclude("INCONCLUSIVE, zoned before the flag showed")
         if last then ReadLater("zoning", 3) end
     elseif event == "ENCOUNTER_END" then
         local id, name, _, _, success = ...

@@ -998,42 +998,73 @@ do
     fireProbeEvent("CURRENCY_DISPLAY_UPDATE", 3469, 12, 1)
     done = { 7, 83956 }
     WoW.flushTimers()
-    check("the Real names its boss", said("REAL 1, now 12; 3063 Warchief Rend Blackhand"))
+    check("the Real names its boss", said("REAL 1, now 12") and said("KILLED 3063 Warchief Rend Blackhand"))
     check("  and the read after it names the flag", said("SET 83956 Warchief Rend Blackhand"))
 
 
-    -- Kill or loot: a verdict only from a read between the two (Codex on #772).
+    -- Kill or loot: a verdict only from a flag seen to appear (Codex on #772).
     local savedTime = GetTime
     local clock = 1000
     GetTime = function() return clock end
     local function kill(id, name) fireProbeEvent("ENCOUNTER_END", id, name, 1, 5, 1) end
-    local function real() fireProbeEvent("CURRENCY_DISPLAY_UPDATE", 3469, 13, 1) end
-    fresh(); kill(3063, "Rend"); clock = clock + 0.4
+    local function real(change) fireProbeEvent("CURRENCY_DISPLAY_UPDATE", 3469, 13, change or 1) end
+    local function start(set) done = set; fireProbeEvent("PLAYER_ENTERING_WORLD", false, false); WoW.timers = {}; R.Read("start"); clock = clock + 60; fresh() end
+    local function looted() clock = clock + 2; fireProbeEvent("LOOT_READY"); real() end
+
+    start({ 7 }); kill(3063, "Rend"); clock = clock + 0.4
     fireProbeEvent("LOOT_READY"); real()
     check("looted within a second: no verdict", said("INCONCLUSIVE, no read between the kill and the loot (0.4 s)"))
-    clock = clock + 60
-    fresh(); kill(3063, "Rend"); clock = clock + 2
-    fireProbeEvent("LOOT_READY"); real()
-    check("read at the loot window, nothing set: by the loot", said("SET BY THE LOOT"))
-    clock = clock + 60
-    fresh(); kill(3068, "Beast"); clock = clock + 2
-    done = { 7, 83956, 83957 }
-    fireProbeEvent("LOOT_READY"); real()
-    check("set before the loot: by the kill", said("SET BY THE KILL"))
-    clock = clock + 60
-    fresh(); kill(3503, "Cinder"); clock = clock + 2; kill(3505, "Bolt"); clock = clock + 2
-    fireProbeEvent("LOOT_READY"); real()
-    check("two bosses open: the flag's boss isn't sure", said("INCONCLUSIVE, 2 bosses open"))
-    clock = clock + 60
-    fresh(); kill(3503, "Cinder"); clock = clock + 2
+
+    start({ 7 }); kill(3063, "Rend"); looted()
+    check("a Real alone is no verdict yet", not said("VERDICT"))
+    done = { 7, 83956 }
+    WoW.flushTimers()
+    check("its boss's flag after it: by the loot", said("SET BY THE LOOT: 83956 Warchief Rend Blackhand"))
+    check("  said once", not said("INCONCLUSIVE"))
+
+    start({ 7 }); kill(3063, "Rend"); looted()
+    WoW.flushTimers()
+    check("no flag ever: inconclusive", said("INCONCLUSIVE, no new flag 5 s after the Real") and not said("SET BY"))
+
+    start({ 7 }); kill(3063, "Rend"); looted()
     local list = C_QuestLog.GetAllCompletedQuestIDs
     C_QuestLog.GetAllCompletedQuestIDs = function() return nil end
-    fireProbeEvent("LOOT_READY"); real()
-    check("the read before the loot failed: no verdict", said("INCONCLUSIVE, no read between"))
+    WoW.flushTimers()
     C_QuestLog.GetAllCompletedQuestIDs = list
-    clock = clock + 60
-    fresh(); real()
-    check("a Real with no kill seen says so", said("no kill seen"))
+    check("  nor from reads that fail", said("INCONCLUSIVE, no new flag") and not said("SET BY"))
+
+    start({ 7 }); kill(3063, "Rend"); looted()
+    done = { 7, 83957 }
+    WoW.flushTimers()
+    check("another boss's flag: inconclusive", said("not this boss's flag alone: 83957") and not said("SET BY"))
+
+    start({ 7 }); kill(3063, "Rend")
+    done = { 7, 83956 }
+    looted()
+    check("there before the loot: by the kill", said("SET BY THE KILL: 83956"))
+
+    start({ 7 }); kill(3503, "Cinder"); looted()
+    done = { 7, 100488 }
+    WoW.flushTimers()
+    check("a crystal boss alone: its flag is learned", said("VERDICT 3503 Cinder: SET BY THE LOOT: 100488"))
+
+    start({ 7 }); kill(3503, "Cinder"); clock = clock + 2; kill(3505, "Bolt"); looted()
+    done = { 7, 100488 }
+    WoW.flushTimers()
+    check("two bosses open: inconclusive", said("INCONCLUSIVE, 2 bosses open") and not said("SET BY"))
+
+    start({ 7 }); kill(3063, "Rend"); looted(); real()
+    done = { 7, 83956 }
+    WoW.flushTimers()
+    check("two Reals together: inconclusive", said("another Real came before") and not said("SET BY"))
+
+    start({ 7 }); kill(3063, "Rend"); clock = clock + 2; fireProbeEvent("LOOT_READY"); real(-5)
+    check("Reals spent aren't a gain", said("currency update, not a gain: change -5") and not said("REAL"))
+    fireProbeEvent("CURRENCY_DISPLAY_UPDATE", 3469, 13, nil)
+    check("  nor an update with no change", said("not a gain: change nil"))
+
+    start({ 7 }); real()
+    check("a Real with no kill seen says so", said("INCONCLUSIVE, no single kill"))
     WoW.flushTimers()
     GetTime = savedTime
     done = { 7, 83956 }
