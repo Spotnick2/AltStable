@@ -971,8 +971,10 @@ do
 
     local savedNow, savedList = WoW.now, rawget(_G, "C_QuestLog")
     local savedDate, savedInside = rawget(_G, "C_DateAndTime"), IsInInstance
-    local done, reset = { 7 }, 100000
-    WoW.now = 50000
+    -- Days after the clock the rest of this file ran on: the watch keeps the
+    -- reset it saw then, and server time never goes back.
+    local done, reset = { 7 }, WoW.now + 10 * 86400
+    WoW.now = reset - 50000
     rawset(_G, "C_QuestLog", { GetAllCompletedQuestIDs = function() return done end })
     rawset(_G, "C_DateAndTime", { GetSecondsUntilDailyReset = function()
         return WoW.now < reset and reset - WoW.now or reset + 86400 - WoW.now
