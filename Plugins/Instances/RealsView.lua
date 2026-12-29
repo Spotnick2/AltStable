@@ -531,6 +531,9 @@ end
 -- the top, until its last boss pushes it out. It is the banner itself, moved:
 -- its clicks, its totals and the sideways scroll are its own.
 local stuck
+-- Its backing starts above it, out of the view: by a pixel's rounding, the tops
+-- of the passing boss's letters showed over the banner (in game, 2026-12-29).
+local STICK_OVER = 3
 local function Stick()
     if not (flow and flow.top) then return end      -- between a drawing and its places
     local at, now, y = vbar:GetValue(), nil, nil
@@ -551,8 +554,8 @@ local function Stick()
         local w = { flow.nameW, flow.nCols * colW, flow.bodyW - flow.gridW }
         for i, f in ipairs(stick) do
             f:SetFrameLevel(colChild:GetFrameLevel() + 10)
-            f:SetPoint("TOPLEFT", f:GetParent(), "TOPLEFT", x[i], -y)
-            f:SetSize(math.max(w[i], 0.1), ROW_H)
+            f:SetPoint("TOPLEFT", f:GetParent(), "TOPLEFT", x[i], STICK_OVER - y)
+            f:SetSize(math.max(w[i], 0.1), ROW_H + STICK_OVER)
             f.pick:SetShown(flow.display[now].row.key == V.state.active)
         end
     end

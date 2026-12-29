@@ -813,7 +813,7 @@ local lbTop = 30
 local lbEnd = lbTop + 30 + nL * 22
 local function pinned(j, y)
     return stick:IsShown() and px(rows[j], "y") == y and px(cells9[j][1], "y") == y and px(cells9[j][9], "y") == y
-        and px(stick, "y") == y and rows[j]:GetFrameLevel() > stick:GetFrameLevel()
+        and px(stick, "y") <= y - 2 and px(stick, "y") + stick:GetHeight() == y + 30 and rows[j]:GetFrameLevel() > stick:GetFrameLevel()
         and cells9[j][9]:GetFrameLevel() > stick:GetFrameLevel() and cells9[j][9].line:IsShown()
         and stick:GetFrameLevel() > cells9[j + 1][1]:GetFrameLevel() and stick:GetFrameLevel() > rows[j + 1]:GetFrameLevel()
 end
@@ -830,7 +830,7 @@ slide(vb, lbTop + 90); check("  among its bosses", pinned(lb, lbTop + 90))
 check("    the totals' backing is among the totals", stick:GetParent() == cells9[lb][1]:GetParent()
       and px(stick) == 0 and stick:GetWidth() == 9 * cells9[lb][1]:GetWidth())
 check("    the name's stops where they start", backs[1]:GetParent() == rows[lb]:GetParent() and px(backs[1]) == 0
-      and backs[1]:GetWidth() == rows[lb]:GetWidth() and backs[1]:IsShown() and px(backs[1], "y") == px(rows[lb], "y"))
+      and backs[1]:GetWidth() == rows[lb]:GetWidth() and backs[1]:IsShown() and px(backs[1], "y") <= px(rows[lb], "y") - 2)
 check("    the last goes on after them, to the end", px(backs[3]) == rows[lb]:GetWidth() + V._test.HeaderScroll():GetWidth()
       and math.abs(px(backs[3]) + backs[3]:GetWidth() - V._test.Body():GetWidth()) < 0.2)
 check("    opaque", backs[1].bg._colorTexture[4] == 1 and stick.bg._colorTexture[4] == 1 and backs[3].bg._colorTexture[4] == 1)
