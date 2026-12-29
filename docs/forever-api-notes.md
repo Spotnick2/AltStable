@@ -2754,6 +2754,31 @@ Horde, level 30).
   2548 (parent 1415), Shen'dralas 2652 (parent 1414), and a second Zephras Isle 2665 (parent 0). No
   dungeon maps (type 4) in those ranges.
 
+## The daily Real flags (#771): known from data, NOT YET MEASURED by us
+
+Each boss's Tarnished Undermine Real (currency 3469) sets a **hidden quest flag** on the character,
+read with `C_QuestLog.IsQuestFlaggedCompleted(id)` and cleared by the daily reset. Gathered
+2026-12-29, client tables at 1.60.1.71619.
+
+- **The IDs** are in `Tools/AltStableProbe/Reals.lua`: 83 bosses. The source is
+  [AllTheThings](https://github.com/ATTWoWAddon/AllTheThings) (MIT), whose players reported them
+  one by one: 79 bosses individually, and 100486-100489 for Shaper's Terrace's four crystal bosses
+  (Cinder, Snowtalon, Bolt, Vitrix) without saying which is which.
+- **All 83 are in the client's `QuestV2` table**, which holds IDs only. Wowhead has none of the
+  ones we asked for.
+- **A second, independent check** covers 50 of them. In `SpellEffect`, effect 16 of a
+  "Boss Kill Tracking [DNT]" spell sets each flag in 83937-83998, and within a dungeon those spells
+  are numbered in the **alphabetical order of the boss names**. It holds for the 12 Blackrock Spire,
+  11 Dire Maul, 13 Scholomance and 14 Stratholme bosses. Blackrock Depths doesn't follow it, and the
+  961xx and 1004xx flags have no such spell.
+- **83967 is a flag with no known Real.** By both orders it is Tsu'zee, Dire Maul West's rare. 83935
+  and 83936 exist too, with no spell: unknown.
+- **Set by the loot, not the kill** (reported to AllTheThings): with Vectus and Marduk both killed and
+  only Vectus looted, only his flag was set.
+- **To measure** with `/fp as reals`, passive while playing: the loot against the kill, reading
+  inside a dungeon, when the flags clear against `C_DateAndTime.GetSecondsUntilDailyReset()`, and the
+  crystal bosses' order.
+
 ## Guild, zone, durability, mail at expiry, XP lock — MEASURED (1.60.1.71139, #508 #395 #515 #517 #516)
 
 Measured with `/fp steps as synced` (probe branch `probe/synced-fields`) on 2026-11-28, on a guilded

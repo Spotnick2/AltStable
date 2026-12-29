@@ -959,4 +959,98 @@ do
     d:Press("Stop")
 end
 
+------------------------------------------------------------
+-- /fp as reals (#771): the hidden daily flags, watched while the owner plays
+------------------------------------------------------------
+do
+    local R = ns.Reals
+    check("/fp as reals exists", P and P.commands.reals ~= nil and R ~= nil)
+    local n = 0
+    for _ in pairs(R.FLAGS) do n = n + 1 end
+    eq("  a flag for each of the 83 bosses", n, 83)
+
+    local savedNow, savedList = WoW.now, rawget(_G, "C_QuestLog")
+    local savedDate, savedInside = rawget(_G, "C_DateAndTime"), IsInInstance
+    local done, reset = { 7 }, 100000
+    WoW.now = 50000
+    rawset(_G, "C_QuestLog", { GetAllCompletedQuestIDs = function() return done end })
+    rawset(_G, "C_DateAndTime", { GetSecondsUntilDailyReset = function()
+        return WoW.now < reset and reset - WoW.now or reset + 86400 - WoW.now
+    end })
+    IsInInstance = function() return true, "party" end
+    AltStableProbeDB.reals = nil
+    local function fresh() P:ClearLog() end
+    local function said(text) return logText():find(text, 1, true) ~= nil end
+
+    fresh()
+    R.Login()
+    check("a first login says what is set", said("0 flags set"))
+    check("  and compares with nothing", not said("since the last read"))
+
+    -- A kill sets nothing, the loot sets the flag.
+    fireProbeEvent("ENCOUNTER_END", 3063, "Warchief Rend Blackhand", 1, 5, 1)
+    WoW.flushTimers()
+    check("a kill is read, with nothing set", said("Warchief Rend Blackhand +1 s (party): no difference"))
+    fireProbeEvent("ENCOUNTER_END", 3068, "The Beast", 1, 5, 0)
+    check("  a wipe is not a kill", not said("KILLED 3068"))
+    fireProbeEvent("CURRENCY_DISPLAY_UPDATE", 1, 5, 5)
+    check("  another currency is not a Real", not said("REAL"))
+    fireProbeEvent("CURRENCY_DISPLAY_UPDATE", 3469, 12, 1)
+    done = { 7, 83956 }
+    WoW.flushTimers()
+    check("the Real names its boss", said("REAL 1, now 12; last boss 3063 Warchief Rend Blackhand"))
+    check("  and the read after it names the flag", said("SET 83956 Warchief Rend Blackhand"))
+
+    -- A flag the table doesn't know still shows.
+    done = { 7, 83956, 83967 }
+    R.Read("test")
+    check("an unlisted flag is shown as unknown", said("SET 83967 UNKNOWN"))
+
+    -- A failed read is not an empty list.
+    fresh()
+    local api = C_QuestLog.GetAllCompletedQuestIDs
+    C_QuestLog.GetAllCompletedQuestIDs = function() return nil end
+    R.Read("test")
+    check("a failed read says so", said("READ FAILED"))
+    C_QuestLog.GetAllCompletedQuestIDs = api
+    R.Read("test")
+    check("  and the next good one sees no change", said("test (party): no difference") and not said("CLEARED"))
+
+    -- Logging in again the same day, then after the reset.
+    fresh()
+    R.Login()
+    check("the same day: the flag is kept", said("the reset has NOT passed; 1 flags kept, 0 cleared"))
+    done, WoW.now = { 7 }, reset + 3600
+    fresh()
+    R.Login()
+    check("the day after: it is cleared", said("the reset has PASSED; 0 flags kept, 1 cleared"))
+
+    -- Online over the reset: silent before the window, then the two moments.
+    done, reset = { 7, 83956 }, reset + 86400
+    WoW.now = reset - 1000
+    R.Read("test")
+    fresh()
+    R.Watch()
+    check("the watch is silent far from the reset", not said("reset watch"))
+    WoW.now = reset - 60
+    R.Watch()
+    check("  reads near it", said("reset watch (party): no difference"))
+    WoW.now = reset + 5
+    R.Watch()
+    check("  the countdown rolling over is dated", said("5 s after the deadline"))
+    done, WoW.now = { 7 }, reset + 35
+    R.Watch()
+    check("  and so is the clearing, which came later", said("CLEARED 83956")
+        and said("cleared 35 s after the deadline"))
+    WoW.now = reset + 700
+    fresh()
+    R.Watch()
+    check("  then silent again", not said("reset watch"))
+
+    WoW.now = savedNow
+    rawset(_G, "C_QuestLog", savedList)
+    rawset(_G, "C_DateAndTime", savedDate)
+    IsInInstance = savedInside
+end
+
 WoW.finish("test_probe", passed, failed)
