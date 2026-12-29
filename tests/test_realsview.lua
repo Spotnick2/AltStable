@@ -813,7 +813,7 @@ local lbTop = 30
 local lbEnd = lbTop + 30 + nL * 22
 local function pinned(j, y)
     return stick:IsShown() and px(rows[j], "y") == y and px(cells9[j][1], "y") == y and px(cells9[j][9], "y") == y
-        and px(stick, "y") <= y - 2 and px(stick, "y") + stick:GetHeight() == y + 30 and rows[j]:GetFrameLevel() > stick:GetFrameLevel()
+        and px(stick, "y") == y and stick:GetHeight() == 30 and rows[j]:GetFrameLevel() > stick:GetFrameLevel()
         and cells9[j][9]:GetFrameLevel() > stick:GetFrameLevel() and cells9[j][9].line:IsShown()
         and stick:GetFrameLevel() > cells9[j + 1][1]:GetFrameLevel() and stick:GetFrameLevel() > rows[j + 1]:GetFrameLevel()
 end
@@ -830,11 +830,31 @@ slide(vb, lbTop + 90); check("  among its bosses", pinned(lb, lbTop + 90))
 check("    the totals' backing is among the totals", stick:GetParent() == cells9[lb][1]:GetParent()
       and px(stick) == 0 and stick:GetWidth() == 9 * cells9[lb][1]:GetWidth())
 check("    the name's stops where they start", backs[1]:GetParent() == rows[lb]:GetParent() and px(backs[1]) == 0
-      and backs[1]:GetWidth() == rows[lb]:GetWidth() and backs[1]:IsShown() and px(backs[1], "y") <= px(rows[lb], "y") - 2)
+      and backs[1]:GetWidth() == rows[lb]:GetWidth() and backs[1]:IsShown() and px(backs[1], "y") == px(rows[lb], "y"))
 check("    the last goes on after them, to the end", px(backs[3]) == rows[lb]:GetWidth() + V._test.HeaderScroll():GetWidth()
       and math.abs(px(backs[3]) + backs[3]:GetWidth() - V._test.Body():GetWidth()) < 0.2)
 check("    opaque", backs[1].bg._colorTexture[4] == 1 and stick.bg._colorTexture[4] == 1 and backs[3].bg._colorTexture[4] == 1)
 eq("    its own totals", cells9[lb][2].info.row.key, "lbrs")
+-- Text is cut a pixel late in game: no words of a boss that passes the edge.
+local function words(why)
+    local at, bad, gone = vb:GetValue(), nil, 0
+    for j = lb + 1, lb + nL do
+        local y = px(rows[j], "y")
+        local want = y < at and 0 or 1
+        if want == 0 then
+            gone = gone + 1
+            if y + 22 > px(rows[lb], "y") + 30 and y + 22 > at then bad = "in sight: " .. j end
+        end
+        if rows[j]:GetAlpha() ~= want or cells9[j][1]:GetAlpha() ~= want or cells9[j][9]:GetAlpha() ~= want then bad = j end
+    end
+    check(why, not bad and rows[lb]:GetAlpha() == 1 and cells9[lb][9]:GetAlpha() == 1, bad)
+    return gone
+end
+check("    some bosses above the view", words("    no words of theirs") > 0)
+SI.Refresh(); words("    nor after a redraw")
+slide(vb, lbEnd - 10); eq("    pushed out: none of them", words("    nor while pushed out"), nL)
+slide(vb, 0); eq("    back at the top: all of them", words("    and back"), 0)
+slide(vb, lbTop + 90)
 SI.Refresh(); check("    through a redraw", pinned(lb, lbTop + 90))
 slide(V._test.HBar(), 58); check("    and sideways", pinned(lb, lbTop + 90)); slide(V._test.HBar(), 0)
 slide(vb, lbEnd - 10); check("  the next dungeon pushes it out", pinned(lb, lbEnd - 30))
@@ -940,6 +960,74 @@ local tipped = tip(preview)
 check("the preview's hover: where", tipped:find("Eastern", 1, true) or tipped:find(row("ubrs").zone, 1, true))
 V.PickCell(alt(2), "brd")
 check("  and what the map can't show", tip(preview):find("go down to the bottom", 1, true))
+
+-- The last checks before #777: a held banner has its own dungeon's totals, not
+-- the chosen one's, for nine alts in every state, sideways too.
+roster(9)
+do
+    local ids, day = {}, WoW.now + R.UntilReset()
+    for _, col in ipairs((V.Columns())) do ids[#ids + 1] = col.guid end
+    eq("nine alts", #ids, 9)
+    local reals, lbrs = {}, row("lbrs").bosses
+    for i, g in ipairs(ids) do
+        -- The i-th has taken i - 1 of Lower Spire's 8 bosses, the 8th alt all of
+        -- them; the 9th is unread.
+        if i <= 8 then
+            local got, open = {}, {}
+            for _, r in ipairs(R.ROWS) do
+                for k, b in ipairs(r.bosses) do
+                    if b.flag then
+                        local taken = r.key == "lbrs" and (k < i or i == 8) or r.key == "brd"
+                        if taken then got[b.flag] = true else open[b.flag] = true end
+                    end
+                end
+            end
+            reals[g] = { stamp = 1000, reset = day, got = got, open = open }
+        end
+    end
+    local me = ids[1]
+    WoW.questsDone = {}
+    for f in pairs(reals[UnitGUID("player")] and reals[UnitGUID("player")].got or {}) do WoW.questsDone[f] = true end
+    AltStableInstancesDB.reals = reals
+    V.state.expanded = { lbrs = true, scholo = true }; layout(585, 480)
+    slide(V._test.HBar(), 0)
+    V.PickCell(ids[2], "brd"); slide(vb, lbTop + 90)
+    local wrong
+    for i, col in ipairs((V.Columns())) do
+        local want = V.RowText(R.Row(row("lbrs"), col.v))
+        local cell = cells9[lb][i]
+        if cell.text:GetText() ~= want or cell.info.row.key ~= "lbrs" or cell.info.col.guid ~= col.guid then wrong = i end
+    end
+    local line = {}
+    for i = 1, 9 do line[i] = cells9[lb][i].text:GetText() end
+    check("held: its own totals, column by column", pinned(lb, lbTop + 90) and not wrong, wrong)
+    eq("  all of them, some, none and not known", table.concat(line, " "), "10/10 9/10 8/10 7/10 6/10 5/10 ? 0/10 ?")
+    eq("  the summary is the chosen dungeon's", card.name:GetText(), "Blackrock Depths")
+    check("    done for the day", card.left:GetText() == "Done for today", card.left:GetText())
+    local far = select(2, V._test.HBar():GetMinMaxValues())
+    check("  nine don't fit: a sideways bar", far > 0 and V._test.HBar():IsShown())
+    across = nil; slide(V._test.HBar(), far)
+    check("  to the end: names and totals together", across == far and pinned(lb, lbTop + 90)
+          and px(cells9[lb][9]) == px(V._test.Pool.heads[9]))
+    click(cells9[lb][9])
+    check("  a held total is clicked like any", V.state.sel.guid == ids[9] and V.state.sel.row == "lbrs"
+          and card.name:GetText() == "Lower Blackrock Spire")
+
+    -- Every skin the window can wear, and another accent.
+    local real, accent = AltStable.SkinName, AltStable.C.ACCENT
+    for name in pairs(AltStable.SKINS) do
+        AltStable.SkinName = function() return name end
+        AltStable.C.ACCENT = { 0.2, 0.7, 0.9, 1 }
+        SI.ApplyTheme(); SI.Refresh()
+        local t, p, m = vb.thumb._colorTexture, stick.pick._colorTexture, rows[lb].mark.h._colorTexture
+        local solid = true
+        for _, f in ipairs(backs) do solid = solid and f.bg._colorTexture[4] == 1 end
+        check("skin " .. name .. ": an opaque held banner, the accent all over", solid and pinned(lb, lbTop + 90)
+              and t[1] == 0.2 and p[1] == 0.2 and m[1] == 0.2)
+    end
+    AltStable.SkinName, AltStable.C.ACCENT = real, accent
+    SI.ApplyTheme()
+end
 
 panel._GetWidth, panel._GetHeight = nil, nil
 setup("reals"); SI.Refresh()

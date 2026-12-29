@@ -2796,6 +2796,10 @@ frame whose frame level was higher than its own. Rows outside the scroll frame, 
 did show over it. So the scroll frame's children seem to be drawn as one group. Put a backing in the
 same scroll child as what it goes behind. Tests that compare frame levels can't see this.
 
+At a scroll frame's edge the client also cuts **text a pixel later than textures** (4K, same day), so
+a backing inside the scroll frame can't hide it: a row that should be out of sight has to have its
+words hidden.
+
 ## Guild, zone, durability, mail at expiry, XP lock — MEASURED (1.60.1.71139, #508 #395 #515 #517 #516)
 
 Measured with `/fp steps as synced` (probe branch `probe/synced-fields`) on 2026-11-28, on a guilded

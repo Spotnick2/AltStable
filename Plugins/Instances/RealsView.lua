@@ -531,9 +531,23 @@ end
 -- the top, until its last boss pushes it out. It is the banner itself, moved:
 -- its clicks, its totals and the sideways scroll are its own.
 local stuck
--- Its backing starts above it, out of the view: by a pixel's rounding, the tops
--- of the passing boss's letters showed over the banner (in game, 2026-12-29).
-local STICK_OVER = 3
+
+-- The client cuts text a pixel later than art at a scroll frame's edge: the
+-- tops of a passing boss's letters showed above the held banner, whatever was
+-- behind it (in game, 2026-12-29). So a boss that starts above the view has no
+-- words while a banner is held: it is all under it, being the shorter.
+local function HideUnder(now, at)
+    for j, d in ipairs(flow.display) do
+        local under = now and d.boss and flow.top[j] < at or nil
+        if under ~= flow.under[j] then
+            flow.under[j] = under
+            local alpha = under and 0 or flow.alpha[j]
+            pool.rows[j]:SetAlpha(alpha)
+            for i = 1, flow.nCols do pool.cells[j][i]:SetAlpha(alpha) end
+        end
+    end
+end
+
 local function Stick()
     if not (flow and flow.top) then return end      -- between a drawing and its places
     local at, now, y = vbar:GetValue(), nil, nil
@@ -554,12 +568,13 @@ local function Stick()
         local w = { flow.nameW, flow.nCols * colW, flow.bodyW - flow.gridW }
         for i, f in ipairs(stick) do
             f:SetFrameLevel(colChild:GetFrameLevel() + 10)
-            f:SetPoint("TOPLEFT", f:GetParent(), "TOPLEFT", x[i], STICK_OVER - y)
-            f:SetSize(math.max(w[i], 0.1), ROW_H + STICK_OVER)
+            f:SetPoint("TOPLEFT", f:GetParent(), "TOPLEFT", x[i], -y)
+            f:SetSize(math.max(w[i], 0.1), ROW_H)
             f.pick:SetShown(flow.display[now].row.key == V.state.active)
         end
     end
     for _, f in ipairs(stick) do f:SetShown(now ~= nil) end
+    HideUnder(now, at)
     stuck = now
 end
 
@@ -571,7 +586,7 @@ end
 -- Puts the rows drawn one under the other, the unrolling ones as far as they are.
 local function Flow()
     local y, top, bottom, banner = 0, nil, nil, nil
-    flow.top, flow.bottom = {}, {}
+    flow.top, flow.bottom, flow.alpha, flow.under = {}, {}, {}, {}
     for j, d in ipairs(flow.display) do
         local r, h, alpha = pool.rows[j], d.boss and BOSS_H or ROW_H, 1
         if d.boss and fold and fold.key == d.row.key then
@@ -579,6 +594,7 @@ local function Flow()
             h, alpha = h * e, math.max(0, e * 2 - 1)     -- no words over words
         end
         local inside = math.max(0.1, h - ROW_GAP)
+        flow.top[j], flow.alpha[j] = y, alpha
         PutRow(j, y)
         r:SetSize(flow.nameW, inside)
         r:SetAlpha(alpha)
@@ -597,7 +613,7 @@ local function Flow()
             top = top or y
             bottom = y + h
         end
-        if not d.boss then banner = j; flow.top[j] = y end
+        if not d.boss then banner = j end
         y = y + h
         flow.bottom[banner] = y
     end
