@@ -129,13 +129,13 @@ function V.Why(col, r, row)
     end
     if r.unknown == 0 then return nil end
     if col.guid == Me() then
-        return "Not known yet. AltStable reads it again in a moment."
+        return "Still loading. This updates in a moment."
     end
-    if not col.v then return "Never read. Log in on this character once with Instances on." end
+    if not col.v then return "No data yet. Log in with this character to update its Daily Reals." end
     if not col.v.trusted then
-        return "Played since AltStable last read its Reals, so what is left isn't known. Log in on it to read them."
+        return "This character has played since its last update. Log in with it to update its Daily Reals."
     end
-    return "Not known when it logged out. Log in on it to read it."
+    return "This wasn't known when the character logged out. Log in with it to update its Daily Reals."
 end
 
 function V.Countdown(left)
@@ -163,14 +163,14 @@ function V.Remaining(row, col)
         elseif not s then unknown = true end
     end
     if r.unknown > 0 then
-        return open > 0 and Plural(open, "boss", "bosses") .. " known to be left, others not known"
-            or "What is left isn't known"
+        return open > 0 and Plural(open, "boss", "bosses") .. " remaining, others unknown"
+            or "Remaining bosses unknown"
     end
     if r.left == 0 then return "Done for today" end
     if open == 1 and not unknown then return last.name .. "  \194\183  +" .. last.reals end
     -- A group whose bosses can't be told apart still has an exact total.
     if unknown then return Plural(r.left, "Real") .. " left, on bosses AltStable can't tell apart yet" end
-    return open .. " bosses left"
+    return open .. " bosses remaining"
 end
 
 -- The footer's totals for an alt: a "+" where unknown bosses may add to them.
@@ -249,6 +249,11 @@ function V.Toggle(key)
     local open = not V.state.expanded[key]
     V.state.expanded[key] = open or nil
     if not (fold and fold.key == key) then fold = { key = key, t = open and 0 or 1 } end
+    Redraw()
+end
+-- Every dungeon closed, a filtered-out one too. Nothing else changes.
+function V.CollapseAll()
+    fold, V.state.expanded = nil, {}
     Redraw()
 end
 -- The banner: selects its dungeon and opens or closes it.
@@ -353,7 +358,7 @@ local function HideTip() GameTooltip:Hide() end
 ------------------------------------------------------------
 
 local view, card, filterBtn, resetFS, hdrScroll, hdrChild, body, bodyChild, colScroll, colChild
-local preview, hideBtn, stick
+local preview, hideBtn, collapseBtn, stick
 local hbar, vbar, headerBG, headerSep, nameHdr, emptyFS, legend
 local pool = { heads = {}, rows = {}, cells = {}, vlines = {} }
 local colW = COL_W      -- an alt's column, as last drawn
@@ -393,7 +398,7 @@ end
 -- The preview
 ------------------------------------------------------------
 
-local MAP_BTN_W, HIDE_BTN_W = 96, 100
+local MAP_BTN_W, HIDE_BTN_W, FILTER_W, COLLAPSE_W = 96, 100, 170, 90
 
 local function ArtPath(row)
     return (AltStable.MEDIA_PATH or "Interface\\AddOns\\AltStable\\Media\\")
@@ -437,6 +442,13 @@ local function BuildPreview()
     preview.zone:SetWordWrap(false)
     preview.toggle = W.TextButton(preview.top, MAP_BTN_W, V.ToggleMap)
     preview.toggle:SetPoint("RIGHT", preview.shade, "RIGHT", -5, 0)
+end
+
+-- "Collapse all", from two open dungeons in the list, where it has the room.
+local function DrawCollapse(rows, cardW)
+    local open = 0
+    for _, r in ipairs(rows) do if V.state.expanded[r.key] then open = open + 1 end end
+    collapseBtn:SetShown(open >= 2 and cardW >= FILTER_W + COLLAPSE_W + HIDE_BTN_W + 12)
 end
 
 local function DrawPreview(row, w)
@@ -534,13 +546,17 @@ local function Stick()
     if now then
         PutRow(now, y)
         LiftRow(now, true)       -- each time: an alt may have joined
-        -- What hides the rows under it, from end to end.
-        stick:SetFrameLevel(colChild:GetFrameLevel() + 10)
-        stick:SetPoint("TOPLEFT", bodyChild, "TOPLEFT", 0, -y)
-        stick:SetSize(flow.bodyW, ROW_H)
-        stick.pick:SetShown(flow.display[now].row.key == V.state.active)
+        -- Behind the name, behind the totals, and what is left of the row.
+        local x = { 0, 0, flow.gridW }
+        local w = { flow.nameW, flow.nCols * colW, flow.bodyW - flow.gridW }
+        for i, f in ipairs(stick) do
+            f:SetFrameLevel(colChild:GetFrameLevel() + 10)
+            f:SetPoint("TOPLEFT", f:GetParent(), "TOPLEFT", x[i], -y)
+            f:SetSize(math.max(w[i], 0.1), ROW_H)
+            f.pick:SetShown(flow.display[now].row.key == V.state.active)
+        end
     end
-    stick:SetShown(now ~= nil)
+    for _, f in ipairs(stick) do f:SetShown(now ~= nil) end
     stuck = now
 end
 
@@ -616,6 +632,22 @@ local function OpenFilterMenu(btn)
     AltStable.ShowMenu(W.MenuEntries(V.FILTERS, V.state.filter), V.SetFilter, nil, { anchor = btn, fit = true })
 end
 
+-- What hides the rows passing under a held banner: part of its width.
+local function Backing(parent)
+    local f = CreateFrame("Frame", nil, parent)
+    f.bg = f:CreateTexture(nil, "BACKGROUND")
+    f.bg:SetAllPoints()
+    f.pick = f:CreateTexture(nil, "BORDER")
+    f.pick:SetAllPoints()
+    f.edge = f:CreateTexture(nil, "ARTWORK")      -- a shadow on the rows that pass
+    f.edge:SetPoint("BOTTOMLEFT")
+    f.edge:SetPoint("BOTTOMRIGHT")
+    f.edge:SetHeight(1)
+    f.edge:SetColorTexture(0, 0, 0, 0.8)
+    f:Hide()
+    return f
+end
+
 local function Build()
     local panel = SI.Panel()
     view = CreateFrame("Frame", nil, panel)
@@ -634,7 +666,10 @@ local function Build()
     BuildCard()
     BuildPreview()
     hideBtn = W.TextButton(view, HIDE_BTN_W, V.TogglePreview)
-    filterBtn = W.DropButton(view, 170, OpenFilterMenu)
+    filterBtn = W.DropButton(view, FILTER_W, OpenFilterMenu)
+    collapseBtn = W.TextButton(view, COLLAPSE_W, V.CollapseAll)
+    collapseBtn.label:SetText("Collapse all")
+    collapseBtn:SetPoint("LEFT", filterBtn, "RIGHT", 6, 0)
 
     hdrScroll = CreateFrame("ScrollFrame", nil, view)
     hdrChild = CreateFrame("Frame", nil, hdrScroll)
@@ -661,17 +696,10 @@ local function Build()
     headerSep:SetHeight(1)
     nameHdr = W.FS(view, "GameFontNormal")
     nameHdr:SetText("Dungeon")
-    stick = CreateFrame("Frame", nil, bodyChild)
-    stick.bg = stick:CreateTexture(nil, "BACKGROUND")
-    stick.bg:SetAllPoints()
-    stick.pick = stick:CreateTexture(nil, "BORDER")
-    stick.pick:SetAllPoints()
-    stick.edge = stick:CreateTexture(nil, "ARTWORK")      -- a shadow on the rows that pass
-    stick.edge:SetPoint("BOTTOMLEFT")
-    stick.edge:SetPoint("BOTTOMRIGHT")
-    stick.edge:SetHeight(1)
-    stick.edge:SetColorTexture(0, 0, 0, 0.8)
-    stick:Hide()
+    -- Three, not one across: the client draws a scroll frame's children as one
+    -- group, so a frame over the columns' scroll hid the held banner's totals
+    -- whatever their level (in game, 2026-12-29). The columns' is among them.
+    stick = { Backing(bodyChild), Backing(colChild), Backing(bodyChild) }
     emptyFS = W.FS(view, "GameFontHighlightSmall")
     legend = W.FS(view, "GameFontHighlightSmall")
     legend:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", PAD_X + 8, STATS_H + 7)
@@ -687,14 +715,17 @@ function V.ApplyTheme()
     headerSep:SetColorTexture(unpack(C.ACCENT))
     card.bg:SetColorTexture(AltStable.SkinCardColor())
     local r, g, b = AltStable.SkinCardColor()
-    stick.bg:SetColorTexture(r, g, b, 1)       -- opaque, whatever the theme's cards are
-    stick.pick:SetColorTexture(C.ACCENT[1], C.ACCENT[2], C.ACCENT[3], 0.16)
+    for _, f in ipairs(stick) do
+        f.bg:SetColorTexture(r, g, b, 1)       -- opaque, whatever the theme's cards are
+        f.pick:SetColorTexture(C.ACCENT[1], C.ACCENT[2], C.ACCENT[3], 0.16)
+    end
     card.name:SetTextColor(unpack(C.ACCENT))
     for _, fs in ipairs({ card.place, card.left, emptyFS, legend }) do fs:SetTextColor(unpack(C.TEXT_DIM)) end
     for _, fs in ipairs({ resetFS, nameHdr, card.count, preview.zone }) do fs:SetTextColor(unpack(C.TEXT_BRIGHT)) end
     filterBtn:Paint(false)
     card.bosses:Paint(false)
     hideBtn:Paint(false)
+    collapseBtn:Paint(false)
     preview.toggle:Paint(false)
     preview.bg:SetColorTexture(AltStable.SkinCardColor())
     E.Paint(preview.map, C.ACCENT[1], C.ACCENT[2], C.ACCENT[3])
@@ -909,7 +940,7 @@ local function PreviewFits(panel)
 end
 
 -- What each row says; Flow puts them in their places.
-local function DrawRows(display, cols, col, row, nameW, bodyW, viewH)
+local function DrawRows(display, cols, col, row, nameW, bodyW, viewH, gridW)
     local st, C, nCols = V.state, AltStable.C, #cols
     for j, d in ipairs(display) do
         local r, h = GetRow(j), d.boss and BOSS_H or ROW_H
@@ -980,7 +1011,7 @@ local function DrawRows(display, cols, col, row, nameW, bodyW, viewH)
         t:SetPoint("TOPLEFT", colChild, "TOPLEFT", (i - 1) * colW, 0)
         t:SetShown(i <= nCols and #display > 0)
     end
-    flow = { display = display, nameW = nameW, bodyW = bodyW, nCols = nCols, viewH = viewH }
+    flow = { display = display, nameW = nameW, bodyW = bodyW, nCols = nCols, viewH = viewH, gridW = gridW }
 end
 
 function V.Refresh()
@@ -1074,6 +1105,7 @@ function V.Refresh()
     hideBtn:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X + cardW - HIDE_BTN_W, -TOOL_TOP)
     -- Always there to bring it back: the click asks for the window it needs.
     hideBtn:SetShown((fits or not wanted) and cardW >= 176 + HIDE_BTN_W)
+    DrawCollapse(rows, cardW)
     hideBtn.label:SetText(wanted and "Hide preview" or "Show preview")
     nameHdr:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X + 8, -(HEAD_TOP + 5))
 
@@ -1117,7 +1149,7 @@ function V.Refresh()
     colScroll:SetSize(math.max(viewportW, 1), contentH)
     colChild:SetSize(math.max(fullW, 1), contentH)
 
-    DrawRows(display, cols, col, row, nameW, bodyW, bodyViewH)
+    DrawRows(display, cols, col, row, nameW, bodyW, bodyViewH, gridW)
 
     -- The scroll positions are kept as far as the new size allows.
     local maxH = math.max(0, fullW - viewportW)
@@ -1149,6 +1181,7 @@ V._test = {
     HBar = function() return hbar end, VBar = function() return vbar end,
     Filter = function() return filterBtn end, Reset = function() return resetFS end,
     Preview = function() return preview end, HideButton = function() return hideBtn end,
+    CollapseButton = function() return collapseBtn end,
     Legend = function() return legend end,
     Stick = function() return stick end,
     Empty = function() return emptyFS:IsShown() and emptyFS:GetText() or nil end,

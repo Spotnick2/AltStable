@@ -178,9 +178,9 @@ do
     SI.Refresh()
     eq("a Real just looted: not known, before the flag is read", text("ubrs", 1), "?")
     eq("  nor its bosses", text("ubrs", 1, "The Beast"), "0")
-    eq("  the summary says so", card.left:GetText(), "What is left isn't known")
+    eq("  the summary says so", card.left:GetText(), "Remaining bosses unknown")
     local s = tip(find("ubrs", nil, ME))
-    check("  the hover: read again in a moment", s:find("reads it again in a moment", 1, true) and not s:find("Log in", 1, true), s)
+    check("  the hover: read again in a moment", s:find("This updates in a moment", 1, true) and not s:find("Log in", 1, true), s)
     check("  and the footer has a +", footer():find("75+ Reals left across 10+ dungeons", 1, true), footer())
     WoW.flushTimers(); WoW.flushTimers()
     eq("Drakkisath looted: 0/6", text("ubrs", 1), "0/6")
@@ -216,7 +216,7 @@ eq("a boss's cell selects nothing", V.state.sel.guid, alt(4))
 click(find("ubrs"))
 check("the banner again closes it", not V.state.expanded.ubrs)
 eq("  and selects it", V.state.sel.row, "ubrs")
-eq("two bosses left are counted", card.left:GetText(), "2 bosses left")
+eq("two bosses left are counted", card.left:GetText(), "2 bosses remaining")
 V.state.expanded = {}
 
 ------------------------------------------------------------
@@ -270,14 +270,14 @@ end
 ------------------------------------------------------------
 -- What "?" says
 ------------------------------------------------------------
-check("never read", tip(find("ubrs", nil, alt(6))):find("Never read. Log in on this character once", 1, true))
+check("never read", tip(find("ubrs", nil, alt(6))):find("No data yet. Log in with this character to update its Daily Reals.", 1, true))
 AltStableDB[alt(2)].lastUpdate = 2000
 SI.Refresh()
-check("played since", tip(find("ubrs", nil, alt(2))):find("Played since AltStable last read", 1, true))
+check("played since", tip(find("ubrs", nil, alt(2))):find("This character has played since its last update", 1, true))
 eq("  drawn as not known", text("ubrs", 2), "?")
 AltStableDB[alt(2)].lastUpdate = 1000
 SI.Refresh()
-check("not in what it read", tip(find("brd", nil, alt(2))):find("Not known when it logged out", 1, true))
+check("not in what it read", tip(find("brd", nil, alt(2))):find("This wasn't known when the character logged out", 1, true))
 do
     local s = tip(find("ubrs", nil, alt(4)))
     check("a known one lists its bosses", s:find("General Drakkisath", 1, true) and s:find("The Beast", 1, true), s)
@@ -529,7 +529,7 @@ check("  on two lines in a narrow panel", legend:GetText():find("\n", 1, true))
 -- An alt nothing is known of says how to fix it, on its name.
 roster(6); layout(1100, 830)
 local heads6 = V._test.Pool.heads
-check("a column of ?: why, on its name", tip(heads6[6]):find("Never read. Log in on this character once", 1, true))
+check("a column of ?: why, on its name", tip(heads6[6]):find("No data yet. Log in with this character to update its Daily Reals.", 1, true))
 check("  a known one has no such line", not tip(heads6[2]):find("Log in", 1, true))
 
 -- The bosses' guide and the drawn + and -.
@@ -804,7 +804,8 @@ V.state.expanded = {}; V._test.VBar():SetValue(0)
 
 -- The banner of the bosses in view stays at the top (GPT's third review).
 roster(9); V.state.expanded = { lbrs = true, scholo = true }; layout(585, 480)
-local stick, vb = V._test.Stick(), V._test.VBar()
+local backs, vb = V._test.Stick(), V._test.VBar()
+local stick = backs[2]                       -- the columns' own
 local cells9 = V._test.Pool.cells
 local nL, nS = #row("lbrs").bosses, #row("scholo").bosses
 local lb, sc = 2, 2 + nL + 2                 -- ubrs, lbrs + bosses, brd, scholo
@@ -824,8 +825,15 @@ slide(vb, 0); check("at the top: nothing held", not stick:IsShown() and loose(lb
 slide(vb, lbTop); check("  its banner exactly there: still itself", not stick:IsShown() and loose(lb, lbTop))
 slide(vb, lbTop + 1); check("  a pixel past: held", pinned(lb, lbTop + 1))
 slide(vb, lbTop + 90); check("  among its bosses", pinned(lb, lbTop + 90))
-eq("    as wide as the rows", stick:GetWidth(), V._test.Body():GetWidth())
-check("    opaque", stick.bg._colorTexture[4] == 1)
+-- A frame outside the columns' scroll is drawn over all of them in game, or
+-- under: their backing has to be one of them, and no other may reach them.
+check("    the totals' backing is among the totals", stick:GetParent() == cells9[lb][1]:GetParent()
+      and px(stick) == 0 and stick:GetWidth() == 9 * cells9[lb][1]:GetWidth())
+check("    the name's stops where they start", backs[1]:GetParent() == rows[lb]:GetParent() and px(backs[1]) == 0
+      and backs[1]:GetWidth() == rows[lb]:GetWidth() and backs[1]:IsShown() and px(backs[1], "y") == px(rows[lb], "y"))
+check("    the last goes on after them, to the end", px(backs[3]) == rows[lb]:GetWidth() + V._test.HeaderScroll():GetWidth()
+      and math.abs(px(backs[3]) + backs[3]:GetWidth() - V._test.Body():GetWidth()) < 0.2)
+check("    opaque", backs[1].bg._colorTexture[4] == 1 and stick.bg._colorTexture[4] == 1 and backs[3].bg._colorTexture[4] == 1)
 eq("    its own totals", cells9[lb][2].info.row.key, "lbrs")
 SI.Refresh(); check("    through a redraw", pinned(lb, lbTop + 90))
 slide(V._test.HBar(), 58); check("    and sideways", pinned(lb, lbTop + 90)); slide(V._test.HBar(), 0)
@@ -843,6 +851,30 @@ check("  then in its place, in view", not stick:IsShown() and px(rows[sc], "y") 
 slide(vb, lbTop + 90); V.SetFilter("kalimdor")
 check("a filter: nothing left held", not stick:IsShown() and loose(1, 0) and loose(2, 30))
 V.SetFilter("all"); V.state.expanded = {}; V._test.VBar():SetValue(0)
+
+-- Collapse all: from two open dungeons, and only that changes.
+local all = V._test.CollapseButton()
+V.SetFilter("all"); V.PickCell(alt(2), "brd"); V.state.map = true
+SI.Refresh(); check("collapse all: nothing open, no button", not all:IsShown())
+V.state.expanded = { lbrs = true }; SI.Refresh(); check("  one open: still none", not all:IsShown())
+V.state.expanded = { lbrs = true, dme = true }; SI.Refresh(); check("  two: there", all:IsShown())
+do
+    local flt = V._test.Filter()
+    local point, to, side, gap = all:GetPoint(1)
+    check("  clear of its neighbours", point == "LEFT" and to == flt and side == "RIGHT" and gap >= 0
+          and px(flt) + flt:GetWidth() + gap + all:GetWidth() <= px(V._test.HideButton()))
+end
+V.SetFilter("kalimdor"); check("  one of them filtered out: none", not all:IsShown()); V.SetFilter("all")
+slide(vb, lbTop + 90); check("  from under a held banner", stick:IsShown())
+Toggle("scholo"); frame(0.05)                -- and while another still unrolls
+click(all)
+check("  at once, the unrolling one too", rows[12]:IsShown() and not (rows[13] and rows[13]:IsShown()))
+frame(1)
+check("  every dungeon closed", next(V.state.expanded) == nil and not stick:IsShown() and not all:IsShown())
+check("  in their places", loose(1, 0) and loose(2, 30) and loose(12, 330))
+check("  the rest untouched", V.state.sel.guid == alt(2) and V.state.sel.row == "brd" and V.state.filter == "all"
+      and V.state.map and not V.PreviewHidden())
+V.state.map = nil; SI.Refresh()
 
 -- The scrollbars: muted, bright under the mouse or dragged.
 local function strength() return vb.thumb._colorTexture[4] end
@@ -907,7 +939,7 @@ end
 local tipped = tip(preview)
 check("the preview's hover: where", tipped:find("Eastern", 1, true) or tipped:find(row("ubrs").zone, 1, true))
 V.PickCell(alt(2), "brd")
-check("  and what the map can't show", tip(preview):find("then down: the Depths are at its foot", 1, true))
+check("  and what the map can't show", tip(preview):find("go down to the bottom", 1, true))
 
 panel._GetWidth, panel._GetHeight = nil, nil
 setup("reals"); SI.Refresh()

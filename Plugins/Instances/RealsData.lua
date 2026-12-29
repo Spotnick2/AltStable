@@ -27,7 +27,7 @@ if not SI then return end
 SI.RealsData = {
     { key = "ubrs", level = 48, name = "Upper Blackrock Spire", map = 229, continent = "Eastern Kingdoms", zone = "Searing Gorge",
       uiMap = 1427, x = 34.8, y = 85.3,
-      way = "Go into Blackrock Mountain here, then up. Lower and Upper Blackrock Spire share one portal.", bosses = {
+      way = "Enter Blackrock Mountain here and go up. Lower and Upper Blackrock Spire share an entrance.", bosses = {
         { enc = 3062, name = "Pyroguard Emberseer", reals = 1, flag = 83955 },
         { enc = 3063, name = "Warchief Rend Blackhand", reals = 1, flag = 83956 },
         { enc = 3068, name = "The Beast", reals = 1, flag = 83957 },
@@ -35,7 +35,7 @@ SI.RealsData = {
     } },
     { key = "lbrs", level = 48, name = "Lower Blackrock Spire", map = 229, continent = "Eastern Kingdoms", zone = "Searing Gorge",
       uiMap = 1427, x = 34.8, y = 85.3,
-      way = "Go into Blackrock Mountain here, then up. Lower and Upper Blackrock Spire share one portal.", bosses = {
+      way = "Enter Blackrock Mountain here and go up. Lower and Upper Blackrock Spire share an entrance.", bosses = {
         { enc = 267, name = "Highlord Omokk", reals = 1, flag = 83947 },
         { enc = 268, name = "Shadow Hunter Vosh'gajin", reals = 1, flag = 83948 },
         { enc = 269, name = "War Master Voone", reals = 1, flag = 83949 },
@@ -47,7 +47,7 @@ SI.RealsData = {
     } },
     { key = "brd", level = 48, name = "Blackrock Depths", map = 230, continent = "Eastern Kingdoms", zone = "Searing Gorge",
       uiMap = 1427, x = 34.8, y = 85.3,
-      way = "Go into Blackrock Mountain here, then down: the Depths are at its foot.", bosses = {
+      way = "Enter Blackrock Mountain here and go down to the bottom.", bosses = {
         { enc = 235, name = "Bael'Gar", reals = 1, flag = 83945 },
         { enc = 232, name = "Lord Incendius", reals = 1, flag = 83940 },
         { enc = 234, name = "Fineous Darkvire", reals = 1, flag = 83946 },
@@ -77,7 +77,7 @@ SI.RealsData = {
     } },
     { key = "strat-living", level = 48, name = "Stratholme (Living)", map = 329, continent = "Eastern Kingdoms", zone = "Eastern Plaguelands",
       uiMap = 1423, x = 26.5, y = 10.4,
-      way = "The main gate.", bosses = {
+      way = "Use the main gate of Stratholme.", bosses = {
         { enc = 2797, name = "Ezra Grimm", reals = 1, flag = 83984 },
         { enc = 472, name = "The Unforgiven", reals = 1, flag = 83985 },
         { enc = 2798, name = "Postmaster Malown", reals = 1, flag = 83986 },
@@ -89,7 +89,7 @@ SI.RealsData = {
     } },
     { key = "strat-undead", level = 48, name = "Stratholme (Undead)", map = 329, continent = "Eastern Kingdoms", zone = "Eastern Plaguelands",
       uiMap = 1423, x = 41.5, y = 17.7,
-      way = "The service gate, east of the main one.", bosses = {
+      way = "Use the service gate, east of the main gate.", bosses = {
         { enc = 480, name = "Nerub'enkan", reals = 1, flag = 83994 },
         { enc = 479, name = "Baroness Anastari", reals = 1, flag = 83996 },
         { enc = 481, name = "Maleki the Pallid", reals = 1, flag = 83995 },
@@ -99,7 +99,7 @@ SI.RealsData = {
     } },
     { key = "dme", level = 48, name = "Dire Maul (East)", map = 429, continent = "Kalimdor", zone = "Feralas",
       uiMap = 1444, x = 64.8, y = 30.0,
-      way = "The east wing's own door.", bosses = {
+      way = "Use the eastern entrance to Dire Maul.", bosses = {
         { enc = 2792, name = "Pusillin", reals = 1, flag = 83959 },
         { enc = 343, name = "Zevrim Thornhoof", reals = 1, flag = 83962 },
         { enc = 344, name = "Hydrospawn", reals = 1, flag = 83961 },
@@ -108,7 +108,7 @@ SI.RealsData = {
     } },
     { key = "dmw", level = 48, name = "Dire Maul (West)", map = 429, continent = "Kalimdor", zone = "Feralas",
       uiMap = 1444, x = 60.3, y = 30.1,
-      way = "The west wing's own door.", bosses = {
+      way = "Use the western entrance to Dire Maul.", bosses = {
         { enc = 350, name = "Tendris Warpwood", reals = 1, flag = 83965 },
         { enc = 347, name = "Illyanna Ravenoak", reals = 1, flag = 83968 },
         { enc = 348, name = "Magister Kalendris", reals = 1, flag = 83966 },
@@ -117,7 +117,7 @@ SI.RealsData = {
     } },
     { key = "dmn", level = 48, name = "Dire Maul (North)", map = 429, continent = "Kalimdor", zone = "Feralas",
       uiMap = 1444, x = 62.7, y = 24.9,
-      way = "The north wing's own door.", bosses = {
+      way = "Use the northern entrance to Dire Maul.", bosses = {
         { enc = 368, name = "King Gordok", reals = 3, flag = 83964 },
     } },
     { key = "sunken-temple", level = 45, name = "Sunken Temple", map = 109, continent = "Eastern Kingdoms", zone = "Swamp of Sorrows",

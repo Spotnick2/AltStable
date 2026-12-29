@@ -2789,6 +2789,13 @@ read with `C_QuestLog.IsQuestFlaggedCompleted(id)` and cleared by the daily rese
   piece's size and offset) and `WorldMapOverlayTile` (its 256-pixel files). The last file of a row
   or a column is cut to the next power of two, as `MapExplorationDataProvider.lua` lays them.
 
+## A frame over a nested ScrollFrame hides its children, whatever their level (#777)
+
+Seen in game 2026-12-29. An opaque frame, sibling of a `ScrollFrame`, hid cells inside that scroll
+frame whose frame level was higher than its own. Rows outside the scroll frame, raised the same way,
+did show over it. So the scroll frame's children seem to be drawn as one group. Put a backing in the
+same scroll child as what it goes behind. Tests that compare frame levels can't see this.
+
 ## Guild, zone, durability, mail at expiry, XP lock — MEASURED (1.60.1.71139, #508 #395 #515 #517 #516)
 
 Measured with `/fp steps as synced` (probe branch `probe/synced-fields`) on 2026-11-28, on a guilded
