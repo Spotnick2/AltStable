@@ -5,6 +5,29 @@
 AltStable = AltStable or {}
 AltStable.RELEASES = {
     {
+        version = "1.31.0",
+        date = "2026-12-28",
+        summary = {
+            "World buffs: a new column shows which characters hold Rallying Cry of the Dragonslayer, Warchief's Blessing or Might of Stormwind, and how long is left. Dungeons this hour: the Raids tab counts the dungeons you've entered toward the game's hourly limit, and tells you when you can enter another. Rested XP can show in the broker tooltip.",
+        },
+        sections = {
+            {
+                title = "New",
+                items = {
+                    "• |cffffd100World Buffs column|r (#764). In the Account Summary: an icon for each world buff a character holds, with the time left. It's off until you tick it in Columns.",
+                    "    – For an alt you aren't playing, the time is an estimate: going by the game's data, a world buff should pause while its character is logged out, so the column doesn't count that time. Sort by it to find the alt with the most.",
+                    "    – Options, General, World Buffs picks which ones show. The three above are on. Spirit of Zandalar, Songflower Serenade, the Dire Maul buffs and Sayge's Dark Fortune are there too.",
+                    "    – Each character shows a dash until you next play it. To see the buffs of another account's characters, update both accounts.",
+                    "• |cffffd100Dungeons this hour|r (#502). The game lets you into 5 new dungeon runs an hour, all dungeons together.",
+                    "    – The count is along the bottom of Raid Lockouts, once you've entered a dungeon: \"3 of 5\", and at 5, when the next one opens. Hover it for each run, who made it and when it stops counting.",
+                    "    – When the game turns you away with \"You have entered too many instances recently\", a line under it in the chat says when you should be able to enter.",
+                    "    – It's an estimate, from this account's characters on this PC. The game gives no count, so when in doubt AltStable counts one more rather than one less. A run stops counting an hour after you leave it.",
+                    "• |cffffd100Rested XP in the broker tooltip|r (#766). Titan Panel, other broker displays and the minimap's addon menu can list each visible character below the level cap with its rested XP, the most rested first. Off by default: Options, General, Broker tooltip.",
+                },
+            },
+        },
+    },
+    {
         version = "1.30.0",
         date = "2026-12-27",
         summary = {
@@ -310,28 +333,6 @@ AltStable.RELEASES = {
                 title = "Changed",
                 items = {
                     "• |cffffd100The window can be much shorter|r (#633). The sidebar's buttons and icons shrink on a short window, so the tabs no longer hold the window 644 tall: about 460 with both groups open (414 as one list), and about 270 with Plugins closed.",
-                },
-            },
-        },
-    },
-    {
-        version = "1.22.1",
-        date = "2026-12-07",
-        summary = {
-            "Recipe skill levels from the game's own data.",
-        },
-        sections = {
-            {
-                title = "Fixed",
-                items = {
-                    "• |cffffd100Recipe skill levels|r (#632): many recipes asked for more skill than their recipe item does. Pattern: Runecloth Bag showed Tailoring 260 while the pattern itself asks 215. The levels came from Classic's numbers, and Forever lowered many recipes. Thanks to the player who reported it on CurseForge.",
-                    "    – A recipe item's tooltip judges by the skill that item asks, as the game does.",
-                    "    – The Recipe Book shows the lowest way to learn a recipe. When two items teach it, or an item and a trainer, that's the lower of the two, so it can be below what one item's tooltip asks.",
-                    "    – A recipe only a trainer teaches still shows an estimate, as the game's data doesn't say. It is never above the level where the game already makes the recipe yellow.",
-                    "    – In all, about 1,250 recipes now need less, 16 need a little more, and 27 that showed no requirement now have one.",
-                    "    – The difficulty colours (orange, yellow, green, grey) are the game's own.",
-                    "    – \"Meets skill\" and \"Skill too low\" follow, in the Recipe Book and in the recipe item tooltips.",
-                    "• |cffffd100Recipe items linked to the right recipe|r: the two Spiritcaller patterns were swapped, and some patterns whose name a Season of Discovery recipe shares (Pattern: Guardian Belt) were linked to none.",
                 },
             },
         },

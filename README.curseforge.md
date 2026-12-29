@@ -21,7 +21,7 @@ already hold the reagents, and where to find the patterns nobody has.
 down live, with a toast when one is ready, and with the Recipe Book, who could learn the ones they're missing.
 
 **Who can raid tonight?** Who's saved to which raid, which bosses are down, and when each lockout
-resets.
+resets. And how many dungeons you've entered this hour.
 
 **What's left to do?** The quests left in every zone for every character, raid attunements step by
 step, and which alt is closest to each Legacy Challenge.
@@ -97,18 +97,17 @@ If your WoW accounts share a Battle.net account, they find each other and sync a
 whenever both are online with AltStable, even across factions and rulesets. Nothing to set up.
 Playing both at once? They can stay in step as you play.
 
-## New in 1.30
+## New in 1.31
 
-**Never miss a cooldown.** A toast lets you know when a transmute or Mooncloth is ready on any alt, while
-you play (after the fight, if you're in combat). Put it where you like, size it, and have it remind you ahead of time.
+**Which alt still has its world buffs?** A new column shows who holds Rallying Cry of the Dragonslayer,
+Warchief's Blessing or Might of Stormwind, and about how long is left, so you can plan who to
+level next. Turn it on with the Columns button.
 
-**Gold on its way still counts.** Mail gold to an alt, and your total no longer drops until it's
-collected. Playing on two accounts? Update both.
+**One more dungeon run?** The Raids tab counts the dungeons you've entered this hour, out of the game's 5.
+Turned away at the door? AltStable estimates when you can get in.
 
-**Find the right alt faster.** Filter your characters by level, class, waiting mail or full rested XP.
-Make a Warband tab for just the mail, and see the size of every alt's bank bags.
-
-**Best in slot at a glance:** a gold star marks those items on each character in the Armory.
+**Rested XP in Titan Panel** and other broker displays: see who's ready to level without opening a
+window. Turn it on in Options.
 
 ## Getting started
 
