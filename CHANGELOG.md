@@ -22,8 +22,9 @@ characters' Warcraft Logs rankings for the Raids tab's Performance view. Get it 
 - **World Buffs column** ([#764](https://github.com/Spotnick2/AltStable/issues/764)). In the Account
   Summary: an icon for each world buff a character holds, with the time left. It's off until you tick
   it in **Columns**.
-  - **The time stops while a character is logged out**, so the column shows what's left to play with.
-    Sort by it to find the alt with the most.
+  - **For an alt you aren't playing, the time is an estimate:** going by the game's data, a world buff
+    should pause while its character is logged out, so the column doesn't count that time. Sort by it
+    to find the alt with the most.
   - **Options, General, World Buffs** picks which ones show. The three above are on. Spirit of
     Zandalar, Songflower Serenade, the Dire Maul buffs and Sayge's Dark Fortune are there too.
   - Each character shows a dash until you next play it. To see the buffs of another account's
@@ -38,8 +39,8 @@ characters' Warcraft Logs rankings for the Raids tab's Performance view. Get it 
     in doubt AltStable counts one more rather than one less. A run stops counting an hour after you
     leave it.
 - **Rested XP in the broker tooltip** ([#766](https://github.com/Spotnick2/AltStable/issues/766)). Titan
-  Panel, other broker displays and the minimap's addon menu can list each character below the level
-  cap with its rested XP, the most rested first. Off by default: **Options, General, Broker tooltip**.
+  Panel, other broker displays and the minimap's addon menu can list each visible character below
+  the level cap with its rested XP, the most rested first. Off by default: **Options, General, Broker tooltip**.
 
 ## v1.30.0 - 2026-12-27
 

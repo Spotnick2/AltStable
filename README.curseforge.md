@@ -100,8 +100,8 @@ Playing both at once? They can stay in step as you play.
 ## New in 1.31
 
 **Which alt still has its world buffs?** A new column shows who holds Rallying Cry of the Dragonslayer,
-Warchief's Blessing or Might of Stormwind, and how long is left. The time stops while an alt is logged
-out, so you can plan who to level next. Turn it on with the Columns button.
+Warchief's Blessing or Might of Stormwind, and about how long is left, so you can plan who to
+level next. Turn it on with the Columns button.
 
 **One more dungeon run?** The Raids tab counts the dungeons you've entered this hour, out of the game's 5.
 Turned away at the door? AltStable estimates when you can get in.

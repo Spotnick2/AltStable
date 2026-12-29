@@ -402,8 +402,9 @@ was left, or the guild for the rank. These are read when the character logs in a
 a character not played since installing this version shows a dash.
 
 Three more are off until you tick them:
-- **World Buffs**: the world buffs each character holds, with the time left, which stops while the
-  character is logged out. Sort by it to see who has the most. **Options** > **General** > **World
+- **World Buffs**: the world buffs each character holds, with the time left. For a
+  character you aren't playing it's an estimate: going by the game's data, a world buff should pause
+  while its character is logged out, so that time isn't counted. Sort by it to see who has the most. **Options** > **General** > **World
   Buffs** picks which ones show: Rallying Cry of the Dragonslayer, Warchief's Blessing and Might of
   Stormwind to start with, and Spirit of Zandalar, Songflower Serenade, the Dire Maul buffs and
   Sayge's Dark Fortune if you tick them. A character shows a dash until you play it with this version.
@@ -449,7 +450,7 @@ With **Titan Panel** or another LibDataBroker display, add AltStable to it: it s
 total, and on hover the per-character list and the changes. Left-click opens AltStable,
 right-click its Options.
 The same entry is in the minimap's **AddOn Compartment**. **Options** > **General** > **Broker
-tooltip** > **Show rested XP in the broker tooltip**, off by default, adds each character below the
+tooltip** > **Show rested XP in the broker tooltip**, off by default, adds each visible character below the
 level cap with its rested XP, the most rested first.
 
 ![The sheet's gear view: the item level of every equipped slot for each character, coloured by quality, with the BiS count and a check on a best-in-slot trinket](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/sheet-gear.jpg)
