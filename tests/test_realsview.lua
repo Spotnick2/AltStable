@@ -25,7 +25,7 @@ assert(loadfile("Core.lua"))()
 dofile("Config.lua")
 dofile("tests/libglass.lua"); LoadGlass("AltStable")
 dofile("Skin.lua")
-for _, f in ipairs({ "AltStableInstances", "Widgets", "Performance", "Hourly", "RealsData", "Reals", "RealsView" }) do
+for _, f in ipairs({ "AltStableInstances", "Widgets", "Performance", "Hourly", "RealsData", "Reals", "EntranceMap", "RealsView" }) do
     dofile("Plugins/Instances/" .. f .. ".lua")
 end
 WoW.flushTimers()
@@ -97,6 +97,10 @@ eq("Daily Reals chosen", SI.View(), "reals")
 eq("  and saved", AltStableConfig.raidsView, "reals")
 check("  the lockouts hide", not T.LockView():IsShown())
 local view = V._test.View()
+-- Opening and closing take a moment: at their end, unless a test says so.
+local function frame(sec) local f = view:GetScript("OnUpdate"); if f then f(view, sec) end end
+local Toggle = V.Toggle
+V.Toggle = function(key) Toggle(key); frame(1) end
 check("  the view shows", view:IsShown())
 
 local function find(key, bossName, guid)
@@ -536,6 +540,40 @@ check("  its bosses on a guide", rows[2].guide:IsShown() and rows[2].tick:IsShow
 check("  which ends at the last one", rows[5].guide:GetHeight() < rows[4].guide:GetHeight())
 check("  a closed one: a plus, no guide", rows[6].mark.v:IsShown() and not rows[6].guide:IsShown())
 
+-- They unroll and fold (the owner).
+V.state.expanded = {}; SI.Refresh()
+local function top(j) return px(rows[j], "y") end
+local function sums()        -- every row right under the one before
+    for j = 2, shownRows() do
+        if math.abs(top(j) - top(j - 1) - rows[j - 1]:GetHeight() - 1) > 1.01 then return false end
+        if top(j) ~= px(V._test.Pool.cells[j][1], "y") then return false end
+    end
+    return true
+end
+Toggle("ubrs")
+check("opening: the bosses there, folded, unseen", shownRows() == 16 and top(6) == 30 and rows[2]:GetAlpha() == 0)
+frame(0.09)
+check("  halfway: half their height", top(6) == 30 + 44 and sums())
+frame(0.05)
+check("  fading in, the cells too", rows[2]:GetAlpha() > 0 and rows[2]:GetAlpha() < 1
+      and V._test.Pool.cells[2][1]:GetAlpha() == rows[2]:GetAlpha())
+local mid = top(6)
+SI.Refresh()
+eq("  a redraw meanwhile doesn't restart it", top(6), mid)
+Toggle("ubrs")
+check("  closed meanwhile: it turns back from there", top(6) == mid and rows[1].mark.v:IsShown())
+frame(0.02)
+check("  folding", top(6) < mid and shownRows() == 16)
+frame(1)
+check("  folded: the rows go, nothing runs", shownRows() == 12 and top(2) == 30 and not view:GetScript("OnUpdate"))
+eq("    a row used again is whole", rows[2]:GetAlpha(), 1)
+Toggle("ubrs"); frame(0.05); Toggle("scholo"); frame(1)
+check("  another opened meanwhile: both end open", shownRows() == 12 + 4 + #row("scholo").bosses and top(6) == 30 + 88 and sums())
+check("    and nothing runs", not view:GetScript("OnUpdate"))
+Toggle("ubrs"); frame(0.05); view:Hide(); view:Show(); WoW.flushTimers()
+check("  the tab closed halfway: finished", shownRows() == 12 + #row("scholo").bosses and not view:GetScript("OnUpdate"))
+V.state.expanded = { ubrs = true }; SI.Refresh()
+
 ------------------------------------------------------------
 -- The preview: art, map, hidden
 ------------------------------------------------------------
@@ -556,12 +594,14 @@ V.PickRow("scholo")
 check("another dungeon, its art", preview.art:GetTexture():find("scene-dungeon-scholo.tga", 1, true))
 
 local savedMap = rawget(_G, "C_Map")
-rawset(_G, "C_Map", {}); V._test.ForgetMaps(); SI.Refresh()
+rawset(_G, "C_Map", {}); SI.EntranceMap.Forget(); SI.Refresh()
 check("no map from the client: no button, the art stays", not preview.toggle:IsShown() and preview.art:IsShown())
-local answer
+local answer, placed
 rawset(_G, "C_Map", {
     GetMapArtLayers = function() return answer and { { layerWidth = 1002, layerHeight = 668, tileWidth = 256, tileHeight = 256 } } end,
-    GetMapArtLayerTextures = function() local t = {}; for i = 1, 12 do t[i] = 9000 + i end; return t end,
+    GetMapArtLayerTextures = function(m) local t = {}; for i = 1, 12 do t[i] = m * 100 + i end; return t end,
+    GetMapInfo = function(m) return { mapID = m, mapType = m < 1000 and 2 or 3, parentMapID = m < 1000 and 947 or 500 } end,
+    GetMapRectOnMap = function(m) if placed then return 0.40, 0.50, 0.70, 0.80 end end,
 })
 SI.Refresh()
 check("  nor from one that answers nothing", not preview.toggle:IsShown())
@@ -573,10 +613,10 @@ check("the map in its place", preview.map:IsShown() and not preview.art:IsShown(
 eq("  and back", preview.toggle.label:GetText(), "Dungeon art")
 for _, r in ipairs(R.ROWS) do
     V.state.sel.row = r.key; SI.Refresh()
-    local x, y, w, h = px(preview.pin), px(preview.pin, "y"), preview:GetWidth(), preview:GetHeight()
+    local x, y, w, h = px(preview.map.pin), px(preview.map.pin, "y"), preview:GetWidth(), preview:GetHeight()
     check("the entrance in sight: " .. r.key, x > 0 and x < w and y > 0 and y < h, x .. "," .. y)
     local left, right, top, bottom = math.huge, 0, math.huge, 0
-    for _, t in ipairs(preview.tiles) do
+    for _, t in ipairs(preview.map.tiles) do
         if t:IsShown() then
             left, right = math.min(left, px(t)), math.max(right, px(t) + t:GetWidth())
             top, bottom = math.min(top, px(t, "y")), math.max(bottom, px(t, "y") + t:GetHeight())
@@ -585,21 +625,79 @@ for _, r in ipairs(R.ROWS) do
     check("  the map covers the panel", left <= 0 and right >= w and top <= 0 and bottom >= h)
 end
 V.state.sel.row = "ubrs"; SI.Refresh()
-local tile = preview.tiles[1]
-eq("  the pin on the entrance, by the tiles", math.floor((px(preview.pin) - px(tile)) / (tile:GetWidth() / 256) + 0.5)
+local tile = preview.map.tiles[1]
+eq("  the pin on the entrance, by the tiles", math.floor((px(preview.map.pin) - px(tile)) / (tile:GetWidth() / 256) + 0.5)
    % 256, math.floor(0.348 * 1002 + 0.5) % 256)
+-- The flight (the owner: "zoom animation on load and click like Loremaster").
+local E, map = SI.EntranceMap, preview.map
+placed = true; E.Forget()
+local function step(sec) local f = map:GetScript("OnUpdate"); if f then f(map, sec) end end
+local function covers(pool)
+    local l, r, t, b = math.huge, 0, math.huge, 0
+    for _, x in ipairs(pool) do
+        if x:IsShown() then
+            l, r = math.min(l, px(x)), math.max(r, px(x) + x:GetWidth())
+            t, b = math.min(t, px(x, "y")), math.max(b, px(x, "y") + x:GetHeight())
+        end
+    end
+    return l <= 0.01 and r >= map.w - 0.01 and t <= 0.01 and b >= map.h - 0.01
+end
+click(preview.toggle); WoW.sounds = {}; click(preview.toggle)
+check("the map opens on the whole continent", map.cam.t == 0 and map.cam.zoom.map == 500 and map.zone:GetAlpha() == 0)
+eq("  with the map's sound", #WoW.sounds, 1)
+check("  the continent over the whole panel", covers(map.back))
+local fromX = px(map.pin)
+local whole, ends = true, nil
+for _ = 1, 40 do
+    step(0.0137)
+    if map.cam.t < 1 then
+        whole = whole and covers(map.back)
+        ends = { px(map.pin), px(map.pin, "y") }
+    end
+end
+step(0.01)
+check("  no gap on the way", whole)
+check("  then the zone, at rest", map.cam.t == 1 and map.zone:GetAlpha() == 1 and covers(map.tiles)
+      and map:GetScript("OnUpdate") == nil)
+check("  the continent put away", not map.back[1]:IsShown())
+check("  no jump at the end", ends and math.abs(ends[1] - px(map.pin)) < 3 and math.abs(ends[2] - px(map.pin, "y")) < 3
+      and px(map.pin) ~= fromX)
+WoW.sounds = {}
+SI.Refresh(); V.PickAlt(alt(2)); V.PickRow("ubrs"); V.PickRow("lbrs")
+check("a redraw, an alt, its bosses, another wing: it stays", map.cam.t == 1 and not map:GetScript("OnUpdate") and #WoW.sounds == 0)
+V.PickRow("scholo")
+check("a dungeon elsewhere: out first", map.cam.next and map.cam.place.map == 1427 and #WoW.sounds == 1)
+step(0.2)
+check("  drawn from the old zone", map.cam.t < 1 and map.cam.t > 0 and map.cam.place.map == 1427)
+V.PickRow("ubrs")
+check("  back before it left: it turns round", map.cam.next == nil and map.cam.t < 1 and map.cam.place.map == 1427)
+V.PickRow("scholo"); step(0.5)
+check("  then in on the new one", map.cam.place.map == 1422 and map.cam.t == 0 and map.cam.next == nil)
+step(1)
+eq("  and there", map.cam.t, 1)
+click(preview.toggle)
+check("the art again: nothing runs", map.cam == nil and map:GetScript("OnUpdate") == nil)
+click(preview.toggle); step(1)
+view:Hide(); view:Show()
+check("the tab opened again: it flies in", map.cam and map.cam.t == 0 and map:GetScript("OnUpdate") ~= nil)
+step(1)
+placed = nil; E.Forget(); V.PickRow("dme"); step(1)
+check("a zone with no place on a continent: shown at once", map.cam.place.map == 1444 and map.cam.t == 1 and covers(map.tiles)
+      and not map.back[1]:IsShown())
+V.state.sel.row = "ubrs"; V.state.expanded = {}; map.cam = nil; SI.Refresh()
+
 -- An entrance by the map's edge: the map stops there, the pin goes on.
 local ubrs = row("ubrs")
 local ux = ubrs.x
 ubrs.x = 5; SI.Refresh()
-check("  near the edge: no gap", px(preview.tiles[1]) == 0 and px(preview.pin) < preview:GetWidth() / 4)
+check("  near the edge: no gap", px(preview.map.tiles[1]) == 0 and px(preview.map.pin) < preview:GetWidth() / 4)
 ubrs.x = ux
-answer = nil; V._test.ForgetMaps(); SI.Refresh()
+answer = nil; SI.EntranceMap.Forget(); SI.Refresh()
 check("the map lost while it shows: the art", preview.art:IsShown() and not preview.map:IsShown())
 answer = true; SI.Refresh()
 click(preview.toggle)
 check("back to the art", preview.art:IsShown() and not preview.map:IsShown())
-rawset(_G, "C_Map", savedMap); V._test.ForgetMaps()
+rawset(_G, "C_Map", savedMap); SI.EntranceMap.Forget()
 
 local load = SI.LoadTexture
 SI.LoadTexture = function(t) t:SetTexture(nil); t._appliedPath = nil; return false end
@@ -654,7 +752,8 @@ do
     local toc = assert(io.open("Plugins/Instances/AltStableInstances.toc", "rb")):read("*a")
     local function at(s) return toc:find("\n" .. s, 1, true) or 0 end
     check("the TOC loads the widgets before the views, the model before its view",
-        at("Widgets.lua") > 0 and at("Widgets.lua") < at("Performance.lua") and at("RealsView.lua") > at("Reals.lua"))
+        at("Widgets.lua") > 0 and at("Widgets.lua") < at("Performance.lua") and at("RealsView.lua") > at("Reals.lua")
+        and at("EntranceMap.lua") > 0 and at("RealsView.lua") > at("EntranceMap.lua"))
 end
 
 WoW.finish("test_realsview", passed, failed)

@@ -14,4 +14,5 @@ Performance.lua
 Hourly.lua
 RealsData.lua
 Reals.lua
+EntranceMap.lua
 RealsView.lua
