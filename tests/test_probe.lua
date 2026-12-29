@@ -990,7 +990,7 @@ do
     -- A kill sets nothing, the loot sets the flag.
     fireProbeEvent("ENCOUNTER_END", 3063, "Warchief Rend Blackhand", 1, 5, 1)
     WoW.flushTimers()
-    check("a kill is read, with nothing set", said("Warchief Rend Blackhand +1 s (party): no difference"))
+    check("a kill is read, with nothing set", said("Warchief Rend Blackhand (party): no difference"))
     fireProbeEvent("ENCOUNTER_END", 3068, "The Beast", 1, 5, 0)
     check("  a wipe is not a kill", not said("KILLED 3068"))
     fireProbeEvent("CURRENCY_DISPLAY_UPDATE", 1, 5, 5)
@@ -998,8 +998,46 @@ do
     fireProbeEvent("CURRENCY_DISPLAY_UPDATE", 3469, 12, 1)
     done = { 7, 83956 }
     WoW.flushTimers()
-    check("the Real names its boss", said("REAL 1, now 12; last boss 3063 Warchief Rend Blackhand"))
+    check("the Real names its boss", said("REAL 1, now 12; 3063 Warchief Rend Blackhand"))
     check("  and the read after it names the flag", said("SET 83956 Warchief Rend Blackhand"))
+
+
+    -- Kill or loot: a verdict only from a read between the two (Codex on #772).
+    local savedTime = GetTime
+    local clock = 1000
+    GetTime = function() return clock end
+    local function kill(id, name) fireProbeEvent("ENCOUNTER_END", id, name, 1, 5, 1) end
+    local function real() fireProbeEvent("CURRENCY_DISPLAY_UPDATE", 3469, 13, 1) end
+    fresh(); kill(3063, "Rend"); clock = clock + 0.4
+    fireProbeEvent("LOOT_READY"); real()
+    check("looted within a second: no verdict", said("INCONCLUSIVE, no read between the kill and the loot (0.4 s)"))
+    clock = clock + 60
+    fresh(); kill(3063, "Rend"); clock = clock + 2
+    fireProbeEvent("LOOT_READY"); real()
+    check("read at the loot window, nothing set: by the loot", said("SET BY THE LOOT"))
+    clock = clock + 60
+    fresh(); kill(3068, "Beast"); clock = clock + 2
+    done = { 7, 83956, 83957 }
+    fireProbeEvent("LOOT_READY"); real()
+    check("set before the loot: by the kill", said("SET BY THE KILL"))
+    clock = clock + 60
+    fresh(); kill(3503, "Cinder"); clock = clock + 2; kill(3505, "Bolt"); clock = clock + 2
+    fireProbeEvent("LOOT_READY"); real()
+    check("two bosses open: the flag's boss isn't sure", said("INCONCLUSIVE, 2 bosses open"))
+    clock = clock + 60
+    fresh(); kill(3503, "Cinder"); clock = clock + 2
+    local list = C_QuestLog.GetAllCompletedQuestIDs
+    C_QuestLog.GetAllCompletedQuestIDs = function() return nil end
+    fireProbeEvent("LOOT_READY"); real()
+    check("the read before the loot failed: no verdict", said("INCONCLUSIVE, no read between"))
+    C_QuestLog.GetAllCompletedQuestIDs = list
+    clock = clock + 60
+    fresh(); real()
+    check("a Real with no kill seen says so", said("no kill seen"))
+    WoW.flushTimers()
+    GetTime = savedTime
+    done = { 7, 83956 }
+    R.Read("test")
 
     -- A flag the table doesn't know still shows.
     done = { 7, 83956, 83967 }
@@ -1041,11 +1079,29 @@ do
     done, WoW.now = { 7 }, reset + 35
     R.Watch()
     check("  and so is the clearing, which came later", said("CLEARED 83956")
-        and said("cleared 35 s after the deadline"))
+        and said("1 Real flags cleared, seen 35 s after the deadline"))
     WoW.now = reset + 700
     fresh()
     R.Watch()
     check("  then silent again", not said("reset watch"))
+
+    -- Another daily expires while the Real flags stay; then both at once.
+    reset = reset + 86400
+    done = { 7, 42, 83956, 83957 }
+    WoW.now = reset - 30
+    R.Watch()
+    fresh()
+    done, WoW.now = { 7, 83956, 83957 }, reset - 10
+    R.Watch()
+    check("another daily expiring is not the Reals clearing", said("CLEARED 42") and not said("Real flags cleared"))
+    done, WoW.now = { 7 }, reset + 5
+    R.Watch()
+    check("both seen in one poll: the clearing", said("2 Real flags cleared, seen 5 s after"))
+    check("  and the rollover, at the same time", said("rolled over to 86395 s, seen 5 s after"))
+    fresh()
+    WoW.now = reset + 20
+    R.Watch()
+    check("  each said once", not said("rolled over") and not said("Real flags cleared"))
 
     WoW.now = savedNow
     rawset(_G, "C_QuestLog", savedList)

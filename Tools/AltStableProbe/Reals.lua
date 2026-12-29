@@ -5,7 +5,8 @@
 -- daily reset. The flags below are AllTheThings' list (MIT; its 2026-12-18
 -- data): 79 bosses one by one, and Shaper's four crystal bosses as a group.
 -- Passive: nothing to do but play. To confirm on this client:
---   * the flag comes with looting the Real, not with the kill;
+--   * the flag comes with looting the Real, not with the kill (wait two
+--     seconds before looting a boss, or that kill has no verdict);
 --   * it reads inside a dungeon, in and out of combat;
 --   * when it clears, against C_DateAndTime.GetSecondsUntilDailyReset;
 --   * which crystal boss has which of 100486-100489.
@@ -197,9 +198,17 @@ local function ReadLater(why, ...)
     end
 end
 
--- Around the reset, whichever comes first: the countdown rolling over or the
--- flags clearing. Asked every 15 s, silent the rest of the day.
-local deadline
+-- Only the Real flags of a list: another daily quest expires at the reset too.
+local function RealsOf(ids)
+    local out = {}
+    for _, id in ipairs(ids or {}) do if FLAGS[id] then out[#out + 1] = id end end
+    return out
+end
+
+-- Around the reset, two things timed on their own, in the same poll or not:
+-- the Real flags clearing, and the countdown rolling over. Asked every 15 s,
+-- silent the rest of the day.
+local deadline, rolledFor
 local function Watch()
     local left = UntilReset()
     if not left then return end
@@ -207,35 +216,81 @@ local function Watch()
     if not deadline or now > deadline + WATCH_AFTER then deadline = now + left end
     if now < deadline - WATCH_BEFORE then return end
     local _, removed = Read("reset watch")
-    if removed and #removed > 0 then
-        Out(("reset watch: cleared %d s after the deadline, countdown now %d s"):format(now - deadline, left))
-    elseif not DB().rolled or DB().rolled < deadline then
-        if left > WATCH_BEFORE + WATCH_AFTER then
-            DB().rolled = now
-            Out(("reset watch: the countdown rolled over to %d s, %d s after the deadline"):format(left, now - deadline))
+    local cleared = RealsOf(removed)
+    if #cleared > 0 then
+        Out(("reset watch: %d Real flags cleared, seen %d s after the deadline"):format(#cleared, now - deadline))
+    end
+    if rolledFor ~= deadline and left > 43200 then
+        rolledFor = deadline
+        Out(("reset watch: the countdown rolled over to %d s, seen %d s after the deadline"):format(left, now - deadline))
+    end
+end
+
+-- Kill or loot? Only a read made after the kill (GAP seconds, the flag's own
+-- delay) and before the Real can tell, so each Real gets a verdict from the
+-- reads before it, or none. Two bosses open at once: no verdict either, and no
+-- boss for the flag.
+local GAP = 1
+local kills = {}                -- the bosses down whose Real hasn't come
+local function PreLoot(why)
+    local at = GetTime()
+    if not Read(why) then return end
+    for _, k in ipairs(kills) do
+        if at - k.at >= GAP then
+            k.before = 0
+            for id in pairs(FLAGS) do if last[id] and not k.had[id] then k.before = k.before + 1 end end
         end
     end
 end
 
-local boss                      -- the last encounter that ended, for the loot after it
+local function Killed(id, name)
+    local k = { name = Probe.Show(id) .. " " .. Probe.Show(name, true), at = GetTime(), had = {} }
+    for flag in pairs(last or {}) do k.had[flag] = true end
+    if not last then k.had = nil else kills[#kills + 1] = k end
+    Out("KILLED " .. k.name)
+    Read("at the kill")
+    for _, delay in ipairs({ 1, 2, 5 }) do
+        C_Timer.After(delay, function()
+            for _, open in ipairs(kills) do
+                if open == k then PreLoot(("killed, not looted +%s s: %s"):format(delay, k.name)) end
+            end
+        end)
+    end
+end
+
+local lastReal
+local function Looted(change, total)
+    local verdict
+    local k = kills[1]
+    if #kills == 0 then verdict = "no kill seen"
+    elseif #kills > 1 or (lastReal and GetTime() - lastReal < 5) then
+        verdict = ("INCONCLUSIVE, %d bosses open or two Reals together: this flag's boss isn't sure"):format(#kills)
+    elseif not k.before then verdict = ("INCONCLUSIVE, no read between the kill and the loot (%.1f s)"):format(GetTime() - k.at)
+    elseif k.before == 0 then verdict = "no flag before the loot: a flag below is SET BY THE LOOT"
+    else verdict = "a flag was there before the loot: SET BY THE KILL" end
+    Out(("REAL %s, now %s; %s; %s"):format(Probe.Show(change), Probe.Show(total), k and k.name or "?", verdict))
+    kills, lastReal = {}, GetTime()
+    ReadLater("Real looted", 0.5, 2, 5)
+end
+
 local f = CreateFrame("Frame")
-Probe:RegisterEvents(f, { "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "ENCOUNTER_END", "CURRENCY_DISPLAY_UPDATE" })
+Probe:RegisterEvents(f, { "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "ENCOUNTER_END", "LOOT_READY",
+                          "CURRENCY_DISPLAY_UPDATE" })
 f:SetScript("OnEvent", function(_, event, ...)
     if event == "PLAYER_LOGIN" then
         C_Timer.After(3, function() Login(); C_Timer.NewTicker(WATCH_EVERY, Watch) end)
     elseif event == "PLAYER_ENTERING_WORLD" then
+        kills = {}
         if last then ReadLater("zoning", 3) end
     elseif event == "ENCOUNTER_END" then
         local id, name, _, _, success = ...
-        if success ~= 1 then return end
-        boss = Probe.Show(id) .. " " .. Probe.Show(name, true)
-        Out("KILLED " .. boss)
-        ReadLater("killed, not looted yet unless a Real is logged above: " .. boss, 1, 5)
+        if success == 1 then Killed(id, name) end
+    elseif event == "LOOT_READY" then
+        -- The window opens before anything is taken, auto loot included.
+        if #kills > 0 then PreLoot("loot window open, nothing taken") end
     else
         local id, total, change = ...
-        if id ~= REAL then return end
-        Out(("REAL %s, now %s; last boss %s"):format(Probe.Show(change), Probe.Show(total), boss or "none"))
-        ReadLater("Real looted", 0.5, 2, 5)
+        if id == REAL then Looted(change, total) end
     end
 end)
 
