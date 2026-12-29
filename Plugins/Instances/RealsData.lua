@@ -6,8 +6,6 @@
 --   reals   how many the boss pays, once per character and day
 --   flag    the hidden quest that says it has today: set when the Real is
 --           looted, cleared by the daily reset
---   group   flags of the row whose boss isn't known yet: Shaper's Terrace's
---           four crystal bosses, one Real and one flag each
 --   level   the level the game lets a character in at (Wowhead's Forever guide,
 --           wowhead.com/forever/guide/dungeons-overview-locations-details, 2026-11-26)
 --   finder  that level isn't known: the group finder's suggested one instead
@@ -18,7 +16,8 @@
 --   way     what the map can't show, for its tooltip
 --   key     also the row's art: Media/Dungeons/scene-dungeon-<key>.tga
 -- The flags are AllTheThings' (MIT, github.com/ATTWoWAddon/AllTheThings),
--- cross-checked with the client's tables: docs/forever-api-notes.md.
+-- cross-checked with the client's tables; which of Shaper's Terrace's four
+-- crystal bosses has which was measured: docs/forever-api-notes.md.
 ------------------------------------------------------------
 
 local SI = AltStable and AltStable.RaidsPlugin
@@ -140,11 +139,11 @@ SI.RealsData = {
         { enc = 3336, name = "Unbound Spirit", reals = 1, flag = 96196 },
     } },
     { key = "shapers", finder = 58, name = "Shaper's Terrace", map = 3001, continent = "Kalimdor", zone = "Un'Goro Crater",
-      uiMap = 1449, x = 48, y = 6, group = { 100486, 100487, 100488, 100489 }, bosses = {
-        { enc = 3503, name = "Cinder", reals = 1 },
-        { enc = 3597, name = "Snowtalon", reals = 1 },
-        { enc = 3505, name = "Bolt", reals = 1 },
-        { enc = 3600, name = "Vitrix", reals = 1 },
+      uiMap = 1449, x = 48, y = 6, bosses = {
+        { enc = 3503, name = "Cinder", reals = 1, flag = 100487 },
+        { enc = 3597, name = "Snowtalon", reals = 1, flag = 100488 },
+        { enc = 3505, name = "Bolt", reals = 1, flag = 100486 },
+        { enc = 3600, name = "Vitrix", reals = 1, flag = 100489 },
         { enc = 3498, name = "Titanosaur", reals = 1, flag = 96198 },
         { enc = 3499, name = "Izha'Rel and Tor'Rel", reals = 1, flag = 96199 },
         { enc = 3501, name = "Venomridge", reals = 1, flag = 96200 },

@@ -286,23 +286,19 @@ do
     check("a row says where it is", tip(find("ubrs")):find("Eastern Kingdoms", 1, true))
     check("a name gives the level", tip(heads[1]):find("Level 60", 1, true))
 end
--- The four crystal bosses: an exact total, names that can't be told apart.
+-- A crystal boss of Shaper's Terrace, by its name like any other.
 V.PickAlt(ME)
 V.PickRow("shapers")
 WoW.questsDone[100487] = true
 R.Read(); SI.Refresh()
-eq("one crystal boss done: the total is exact", text("shapers", 1), "9/10")
-eq("  which one isn't known", text("shapers", 1, "Cinder"), "?")
-check("  said on it", tip(find("shapers", "Cinder", ME)):find("can't tell this wing's crystal bosses apart", 1, true))
-eq("  and in the summary", card.left:GetText(), "9 Reals left, on bosses AltStable can't tell apart yet")
-for _, b in ipairs(row("shapers").bosses) do if b.flag then WoW.questsDone[b.flag] = true end end
-local kept
-for _, b in ipairs(row("shapers").bosses) do if b.flag then kept = b.flag end end
-WoW.questsDone[kept] = nil
+eq("one crystal boss done", text("shapers", 1), "9/10")
+eq("  that one", text("shapers", 1, "Cinder"), "0")
+eq("  not the next", text("shapers", 1, "Bolt"), "+1")
+eq("  counted in the summary", card.left:GetText(), "9 bosses remaining")
+for _, b in ipairs(row("shapers").bosses) do WoW.questsDone[b.flag] = b.name ~= "Bolt" or nil end
 R.Read(); SI.Refresh()
-check("  one boss known and a group: not \"the one left\"", card.left:GetText():find("can't tell apart", 1, true), card.left:GetText())
-for _, b in ipairs(row("shapers").bosses) do if b.flag then WoW.questsDone[b.flag] = nil end end
-WoW.questsDone[100487] = nil
+eq("  the last one left is named", card.left:GetText(), "Bolt  \194\183  +1")
+for _, b in ipairs(row("shapers").bosses) do WoW.questsDone[b.flag] = nil end
 R.Read()
 V.state.expanded = {}
 SI.Refresh()

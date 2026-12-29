@@ -19,7 +19,6 @@ AltStable.RELEASES = {
                     "    – The entrance map shows where to head, with a pin and its coordinates. Dire Maul's three wings and Stratholme's service gate have their own. For Blackrock's dungeons it's the way into the mountain, and hovering the map tells you where to go from there.",
                     "    – Filters: by continent, with Reals left, or in progress. Hide preview leaves the room to the rows.",
                     "    – Log in on each alt once with this version to see its Reals. After the daily reset, what AltStable knew about an alt shows as available again without logging in. If you played it with Instances off, it shows \"?\" until you log in on it. To see another account's characters, update both accounts.",
-                    "    – Shaper's Terrace: its four crystal bosses can't be told apart yet. The dungeon's total is right, but some of those four can show \"?\".",
                 },
             },
             {

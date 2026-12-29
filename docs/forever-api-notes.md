@@ -2754,7 +2754,7 @@ Horde, level 30).
   2548 (parent 1415), Shen'dralas 2652 (parent 1414), and a second Zephras Isle 2665 (parent 0). No
   dungeon maps (type 4) in those ranges.
 
-## The daily Real flags (#771): known from data, NOT YET MEASURED by us
+## The daily Real flags (#771): known from data, partly MEASURED
 
 Each boss's Tarnished Undermine Real (currency 3469) sets a **hidden quest flag** on the character,
 read with `C_QuestLog.IsQuestFlaggedCompleted(id)` and cleared by the daily reset. Gathered
@@ -2775,9 +2775,16 @@ read with `C_QuestLog.IsQuestFlaggedCompleted(id)` and cleared by the daily rese
   and 83936 exist too, with no spell: unknown.
 - **Set by the loot, not the kill** (reported to AllTheThings): with Vectus and Marduk both killed and
   only Vectus looted, only his flag was set.
-- **To measure** with `/fp as reals`, passive while playing: the loot against the kill, reading
-  inside a dungeon, when the flags clear against `C_DateAndTime.GetSecondsUntilDailyReset()`, and the
-  crystal bosses' order.
+- **Measured 2026-12-29 with `/fp as reals`** (1.60.1.71619), one level-60 character, 11 bosses killed in
+  Sunken Temple, Blackmaw Hold and Shaper's Terrace:
+  - **The loot sets the flag, not the kill.** For 9 of 9 clean cases nothing changed at the kill or with
+    the loot window open, and the flag was there 0.5 s after the Real (the first look).
+  - **The crystal bosses:** Bolt 100486, Cinder 100487, Snowtalon 100488, Vitrix 100489.
+  - **A boss can pay nothing.** Morphaz (3586) was looted empty: no Real, and 96188 stayed clear, so it
+    still reads as available. Why isn't known.
+  - Four Reals gained at once outside any dungeon set 96075, 96076, 96087 and 96088, which aren't boss
+    flags of ours. Their source isn't known.
+- **Still to measure:** when the flags clear against `C_DateAndTime.GetSecondsUntilDailyReset()`.
 
 ## A zone's map art is bare parchment without its overlays (#771, 1.60.1.71619)
 

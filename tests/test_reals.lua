@@ -121,7 +121,7 @@ do
             encs[b.enc] = true
             if not b.flag then own = own + 1 end
         end
-        eq("  every boss has a flag, its own or the group's", own, #(r.group or {}))
+        eq("  every boss has a flag of its own", own, 0)
     end
     eq("12 rows", #R.ROWS, 12)
     eq("83 bosses", bosses, 83)
@@ -444,21 +444,21 @@ do
     eq("  counted once", R.Totals(R.Evidence(ME)).left, after.left)
 end
 
--- Shaper's crystal bosses: a group until their order is known.
+-- Shaper's Terrace's crystal bosses, each by its own flag (measured in game, 2026-12-29).
 fresh()
 do
     local shapers = rowOf("shapers")
-    local cinder = shapers.bosses[1]
-    eq("none of the four done: each is available", R.Boss(shapers, cinder, R.Evidence(ME)), "open")
-    flags[100487] = true
-    R.Read()
-    eq("one done: which one isn't known", R.Boss(shapers, cinder, R.Evidence(ME)), nil)
-    eq("  but the total is", row(ME, "shapers").left, 9)
-    eq("  with nothing unknown in it", row(ME, "shapers").unknown, 0)
-    for _, f in ipairs(shapers.group) do flags[f] = true end
-    R.Read()
-    eq("all four done: each is", R.Boss(shapers, cinder, R.Evidence(ME)), "got")
-    eq("a boss of an alt never read", R.Boss(shapers, cinder, nil), nil)
+    local measured = { Cinder = 100487, Snowtalon = 100488, Bolt = 100486, Vitrix = 100489 }
+    for i = 1, 4 do
+        local b = shapers.bosses[i]
+        eq("open: " .. b.name, R.Boss(shapers, b, R.Evidence(ME)), "open")
+        flags[measured[b.name]] = true
+        R.Read()
+        eq("  looted: it alone", R.Boss(shapers, b, R.Evidence(ME)), "got")
+        eq("    the rest left", row(ME, "shapers").left, 10 - i)
+        eq("    with nothing unknown", row(ME, "shapers").unknown, 0)
+    end
+    eq("a boss of an alt never read", R.Boss(shapers, shapers.bosses[1], nil), nil)
 end
 
 -- Something left and something unknown in one dungeon.

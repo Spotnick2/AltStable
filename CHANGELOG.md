@@ -32,8 +32,6 @@ characters' Warcraft Logs rankings for the Instances tab's Performance view. Get
     AltStable knew about an alt shows as available again without logging in. If you played it with
     Instances off, it shows "?" until you log in on it. To see another account's characters, update
     both accounts.
-  - **Shaper's Terrace:** its four crystal bosses can't be told apart yet. The dungeon's total is
-    right, but some of those four can show "?".
 
 ### Changed
 

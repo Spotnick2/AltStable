@@ -289,9 +289,9 @@ daily reset.
 - **The menu** above the list keeps one continent, the dungeons with Reals left, or those in progress,
   for the character selected.
 - **"?" means AltStable can't be sure**, and hovering it says why. Usually that character hasn't logged
-  in with this version yet, or was played without it since. It never shows a Real as available
-  unless it knows. Shaper's Terrace's four crystal bosses can't be told apart yet, so some of them can
-  show "?" while the dungeon's total is right.
+  in with this version yet, or was played without it since.
+- **A Real counts as taken when you loot it.** A boss that gave you none still shows as available, since
+  the game hasn't marked it as done.
 
 A character's Reals are read while you play it. After the daily reset, what AltStable knew about it
 shows as available again, without logging in. If its last reading can't be trusted, because you
