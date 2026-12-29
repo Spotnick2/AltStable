@@ -9,7 +9,7 @@ AltStable.BisData = {
     source = "forever-bis-2026-12-15.tsv",
     -- Where Thick Hide's record sits in a druid's talent build string (Bis.lua): the
     -- druid's spec ID (the string's header), the tree's node count and the node's
-    -- 1-based position, at 1.60.1.71427.
+    -- 1-based position.
     feral = { spec = 1484, nodes = 52, thickHide = 34 },
     -- Faction counterparts: either fills the place; side says whose each is (#676).
     alike = { [7673] = 7888, [7888] = 7673, [12543] = 12545, [12545] = 12543, [19510] = 19514, [19514] = 19510, [19518] = 19522, [19522] = 19518 },
