@@ -56,9 +56,8 @@ for _, row in ipairs(R.ROWS) do
     end
     for _, b in ipairs(row.bosses) do
         row.max = row.max + b.reals
-        if b.flag then add(b.flag, b.reals) end
+        add(b.flag, b.reals)
     end
-    for _, flag in ipairs(row.group or {}) do add(flag, 1) end
 end
 
 function R.DB()
@@ -309,20 +308,12 @@ function R.Row(row, v)
     return { left = left, max = row.max, unknown = unknown }
 end
 
--- A boss for an alt: "got", "open", "locked" or nil (not known). A boss of the row's
--- group has no flag of its own, so it is known only when all of them agree.
+-- A boss for an alt: "got", "open", "locked" or nil (not known).
 function R.Boss(row, boss, v)
     if not v then return nil end
     local access = R.Access(row, v)
     if access then return access == "locked" and access or nil end
-    if boss.flag then return v.state[boss.flag] end
-    local all
-    for i, flag in ipairs(row.group or {}) do
-        local s = v.state[flag]
-        if i > 1 and s ~= all then return nil end
-        all = s
-    end
-    return all
+    return v.state[boss.flag]
 end
 
 -- All rows for an alt: { left, unknown, rowsLeft, rowsUnknown, rows }.

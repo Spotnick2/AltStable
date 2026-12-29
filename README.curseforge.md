@@ -23,6 +23,10 @@ down live, with a toast when one is ready, and with the Recipe Book, who could l
 **Who can raid tonight?** Who's saved to which raid, which bosses are down, and when each lockout
 resets. And how many dungeons you've entered this hour.
 
+**Who can still earn Reals today?** Which dungeon bosses still pay each alt, and a map of where each dungeon is.
+
+![Daily Reals: the art of Dire Maul North, and below it every dungeon with the Reals each character has left today, Dire Maul East open on its bosses](https://media.forgecdn.net/attachments/2533/991/instances-reals-jpg.jpg)
+
 **What's left to do?** The quests left in every zone for every character, raid attunements step by
 step, and which alt is closest to each Legacy Challenge.
 
@@ -97,17 +101,16 @@ If your WoW accounts share a Battle.net account, they find each other and sync a
 whenever both are online with AltStable, even across factions and rulesets. Nothing to set up.
 Playing both at once? They can stay in step as you play.
 
-## New in 1.31
+## New in 1.32
 
-**Which alt still has its world buffs?** A new column shows who holds Rallying Cry of the Dragonslayer,
-Warchief's Blessing or Might of Stormwind, and about how long is left, so you can plan who to
-level next. Turn it on with the Columns button.
+**Never waste a daily Real.** Dungeon bosses pay each of your characters Tarnished Undermine Reals once a
+day. The new Daily Reals view shows what every alt has left, dungeon by dungeon and boss by boss, so
+you know who to bring and where.
 
-**One more dungeon run?** The Raids tab counts the dungeons you've entered this hour, out of the game's 5.
-Turned away at the door? AltStable estimates when you can get in.
+**Don't know the way?** Every dungeon has a map showing where to head, down to the right wing of Dire Maul.
 
-**Rested XP in Titan Panel** and other broker displays: see who's ready to level without opening a
-window. Turn it on in Options.
+Find it in the **Instances** tab (it was called Raids), beside your raid lockouts. Log in on each alt once to
+fill it in.
 
 ## Getting started
 

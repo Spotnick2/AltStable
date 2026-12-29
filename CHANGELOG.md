@@ -1,5 +1,43 @@
 # Changelog
 
+## v1.32.0 - 2026-12-29
+
+**Daily Reals:** see which dungeon bosses still pay each of your alts a Tarnished Undermine Real today,
+dungeon by dungeon, with a map of where each one is. The Raids tab is now **Instances**: Raid Lockouts,
+Daily Reals and Performance side by side. Built for client 1.60.1.71619, the live build. v1.32.0
+syncs with everything v1.31.0 does.
+
+### AltStable Companion
+
+The Armory's character portraits come from **AltStable Companion**, a free Windows app that turns
+your `/alts portrait` captures into the transparent cutouts the scene draws (and can enhance them).
+It can also keep your characters in a Google Sheet in your own Google Drive, and fetch your
+characters' Warcraft Logs rankings for the Instances tab's Performance view. Get it from
+[AltStable Companion releases](https://github.com/Spotnick2/AltStableCompanion/releases).
+**Companion v1.6.0** is still the current version: nothing in this release needs a newer one.
+
+### New
+
+- **Daily Reals** ([#771](https://github.com/Spotnick2/AltStable/issues/771)). A new view in the
+  Instances tab: 12 dungeons and wings down the side, your alts of level 50 and up across the top, and
+  how many Reals each has left today. A countdown shows when they all reset.
+  - **Click a dungeon** for its bosses, and what each still pays. Green is all there, amber is partly
+    done, grey is done. Hover a "?" to see why it isn't known.
+  - **The entrance map** shows where to head, with a pin and its coordinates. Dire Maul's three wings and
+    Stratholme's service gate have their own. For Blackrock's dungeons it's the way into the mountain,
+    and hovering the map tells you where to go from there.
+  - **Filters:** by continent, with Reals left, or in progress. **Hide preview** leaves the room to the
+    rows.
+  - **Log in on each alt once** with this version to see its Reals. After the daily reset, what
+    AltStable knew about an alt shows as available again without logging in. If you played it with
+    Instances off, it shows "?" until you log in on it. To see another account's characters, update
+    both accounts.
+
+### Changed
+
+- **The Raids tab is now Instances.** Raid Lockouts, Daily Reals and Performance are along the top.
+  Your settings are kept, and it opens on the view you used last.
+
 ## v1.31.0 - 2026-12-28
 
 **World buffs:** a new column shows which characters hold Rallying Cry of the Dragonslayer, Warchief's

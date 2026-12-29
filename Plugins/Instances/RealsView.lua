@@ -156,20 +156,16 @@ function V.Remaining(row, col)
     local r = R.Row(row, col.v)
     if r.access == "locked" then return "Needs level " .. row.level .. " to enter" end
     if r.unknown == r.max then return "No data for today" end
-    local open, last, unknown = 0, nil, false
+    local open, last = 0, nil
     for _, b in ipairs(row.bosses) do
-        local s = R.Boss(row, b, col.v)
-        if s == "open" then open, last = open + 1, b
-        elseif not s then unknown = true end
+        if R.Boss(row, b, col.v) == "open" then open, last = open + 1, b end
     end
     if r.unknown > 0 then
         return open > 0 and Plural(open, "boss", "bosses") .. " remaining, others unknown"
             or "Remaining bosses unknown"
     end
     if r.left == 0 then return "Done for today" end
-    if open == 1 and not unknown then return last.name .. "  \194\183  +" .. last.reals end
-    -- A group whose bosses can't be told apart still has an exact total.
-    if unknown then return Plural(r.left, "Real") .. " left, on bosses AltStable can't tell apart yet" end
+    if open == 1 then return last.name .. "  \194\183  +" .. last.reals end
     return open .. " bosses remaining"
 end
 
@@ -306,9 +302,6 @@ local function CellTip(self)
         local s = R.Boss(row, boss, col.v)
         if s == "open" then GameTooltip:AddLine("Pays " .. Plural(boss.reals, "Real") .. " today", unpack(GREEN))
         elseif s == "got" then GameTooltip:AddLine("Taken today", unpack(GREY))
-        elseif r.unknown == 0 and not s then
-            GameTooltip:AddLine("AltStable can't tell this wing's crystal bosses apart yet. The total is exact.",
-                0.8, 0.8, 0.8, true)
         end
     else
         for _, b in ipairs(row.bosses) do
