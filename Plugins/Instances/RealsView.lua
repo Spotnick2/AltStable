@@ -359,7 +359,7 @@ local function HideTip() GameTooltip:Hide() end
 
 local view, card, filterBtn, resetFS, hdrScroll, hdrChild, body, bodyChild, colScroll, colChild
 local preview, hideBtn, collapseBtn, stick
-local hbar, vbar, headerBG, headerSep, nameHdr, emptyFS, legend
+local hbar, vbar, headerBG, nameHdr, emptyFS, legend
 local pool = { heads = {}, rows = {}, cells = {}, vlines = {} }
 local colW = COL_W      -- an alt's column, as last drawn
 local flow              -- the rows drawn, for Flow
@@ -711,8 +711,6 @@ local function Build()
     vbar:SetScript("OnValueChanged", function(_, val) body:SetVerticalScroll(val); Stick() end)
 
     headerBG = view:CreateTexture(nil, "BACKGROUND", nil, 2)
-    headerSep = view:CreateTexture(nil, "ARTWORK")
-    headerSep:SetHeight(1)
     nameHdr = W.FS(view, "GameFontNormal")
     nameHdr:SetText("Dungeon")
     -- Three, not one across: the client draws a scroll frame's children as one
@@ -731,7 +729,6 @@ function V.ApplyTheme()
     for _, bar in ipairs({ hbar, vbar }) do
         bar:Paint()
     end
-    headerSep:SetColorTexture(unpack(C.ACCENT))
     card.bg:SetColorTexture(AltStable.SkinCardColor())
     local r, g, b = AltStable.SkinCardColor()
     for _, f in ipairs(stick) do
@@ -1132,9 +1129,6 @@ function V.Refresh()
     headerBG:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X, -HEAD_TOP)
     headerBG:SetPoint("BOTTOMRIGHT", panel, "TOPLEFT", PAD_X + bodyW, -ROW_TOP)
     headerBG:SetColorTexture(AltStable.SkinCardHeaderColor())
-    headerSep:ClearAllPoints()
-    headerSep:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X, -ROW_TOP)
-    headerSep:SetPoint("TOPRIGHT", panel, "TOPLEFT", PAD_X + bodyW, -ROW_TOP)
     emptyFS:ClearAllPoints()
     if nCols == 0 then emptyFS:SetPoint("LEFT", panel, "TOPLEFT", PAD_X + nameW + 10, -(HEAD_TOP + HEADER_H / 2))
     else emptyFS:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X + 8, -(ROW_TOP + 9)) end
