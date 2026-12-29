@@ -1042,6 +1042,24 @@ do
     done = { 7, 83956 }
     looted()
     check("there before the loot: by the kill", said("SET BY THE KILL: 83956"))
+    local errors
+    for _, t in ipairs(WoW.timers) do
+        local ok, err = pcall(t.fn)
+        if not ok then errors = err end
+    end
+    check("  the reads after it run", errors == nil, tostring(errors))
+    check("  and give no second verdict", not said("INCONCLUSIVE") and not said("BY THE LOOT"))
+
+    start({ 7 }); kill(3063, "Rend")
+    done = { 7, 83957 }
+    looted()
+    check("another boss's flag before the loot: inconclusive", said("set before the loot and not this boss's"))
+    errors = nil
+    for _, t in ipairs(WoW.timers) do
+        local ok, err = pcall(t.fn)
+        if not ok then errors = err end
+    end
+    check("  the reads after it run too", errors == nil, tostring(errors))
 
     start({ 7 }); kill(3503, "Cinder"); looted()
     done = { 7, 100488 }

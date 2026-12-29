@@ -344,6 +344,10 @@ local function Looted(change, total)
     elseif #early > 0 then
         Conclude("INCONCLUSIVE, set before the loot and not this boss's: " .. Names(early))
     end
+    if not sample then              -- decided before the loot: only the reads are left
+        ReadLater("Real looted", 0.5, 2, 5)
+        return
+    end
     local mine = sample
     for _, delay in ipairs({ 0.5, 2, 5 }) do
         C_Timer.After(delay, function() PostLoot(mine, delay, delay == 5) end)
