@@ -29,6 +29,7 @@ local TOOL_TOP = CARD_TOP + CARD_H + 6
 local HEAD_TOP = TOOL_TOP + TOOL_H
 local ROW_TOP = HEAD_TOP + HEADER_H
 
+local DASH = "\226\128\148"      -- can't enter
 local GREEN, AMBER, GREY = { 0.45, 0.90, 0.45 }, { 1.00, 0.76, 0.15 }, { 0.55, 0.55, 0.55 }
 
 V.FILTERS = {
@@ -43,6 +44,9 @@ V.state = { sel = nil, expanded = {}, filter = "all" }     -- this session's
 ------------------------------------------------------------
 -- What the grid shows
 ------------------------------------------------------------
+
+local LEGEND = "|cff73e673" .. "6/6|r All left     |cffffc226" .. "3/6|r Some left     |cff8c8c8c"
+    .. "0/6|r Done today     |cff8c8c8c?|r Not known"
 
 local function Me() return UnitGUID and UnitGUID("player") end
 
@@ -93,17 +97,23 @@ end
 
 -- A dungeon's cell: the fraction only when every boss of it is known.
 function V.RowText(r)
+    if r.access == "locked" then return DASH, GREY end
     if r.unknown > 0 then return "?", GREY end
     return r.left .. "/" .. r.max, r.left == 0 and GREY or r.left == r.max and GREEN or AMBER
 end
 
 function V.BossText(state, reals)
     if state == "open" then return "+" .. reals, GREEN end
-    return state == "got" and "0" or "?", GREY
+    return state == "got" and "0" or state == "locked" and DASH or "?", GREY
 end
 
--- Why a column has "?", in words. Nil when nothing in the row is unknown.
-function V.Why(col, r)
+-- Why a column has "?" or a dash, in words. Nil when the row is all known.
+function V.Why(col, r, row)
+    if r.access == "locked" then
+        return ("Too low to enter: level %d needed, last seen at %d."):format(row.level, col.level)
+    elseif r.access == "unsure" then
+        return ("Level %d: the level needed to enter isn't known."):format(col.level)
+    end
     if r.unknown == 0 then return nil end
     if col.guid == Me() then
         return "Not known yet. AltStable reads it again in a moment."
@@ -131,6 +141,7 @@ end
 -- The summary's second line: the one boss left by name, else how many.
 function V.Remaining(row, col)
     local r = R.Row(row, col.v)
+    if r.access == "locked" then return "Needs level " .. row.level .. " to enter" end
     if r.unknown == r.max then return "No data for today" end
     local open, last, unknown = 0, nil, false
     for _, b in ipairs(row.bosses) do
@@ -187,26 +198,23 @@ local function ColOf(cols, guid)
     for _, c in ipairs(cols) do if c.guid == guid then return c end end
 end
 
--- The selection made valid for what is on screen: the character playing, else
--- the first column; its first dungeon with Reals left, else the first row. A
--- dungeon the filter hides gives way to the first shown; with none shown it is
--- kept, for when the filter opens again.
+-- The selection: the character playing, else the first column, when it has
+-- none on screen; its first dungeon with Reals left, else the first, when none
+-- was ever chosen. A dungeon the filter hides stays the one selected, and the
+-- summary's: another alt's rows, or the filter opened again, bring it back.
 local function Settle(cols)
     local st = V.state
     st.sel = st.sel or {}
     local col = ColOf(cols, st.sel.guid) or ColOf(cols, Me()) or cols[1]
     st.sel.guid = col and col.guid or st.sel.guid
-    local rows = V.Rows(st.filter, col)
-    local row
-    for _, r in ipairs(rows) do if r.key == st.sel.row then row = r end end
-    if not row and not st.sel.row then
-        for _, r in ipairs(rows) do
-            if not row and R.Row(r, col and col.v).left > 0 then row = r end
-        end
+    local first, picked
+    for _, r in ipairs(R.ROWS) do
+        if r.key == st.sel.row then picked = r end
+        if not first and R.Row(r, col and col.v).left > 0 then first = r end
     end
-    row = row or rows[1]
-    if row then st.sel.row = row.key end
-    return col, row, rows
+    picked = picked or first or R.ROWS[1]
+    st.sel.row = picked.key
+    return col, picked, V.Rows(st.filter, col)
 end
 
 local function Redraw() if SI.Refresh then SI.Refresh() end end
@@ -252,7 +260,7 @@ local function CellTip(self)
         local s = R.Boss(row, boss, col.v)
         if s == "open" then GameTooltip:AddLine("Pays " .. Plural(boss.reals, "Real") .. " today", unpack(GREEN))
         elseif s == "got" then GameTooltip:AddLine("Taken today", unpack(GREY))
-        elseif r.unknown == 0 then
+        elseif r.unknown == 0 and not s then
             GameTooltip:AddLine("AltStable can't tell this wing's crystal bosses apart yet. The total is exact.",
                 0.8, 0.8, 0.8, true)
         end
@@ -262,7 +270,7 @@ local function CellTip(self)
             GameTooltip:AddDoubleLine(b.name, text, 0.85, 0.85, 0.85, c[1], c[2], c[3])
         end
     end
-    local why = V.Why(col, r)
+    local why = V.Why(col, r, row)
     if why then GameTooltip:AddLine(why, 0.8, 0.8, 0.8, true) end
     if col.v and col.guid ~= Me() then
         GameTooltip:AddLine("As of its last session, " .. W.Ago(col.v.stamp), 0.5, 0.5, 0.5)
@@ -277,6 +285,7 @@ local function RowTip(self)
     GameTooltip:ClearLines()
     GameTooltip:AddLine(row.name, 0.6, 0.8, 1)
     GameTooltip:AddLine(row.zone .. ", " .. row.continent, 0.8, 0.8, 0.8)
+    if row.level then GameTooltip:AddLine("Level " .. row.level .. " to enter", 0.8, 0.8, 0.8) end
     GameTooltip:AddLine(V.state.expanded[row.key] and "Click to hide its bosses" or "Click to show every boss",
         0.5, 0.5, 0.5)
     GameTooltip:Show()
@@ -332,6 +341,7 @@ local function Wheel(_, delta)
     end
 end
 
+local BTN_W, BAR_X, BAR_MAX = 110, 110, 96     -- the button; the bar after the count
 local function BuildCard()
     card = CreateFrame("Frame", nil, view)
     card.bg = card:CreateTexture(nil, "BACKGROUND")
@@ -341,25 +351,25 @@ local function BuildCard()
     card.place = W.FS(card, "GameFontHighlightSmall")
     card.place:SetPoint("TOPLEFT", card.name, "BOTTOMLEFT", 0, -6)
     card.alt = W.FS(card, "GameFontNormal")
-    card.alt:SetPoint("TOPLEFT", card, "TOPLEFT", 236, -8)
     card.icon = card:CreateTexture(nil, "ARTWORK")
     card.icon:SetSize(14, 14)
     card.icon:SetPoint("TOPLEFT", card.alt, "BOTTOMLEFT", 0, -4)
     card.count = W.FS(card, "GameFontHighlightSmall")
     card.count:SetPoint("LEFT", card.icon, "RIGHT", 5, 0)
     card.track = card:CreateTexture(nil, "BORDER")
-    card.track:SetSize(96, 6)
-    card.track:SetPoint("LEFT", card.icon, "RIGHT", 110, 0)
+    card.track:SetHeight(6)
+    card.track:SetPoint("LEFT", card.icon, "RIGHT", BAR_X, 0)
     card.track:SetColorTexture(1, 1, 1, 0.12)
     card.fill = card:CreateTexture(nil, "ARTWORK")
     card.fill:SetPoint("LEFT", card.track, "LEFT", 0, 0)
     card.fill:SetHeight(6)
     card.left = W.FS(card, "GameFontHighlightSmall")
     card.left:SetPoint("TOPLEFT", card.icon, "BOTTOMLEFT", 0, -5)
-    card.bosses = W.TextButton(card, 110, function()
+    card.bosses = W.TextButton(card, BTN_W, function()
         if V.state.sel and V.state.sel.row then V.Toggle(V.state.sel.row) end
     end)
-    card.bosses:SetPoint("TOPRIGHT", card, "TOPRIGHT", -8, -8)
+    card.bosses:SetPoint("TOPRIGHT", card, "TOPRIGHT", -8, -6)
+    for _, fs in ipairs({ card.name, card.place, card.alt, card.count, card.left }) do fs:SetWordWrap(false) end
 end
 
 local function OpenFilterMenu(btn)
@@ -411,8 +421,6 @@ local function Build()
     nameHdr:SetText("Dungeon")
     emptyFS = W.FS(view, "GameFontHighlightSmall")
     legend = W.FS(bodyChild, "GameFontHighlightSmall")
-    legend:SetText("|cff73e673" .. "6/6|r All left     |cffffc226" .. "3/6|r Some left     |cff8c8c8c"
-        .. "0/6|r Done today     |cff8c8c8c?|r Not known")
     V.ApplyTheme()
 end
 
@@ -511,29 +519,43 @@ local function DrawCard(col, row, width)
     card:ClearAllPoints()
     card:SetPoint("TOPLEFT", SI.Panel(), "TOPLEFT", PAD_X, -CARD_TOP)
     card:SetSize(width, CARD_H)
-    for _, key in ipairs({ "name", "place", "alt", "icon", "count", "track", "fill", "left", "bosses" }) do
-        card[key]:SetShown(row ~= nil and (col ~= nil or key == "name" or key == "place" or key == "bosses"))
-    end
-    if not row then return end
+    for _, key in ipairs({ "alt", "icon", "count", "track", "fill", "left" }) do card[key]:SetShown(col ~= nil) end
+    -- Everything from the width it got (Codex on #774): the alt's half starts
+    -- further left in a narrow card, the bar shrinks, then the button goes
+    -- (the banner does the same) and at last the bar.
+    local x = math.floor(math.min(236, width * 0.42))
+    local half = width - x - 10
+    local button = half >= BTN_W + 70
+    card.bosses:SetShown(button)
+    card.name:SetWidth(x - 16)
+    card.place:SetWidth(x - 16)
+    card.alt:SetPoint("TOPLEFT", card, "TOPLEFT", x, -8)
+    card.alt:SetWidth(half - (button and BTN_W + 6 or 0))
+    card.left:SetWidth(half)
+    local bar = math.min(BAR_MAX, half - 14 - BAR_X)
+    if bar < 20 then bar = 0 end
+    card.count:SetWidth(bar > 0 and BAR_X - 10 or half - 19)
     card.name:SetText(row.name)
     card.place:SetText(row.continent .. "  \194\183  " .. row.zone)
     card.bosses.label:SetText(V.state.expanded[row.key] and "Collapse bosses" or "Show bosses")
     if not col then return end
     card.alt:SetText(col.name)
     card.alt:SetTextColor(AltStable.GetClassRGB(col.class))
-    card.alt:SetWidth(math.max(60, width - 236 - 130))
-    card.left:SetWidth(math.max(60, width - 236 - 10))
     local icon = RealIcon()
     if icon then card.icon:SetTexture(icon) end
     card.icon:SetShown(icon ~= nil)
     local r = R.Row(row, col.v)
-    if r.unknown > 0 then
+    if r.access == "locked" then
+        card.count:SetText(DASH)
+    elseif r.unknown > 0 then
         card.count:SetText(r.left > 0 and ("%d+ / %d Reals left"):format(r.left, r.max) or ("? / %d Reals left"):format(r.max))
     else
         card.count:SetText(("%d / %d Reals left"):format(r.left, r.max))
     end
-    card.fill:SetWidth(math.max(1, 96 * r.left / r.max))
-    card.fill:SetShown(r.left > 0)
+    card.track:SetWidth(math.max(1, bar))
+    card.track:SetShown(bar > 0)
+    card.fill:SetWidth(math.max(1, bar * r.left / r.max))
+    card.fill:SetShown(bar > 0 and r.left > 0)
     card.left:SetText(V.Remaining(row, col))
 end
 
@@ -644,6 +666,11 @@ function V.Refresh()
     colScroll:SetPoint("TOPLEFT", bodyChild, "TOPLEFT", NAME_COL_W, 0)
     colScroll:SetSize(math.max(viewportW, 1), contentH)
     colChild:SetSize(math.max(fullW, 1), contentH)
+    local locked
+    for _, c in ipairs(cols) do
+        for _, r in ipairs(rows) do if R.Access(r, c.v) == "locked" then locked = true end end
+    end
+    legend:SetText(LEGEND .. (locked and "     |cff8c8c8c" .. DASH .. "|r Level too low" or ""))
     legend:ClearAllPoints()
     legend:SetPoint("TOPLEFT", bodyChild, "TOPLEFT", 8, -(contentH + 7))
 

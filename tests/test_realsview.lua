@@ -222,11 +222,22 @@ V.SetFilter("ek")
 local ek = shownRows()
 V.SetFilter("kalimdor")
 eq("the two continents make twelve", ek + shownRows(), 12)
-check("  Upper Spire hidden: the first shown is selected", V.state.sel.row ~= "ubrs" and find(V.state.sel.row) ~= nil)
+eq("  Upper Spire hidden, still the one selected", V.state.sel.row, "ubrs")
+eq("  and the summary's", card.name:GetText(), "Upper Blackrock Spire")
 V.PickAlt(alt(4))
 V.SetFilter("left")
 eq("Reals left, by the alt selected", shownRows(), 1)
 eq("  its Upper Spire", V.state.sel.row, "ubrs")
+-- Another alt's rows are others: the dungeon chosen comes back with the first.
+V.PickAlt(ME)
+V.PickCell(ME, "scholo")
+V.PickAlt(alt(4))
+eq("an alt whose rows lack it: the dungeon is kept", V.state.sel.row, "scholo")
+eq("  the summary is on it", card.name:GetText(), "Scholomance")
+check("  the grid isn't", find("scholo") == nil and find("ubrs") ~= nil)
+V.PickAlt(ME)
+check("  back to the first: there again", find("scholo", nil, ME).edges[1]:IsShown())
+V.PickCell(alt(4), "ubrs")
 V.SetFilter("progress")
 eq("In progress: begun, not done", shownRows(), 1)
 V.PickAlt(alt(2))
@@ -353,6 +364,25 @@ SI.Refresh()
 check("a small panel scrolls up and down", V._test.VBar():IsShown())
 check("  its body in what there is", V._test.Body():GetHeight() <= 300 and V._test.Body():GetWidth() <= 420)
 check("  the summary too", card:GetWidth() <= 420 - 24)
+-- Its contents, not only its frame (Codex on #774).
+for _, w in ipairs({ 900, 560, 420, 330, 270 }) do
+    panel._GetWidth = w
+    SI.Refresh()
+    local cw = card:GetWidth()
+    local _, _, _, x = card.alt:GetPoint(1)
+    local limit = card.bosses:IsShown() and cw - 8 - card.bosses:GetWidth() or cw
+    check("summary at " .. w .. ": the dungeon's name stays left of the alt", 10 + card.name:GetWidth() <= x)
+    check("  the alt's clear of the button and the edge", x + card.alt:GetWidth() <= limit, x + card.alt:GetWidth() .. " > " .. limit)
+    check("  the last line inside", x + card.left:GetWidth() <= cw)
+    local _, _, _, bx = card.track:GetPoint(1)
+    check("  the bar inside", not card.track:IsShown() or x + 14 + bx + card.track:GetWidth() <= cw)
+    check("  the count before the bar", x + 19 + card.count:GetWidth() <= (card.track:IsShown() and x + 14 + bx or cw))
+    check("  no bar left behind", card.track:IsShown() or not card.fill:IsShown())
+end
+check("the narrowest has no button", not card.bosses:IsShown())
+panel._GetWidth = 420
+SI.Refresh()
+check("  at 420 it has one, and a bar", card.bosses:IsShown() and card.track:IsShown())
 panel._GetWidth = 12 + 190 + 3 * 58 + 12 + 6          -- three columns, less the bar's room
 SI.Refresh()
 eq("  the bar takes a column's room, not the edge's", V._test.HeaderScroll():GetWidth(), 2 * 58)
@@ -375,6 +405,31 @@ eq("  and says why", V._test.Empty(), "No character at level 50 or above yet.")
 AltStableInstancesDB.reals["Player-9999-000000B"] = { stamp = 1, reset = WoW.now + 3600, got = { [EMBER] = true }, open = {} }
 SI.Refresh()
 eq("a low alt that took a Real today shows", #V.Columns(), 1)
+-- Too low for the rest (Codex on #774).
+local BANK = "Player-9999-000000B"
+AltStableDB[BANK].level, AltStableDB[BANK].lastUpdate = 46, 1
+local bank = AltStableInstancesDB.reals[BANK]
+for _, r in ipairs(R.ROWS) do for _, f in ipairs(r.flags) do if f ~= EMBER then bank.open[f] = true end end end
+SI.Refresh()
+local DASH = "\226\128\148"
+local function low(key, boss) return find(key, boss, BANK).text:GetText() end
+eq("level 46: the Spire it took a Real in", low("ubrs"), "5/6")
+eq("  Sunken Temple, from 45", low("sunken-temple"), "6/6")
+eq("  Scholomance, from 48: a dash", low("scholo"), DASH)
+eq("  Blackmaw Hold, whose entry level isn't known: ?", low("blackmaw"), "?")
+V.PickRow("scholo")
+eq("  its bosses too", low("scholo", row("scholo").bosses[1].name), DASH)
+eq("  the summary says why", card.left:GetText(), "Needs level 48 to enter")
+check("  and the hover", tip(find("scholo", nil, BANK)):find("Too low to enter: level 48 needed, last seen at 46.", 1, true))
+check("  not known, in words", tip(find("blackmaw", nil, BANK)):find("the level needed to enter isn't known", 1, true))
+check("  the row's hover gives the level", tip(find("scholo")):find("Level 48 to enter", 1, true))
+check("  the totals leave it out", footer():find("2+/4 dungeons  \194\183  11+ Reals left", 1, true), footer())
+V.SetFilter("left")
+eq("  and so does the filter", shownRows(), 2)
+V.SetFilter("all")
+AltStableDB[BANK].level = 48
+SI.Refresh()
+eq("level 48: in", low("scholo"), "13/13")
 -- Opened by one that isn't the first column, its first dungeon done.
 setup("reals")
 AltStableDB[ME].ilvl = 1

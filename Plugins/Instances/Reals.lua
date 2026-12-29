@@ -265,6 +265,8 @@ function R.Evidence(guid)
     local e = R.DB()[guid]
     if type(e) ~= "table" then return nil end
     local v = { trusted = R.Trusted(guid, e), today = GetServerTime() < e.reset, stamp = e.stamp, state = {} }
+    local c = AltStableDB and AltStableDB[guid]
+    v.level = type(c) == "table" and tonumber(c.level) or nil
     if v.today then
         for flag in pairs(e.got) do v.state[flag] = "got" end
         if v.trusted then for flag in pairs(e.open) do v.state[flag] = "open" end end
@@ -280,10 +282,25 @@ function R.Evidence(guid)
     return v
 end
 
--- A row for an alt: { left, max, unknown }, Reals. `left` counts the bosses
--- known to be available; `unknown` how many Reals nothing is known about.
+-- Can this alt enter the dungeon? "locked": its level is too low. "unsure":
+-- it may be, as the level needed isn't known. nil: yes. A Real taken there
+-- today settles it, whatever the level.
+function R.Access(row, v)
+    local level = v and v.level
+    if not level or level >= (row.level or row.finder or 0) then return nil end
+    for _, flag in ipairs(row.flags) do if v.state[flag] == "got" then return nil end end
+    return row.level and "locked" or "unsure"
+end
+
+-- A row for an alt: { left, max, unknown, access }, Reals. `left` counts the
+-- bosses known to be available; `unknown` how many Reals nothing is known
+-- about. A locked row has neither.
 function R.Row(row, v)
     local left, unknown = 0, 0
+    local access = R.Access(row, v)
+    if access then
+        return { left = 0, max = row.max, unknown = access == "unsure" and row.max or 0, access = access }
+    end
     for _, flag in ipairs(row.flags) do
         local s = v and v.state[flag]
         if s == "open" then left = left + FLAG_REALS[flag]
@@ -292,10 +309,12 @@ function R.Row(row, v)
     return { left = left, max = row.max, unknown = unknown }
 end
 
--- A boss for an alt: "got", "open" or nil (not known). A boss of the row's
+-- A boss for an alt: "got", "open", "locked" or nil (not known). A boss of the row's
 -- group has no flag of its own, so it is known only when all of them agree.
 function R.Boss(row, boss, v)
     if not v then return nil end
+    local access = R.Access(row, v)
+    if access then return access == "locked" and access or nil end
     if boss.flag then return v.state[boss.flag] end
     local all
     for i, flag in ipairs(row.group or {}) do
@@ -308,11 +327,13 @@ end
 
 -- All rows for an alt: { left, unknown, rowsLeft, rowsUnknown, rows }.
 -- rowsLeft counts the dungeons with something known to be available;
--- rowsUnknown those that may have something, with nothing known to be.
+-- rowsUnknown those that may have something, with nothing known to be; rows
+-- leaves out those it can't enter.
 function R.Totals(v)
-    local t = { left = 0, unknown = 0, rowsLeft = 0, rowsUnknown = 0, rows = #R.ROWS }
+    local t = { left = 0, unknown = 0, rowsLeft = 0, rowsUnknown = 0, rows = 0 }
     for _, row in ipairs(R.ROWS) do
         local r = R.Row(row, v)
+        if r.access ~= "locked" then t.rows = t.rows + 1 end
         t.left, t.unknown = t.left + r.left, t.unknown + r.unknown
         if r.left > 0 then t.rowsLeft = t.rowsLeft + 1
         elseif r.unknown > 0 then t.rowsUnknown = t.rowsUnknown + 1 end
