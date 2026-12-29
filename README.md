@@ -240,7 +240,7 @@ carries the Salt Shaker.
 
 ### Which characters are saved to a raid, and when do they reset?
 
-The **Raid Lockouts** tab shows who is saved to which raid, how many bosses each has killed, and when
+The **Instances** tab opens on **Raid Lockouts**, or on the view you used last. It shows who is saved to which raid, how many bosses each has killed, and when
 each lockout resets. Hover a cell for the boss-by-boss detail, or a raid's name for its bosses,
 with each boss's portrait when AltStable can match the bosses to the raid's known ones. The boss
 names are learned from a save one of your characters held on this PC, so until then a synced
@@ -258,7 +258,7 @@ away with "You have entered too many instances recently", a line under it in the
 should be able to enter. The game gives no count, so this is an estimate, from this account's
 characters on this PC, and when in doubt it counts one more rather than one less.
 
-The tab's title switches to **Performance**: each character's **Warcraft Logs** scores per raid,
+The tab's **Performance** view has each character's **Warcraft Logs** scores per raid,
 in their percentile colours. Click a raid for its bosses, each with its portrait, or a score for that character's boss
 table; the menus choose the role (Automatic, Damage, Healing, Tank) and the metric (Best, Median,
 All Star Points). The rankings come from [AltStable Companion](#optional-character-portraits-and-the-companion)
@@ -268,9 +268,36 @@ AltStable itself makes no web request. The Companion's first fetch adds a small 
 AltStableLogs, so quit the game and start it again once: a `/reload` doesn't load a new addon.
 Until then, the view says it has no data yet.
 
-![The Raid Lockouts tab: Barrow Deeps, Hyjal Summit and Onyxia's Lair, a character saved to Barrow Deeps at 4/8, and its tooltip listing each boss as killed or not with the time to the reset](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/raids.jpg)
+![The Raid Lockouts view: Barrow Deeps, Hyjal Summit and Onyxia's Lair, a character saved to Barrow Deeps at 4/8, and its tooltip listing each boss as killed or not with the time to the reset](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/raids.jpg)
 
-*The Raid Lockouts tab: hover a save for its bosses, killed or not, and the time until it resets.*
+*Raid Lockouts: hover a save for its bosses, killed or not, and the time until it resets.*
+
+### Which dungeon bosses still pay my alts today?
+
+Many dungeon bosses give each character a **Tarnished Undermine Real** once a day. **Daily Reals**, in
+the **Instances** tab, shows what's left: 12 dungeons and wings, 83 bosses, with a column for each
+character of level 50 or above (and any lower one that took a Real today), and a countdown to the
+daily reset.
+
+- **Each cell** is what's left out of the dungeon's total: green when it's all there, amber when it's
+  partly done, grey when it's done. A dash means the character's level is too low to enter.
+- **Click a dungeon** to list its bosses and what each still pays. Its name stays in view while you
+  scroll through them, and **Collapse all** closes every one.
+- **Entrance map** swaps the dungeon's picture for the map around its entrance, with a pin and its
+  coordinates. Hover it for directions. **Hide preview** leaves the room to the rows.
+- **The menu** above the list keeps one continent, the dungeons with Reals left, or those in progress,
+  for the character selected.
+- **"?" means AltStable can't be sure**, and hovering it says why. Usually that character hasn't logged
+  in with this version yet, or was played without it since. It never shows a Real as available
+  unless it knows. Shaper's Terrace's four crystal bosses can't be told apart yet, so some of them can
+  show "?" while the dungeon's total is right.
+
+A character's Reals are read while you play it. One you haven't played since the reset shows
+everything available again. Characters synced from another account need this version there too.
+
+![The Daily Reals view: the art of Dire Maul North with its Reals left, and below it the dungeons with each character's count, Dire Maul East open on its five bosses](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/instances-reals.jpg)
+
+*Daily Reals: each dungeon's count per character, and its bosses when you click it.*
 
 ### How far along are my Legacy Challenges?
 
@@ -523,7 +550,7 @@ both groups open, and less with one closed. Prefer one plain list? Untick **Grou
 **Options** > **Appearance**.
 
 **Resize the window** by the grip in its bottom-right corner. Each tab keeps its own size, on this
-computer; double-click the grip to give the open tab its own size back. Raid Lockouts and Options
+computer; double-click the grip to give the open tab its own size back. Instances and Options
 keep the size they're laid out for. When a tab changes the window's size, the window keeps its
 top-left corner, so the sidebar stays under the pointer. **Options** > **General** > **Reset to
 Default** centres the window and gives every tab its own size back. **Scale**, in **Options** >
@@ -615,7 +642,7 @@ There are three separate pieces here, and only the first is required:
 | Piece | What it is | Do you need it? |
 |---|---|---|
 | **AltStable** (this addon) | Tracks and compares your characters in the game, including the Armory | Yes. It's complete on its own |
-| **[AltStable Companion](https://github.com/Spotnick2/AltStableCompanion/releases)** | A free Windows app that turns your portrait captures into the Armory's character portraits | Only for portraits in the Armory, and the Raids tab's Warcraft Logs rankings (1.6.0 or later) |
+| **[AltStable Companion](https://github.com/Spotnick2/AltStableCompanion/releases)** | A free Windows app that turns your portrait captures into the Armory's character portraits | Only for portraits in the Armory, and the Instances tab's Warcraft Logs rankings (1.6.0 or later) |
 | **Enhanced portraits** | A setting in the Companion that asks the Codex CLI on your PC for a nicer picture of each portrait | No. It's off by default and uses your ChatGPT account's usage |
 
 The Companion makes ordinary portraits without any AI. Enhanced portraits are the only part that

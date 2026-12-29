@@ -5,6 +5,32 @@
 AltStable = AltStable or {}
 AltStable.RELEASES = {
     {
+        version = "1.32.0",
+        date = "2026-12-29",
+        summary = {
+            "Daily Reals: see which dungeon bosses still pay each of your alts a Tarnished Undermine Real today, dungeon by dungeon, with a map to every entrance. The Raids tab is now Instances: Raid Lockouts, Daily Reals and Performance side by side.",
+        },
+        sections = {
+            {
+                title = "New",
+                items = {
+                    "• |cffffd100Daily Reals|r (#771). A new view in the Instances tab: 12 dungeons and wings down the side, your alts of level 50 and up across the top, and how many Reals each has left today. A countdown shows when they all reset.",
+                    "    – Click a dungeon for its bosses, and what each still pays. Green is all there, amber is partly done, grey is done. Hover a \"?\" to see why it isn't known.",
+                    "    – The entrance map shows where to go in, with a pin and its coordinates. Dire Maul's three wings and Stratholme's service gate have their own.",
+                    "    – Filters: by continent, with Reals left, or in progress. Hide preview leaves the room to the rows.",
+                    "    – Log in on each alt once with this version to see its Reals. After that, an alt you haven't played since the reset shows everything available again. To see another account's characters, update both accounts.",
+                    "    – Shaper's Terrace: its four crystal bosses can't be told apart yet. The dungeon's total is right, but some of those four can show \"?\".",
+                },
+            },
+            {
+                title = "Changed",
+                items = {
+                    "• |cffffd100The Raids tab is now Instances.|r Raid Lockouts, Daily Reals and Performance are along the top. Your settings are kept, and it opens on the view you used last.",
+                },
+            },
+        },
+    },
+    {
         version = "1.31.0",
         date = "2026-12-28",
         summary = {
@@ -307,32 +333,6 @@ AltStable.RELEASES = {
                 items = {
                     "• |cffffd100The Gear tab's column icons were upside down|r (#641): the helmet, boots, neck chain and bow, in every version so far. Thanks to the player who spotted it on CurseForge.",
                     "• |cffffd100A Salt Shaker or Dedicated Study cooldown could read 50 days|r (#644) after the computer was restarted while it was running. It reads the real time left again, and a wrong one already saved is set right at the next read: Dedicated Study when the character logs in, the Salt Shaker when the character is played with the Shaker in its bags. Thanks to the player who reported it on CurseForge.",
-                },
-            },
-        },
-    },
-    {
-        version = "1.23.0",
-        date = "2026-12-07",
-        summary = {
-            "A new sidebar: the tabs in two groups, Core and Plugins, each opened or closed with a click, and a window that can be much shorter. Prefer the old list? Untick \"Group sidebar tabs\" in Options > Appearance.",
-        },
-        sections = {
-            {
-                title = "New",
-                items = {
-                    "• |cffffd100The sidebar groups its tabs|r (#633): Core (Account Summary, Gear Progression, Skills, Reputations) and Plugins (the other six), each opened or closed with a click on its name. Thanks to the player who asked on CurseForge.",
-                    "    – A closed group shows how many tabs it hides, and hovering it lists them.",
-                    "    – The tab you're on always stays in view, even in a closed group.",
-                    "    – In the icons-only sidebar, an open group's icons sit together in one panel, and a closed group is a folder of the icons it hides. Hover the folder for the list.",
-                    "    – Groups open and close with a short animation, and the window grows with them when it needs the room.",
-                    "    – Prefer the old list? Untick \"Group sidebar tabs\" in Options > Appearance > Sidebar. It comes back as it was, and AltStable remembers your choice.",
-                },
-            },
-            {
-                title = "Changed",
-                items = {
-                    "• |cffffd100The window can be much shorter|r (#633). The sidebar's buttons and icons shrink on a short window, so the tabs no longer hold the window 644 tall: about 460 with both groups open (414 as one list), and about 270 with Plugins closed.",
                 },
             },
         },
