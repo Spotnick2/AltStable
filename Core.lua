@@ -5247,7 +5247,7 @@ AltStable.plugins = AltStable.plugins or {}
 -- this build exists to surface.
 AltStable.LOD_PLUGINS = {
     { key = "warband", addon = "AltStableWarband", label = "Warband Bank" },
-    { key = "instances", addon = "AltStableInstances", label = "Raid Lockouts" },
+    { key = "instances", addon = "AltStableInstances", label = "Instances" },
     { key = "roster", addon = "AltStableRoster", label = "Armory" },
     { key = "professions", addon = "AltStableProfessions", label = "Recipe Book" },
     { key = "legacy", addon = "AltStableLegacy", label = "Legacy Challenges" },

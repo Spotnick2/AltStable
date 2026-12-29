@@ -1,6 +1,6 @@
 ## Interface: 16001
-## Title: AltStable Raids
-## Notes: Cross-alt raid-lockout matrix for AltStable. Which characters are saved to which raids, and when each resets, and each one's Warcraft Logs rankings.
+## Title: AltStable Instances
+## Notes: For AltStable: which characters are saved to which raids, which dungeon bosses still pay each one a Tarnished Undermine Real today, and each one's Warcraft Logs rankings.
 ## IconTexture: 8197123
 ## Author: Spotnick
 ## Version: @project-version@
@@ -9,7 +9,9 @@
 ## SavedVariables: AltStableInstancesDB
 
 AltStableInstances.lua
+Widgets.lua
 Performance.lua
 Hourly.lua
 RealsData.lua
 Reals.lua
+RealsView.lua

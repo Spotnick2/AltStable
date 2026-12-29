@@ -8,6 +8,10 @@
 --           looted, cleared by the daily reset
 --   group   flags of the row whose boss isn't known yet: Shaper's Terrace's
 --           four crystal bosses, one Real and one flag each
+--   level   the level the game lets a character in at (Wowhead's Forever guide,
+--           wowhead.com/forever/guide/dungeons-overview-locations-details, 2026-11-26)
+--   finder  that level isn't known: the group finder's suggested one instead
+--           (GroupFinderActivity.MinLevel, 71619), below which entry is unsure
 --   uiMap, x, y  the entrance, in percent of the zone's map
 --   key     also the row's art: Media/Dungeons/scene-dungeon-<key>.tga
 -- The flags are AllTheThings' (MIT, github.com/ATTWoWAddon/AllTheThings),
@@ -18,14 +22,14 @@ local SI = AltStable and AltStable.RaidsPlugin
 if not SI then return end
 
 SI.RealsData = {
-    { key = "ubrs", name = "Upper Blackrock Spire", map = 229, continent = "Eastern Kingdoms", zone = "Searing Gorge",
+    { key = "ubrs", level = 48, name = "Upper Blackrock Spire", map = 229, continent = "Eastern Kingdoms", zone = "Searing Gorge",
       uiMap = 1427, x = 34.8, y = 85.3, bosses = {
         { enc = 3062, name = "Pyroguard Emberseer", reals = 1, flag = 83955 },
         { enc = 3063, name = "Warchief Rend Blackhand", reals = 1, flag = 83956 },
         { enc = 3068, name = "The Beast", reals = 1, flag = 83957 },
         { enc = 3069, name = "General Drakkisath", reals = 3, flag = 83958 },
     } },
-    { key = "lbrs", name = "Lower Blackrock Spire", map = 229, continent = "Eastern Kingdoms", zone = "Searing Gorge",
+    { key = "lbrs", level = 48, name = "Lower Blackrock Spire", map = 229, continent = "Eastern Kingdoms", zone = "Searing Gorge",
       uiMap = 1427, x = 34.8, y = 85.3, bosses = {
         { enc = 267, name = "Highlord Omokk", reals = 1, flag = 83947 },
         { enc = 268, name = "Shadow Hunter Vosh'gajin", reals = 1, flag = 83948 },
@@ -36,7 +40,7 @@ SI.RealsData = {
         { enc = 273, name = "Gizrul the Slavener", reals = 1, flag = 83952 },
         { enc = 275, name = "Overlord Wyrmthalak", reals = 3, flag = 83954 },
     } },
-    { key = "brd", name = "Blackrock Depths", map = 230, continent = "Eastern Kingdoms", zone = "Searing Gorge",
+    { key = "brd", level = 48, name = "Blackrock Depths", map = 230, continent = "Eastern Kingdoms", zone = "Searing Gorge",
       uiMap = 1427, x = 34.8, y = 85.3, bosses = {
         { enc = 235, name = "Bael'Gar", reals = 1, flag = 83945 },
         { enc = 232, name = "Lord Incendius", reals = 1, flag = 83940 },
@@ -49,7 +53,7 @@ SI.RealsData = {
         { enc = 244, name = "Magmus", reals = 1, flag = 83938 },
         { enc = 2790, name = "Emperor Dagran Thaurissan", reals = 2, flag = 83937 },
     } },
-    { key = "scholo", name = "Scholomance", map = 289, continent = "Eastern Kingdoms", zone = "Western Plaguelands",
+    { key = "scholo", level = 48, name = "Scholomance", map = 289, continent = "Eastern Kingdoms", zone = "Western Plaguelands",
       uiMap = 1422, x = 69.7, y = 73.2, bosses = {
         { enc = 2805, name = "Kirtonos", reals = 1, flag = 83971 },
         { enc = 2804, name = "Jandice Barov", reals = 1, flag = 83972 },
@@ -65,7 +69,7 @@ SI.RealsData = {
         { enc = 2806, name = "Lady Illucia Barov", reals = 1, flag = 83982 },
         { enc = 2801, name = "Darkmaster Gandling", reals = 1, flag = 83983 },
     } },
-    { key = "strat-living", name = "Stratholme (Living)", map = 329, continent = "Eastern Kingdoms", zone = "Eastern Plaguelands",
+    { key = "strat-living", level = 48, name = "Stratholme (Living)", map = 329, continent = "Eastern Kingdoms", zone = "Eastern Plaguelands",
       uiMap = 1423, x = 26.5, y = 10.4, bosses = {
         { enc = 2797, name = "Ezra Grimm", reals = 1, flag = 83984 },
         { enc = 472, name = "The Unforgiven", reals = 1, flag = 83985 },
@@ -76,7 +80,7 @@ SI.RealsData = {
         { enc = 477, name = "Archivist Galford", reals = 1, flag = 83991 },
         { enc = 478, name = "Balnazzar", reals = 1, flag = 83992 },
     } },
-    { key = "strat-undead", name = "Stratholme (Undead)", map = 329, continent = "Eastern Kingdoms", zone = "Eastern Plaguelands",
+    { key = "strat-undead", level = 48, name = "Stratholme (Undead)", map = 329, continent = "Eastern Kingdoms", zone = "Eastern Plaguelands",
       uiMap = 1423, x = 26.5, y = 10.4, bosses = {
         { enc = 480, name = "Nerub'enkan", reals = 1, flag = 83994 },
         { enc = 479, name = "Baroness Anastari", reals = 1, flag = 83996 },
@@ -85,7 +89,7 @@ SI.RealsData = {
         { enc = 483, name = "Ramstein the Gorger", reals = 1, flag = 83997 },
         { enc = 484, name = "Baron Rivendare", reals = 2, flag = 83998 },
     } },
-    { key = "dme", name = "Dire Maul (East)", map = 429, continent = "Kalimdor", zone = "Feralas",
+    { key = "dme", level = 48, name = "Dire Maul (East)", map = 429, continent = "Kalimdor", zone = "Feralas",
       uiMap = 1444, x = 59.2, y = 45.1, bosses = {
         { enc = 2792, name = "Pusillin", reals = 1, flag = 83959 },
         { enc = 343, name = "Zevrim Thornhoof", reals = 1, flag = 83962 },
@@ -93,7 +97,7 @@ SI.RealsData = {
         { enc = 345, name = "Lethtendris", reals = 1, flag = 83960 },
         { enc = 346, name = "Alzzin the Wildshaper", reals = 1, flag = 83963 },
     } },
-    { key = "dmw", name = "Dire Maul (West)", map = 429, continent = "Kalimdor", zone = "Feralas",
+    { key = "dmw", level = 48, name = "Dire Maul (West)", map = 429, continent = "Kalimdor", zone = "Feralas",
       uiMap = 1444, x = 59.2, y = 45.1, bosses = {
         { enc = 350, name = "Tendris Warpwood", reals = 1, flag = 83965 },
         { enc = 347, name = "Illyanna Ravenoak", reals = 1, flag = 83968 },
@@ -101,11 +105,11 @@ SI.RealsData = {
         { enc = 349, name = "Immol'thar", reals = 1, flag = 83969 },
         { enc = 361, name = "Prince Tortheldrin", reals = 1, flag = 83970 },
     } },
-    { key = "dmn", name = "Dire Maul (North)", map = 429, continent = "Kalimdor", zone = "Feralas",
+    { key = "dmn", level = 48, name = "Dire Maul (North)", map = 429, continent = "Kalimdor", zone = "Feralas",
       uiMap = 1444, x = 59.2, y = 45.1, bosses = {
         { enc = 368, name = "King Gordok", reals = 3, flag = 83964 },
     } },
-    { key = "sunken-temple", name = "Sunken Temple", map = 109, continent = "Eastern Kingdoms", zone = "Swamp of Sorrows",
+    { key = "sunken-temple", level = 45, name = "Sunken Temple", map = 109, continent = "Eastern Kingdoms", zone = "Swamp of Sorrows",
       uiMap = 1435, x = 69.9, y = 53.5, bosses = {
         { enc = 3582, name = "Atal'alarion", reals = 1, flag = 96185 },
         { enc = 3589, name = "Jammal'an the Prophet", reals = 1, flag = 96186 },
@@ -114,7 +118,7 @@ SI.RealsData = {
         { enc = 3583, name = "Avatar of Hakkar", reals = 1, flag = 96190 },
         { enc = 3584, name = "Shade of Eranikus", reals = 1, flag = 96189 },
     } },
-    { key = "blackmaw", name = "Blackmaw Hold", map = 2974, continent = "Kalimdor", zone = "Azshara",
+    { key = "blackmaw", finder = 55, name = "Blackmaw Hold", map = 2974, continent = "Kalimdor", zone = "Azshara",
       uiMap = 1447, x = 39, y = 33, bosses = {
         { enc = 3315, name = "Withermaw", reals = 1, flag = 96193 },
         { enc = 3316, name = "Impaan the Imprisoner", reals = 1, flag = 96192 },
@@ -124,7 +128,7 @@ SI.RealsData = {
         { enc = 3334, name = "Varrox Bleakhoof", reals = 1, flag = 96197 },
         { enc = 3336, name = "Unbound Spirit", reals = 1, flag = 96196 },
     } },
-    { key = "shapers", name = "Shaper's Terrace", map = 3001, continent = "Kalimdor", zone = "Un'Goro Crater",
+    { key = "shapers", finder = 58, name = "Shaper's Terrace", map = 3001, continent = "Kalimdor", zone = "Un'Goro Crater",
       uiMap = 1449, x = 53, y = 7, group = { 100486, 100487, 100488, 100489 }, bosses = {
         { enc = 3503, name = "Cinder", reals = 1 },
         { enc = 3597, name = "Snowtalon", reals = 1 },

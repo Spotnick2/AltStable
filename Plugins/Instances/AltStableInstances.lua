@@ -1,5 +1,7 @@
 ------------------------------------------------------------
--- AltStableInstances — cross-alt raid-lockout matrix (P2).
+-- AltStableInstances — the Instances tab: Raid Lockouts, Daily Reals and
+-- Performance, three views on one panel. This file is the panel, the switch
+-- and the cross-alt raid-lockout matrix (P2).
 --
 -- The lockout data is captured + synced by the AltStable core
 -- (Core.lua ScanSavedInstances) into flat fields on each character record:
@@ -31,8 +33,9 @@
 -- The raid grid is pure display; the plugin's own data is the daily Reals'
 -- (Reals.lua, #771): read here, stored in AltStableInstancesDB and synced.
 --
--- The title line switches to a second view, Performance (#661): each alt's
--- Warcraft Logs rankings, drawn by Performance.lua on this same panel.
+-- The title line switches views: Daily Reals (#771, RealsView.lua) and
+-- Performance (#661, Performance.lua: each alt's Warcraft Logs rankings), each
+-- drawn on this same panel.
 --
 -- LoadOnDemand: registers on PLAYER_LOGIN, or immediately if enabled mid-session.
 ------------------------------------------------------------
@@ -877,29 +880,37 @@ function AT_SI.RequestRefresh()
 end
 
 ------------------------------------------------------------
--- The view switch: Lockouts | Performance (#661)
+-- The view switch: Raid Lockouts | Daily Reals | Performance (#661, #771)
 ------------------------------------------------------------
 
--- The view shown, saved between sessions. Performance only while its file
--- loaded: a missing one leaves the lockouts, never an empty panel.
+-- The other views, each { Refresh, Hide, ApplyTheme }: only while its file
+-- loaded, so a missing one leaves the lockouts, never an empty panel.
+local function Other(id)
+    if id == "performance" then return AT_SI.Perf end
+    if id == "reals" then return AT_SI.RealsView end
+end
+
+-- The view shown, saved between sessions (nil: the lockouts, which is also
+-- what a version without the saved view shows).
 function AT_SI.View()
     local v = AltStableConfig and AltStableConfig.raidsView
-    if v == "performance" and AT_SI.Perf then return "performance" end
-    return "lockouts"
+    return Other(v) and v or "lockouts"
 end
 
 function AT_SI.SetView(id)
     AltStableConfig = AltStableConfig or {}
-    AltStableConfig.raidsView = (id == "performance") and "performance" or nil
+    AltStableConfig.raidsView = Other(id) and id or nil
     AT_SI.Refresh()
 end
 
 local SWITCH = {
-    { id = "lockouts",    text = "Lockouts" },
+    { id = "lockouts",    text = "Raid Lockouts" },
+    { id = "reals",       text = "Daily Reals" },
     { id = "performance", text = "Performance" },
 }
 
--- The two words on the title line, the shown one gold and underlined.
+-- The words on the title line, the shown one gold and underlined. A lone one
+-- is no choice.
 local function PaintSwitch()
     local view, C = AT_SI.View(), AltStable.C
     for _, b in ipairs(switchBtns) do
@@ -907,13 +918,14 @@ local function PaintSwitch()
         local c = on and C.ACCENT or (b.hover and C.TEXT_BRIGHT or C.TEXT_DIM)
         b.label:SetTextColor(c[1], c[2], c[3])
         if on then b.line:Show() else b.line:Hide() end
-        b:SetShown(AT_SI.Perf ~= nil)
+        b:SetShown(#switchBtns > 1 and (b.view == "lockouts" or Other(b.view) ~= nil))
     end
 end
 
 local function BuildSwitch()
     local x = PAD_X
-    for i, s in ipairs(SWITCH) do
+    for _, s in ipairs(SWITCH) do
+      if s.id == "lockouts" or Other(s.id) then
         local b = CreateFrame("Button", nil, panel)
         b.view = s.id
         b.label = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -931,15 +943,41 @@ local function BuildSwitch()
         end)
         b:SetScript("OnEnter", function(self) self.hover = true; PaintSwitch() end)
         b:SetScript("OnLeave", function(self) self.hover = nil; PaintSwitch() end)
-        switchBtns[i] = b
+        -- The bar between this word and the one before.
+        if #switchBtns > 0 then
+            local bar = b:CreateTexture(nil, "ARTWORK")
+            bar:SetSize(1, 12)
+            bar:SetColorTexture(1, 1, 1, 0.25)
+            bar:SetPoint("RIGHT", b, "LEFT", -7, 1)
+        end
+        switchBtns[#switchBtns + 1] = b
         x = x + b:GetWidth() + 14
+      end
     end
-    -- The bar between the two words.
-    local bar = panel:CreateTexture(nil, "ARTWORK")
-    bar:SetSize(1, 12)
-    bar:SetColorTexture(1, 1, 1, 0.25)
-    bar:SetPoint("LEFT", switchBtns[1], "RIGHT", 3, 1)
-    AT_SI._switchBar = bar
+    AT_SI._switchW = x - PAD_X
+end
+
+-- The switch's width, for a view with something else on the title line.
+function AT_SI.SwitchWidth() return AT_SI._switchW or 0 end
+
+-- The end of a view's footer: the dungeons entered this hour (#502) after its
+-- text, and what hovering it says. `rule` nil: nothing but the runs.
+function AT_SI.SetFooter(title, rule)
+    AT_SI.footerTitle, AT_SI.footerRule = title, rule
+    -- Only while one counts or the game refuses.
+    local runs = AT_SI.Hourly and AT_SI.Hourly.Recent() or {}
+    AT_SI.footerRuns = (#runs > 0 or runs.full) and runs or nil
+    if AT_SI.footerRuns then
+        statsFS:SetText(statsFS:GetText() .. "       " .. AT_SI.Hourly.Text(runs))
+    end
+    -- Under a resting mouse: the rule changed, went, or came back (Codex on
+    -- #712). A tooltip something else put up meanwhile stays (on #722).
+    local tip = AT_SI.footerTip
+    if tip.over and tip.Says() and (GameTooltip:IsOwned(tip) or not GameTooltip:IsShown()) then
+        tip:Draw()
+    else
+        AltStable.RefreshHover(tip, tip.Draw, tip.Says())
+    end
 end
 
 -- Size the shared window to a view's content (plugins own their sizing).
@@ -966,12 +1004,16 @@ function AT_SI.Refresh()
     if not panel or not panel:IsShown() then return end
     AT_SI.dirty = nil
     PaintSwitch()
-    if AT_SI.View() == "performance" then
+    local shown = Other(AT_SI.View())
+    for _, s in ipairs(SWITCH) do
+        local v = Other(s.id)
+        if v and v ~= shown then v.Hide() end
+    end
+    if shown then
         lockView:Hide()
-        AT_SI.Perf.Refresh()
+        shown.Refresh()
         return
     end
-    if AT_SI.Perf then AT_SI.Perf.Hide() end
     lockView:Show()
 
     local allChars, lookup = gather()
@@ -1016,19 +1058,8 @@ function AT_SI.Refresh()
     -- hover (#702). "Shown" only for columns the cap left out.
     local shownNote = (eligible < #allChars or nCols < eligible)
         and (" (%d eligible%s)"):format(eligible, nCols < eligible and (", " .. nCols .. " shown") or "") or ""
-    AT_SI.footerRule = shownNote ~= "" and (("A column for each character at level %d, and for any with a raid lockout.")
+    local rule = shownNote ~= "" and (("A column for each character at level %d, and for any with a raid lockout.")
         :format(COL_LEVEL_MIN)) or nil
-    -- The dungeons entered this hour (#502), only while one counts or the game refuses.
-    local runs = AT_SI.Hourly and AT_SI.Hourly.Recent() or {}
-    AT_SI.footerRuns = (#runs > 0 or runs.full) and runs or nil
-    -- Under a resting mouse: the rule changed, went, or came back (Codex on
-    -- #712). A tooltip something else put up meanwhile stays (on #722).
-    local tip = AT_SI.footerTip
-    if tip.over and tip.Says() and (GameTooltip:IsOwned(tip) or not GameTooltip:IsShown()) then
-        tip:Draw()
-    else
-        AltStable.RefreshHover(tip, tip.Draw, tip.Says())
-    end
     -- Nobody saved anywhere: say so in words rather than "0" and "-" (#534).
     if activeSaves == 0 then
         statsFS:SetText(("No active raid lockouts.       |cffffd100Characters tracked:|r %d%s")
@@ -1037,9 +1068,7 @@ function AT_SI.Refresh()
         statsFS:SetText(("|cffffd100Active saves:|r %d       |cffffd100Bosses defeated:|r %s       |cffffd100Characters tracked:|r %d%s")
             :format(activeSaves, defeated, #allChars, shownNote))
     end
-    if AT_SI.footerRuns then
-        statsFS:SetText(statsFS:GetText() .. "       " .. AT_SI.Hourly.Text(runs))
-    end
+    AT_SI.SetFooter("Characters tracked", rule)
     statsBar:Show()
 
     -- Size the shared window to our content, BEFORE laying it out: width for
@@ -1329,6 +1358,7 @@ function AT_SI.ApplyTheme()
     for _, b in ipairs(switchBtns) do b.line:SetColorTexture(unpack(C.ACCENT)) end
     if #switchBtns > 0 then PaintSwitch() end
     if AT_SI.Perf and AT_SI.Perf.ApplyTheme then AT_SI.Perf.ApplyTheme() end
+    if AT_SI.RealsView then AT_SI.RealsView.ApplyTheme() end
 end
 
 local function BuildPanel(mainFrame)
@@ -1383,7 +1413,7 @@ local function BuildPanel(mainFrame)
     end)
     hbar:Hide()
 
-    -- The title line is the view switch: Lockouts | Performance (#661).
+    -- The title line is the view switch (#661, #771).
     BuildSwitch()
 
     headerBG = lockView:CreateTexture(nil, "BACKGROUND", nil, 2)
@@ -1426,7 +1456,7 @@ local function BuildPanel(mainFrame)
     function rule.Draw(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         if AT_SI.footerRule then
-            GameTooltip:AddLine("Characters tracked", 1, 1, 1)
+            GameTooltip:AddLine(AT_SI.footerTitle, 1, 1, 1)
             GameTooltip:AddLine(AT_SI.footerRule, 0.8, 0.8, 0.8, true)
         end
         if AT_SI.footerRuns then
@@ -1476,6 +1506,7 @@ end
 -- crop, one window rule.
 AT_SI.RAIDS, AT_SI.matchRaid, AT_SI.headerNames = RAIDS, matchRaid, headerNames
 AT_SI.LoadTexture, AT_SI.fitBand, AT_SI.SizeWindow = LoadTexture, fitBand, SizeWindow
+AT_SI.ScheduleExpiryRefresh = ScheduleExpiryRefresh
 AT_SI.LAYOUT = {
     NAME_COL_W = NAME_COL_W, COL_W = COL_W, HEADER_H = HEADER_H, ROW_H = ROW_H,
     ROW_GAP = ROW_GAP, PAD_X = PAD_X, PAD_Y = PAD_Y, TITLE_H = TITLE_H, HBAR_H = HBAR_H,
@@ -1505,6 +1536,7 @@ end
 function AT_SI.Deactivate(mainFrame)
     AT_SI.isActive = false
     AT_SI.dirty = nil   -- Activate draws afresh
+    if AT_SI.RealsView then AT_SI.RealsView.Hide() end
     if AT_SI.Perf then AT_SI.Perf.Hide() end   -- coming back is "opening" it again
     if panel then panel:Hide() end
     if mainFrame.bodyScroll   then mainFrame.bodyScroll:Show()   end
@@ -1517,13 +1549,13 @@ end
 
 function AT_SI._Bootstrap()
     if not AltStable or not AltStable.RegisterPlugin then
-        DEFAULT_CHAT_FRAME:AddMessage("|cff00ccff[AltStable Raids]|r AltStable not found.")
+        DEFAULT_CHAT_FRAME:AddMessage("|cff00ccff[AltStable Instances]|r AltStable not found.")
         return
     end
     HookRefresh()
     AltStable.RegisterPlugin({
         id           = ADDON_ID,
-        label        = "Raid Lockouts",
+        label        = "Instances",
         icon         = (AltStable.MEDIA_PATH or "Interface\\AddOns\\AltStable\\Media\\") .. "Icons\\raid.tga",
         _isPlugin    = true,
         OnActivate   = function(mainFrame) AT_SI.Activate(mainFrame) end,

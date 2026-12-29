@@ -7779,7 +7779,7 @@ do
     AltStableConfig.plugins = { instances = true }
     ok, why = AltStable.OpenSheetOn("instances")
     check("a load that fails: false, not loaded", ok == false and why == "not loaded", tostring(why))
-    check("  said in chat", chat("could not load Raid Lockouts"))
+    check("  said in chat", chat("could not load Instances"))
     C_AddOns.LoadAddOn = realLoad
 
     -- An open waiting on a load is checked again when it runs (Codex
