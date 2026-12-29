@@ -3,7 +3,7 @@
 ## v1.32.0 - 2026-12-29
 
 **Daily Reals:** see which dungeon bosses still pay each of your alts a Tarnished Undermine Real today,
-dungeon by dungeon, with a map to every entrance. The Raids tab is now **Instances**: Raid Lockouts,
+dungeon by dungeon, with a map of where each one is. The Raids tab is now **Instances**: Raid Lockouts,
 Daily Reals and Performance side by side. Built for client 1.60.1.71619, the live build. v1.32.0
 syncs with everything v1.31.0 does.
 
@@ -23,13 +23,15 @@ characters' Warcraft Logs rankings for the Instances tab's Performance view. Get
   how many Reals each has left today. A countdown shows when they all reset.
   - **Click a dungeon** for its bosses, and what each still pays. Green is all there, amber is partly
     done, grey is done. Hover a "?" to see why it isn't known.
-  - **The entrance map** shows where to go in, with a pin and its coordinates. Dire Maul's three wings
-    and Stratholme's service gate have their own.
+  - **The entrance map** shows where to head, with a pin and its coordinates. Dire Maul's three wings and
+    Stratholme's service gate have their own. For Blackrock's dungeons it's the way into the mountain,
+    and hovering the map tells you where to go from there.
   - **Filters:** by continent, with Reals left, or in progress. **Hide preview** leaves the room to the
     rows.
-  - **Log in on each alt once** with this version to see its Reals. After that, an alt you haven't
-    played since the reset shows everything available again. To see another account's characters,
-    update both accounts.
+  - **Log in on each alt once** with this version to see its Reals. After the daily reset, what
+    AltStable knew about an alt shows as available again without logging in. If you played it with
+    Instances off, it shows "?" until you log in on it. To see another account's characters, update
+    both accounts.
   - **Shaper's Terrace:** its four crystal bosses can't be told apart yet. The dungeon's total is
     right, but some of those four can show "?".
 

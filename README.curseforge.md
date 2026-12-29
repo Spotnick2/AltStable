@@ -23,7 +23,7 @@ down live, with a toast when one is ready, and with the Recipe Book, who could l
 **Who can raid tonight?** Who's saved to which raid, which bosses are down, and when each lockout
 resets. And how many dungeons you've entered this hour.
 
-**Who can still earn Reals today?** Which dungeon bosses still pay each alt, and a map to every entrance.
+**Who can still earn Reals today?** Which dungeon bosses still pay each alt, and a map of where each dungeon is.
 
 ![Daily Reals: the art of Dire Maul North, and below it every dungeon with the Reals each character has left today, Dire Maul East open on its bosses](https://media.forgecdn.net/attachments/2533/991/instances-reals-jpg.jpg)
 
@@ -105,9 +105,9 @@ Playing both at once? They can stay in step as you play.
 
 **Never waste a daily Real.** Dungeon bosses pay each of your characters Tarnished Undermine Reals once a
 day. The new Daily Reals view shows what every alt has left, dungeon by dungeon and boss by boss, so
-you know who to bring and where. When the day resets, so does the list.
+you know who to bring and where.
 
-**Don't know the way?** Every dungeon has a map to its entrance, down to the right door in Dire Maul.
+**Don't know the way?** Every dungeon has a map showing where to head, down to the right wing of Dire Maul.
 
 Find it in the **Instances** tab (it was called Raids), beside your raid lockouts. Log in on each alt once to
 fill it in.

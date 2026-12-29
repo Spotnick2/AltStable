@@ -283,8 +283,9 @@ daily reset.
   partly done, grey when it's done. A dash means the character's level is too low to enter.
 - **Click a dungeon** to list its bosses and what each still pays. Its name stays in view while you
   scroll through them, and **Collapse all** closes every one.
-- **Entrance map** swaps the dungeon's picture for the map around its entrance, with a pin and its
-  coordinates. Hover it for directions. **Hide preview** leaves the room to the rows.
+- **Entrance map** swaps the dungeon's picture for a map of where to head, with a pin and its
+  coordinates. For Blackrock's dungeons, the pin is the way into the mountain. Hover the map for
+  directions, where there are any to add. **Hide preview** leaves the room to the rows.
 - **The menu** above the list keeps one continent, the dungeons with Reals left, or those in progress,
   for the character selected.
 - **"?" means AltStable can't be sure**, and hovering it says why. Usually that character hasn't logged
@@ -292,8 +293,9 @@ daily reset.
   unless it knows. Shaper's Terrace's four crystal bosses can't be told apart yet, so some of them can
   show "?" while the dungeon's total is right.
 
-A character's Reals are read while you play it. One you haven't played since the reset shows
-everything available again. Characters synced from another account need this version there too.
+A character's Reals are read while you play it. After the daily reset, what AltStable knew about it
+shows as available again, without logging in. If its last reading can't be trusted, because you
+played it with Instances off, it shows "?" until you log in on it. Characters synced from another account need this version there too.
 
 ![The Daily Reals view: the art of Dire Maul North with its Reals left, and below it the dungeons with each character's count, Dire Maul East open on its five bosses](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/instances-reals.jpg)
 
