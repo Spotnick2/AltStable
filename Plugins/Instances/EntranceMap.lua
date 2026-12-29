@@ -93,8 +93,11 @@ function E.Build(parent)
     f.zone:SetFrameLevel(f:GetFrameLevel() + 1)
     -- The entrance: a dot in a ring of the theme's accent, on a dark halo, to
     -- stand out on any map.
-    f.halo, f.ring, f.gap = Disc(f, 34, 1), Disc(f, 24, 2), Disc(f, 18, 3)
-    f.pin = Disc(f, 10, 4)
+    -- One at a time: each of the others is centred on the halo.
+    f.halo = Disc(f, 24, 1)
+    f.ring = Disc(f, 17, 2)
+    f.gap = Disc(f, 13, 3)
+    f.pin = Disc(f, 7, 4)
     f.halo:SetVertexColor(0, 0, 0, 0.55)
     f.gap:SetVertexColor(0, 0, 0, 1)
     -- Closed or covered: it flies in again the next time it is seen.

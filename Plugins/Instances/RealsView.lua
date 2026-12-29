@@ -353,7 +353,7 @@ local function HideTip() GameTooltip:Hide() end
 ------------------------------------------------------------
 
 local view, card, filterBtn, resetFS, hdrScroll, hdrChild, body, bodyChild, colScroll, colChild
-local preview, hideBtn
+local preview, hideBtn, stick
 local hbar, vbar, headerBG, headerSep, nameHdr, emptyFS, legend
 local pool = { heads = {}, rows = {}, cells = {}, vlines = {} }
 local colW = COL_W      -- an alt's column, as last drawn
@@ -491,9 +491,57 @@ local function BuildCard()
     card.left = W.FS(card, "GameFontHighlightSmall")
     card.left:SetPoint("TOPLEFT", card.track, "BOTTOMLEFT", 0, -4)
     card.bosses = W.TextButton(card, BTN_W, function()
-        if V.state.active then V.PickRow(V.state.active) end
+        if V.state.active then V.Toggle(V.state.active) end
     end)
     for _, fs in ipairs({ card.name, card.place, card.alt, card.count, card.left }) do fs:SetWordWrap(false) end
+end
+
+-- A row of the grid at y: its name's frame and its cells.
+local function PutRow(j, y)
+    pool.rows[j]:SetPoint("TOPLEFT", bodyChild, "TOPLEFT", 0, -y)
+    for i = 1, flow.nCols do
+        pool.cells[j][i]:SetPoint("TOPLEFT", colChild, "TOPLEFT", (i - 1) * colW, -y)
+    end
+end
+
+-- Over the rows, or back among them.
+local function LiftRow(j, on)
+    local r, cells = pool.rows[j], pool.cells[j] or {}
+    r:SetFrameLevel(on and colChild:GetFrameLevel() + 12 or bodyChild:GetFrameLevel() + 1)
+    r.mark:SetFrameLevel(r:GetFrameLevel() + 1)
+    for i = 1, #cells do
+        cells[i]:SetFrameLevel(colChild:GetFrameLevel() + (on and 12 or 1))
+        cells[i].line:SetShown(on)
+    end
+end
+
+-- The banner of a dungeon whose bosses run past the top of the view stays at
+-- the top, until its last boss pushes it out. It is the banner itself, moved:
+-- its clicks, its totals and the sideways scroll are its own.
+local stuck
+local function Stick()
+    if not (flow and flow.top) then return end      -- between a drawing and its places
+    local at, now, y = vbar:GetValue(), nil, nil
+    for j, d in ipairs(flow.display) do
+        if not d.boss and flow.top[j] < at and flow.bottom[j] > at and flow.bottom[j] > flow.top[j] + ROW_H then
+            now, y = j, math.min(at, flow.bottom[j] - ROW_H)
+        end
+    end
+    if stuck and stuck ~= now then
+        LiftRow(stuck, false)
+        if flow.top[stuck] then PutRow(stuck, flow.top[stuck]) end
+    end
+    if now then
+        PutRow(now, y)
+        LiftRow(now, true)       -- each time: an alt may have joined
+        -- What hides the rows under it, from end to end.
+        stick:SetFrameLevel(colChild:GetFrameLevel() + 10)
+        stick:SetPoint("TOPLEFT", bodyChild, "TOPLEFT", 0, -y)
+        stick:SetSize(flow.bodyW, ROW_H)
+        stick.pick:SetShown(flow.display[now].row.key == V.state.active)
+    end
+    stick:SetShown(now ~= nil)
+    stuck = now
 end
 
 local function ScrollTo(v)
@@ -503,7 +551,8 @@ end
 
 -- Puts the rows drawn one under the other, the unrolling ones as far as they are.
 local function Flow()
-    local y, top, bottom = 0, nil, nil
+    local y, top, bottom, banner = 0, nil, nil, nil
+    flow.top, flow.bottom = {}, {}
     for j, d in ipairs(flow.display) do
         local r, h, alpha = pool.rows[j], d.boss and BOSS_H or ROW_H, 1
         if d.boss and fold and fold.key == d.row.key then
@@ -511,7 +560,7 @@ local function Flow()
             h, alpha = h * e, math.max(0, e * 2 - 1)     -- no words over words
         end
         local inside = math.max(0.1, h - ROW_GAP)
-        r:SetPoint("TOPLEFT", bodyChild, "TOPLEFT", 0, -y)
+        PutRow(j, y)
         r:SetSize(flow.nameW, inside)
         r:SetAlpha(alpha)
         r.band:SetPoint("TOPLEFT", bodyChild, "TOPLEFT", 0, -y)
@@ -522,7 +571,6 @@ local function Flow()
         r.guide:SetHeight(last and math.floor(h / 2) + ROW_GAP or h + 0.1)
         for i = 1, flow.nCols do
             local cell = pool.cells[j][i]
-            cell:SetPoint("TOPLEFT", colChild, "TOPLEFT", (i - 1) * colW, -y)
             cell:SetSize(colW, inside)
             cell:SetAlpha(alpha)
         end
@@ -530,16 +578,22 @@ local function Flow()
             top = top or y
             bottom = y + h
         end
+        if not d.boss then banner = j; flow.top[j] = y end
         y = y + h
+        flow.bottom[banner] = y
     end
     -- An opening dungeon scrolls up as its bosses pass the end of the view,
-    -- never past its own banner; a closing one leaves no blank under the rows.
+    -- never past its own banner; a closing one leaves no blank under the rows,
+    -- and keeps its banner in view if that was held at the top.
     local at = vbar:GetValue()
     if fold and top and V.state.expanded[fold.key] and bottom > at + flow.viewH then
         at = math.min(top, bottom - flow.viewH)
+    elseif fold and top and not V.state.expanded[fold.key] and top < at then
+        at = math.max(top, math.min(at, bottom - ROW_H))
     end
     at = math.max(0, math.min(at, y - flow.viewH))
     if at ~= vbar:GetValue() then ScrollTo(at) end
+    Stick()
     for i = 1, flow.nCols do
         pool.vlines[i]:SetPoint("BOTTOMLEFT", colChild, "TOPLEFT", (i - 1) * colW, -y)
     end
@@ -549,7 +603,7 @@ local function FoldTick(self, elapsed)
     local open = fold and V.state.expanded[fold.key]
     if fold then
         fold.t = math.max(0, math.min(1, fold.t + (open and 1 or -1) * elapsed / UNROLL))
-        if open or fold.t > 0 then Flow() end
+        Flow()       -- the last step too: it settles the scroll
         if fold.t > 0 and fold.t < 1 then return end
     end
     fold = nil
@@ -600,13 +654,24 @@ local function Build()
     hbar = W.ScrollBar(view, "HORIZONTAL", 48)
     hbar:SetScript("OnValueChanged", function(_, val) SetSideways(val) end)
     vbar = W.ScrollBar(view, "VERTICAL", 48)
-    vbar:SetScript("OnValueChanged", function(_, val) body:SetVerticalScroll(val) end)
+    vbar:SetScript("OnValueChanged", function(_, val) body:SetVerticalScroll(val); Stick() end)
 
     headerBG = view:CreateTexture(nil, "BACKGROUND", nil, 2)
     headerSep = view:CreateTexture(nil, "ARTWORK")
     headerSep:SetHeight(1)
     nameHdr = W.FS(view, "GameFontNormal")
     nameHdr:SetText("Dungeon")
+    stick = CreateFrame("Frame", nil, bodyChild)
+    stick.bg = stick:CreateTexture(nil, "BACKGROUND")
+    stick.bg:SetAllPoints()
+    stick.pick = stick:CreateTexture(nil, "BORDER")
+    stick.pick:SetAllPoints()
+    stick.edge = stick:CreateTexture(nil, "ARTWORK")      -- a shadow on the rows that pass
+    stick.edge:SetPoint("BOTTOMLEFT")
+    stick.edge:SetPoint("BOTTOMRIGHT")
+    stick.edge:SetHeight(1)
+    stick.edge:SetColorTexture(0, 0, 0, 0.8)
+    stick:Hide()
     emptyFS = W.FS(view, "GameFontHighlightSmall")
     legend = W.FS(view, "GameFontHighlightSmall")
     legend:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", PAD_X + 8, STATS_H + 7)
@@ -617,10 +682,13 @@ function V.ApplyTheme()
     if not view then return end
     local C = AltStable.C
     for _, bar in ipairs({ hbar, vbar }) do
-        bar.thumb:SetColorTexture(C.ACCENT[1], C.ACCENT[2], C.ACCENT[3], 0.85)
+        bar:Paint()
     end
     headerSep:SetColorTexture(unpack(C.ACCENT))
     card.bg:SetColorTexture(AltStable.SkinCardColor())
+    local r, g, b = AltStable.SkinCardColor()
+    stick.bg:SetColorTexture(r, g, b, 1)       -- opaque, whatever the theme's cards are
+    stick.pick:SetColorTexture(C.ACCENT[1], C.ACCENT[2], C.ACCENT[3], 0.16)
     card.name:SetTextColor(unpack(C.ACCENT))
     for _, fs in ipairs({ card.place, card.left, emptyFS, legend }) do fs:SetTextColor(unpack(C.TEXT_DIM)) end
     for _, fs in ipairs({ resetFS, nameHdr, card.count, preview.zone }) do fs:SetTextColor(unpack(C.TEXT_BRIGHT)) end
@@ -724,6 +792,13 @@ local function GetCell(j, i)
         cell.text = W.FS(cell, "GameFontHighlightSmall", "CENTER")
         cell.text:SetPoint("CENTER")
         cell.edges = W.Border(cell)
+        -- The line between two alts, where the row is over the grid's own.
+        cell.line = cell:CreateTexture(nil, "ARTWORK")
+        cell.line:SetColorTexture(0, 0, 0, 0.40)
+        cell.line:SetWidth(1)
+        cell.line:SetPoint("TOPLEFT")
+        cell.line:SetPoint("BOTTOMLEFT")
+        cell.line:Hide()
         cell:SetScript("OnClick", function(self)
             local d = self.info
             if d and not d.boss then V.PickCell(d.col.guid, d.row.key) end
@@ -1075,6 +1150,7 @@ V._test = {
     Filter = function() return filterBtn end, Reset = function() return resetFS end,
     Preview = function() return preview end, HideButton = function() return hideBtn end,
     Legend = function() return legend end,
+    Stick = function() return stick end,
     Empty = function() return emptyFS:IsShown() and emptyFS:GetText() or nil end,
     Body = function() return body end, HeaderScroll = function() return hdrScroll end,
 }

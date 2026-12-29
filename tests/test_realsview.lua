@@ -636,6 +636,10 @@ do  -- The explored art lies on the tiles, at their scale.
     local at = {}
     for _, t in ipairs(map.over) do if t:IsShown() then at[t.file] = t end end
     for _, o in ipairs(SI.RealsMaps[1427]) do k = k or at[o[5]] and o end
+    for _, part in ipairs({ "ring", "gap", "pin" }) do
+        local _, to = map[part]:GetPoint(1)
+        check("the marker's " .. part .. " is on it", to == map.halo and map[part]:GetWidth() < map.halo:GetWidth())
+    end
     check("explored art over the parchment", k ~= nil)
     local t, scale = at[k[5]], t1:GetWidth() / 256
     local col, line = (t1.file - 142700 - 1) % 4, math.floor((t1.file - 142700 - 1) / 4)
@@ -770,7 +774,9 @@ V.PickRow("scholo"); V.PickRow("brd"); eq("bosses opened: the window keeps its h
 V.SetFilter("kalimdor"); eq("  a filter too", requested.h, tall)
 click(card.bosses)
 check("the summary's button is about the dungeon it names", V.state.expanded.dme and V.state.expanded.brd)
-V.state.expanded = {}; V.SetFilter("all")
+V.SetFilter("all")
+eq("  and leaves the one chosen before the filter (Codex on #777)", card.name:GetText(), "Blackrock Depths")
+V.state.expanded = {}; SI.Refresh()
 check("  tall enough for every dungeon closed", tall > 12 * 30 + 136)
 
 -- The scroll follows an opening dungeon.
@@ -795,6 +801,55 @@ local thumb = V._test.VBar().thumb
 eq("  the thumb is as long as what shows", thumb:GetHeight(),
    math.max(24, math.floor(viewH * viewH / (12 * 30 + 22 * #row("scholo").bosses))))
 V.state.expanded = {}; V._test.VBar():SetValue(0)
+
+-- The banner of the bosses in view stays at the top (GPT's third review).
+roster(9); V.state.expanded = { lbrs = true, scholo = true }; layout(585, 480)
+local stick, vb = V._test.Stick(), V._test.VBar()
+local cells9 = V._test.Pool.cells
+local nL, nS = #row("lbrs").bosses, #row("scholo").bosses
+local lb, sc = 2, 2 + nL + 2                 -- ubrs, lbrs + bosses, brd, scholo
+local lbTop = 30
+local lbEnd = lbTop + 30 + nL * 22
+local function pinned(j, y)
+    return stick:IsShown() and px(rows[j], "y") == y and px(cells9[j][1], "y") == y and px(cells9[j][9], "y") == y
+        and px(stick, "y") == y and rows[j]:GetFrameLevel() > stick:GetFrameLevel()
+        and cells9[j][9]:GetFrameLevel() > stick:GetFrameLevel() and cells9[j][9].line:IsShown()
+        and stick:GetFrameLevel() > cells9[j + 1][1]:GetFrameLevel() and stick:GetFrameLevel() > rows[j + 1]:GetFrameLevel()
+end
+local function loose(j, y)
+    return px(rows[j], "y") == y and px(cells9[j][9], "y") == y and rows[j]:GetFrameLevel() < stick:GetFrameLevel()
+        and not cells9[j][9].line:IsShown()
+end
+slide(vb, 0); check("at the top: nothing held", not stick:IsShown() and loose(lb, lbTop))
+slide(vb, lbTop); check("  its banner exactly there: still itself", not stick:IsShown() and loose(lb, lbTop))
+slide(vb, lbTop + 1); check("  a pixel past: held", pinned(lb, lbTop + 1))
+slide(vb, lbTop + 90); check("  among its bosses", pinned(lb, lbTop + 90))
+eq("    as wide as the rows", stick:GetWidth(), V._test.Body():GetWidth())
+check("    opaque", stick.bg._colorTexture[4] == 1)
+eq("    its own totals", cells9[lb][2].info.row.key, "lbrs")
+SI.Refresh(); check("    through a redraw", pinned(lb, lbTop + 90))
+slide(V._test.HBar(), 58); check("    and sideways", pinned(lb, lbTop + 90)); slide(V._test.HBar(), 0)
+slide(vb, lbEnd - 10); check("  the next dungeon pushes it out", pinned(lb, lbEnd - 30))
+slide(vb, lbEnd); check("  gone with its last boss", not stick:IsShown() and loose(lb, lbTop))
+slide(vb, lbEnd + 30 + 60); check("  the next open one takes its place", pinned(sc, lbEnd + 90) and loose(lb, lbTop))
+V.PickCell(alt(2), "scholo"); check("  the chosen one, marked as such", stick.pick:IsShown())
+V.PickCell(alt(2), "lbrs"); check("    another isn't", not stick.pick:IsShown())
+-- Closed from there: it stays in sight.
+Toggle("scholo"); frame(0.09)
+check("closed while held: at the top as it folds", px(rows[sc], "y") >= down and px(rows[sc], "y") <= down + 0.01)
+frame(1)
+check("  then in its place, in view", not stick:IsShown() and px(rows[sc], "y") == lbEnd + 30 and down <= lbEnd + 30)
+-- The row it used is another's after a filter.
+slide(vb, lbTop + 90); V.SetFilter("kalimdor")
+check("a filter: nothing left held", not stick:IsShown() and loose(1, 0) and loose(2, 30))
+V.SetFilter("all"); V.state.expanded = {}; V._test.VBar():SetValue(0)
+
+-- The scrollbars: muted, bright under the mouse or dragged.
+local function strength() return vb.thumb._colorTexture[4] end
+eq("the scrollbar rests at half", strength(), 0.5)
+vb:GetScript("OnEnter")(vb); eq("  bright under the mouse", strength(), 1)
+vb:GetScript("OnMouseDown")(vb); vb:GetScript("OnLeave")(vb); eq("  and while dragged off it", strength(), 1)
+vb:GetScript("OnMouseUp")(vb); eq("  then muted", strength(), 0.5)
 
 -- A window too low for the preview still has the way back (Codex on #777).
 layout(585, 640); click(hideBtn); layout(585, 380)
@@ -831,6 +886,15 @@ got, unk = bar(4, "ubrs"); check("some left: amber", got == "amber" and not unk,
 got, unk = bar(3, "ubrs"); check("done: an empty track", got == "none" and not unk and card.track:IsShown(), got)
 got, unk = bar(6, "ubrs"); check("nothing known: neither, marked", got == "none" and unk, got)
 eq("  all of it", card.unknown:GetWidth(), card.track:GetWidth())
+-- Some known, some not: +1 taken, +1 and +3 left, +1 unknown.
+AltStableInstancesDB.reals[alt(5)] = { stamp = 1000, reset = WoW.now + R.UntilReset(), got = { [EMBER] = true },
+                                       open = { [REND] = true, [DRAKK] = true } }
+got, unk = bar(5, "ubrs")
+check("some known, some not: both parts, the taken one empty", got == "amber" and unk
+      and math.abs(card.fill:GetWidth() / card.track:GetWidth() - 4 / 6) < 0.01
+      and math.abs(card.unknown:GetWidth() / card.track:GetWidth() - 1 / 6) < 0.01)
+eq("  the count says so", card.count:GetText(), "4+ / 6 Reals left")
+eq("  the cell too", text("ubrs", 5), "?")
 
 -- Every zone has its explored art, whole.
 for _, r in ipairs(R.ROWS) do
