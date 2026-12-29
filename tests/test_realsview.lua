@@ -162,12 +162,12 @@ eq("the summary names the dungeon", card.name:GetText(), "Upper Blackrock Spire"
 eq("  the alt", card.alt:GetText(), "Example Surname")
 eq("  what is left", card.count:GetText(), "3 / 6 Reals left")
 eq("  the one boss left", card.left:GetText(), "General Drakkisath  \194\183  +3")
-eq("  a bar filled by half", card.fill:GetWidth(), 48)
+eq("  a bar filled by half", card.fill:GetWidth(), card.track:GetWidth() / 2)
 eq("  and its button says so", card.bosses.label:GetText(), "Collapse bosses")
 
 do
     local before = R.Totals(R.Evidence(ME))
-    check("the footer counts the alt", footer():find("Example Surname  \194\183  12/12 dungeons  \194\183  88 Reals left", 1, true), footer())
+    check("the footer counts the alt", footer():find("Example Surname  \194\183  88 Reals left across 12 dungeons", 1, true), footer())
     WoW.instance, WoW.instanceType = { 229, "Blackrock Spire" }, "party"
     WoW.questsDone[DRAKK] = true
     R.frame:GetScript("OnEvent")(R.frame, "CURRENCY_DISPLAY_UPDATE", R.CURRENCY, 5, 3)
@@ -177,10 +177,10 @@ do
     eq("  the summary says so", card.left:GetText(), "What is left isn't known")
     local s = tip(find("ubrs", nil, ME))
     check("  the hover: read again in a moment", s:find("reads it again in a moment", 1, true) and not s:find("Log in", 1, true), s)
-    check("  and the footer has a +", footer():find("+/12 dungeons", 1, true) and footer():find("+ Reals left", 1, true), footer())
+    check("  and the footer has a +", footer():find("75+ Reals left across 10+ dungeons", 1, true), footer())
     WoW.flushTimers(); WoW.flushTimers()
     eq("Drakkisath looted: 0/6", text("ubrs", 1), "0/6")
-    check("  drawn by itself", footer():find("11/12 dungeons  \194\183  85 Reals left", 1, true), footer())
+    check("  drawn by itself", footer():find("\194\183  85 Reals left across 11 dungeons", 1, true), footer())
     eq("  the total three fewer", before.left - R.Totals(R.Evidence(ME)).left, 3)
     eq("  done for today", card.left:GetText(), "Done for today")
     check("  an empty bar", not card.fill:IsShown())
@@ -374,9 +374,8 @@ for _, w in ipairs({ 900, 560, 420, 330, 270 }) do
     check("summary at " .. w .. ": the dungeon's name stays left of the alt", 10 + card.name:GetWidth() <= x)
     check("  the alt's clear of the button and the edge", x + card.alt:GetWidth() <= limit, x + card.alt:GetWidth() .. " > " .. limit)
     check("  the last line inside", x + card.left:GetWidth() <= cw)
-    local _, _, _, bx = card.track:GetPoint(1)
-    check("  the bar inside", not card.track:IsShown() or x + 14 + bx + card.track:GetWidth() <= cw)
-    check("  the count before the bar", x + 19 + card.count:GetWidth() <= (card.track:IsShown() and x + 14 + bx or cw))
+    check("  the bar under the count, clear of the button", x + card.track:GetWidth() <= limit)
+    check("  the count too", x + 19 + card.count:GetWidth() <= limit)
     check("  no bar left behind", card.track:IsShown() or not card.fill:IsShown())
 end
 check("the narrowest has no button", not card.bosses:IsShown())
@@ -423,7 +422,7 @@ eq("  the summary says why", card.left:GetText(), "Needs level 48 to enter")
 check("  and the hover", tip(find("scholo", nil, BANK)):find("Too low to enter: level 48 needed, last seen at 46.", 1, true))
 check("  not known, in words", tip(find("blackmaw", nil, BANK)):find("the level needed to enter isn't known", 1, true))
 check("  the row's hover gives the level", tip(find("scholo")):find("Level 48 to enter", 1, true))
-check("  the totals leave it out", footer():find("2+/4 dungeons  \194\183  11+ Reals left", 1, true), footer())
+check("  the totals leave it out", footer():find("11+ Reals left across 2+ dungeons", 1, true), footer())
 V.SetFilter("left")
 eq("  and so does the filter", shownRows(), 2)
 V.SetFilter("all")
@@ -439,6 +438,191 @@ eq("opening: the character playing, wherever it is", V.state.sel.guid, ME)
 eq("  on its first dungeon with Reals left", V.state.sel.row, "lbrs")
 V.PickAlt(alt(6))
 check("  a footer with nothing known", footer():find("Newest Madeup  \194\183  no data for today", 1, true), footer())
+setup("reals"); SI.Refresh()
+
+------------------------------------------------------------
+-- The layout: rosters, sizes, bosses open, the preview (GPT's review)
+------------------------------------------------------------
+local PAD, STATS = SI.LAYOUT.PAD_X, SI.LAYOUT.STATS_H
+local preview, hideBtn, legend = V._test.Preview(), V._test.HideButton(), V._test.Legend()
+local function roster(n)
+    setup("reals")
+    local ids = { alt(1), alt(2), alt(3), alt(4), alt(5), alt(6) }
+    for i = n + 1, 6 do AltStableDB[ids[i]] = nil end
+    for i = 7, n do
+        local g = ("Player-7777-%08d"):format(i)
+        AltStableDB[g] = { guid = g, name = "Averyveryverylong Surname" .. i, class = "MAGE", level = 60, ilvl = 5, lastUpdate = 1 }
+    end
+end
+local function px(f, i) local _, _, _, x, y = f:GetPoint(1); return i == "y" and -y or x end
+local function layout(w, h)
+    panel._GetWidth, panel._GetHeight = w, h
+    SI.Refresh()
+    local body, heads, bad = V._test.Body(), V._test.HeaderScroll(), nil
+    local function must(ok, what) if not ok and not bad then bad = what end end
+    local cols = V.Columns()
+    local rowW, cw = V._test.Pool.rows[1]:GetWidth(), V._test.Pool.heads[1]:GetWidth()
+    must(px(heads) == PAD + rowW, "names start where the dungeons' column ends")
+    for j, r in ipairs(V._test.Pool.rows) do
+        if r:IsShown() then
+            must(r:GetWidth() == rowW, "one width of dungeon cell")
+            for i = 1, #cols do
+                local c, hd = V._test.Pool.cells[j][i], V._test.Pool.heads[i]
+                must(px(c) == px(hd) and c:GetWidth() == cw and hd:GetWidth() == cw, "a cell under its name")
+            end
+        end
+    end
+    for i = 1, #cols do must(px(V._test.Pool.vlines[i]) == (i - 1) * cw, "a line between two alts") end
+    must(rowW + heads:GetWidth() <= body:GetWidth(), "the grid inside the body")
+    local bars = V._test.VBar():IsShown() and SI.Widgets.VBAR_W or 0
+    must(PAD + body:GetWidth() + bars <= w - 12, "the body inside the panel")
+    local bottom = px(body, "y") + body:GetHeight() + (V._test.HBar():IsShown() and SI.LAYOUT.HBAR_H + 3 or 0)
+    local lines = legend:GetText():find("\n", 1, true) and 37 or 24
+    must(bottom <= h - STATS - lines, "the rows above the legend")
+    if preview:IsShown() then
+        must(px(preview) + preview:GetWidth() < px(card), "the preview beside the summary")
+        must(px(card, "y") + preview:GetHeight() < px(hideBtn, "y"), "the toolbar under them")
+        must(card:GetHeight() == preview:GetHeight(), "both as tall")
+    end
+    must(px(card) + card:GetWidth() <= w - 12, "the summary inside the panel")
+    must(not hideBtn:IsShown() or px(hideBtn) >= PAD + 170, "the preview's button clear of the filter")
+    return bad, rowW, cw
+end
+for _, n in ipairs({ 1, 2, 4, 6, 9, 15 }) do
+    for _, size in ipairs({ { 300, 420 }, { 440, 520 }, { 585, 640 }, { 585, 830 }, { 1100, 830 }, { 1900, 1000 } }) do
+        for _, open in ipairs({ {}, { "scholo" }, { "ubrs", "scholo", "brd" } }) do
+            for _, hidden in ipairs({ false, true }) do
+                roster(n)
+                for _, key in ipairs(open) do V.state.expanded[key] = true end
+                AltStableConfig.realsPreviewHidden = hidden or nil
+                local bad = layout(size[1], size[2])
+                check(("%d alts, %dx%d, %d open, preview %s"):format(n, size[1], size[2], #open, hidden and "hidden" or "shown"),
+                    bad == nil, bad)
+            end
+        end
+    end
+end
+
+roster(2)
+AltStableDB[ME].name = "Averyverylong Surname"
+local _, rowW, cw = layout(585, 830)
+eq("two alts: the dungeons' column grows to its limit", rowW, 300)
+eq("  the alts' share the rest, to theirs", cw, 110)
+eq("  the names get more letters", V._test.Pool.heads[1].text:GetText(), "Averyverylong")
+roster(1); _, rowW, cw = layout(1900, 1000)
+eq("one alt in a wide panel: no wider", cw, 110)
+roster(15); _, rowW, cw = layout(585, 830)
+eq("fifteen alts: compact", cw, 58)
+check("  sideways", V._test.HBar():IsShown())
+
+roster(6); layout(1100, 830)
+eq("the legend, in words", (legend:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")),
+   "6/6 Available     3/6 Partial     0/6 Done     ? Unknown")
+check("  not in what scrolls", legend:GetParent() == view)
+layout(250, 420)
+check("  on two lines in a narrow panel", legend:GetText():find("\n", 1, true))
+
+-- An alt nothing is known of says how to fix it, on its name.
+roster(6); layout(1100, 830)
+local heads6 = V._test.Pool.heads
+check("a column of ?: why, on its name", tip(heads6[6]):find("Never read. Log in on this character once", 1, true))
+check("  a known one has no such line", not tip(heads6[2]):find("Log in", 1, true))
+
+-- The bosses' guide and the drawn + and -.
+V.state.expanded.ubrs = true; SI.Refresh()
+local rows = V._test.Pool.rows
+check("an open dungeon: a minus", rows[1].mark:IsShown() and rows[1].mark.h:IsShown() and not rows[1].mark.v:IsShown())
+check("  its bosses on a guide", rows[2].guide:IsShown() and rows[2].tick:IsShown() and not rows[2].mark:IsShown())
+check("  which ends at the last one", rows[5].guide:GetHeight() < rows[4].guide:GetHeight())
+check("  a closed one: a plus, no guide", rows[6].mark.v:IsShown() and not rows[6].guide:IsShown())
+
+------------------------------------------------------------
+-- The preview: art, map, hidden
+------------------------------------------------------------
+check("the dungeon's art", preview.art:IsShown() and preview.art:GetTexture():find("Dungeons\\scene-dungeon-ubrs.tga", 1, true))
+check("  and a strip of it in its cell", rows[1].art:IsShown() and rows[1].shade:IsShown()
+      and rows[1].art:GetTexture() == preview.art:GetTexture())
+check("  none in a boss's", not rows[2].art:IsShown() and not rows[2].shade:IsShown())
+check("  the picked one marked over it", rows[1].pick:IsShown() and not rows[6].pick:IsShown())
+eq("  the zone's name", preview.zone:GetText(), "Searing Gorge")
+for _, r in ipairs(R.ROWS) do
+    local f = io.open("Media/Dungeons/scene-dungeon-" .. r.key .. ".tga", "rb")
+    local head = f and f:read(18)
+    if f then f:close() end
+    check("art on disk: " .. r.key, head and head:byte(3) == 2 and head:byte(17) == 32
+          and head:byte(13) + 256 * head:byte(14) == 1024 and head:byte(15) + 256 * head:byte(16) == 512)
+end
+V.PickRow("scholo")
+check("another dungeon, its art", preview.art:GetTexture():find("scene-dungeon-scholo.tga", 1, true))
+
+local savedMap = rawget(_G, "C_Map")
+rawset(_G, "C_Map", {}); V._test.ForgetMaps(); SI.Refresh()
+check("no map from the client: no button, the art stays", not preview.toggle:IsShown() and preview.art:IsShown())
+local answer
+rawset(_G, "C_Map", {
+    GetMapArtLayers = function() return answer and { { layerWidth = 1002, layerHeight = 668, tileWidth = 256, tileHeight = 256 } } end,
+    GetMapArtLayerTextures = function() local t = {}; for i = 1, 12 do t[i] = 9000 + i end; return t end,
+})
+SI.Refresh()
+check("  nor from one that answers nothing", not preview.toggle:IsShown())
+answer = true; SI.Refresh()
+check("  it answers later: the button comes", preview.toggle:IsShown())
+eq("  and says what it does", preview.toggle.label:GetText(), "Entrance map")
+click(preview.toggle)
+check("the map in its place", preview.map:IsShown() and not preview.art:IsShown())
+eq("  and back", preview.toggle.label:GetText(), "Dungeon art")
+for _, r in ipairs(R.ROWS) do
+    V.state.sel.row = r.key; SI.Refresh()
+    local x, y, w, h = px(preview.pin), px(preview.pin, "y"), preview:GetWidth(), preview:GetHeight()
+    check("the entrance in sight: " .. r.key, x > 0 and x < w and y > 0 and y < h, x .. "," .. y)
+    local left, right, top, bottom = math.huge, 0, math.huge, 0
+    for _, t in ipairs(preview.tiles) do
+        if t:IsShown() then
+            left, right = math.min(left, px(t)), math.max(right, px(t) + t:GetWidth())
+            top, bottom = math.min(top, px(t, "y")), math.max(bottom, px(t, "y") + t:GetHeight())
+        end
+    end
+    check("  the map covers the panel", left <= 0 and right >= w and top <= 0 and bottom >= h)
+end
+V.state.sel.row = "ubrs"; SI.Refresh()
+local tile = preview.tiles[1]
+eq("  the pin on the entrance, by the tiles", math.floor((px(preview.pin) - px(tile)) / (tile:GetWidth() / 256) + 0.5)
+   % 256, math.floor(0.348 * 1002 + 0.5) % 256)
+-- An entrance by the map's edge: the map stops there, the pin goes on.
+local ubrs = row("ubrs")
+local ux = ubrs.x
+ubrs.x = 5; SI.Refresh()
+check("  near the edge: no gap", px(preview.tiles[1]) == 0 and px(preview.pin) < preview:GetWidth() / 4)
+ubrs.x = ux
+answer = nil; V._test.ForgetMaps(); SI.Refresh()
+check("the map lost while it shows: the art", preview.art:IsShown() and not preview.map:IsShown())
+answer = true; SI.Refresh()
+click(preview.toggle)
+check("back to the art", preview.art:IsShown() and not preview.map:IsShown())
+rawset(_G, "C_Map", savedMap); V._test.ForgetMaps()
+
+local load = SI.LoadTexture
+SI.LoadTexture = function(t) t:SetTexture(nil); t._appliedPath = nil; return false end
+SI.Refresh()
+check("no art: a plain band, no overlay", preview:IsShown() and not preview.art:IsShown() and not rows[1].art:IsShown()
+      and not rows[1].shade:IsShown())
+SI.LoadTexture = load
+V.state.expanded = {}
+
+SI.Refresh()
+eq("the button to hide it", hideBtn.label:GetText(), "Hide preview")
+local before, tall = px(V._test.Body(), "y"), requested.h
+click(hideBtn)
+check("hidden: the rows move up", not preview:IsShown() and px(V._test.Body(), "y") == before - 70)
+eq("  the window asks for that much less", tall - requested.h, 70)
+eq("  the summary at the left again", px(card), PAD)
+check("  saved", AltStableConfig.realsPreviewHidden == true)
+eq("  the button brings it back", hideBtn.label:GetText(), "Show preview")
+click(hideBtn)
+check("shown again, nothing kept in the settings", preview:IsShown() and AltStableConfig.realsPreviewHidden == nil)
+layout(585, 380)
+check("a low panel: the rows win", not preview:IsShown() and not hideBtn:IsShown() and AltStableConfig.realsPreviewHidden == nil)
+panel._GetWidth, panel._GetHeight = nil, nil
 setup("reals"); SI.Refresh()
 
 check("a theme switch repaints", pcall(SI.ApplyTheme))

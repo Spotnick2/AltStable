@@ -7,6 +7,10 @@
 --
 -- Selection and expansion are separate: `sel` is the dungeon and alt the
 -- summary talks about, `expanded` the dungeons showing their bosses.
+--
+-- The preview is the dungeon's own art (Media/Dungeons, by the row's key) or,
+-- in its place, the zone's map around the entrance: the tiles the world map
+-- draws, still. No art, or no map from the client: a plain band, no button.
 ------------------------------------------------------------
 
 local SI = AltStable and AltStable.RaidsPlugin
@@ -22,12 +26,18 @@ local ROW_GAP, PAD_X, PAD_Y, TITLE_H = LAY.ROW_GAP, LAY.PAD_X, LAY.PAD_Y, LAY.TI
 local HBAR_H, STATS_H, MAX_COLS, MAX_VIEW_COLS = LAY.HBAR_H, LAY.STATS_H, LAY.MAX_COLS, LAY.MAX_VIEW_COLS
 local ROW_H, BOSS_H, VBAR_W = 30, 22, W.VBAR_W
 local CARD_H, TOOL_H, LEGEND_H = 66, 28, 24
+local PREVIEW_H, PREVIEW_GAP = 136, 8   -- the summary is as tall beside it
+local PREVIEW_MIN_W = 420        -- narrower, there is only the summary
+local NAME_MAX_W, COL_MAX_W = 300, 110  -- the columns take the room few alts leave
+local MAP_ZOOM = 2               -- the map: twice as wide as its panel
 local MIN_W = 560                -- the summary and the title line
 local MIN_LEVEL = 50             -- the lowest of these dungeons starts about there
 local CARD_TOP = PAD_Y + TITLE_H + 2
-local TOOL_TOP = CARD_TOP + CARD_H + 6
-local HEAD_TOP = TOOL_TOP + TOOL_H
-local ROW_TOP = HEAD_TOP + HEADER_H
+-- From the panel's top, for a card this tall: the toolbar, the header, the rows.
+local function Tops(cardH)
+    local tool = CARD_TOP + cardH + 6
+    return tool, tool + TOOL_H, tool + TOOL_H + HEADER_H
+end
 
 local DASH = "\226\128\148"      -- can't enter
 local GREEN, AMBER, GREY = { 0.45, 0.90, 0.45 }, { 1.00, 0.76, 0.15 }, { 0.55, 0.55, 0.55 }
@@ -45,8 +55,11 @@ V.state = { sel = nil, expanded = {}, filter = "all" }     -- this session's
 -- What the grid shows
 ------------------------------------------------------------
 
-local LEGEND = "|cff73e673" .. "6/6|r All left     |cffffc226" .. "3/6|r Some left     |cff8c8c8c"
-    .. "0/6|r Done today     |cff8c8c8c?|r Not known"
+local LEGEND = {
+    "|cff73e673" .. "6/6|r Available", "|cffffc226" .. "3/6|r Partial",
+    "|cff8c8c8c" .. "0/6|r Done", "|cff8c8c8c?|r Unknown",
+}
+local LEGEND_LOCKED = "|cff8c8c8c" .. DASH .. "|r Level too low"
 
 local function Me() return UnitGUID and UnitGUID("player") end
 
@@ -167,9 +180,13 @@ function V.FooterText(col)
     if t.unknown > 0 and t.left == 0 and not Claimed(col.v) then
         return Hex(col.class) .. col.name .. "|r  |cff888888\194\183|r  no data for today"
     end
-    return ("%s%s|r  |cff888888\194\183|r  %d%s/%d dungeons  |cff888888\194\183|r  %d%s Reals left"):format(
-        Hex(col.class), col.name, t.rowsLeft, t.rowsUnknown > 0 and "+" or "", t.rows,
-        t.left, more and "+" or "")
+    local text
+    if t.left == 0 then text = more and "no Reals known to be left" or "done for today"
+    else
+        text = ("%d%s %s left across %d%s %s"):format(t.left, more and "+" or "", (t.left > 1 or more) and "Reals" or "Real",
+            t.rowsLeft, t.rowsUnknown > 0 and "+" or "", (t.rowsLeft > 1 or t.rowsUnknown > 0) and "dungeons" or "dungeon")
+    end
+    return Hex(col.class) .. col.name .. "|r  |cff888888\194\183|r  " .. text
 end
 
 -- The footer's hover: what the totals leave out.
@@ -242,6 +259,19 @@ function V.SetFilter(id)
     V.state.filter = id
     Redraw()
 end
+-- Saved; the map or the art is this session's.
+function V.PreviewHidden()
+    return AltStableConfig ~= nil and AltStableConfig.realsPreviewHidden == true
+end
+function V.TogglePreview()
+    AltStableConfig = AltStableConfig or {}
+    AltStableConfig.realsPreviewHidden = not V.PreviewHidden() or nil
+    Redraw()
+end
+function V.ToggleMap()
+    V.state.map = not V.state.map or nil
+    Redraw()
+end
 
 ------------------------------------------------------------
 -- Tooltips
@@ -298,6 +328,10 @@ local function HeadTip(self)
     GameTooltip:ClearLines()
     GameTooltip:AddLine(col.name, AltStable.GetClassRGB(col.class))
     GameTooltip:AddLine("Level " .. col.level, 0.7, 0.7, 0.7)
+    local t = R.Totals(col.v)
+    if t.unknown > 0 and t.left == 0 and not Claimed(col.v) then
+        GameTooltip:AddLine(V.Why(col, { unknown = t.unknown }), 0.8, 0.8, 0.8, true)
+    end
     GameTooltip:Show()
 end
 
@@ -308,8 +342,10 @@ local function HideTip() GameTooltip:Hide() end
 ------------------------------------------------------------
 
 local view, card, filterBtn, resetFS, hdrScroll, hdrChild, body, bodyChild, colScroll, colChild
+local preview, hideBtn
 local hbar, vbar, headerBG, headerSep, nameHdr, emptyFS, legend
 local pool = { heads = {}, rows = {}, cells = {}, vlines = {} }
+local colW = COL_W      -- an alt's column, as last drawn
 local dayEnds           -- server time the day drawn ends
 local ticking
 
@@ -337,11 +373,117 @@ local function Wheel(_, delta)
     if vbar:IsShown() and not (IsShiftKeyDown and IsShiftKeyDown()) then
         vbar:SetValue(vbar:GetValue() - delta * ROW_H * 2)
     elseif hbar:IsShown() then
-        hbar:SetValue(hbar:GetValue() - delta * COL_W)
+        hbar:SetValue(hbar:GetValue() - delta * colW)
     end
 end
 
-local BTN_W, BAR_X, BAR_MAX = 110, 110, 96     -- the button; the bar after the count
+------------------------------------------------------------
+-- The preview
+------------------------------------------------------------
+
+local MAP_BTN_W, HIDE_BTN_W = 96, 100
+
+local function ArtPath(row)
+    return (AltStable.MEDIA_PATH or "Interface\\AddOns\\AltStable\\Media\\")
+        .. "Dungeons\\scene-dungeon-" .. row.key .. ".tga"
+end
+
+-- A zone map's first layer, as the world map draws it. Kept once read; one
+-- the client doesn't give is asked again at the next drawing.
+local mapArts = {}
+function V.MapArt(map)
+    if mapArts[map] then return mapArts[map] end
+    local api = C_Map
+    if not (map and api and api.GetMapArtLayers and api.GetMapArtLayerTextures) then return nil end
+    local okL, layers = pcall(api.GetMapArtLayers, map)
+    local okT, tiles = pcall(api.GetMapArtLayerTextures, map, 1)
+    local l = okL and type(layers) == "table" and layers[1]
+    if not l or not okT or type(tiles) ~= "table" or #tiles == 0 then return nil end
+    local w, h, tw, th = tonumber(l.layerWidth), tonumber(l.layerHeight), tonumber(l.tileWidth), tonumber(l.tileHeight)
+    if not (w and h and tw and th and w > 0 and h > 0 and tw > 0 and th > 0) then return nil end
+    mapArts[map] = { w = w, h = h, tw = tw, th = th, tiles = tiles }
+    return mapArts[map]
+end
+
+local function BuildPreview()
+    preview = CreateFrame("Frame", nil, view)
+    preview:SetClipsChildren(true)
+    preview.bg = preview:CreateTexture(nil, "BACKGROUND")
+    preview.bg:SetAllPoints()
+    preview.art = preview:CreateTexture(nil, "BORDER")
+    preview.art:SetAllPoints()
+    preview.map = CreateFrame("Frame", nil, preview)
+    preview.map:SetAllPoints()
+    preview.tiles = {}
+    preview.pin = preview.map:CreateTexture(nil, "OVERLAY")
+    preview.pin:SetSize(20, 20)
+    preview.pin:SetTexture("Interface\\WorldMap\\WorldMapPartyIcon")
+    -- The words and the button, over either.
+    preview.top = CreateFrame("Frame", nil, preview)
+    preview.top:SetAllPoints()
+    preview.top:SetFrameLevel(preview.map:GetFrameLevel() + 2)
+    preview.shade = preview.top:CreateTexture(nil, "BACKGROUND")
+    preview.shade:SetPoint("BOTTOMLEFT")
+    preview.shade:SetPoint("BOTTOMRIGHT")
+    preview.shade:SetHeight(28)
+    preview.shade:SetColorTexture(0, 0, 0, 0.6)
+    preview.zone = W.FS(preview.top, "GameFontHighlightSmall")
+    preview.zone:SetPoint("LEFT", preview.shade, "LEFT", 10, 0)
+    preview.zone:SetWordWrap(false)
+    preview.toggle = W.TextButton(preview.top, MAP_BTN_W, V.ToggleMap)
+    preview.toggle:SetPoint("RIGHT", preview.shade, "RIGHT", -5, 0)
+end
+
+-- The zone's tiles, the entrance as near the middle as the map's edges allow.
+local function DrawMap(row, art, w, h)
+    local s = math.max(w * MAP_ZOOM / art.w, h / art.h)
+    local px, py = row.x / 100 * art.w * s, row.y / 100 * art.h * s
+    local ox = math.min(0, math.max(w - art.w * s, w / 2 - px))
+    local oy = math.min(0, math.max(h - art.h * s, h / 2 - py))
+    local cols, n = math.ceil(art.w / art.tw), 0
+    local tw, th = art.tw * s, art.th * s
+    for i, file in ipairs(art.tiles) do
+        local x = ox + (i - 1) % cols * tw
+        local y = oy + math.floor((i - 1) / cols) * th
+        if x < w and y < h and x + tw > 0 and y + th > 0 then
+            n = n + 1
+            local t = preview.tiles[n]
+            if not t then
+                t = preview.map:CreateTexture(nil, "ARTWORK")
+                preview.tiles[n] = t
+            end
+            t:SetTexture(file)
+            t:SetSize(tw, th)
+            t:ClearAllPoints()
+            t:SetPoint("TOPLEFT", preview.map, "TOPLEFT", x, -y)
+            t:Show()
+        end
+    end
+    for i = n + 1, #preview.tiles do preview.tiles[i]:Hide() end
+    preview.pin:ClearAllPoints()
+    preview.pin:SetPoint("CENTER", preview.map, "TOPLEFT", ox + px, -(oy + py))
+end
+
+local function DrawPreview(row, w)
+    preview:SetShown(w ~= nil)
+    if not w then return end
+    preview:ClearAllPoints()
+    preview:SetPoint("TOPLEFT", SI.Panel(), "TOPLEFT", PAD_X, -CARD_TOP)
+    preview:SetSize(w, PREVIEW_H)
+    local art = V.MapArt(row.uiMap)
+    local map = art ~= nil and V.state.map == true
+    preview.toggle:SetShown(art ~= nil)
+    preview.toggle.label:SetText(map and "Dungeon art" or "Entrance map")
+    preview.zone:SetText(row.zone)
+    preview.zone:SetWidth(w - 20 - (art and MAP_BTN_W + 5 or 0))
+    preview.map:SetShown(map)
+    if map then DrawMap(row, art, w, PREVIEW_H) end
+    local scene = not map and SI.LoadTexture(preview.art, ArtPath(row))
+    if scene then SI.fitBand(preview.art, w, PREVIEW_H) end
+    preview.art:SetShown(scene and true or false)
+end
+
+local BTN_W, BAR_MAX = 110, 180                -- the button; the bar under the count
 local function BuildCard()
     card = CreateFrame("Frame", nil, view)
     card.bg = card:CreateTexture(nil, "BACKGROUND")
@@ -357,18 +499,17 @@ local function BuildCard()
     card.count = W.FS(card, "GameFontHighlightSmall")
     card.count:SetPoint("LEFT", card.icon, "RIGHT", 5, 0)
     card.track = card:CreateTexture(nil, "BORDER")
-    card.track:SetHeight(6)
-    card.track:SetPoint("LEFT", card.icon, "RIGHT", BAR_X, 0)
+    card.track:SetHeight(5)
+    card.track:SetPoint("TOPLEFT", card.icon, "BOTTOMLEFT", 0, -3)
     card.track:SetColorTexture(1, 1, 1, 0.12)
     card.fill = card:CreateTexture(nil, "ARTWORK")
     card.fill:SetPoint("LEFT", card.track, "LEFT", 0, 0)
-    card.fill:SetHeight(6)
+    card.fill:SetHeight(5)
     card.left = W.FS(card, "GameFontHighlightSmall")
-    card.left:SetPoint("TOPLEFT", card.icon, "BOTTOMLEFT", 0, -5)
+    card.left:SetPoint("TOPLEFT", card.track, "BOTTOMLEFT", 0, -4)
     card.bosses = W.TextButton(card, BTN_W, function()
         if V.state.sel and V.state.sel.row then V.Toggle(V.state.sel.row) end
     end)
-    card.bosses:SetPoint("TOPRIGHT", card, "TOPRIGHT", -8, -6)
     for _, fs in ipairs({ card.name, card.place, card.alt, card.count, card.left }) do fs:SetWordWrap(false) end
 end
 
@@ -390,8 +531,9 @@ local function Build()
     resetFS = W.FS(view, "GameFontHighlightSmall", "RIGHT")
     resetFS:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD_X, -PAD_Y)
     BuildCard()
+    BuildPreview()
+    hideBtn = W.TextButton(view, HIDE_BTN_W, V.TogglePreview)
     filterBtn = W.DropButton(view, 170, OpenFilterMenu)
-    filterBtn:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X, -TOOL_TOP)
 
     hdrScroll = CreateFrame("ScrollFrame", nil, view)
     hdrChild = CreateFrame("Frame", nil, hdrScroll)
@@ -417,10 +559,10 @@ local function Build()
     headerSep = view:CreateTexture(nil, "ARTWORK")
     headerSep:SetHeight(1)
     nameHdr = W.FS(view, "GameFontNormal")
-    nameHdr:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X + 8, -(HEAD_TOP + 5))
     nameHdr:SetText("Dungeon")
     emptyFS = W.FS(view, "GameFontHighlightSmall")
-    legend = W.FS(bodyChild, "GameFontHighlightSmall")
+    legend = W.FS(view, "GameFontHighlightSmall")
+    legend:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", PAD_X + 8, STATS_H + 7)
     V.ApplyTheme()
 end
 
@@ -435,9 +577,13 @@ function V.ApplyTheme()
     card.fill:SetColorTexture(unpack(C.ACCENT))
     card.name:SetTextColor(unpack(C.ACCENT))
     for _, fs in ipairs({ card.place, card.left, emptyFS, legend }) do fs:SetTextColor(unpack(C.TEXT_DIM)) end
-    for _, fs in ipairs({ resetFS, nameHdr, card.count }) do fs:SetTextColor(unpack(C.TEXT_BRIGHT)) end
+    for _, fs in ipairs({ resetFS, nameHdr, card.count, preview.zone }) do fs:SetTextColor(unpack(C.TEXT_BRIGHT)) end
     filterBtn:Paint(false)
     card.bosses:Paint(false)
+    hideBtn:Paint(false)
+    preview.toggle:Paint(false)
+    preview.bg:SetColorTexture(AltStable.SkinCardColor())
+    preview.pin:SetVertexColor(C.ACCENT[1], C.ACCENT[2], C.ACCENT[3], 1)
 end
 
 function V.Hide()
@@ -448,7 +594,6 @@ local function GetHead(i)
     local b = pool.heads[i]
     if not b then
         b = CreateFrame("Button", nil, hdrChild)
-        b:SetSize(COL_W, HEADER_H)
         b.text = W.FS(b, "GameFontHighlightSmall", "CENTER")
         b.text:SetAllPoints()
         b.line = b:CreateTexture(nil, "OVERLAY")
@@ -468,10 +613,36 @@ local function GetRow(j)
     if not r then
         r = CreateFrame("Button", nil, bodyChild)
         r.band = bodyChild:CreateTexture(nil, "BACKGROUND", nil, 1)
+        r.art = r:CreateTexture(nil, "BACKGROUND")
+        r.art:SetAllPoints()
+        r.shade = r:CreateTexture(nil, "BORDER")
+        r.shade:SetAllPoints()
+        r.shade:SetColorTexture(0, 0, 0, 0.52)
+        r.pick = r:CreateTexture(nil, "ARTWORK")
+        r.pick:SetPoint("TOPLEFT")
+        r.pick:SetPoint("BOTTOMLEFT")
+        r.pick:SetWidth(3)
         r.label = W.FS(r, "GameFontNormal")
-        r.mark = r:CreateTexture(nil, "ARTWORK")
-        r.mark:SetSize(14, 14)
-        r.mark:SetPoint("RIGHT", r, "RIGHT", -6, 0)
+        -- + or -, drawn: the theme's accent on a dark square.
+        r.mark = CreateFrame("Frame", nil, r)
+        r.mark:SetSize(17, 17)
+        r.mark:SetPoint("RIGHT", r, "RIGHT", -7, 0)
+        r.mark.bg = r.mark:CreateTexture(nil, "BACKGROUND")
+        r.mark.bg:SetAllPoints()
+        r.mark.edges = W.Border(r.mark, "BORDER")
+        r.mark.h = r.mark:CreateTexture(nil, "ARTWORK")
+        r.mark.h:SetPoint("CENTER")
+        r.mark.h:SetSize(9, 2)
+        r.mark.v = r.mark:CreateTexture(nil, "ARTWORK")
+        r.mark.v:SetPoint("CENTER")
+        r.mark.v:SetSize(2, 9)
+        -- The line tying the bosses to their dungeon.
+        r.guide = r:CreateTexture(nil, "ARTWORK")
+        r.guide:SetWidth(1)
+        r.guide:SetPoint("TOPLEFT", r, "TOPLEFT", 14, ROW_GAP)
+        r.tick = r:CreateTexture(nil, "ARTWORK")
+        r.tick:SetSize(7, 1)
+        r.tick:SetPoint("LEFT", r, "LEFT", 14, 0)
         r:SetScript("OnClick", function(self) if self.row then V.PickRow(self.row.key) end end)
         r:SetScript("OnEnter", RowTip)
         r:SetScript("OnLeave", HideTip)
@@ -515,28 +686,34 @@ local function RealIcon()
     return ok and type(info) == "table" and AltStable.API.PlainNumber(info.iconFileID) or nil
 end
 
-local function DrawCard(col, row, width)
+local function DrawCard(col, row, left, width, stacked)
     card:ClearAllPoints()
-    card:SetPoint("TOPLEFT", SI.Panel(), "TOPLEFT", PAD_X, -CARD_TOP)
-    card:SetSize(width, CARD_H)
+    card:SetPoint("TOPLEFT", SI.Panel(), "TOPLEFT", PAD_X + left, -CARD_TOP)
+    card:SetSize(width, stacked and PREVIEW_H or CARD_H)
     for _, key in ipairs({ "alt", "icon", "count", "track", "fill", "left" }) do card[key]:SetShown(col ~= nil) end
     -- Everything from the width it got (Codex on #774): the alt's half starts
     -- further left in a narrow card, the bar shrinks, then the button goes
-    -- (the banner does the same) and at last the bar.
-    local x = math.floor(math.min(236, width * 0.42))
+    -- (the banner does the same).
+    -- Beside the preview everything is under the dungeon's name instead.
+    local x = stacked and 10 or math.floor(math.min(236, width * 0.42))
     local half = width - x - 10
-    local button = half >= BTN_W + 70
+    local button = stacked or half >= BTN_W + 70
     card.bosses:SetShown(button)
-    card.name:SetWidth(x - 16)
-    card.place:SetWidth(x - 16)
-    card.alt:SetPoint("TOPLEFT", card, "TOPLEFT", x, -8)
-    card.alt:SetWidth(half - (button and BTN_W + 6 or 0))
+    card.bosses:ClearAllPoints()
+    if stacked then card.bosses:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 10, 7)
+    else card.bosses:SetPoint("TOPRIGHT", card, "TOPRIGHT", -8, -6) end
+    card.name:SetWidth(stacked and half or x - 16)
+    card.place:SetWidth(stacked and half or x - 16)
+    card.alt:SetPoint("TOPLEFT", card, "TOPLEFT", x, stacked and -47 or -5)
+    card.alt:SetWidth(half - (button and not stacked and BTN_W + 6 or 0))
     card.left:SetWidth(half)
-    local bar = math.min(BAR_MAX, half - 14 - BAR_X)
-    if bar < 20 then bar = 0 end
-    card.count:SetWidth(bar > 0 and BAR_X - 10 or half - 19)
+    -- Clear of the button: beside it, the bar read as its underline.
+    local bar = math.max(1, math.min(BAR_MAX, half - (button and not stacked and BTN_W + 14 or 0)))
+    card.count:SetWidth(half - 19 - (button and not stacked and BTN_W + 6 or 0))
     card.name:SetText(row.name)
+    -- The preview names the zone too: only the continent where both don't fit.
     card.place:SetText(row.continent .. "  \194\183  " .. row.zone)
+    if stacked and card.place:GetUnboundedStringWidth() > half then card.place:SetText(row.continent) end
     card.bosses.label:SetText(V.state.expanded[row.key] and "Collapse bosses" or "Show bosses")
     if not col then return end
     card.alt:SetText(col.name)
@@ -552,20 +729,40 @@ local function DrawCard(col, row, width)
     else
         card.count:SetText(("%d / %d Reals left"):format(r.left, r.max))
     end
-    card.track:SetWidth(math.max(1, bar))
-    card.track:SetShown(bar > 0)
+    card.track:SetWidth(bar)
     card.fill:SetWidth(math.max(1, bar * r.left / r.max))
-    card.fill:SetShown(bar > 0 and r.left > 0)
+    card.fill:SetShown(r.left > 0)
     card.left:SetText(V.Remaining(row, col))
 end
 
 -- The room under the frozen lines, as the panel really got it (#703). A panel
 -- not laid out yet has no limit.
-local function Room(panel)
+local function Room(panel, rowTop, legendH)
     local pw, ph = panel:GetWidth() or 0, panel:GetHeight() or 0
     local w = (pw > NAME_COL_W + COL_W + PAD_X) and (pw - PAD_X - 12) or math.huge
-    local h = (ph > ROW_TOP + STATS_H + BOSS_H) and (ph - ROW_TOP - STATS_H - 8) or math.huge
+    local under = STATS_H + legendH + 4
+    local h = (ph > rowTop + under + BOSS_H) and (ph - rowTop - under) or math.huge
     return w, h
+end
+
+-- The legend on one line, or on two where the panel is too narrow for it.
+-- Returns the height it needs.
+local function DrawLegend(panel, locked)
+    local parts = {}
+    for i, t in ipairs(LEGEND) do parts[i] = t end
+    if locked then parts[#parts + 1] = LEGEND_LOCKED end
+    legend:SetText(table.concat(parts, "     "))
+    local pw = panel:GetWidth() or 0
+    if pw <= 0 or (legend:GetUnboundedStringWidth() or 0) <= pw - PAD_X - 20 then return LEGEND_H end
+    legend:SetText(table.concat(parts, "     ", 1, 2) .. "\n" .. table.concat(parts, "     ", 3))
+    return LEGEND_H + 13
+end
+
+-- Whether the panel has the room for a preview and still a few dungeons.
+local function PreviewFits(panel)
+    local pw, ph = panel:GetWidth() or 0, panel:GetHeight() or 0
+    local _, _, rowTop = Tops(PREVIEW_H)
+    return (pw <= 0 or pw - PAD_X - 12 >= PREVIEW_MIN_W) and (ph <= 0 or ph >= rowTop + STATS_H + LEGEND_H + 4 + 4 * ROW_H)
 end
 
 function V.Refresh()
@@ -607,14 +804,26 @@ function V.Refresh()
     emptyFS:SetText(empty or "")
     emptyFS:SetShown(empty ~= nil)
     if #rows == 0 then contentH = ROW_H end
+    local locked
+    for _, c in ipairs(cols) do
+        for _, r in ipairs(rows) do if R.Access(r, c.v) == "locked" then locked = true end end
+    end
+    local legendH = DrawLegend(panel, locked)
 
     -- Ask for the room it all wants, then lay out in what it got.
     local emptyW = nCols == 0 and ((emptyFS:GetStringWidth() or 0) + 20) or 0
     local wantCols = math.min(nCols, MAX_VIEW_COLS)
-    local bodyH = contentH + LEGEND_H
+    local bodyH = contentH
+    -- The window asked for has the preview, if it is wanted; the one it got
+    -- may be too small for it.
+    local wanted = not V.PreviewHidden()
+    local _, _, askTop = Tops(wanted and PREVIEW_H or CARD_H)
     SI.SizeWindow(math.max(NAME_COL_W + math.max(wantCols * COL_W, emptyW), MIN_W),
-                  ROW_TOP - (PAD_Y + TITLE_H + HEADER_H) + bodyH + (nCols > wantCols and HBAR_H + 4 or 0))
-    local roomW, roomH = Room(panel)
+                  askTop - (PAD_Y + TITLE_H + HEADER_H) + bodyH + legendH + (nCols > wantCols and HBAR_H + 4 or 0))
+    local fits = PreviewFits(panel)
+    local previewOn = wanted and fits
+    local TOOL_TOP, HEAD_TOP, ROW_TOP = Tops(previewOn and PREVIEW_H or CARD_H)
+    local roomW, roomH = Room(panel, ROW_TOP, legendH)
     local function Fit(reserve)
         local n = math.min(wantCols, math.max(1, math.floor((roomW - NAME_COL_W - reserve) / COL_W)))
         return n, nCols > n and HBAR_H + 4 or 0
@@ -622,32 +831,53 @@ function V.Refresh()
     local viewCols, hbarH = Fit(0)
     local vbarOn = bodyH + hbarH > roomH
     if vbarOn then viewCols, hbarH = Fit(VBAR_W) end
-    local viewportW, fullW = viewCols * COL_W, nCols * COL_W
-    local gridW = NAME_COL_W + math.max(viewportW, emptyW)
+    -- What few alts leave of the width: first to the dungeons' column, then
+    -- shared by the alts'. Past both limits the rows' bands alone go on.
+    local barW = vbarOn and VBAR_W or 0
+    local width = (roomW < math.huge and roomW
+        or math.max(NAME_COL_W + math.max(viewCols * COL_W, emptyW), MIN_W) + barW) - barW
+    local nameW = NAME_COL_W
+    colW = COL_W
+    if nCols > 0 then
+        nameW = math.max(NAME_COL_W, math.min(NAME_MAX_W, width - viewCols * COL_W))
+        colW = math.max(COL_W, math.min(COL_MAX_W, math.floor((width - nameW) / viewCols)))
+    end
+    local viewportW, fullW = viewCols * colW, nCols * colW
+    local gridW = nameW + math.max(viewportW, emptyW)
+    local bodyW = math.max(1, math.min(math.max(gridW, MIN_W), width))
     local bodyViewH = math.max(1, math.min(bodyH, roomH - hbarH))
 
-    DrawCard(col, row, math.min(math.max(gridW, MIN_W), roomW))
+    local cardW = bodyW + barW
+    local sceneW = previewOn and math.floor((cardW - PREVIEW_GAP) * 0.65) or nil
+    DrawPreview(row, sceneW)
+    DrawCard(col, row, sceneW and sceneW + PREVIEW_GAP or 0, cardW - (sceneW and sceneW + PREVIEW_GAP or 0), previewOn)
+    filterBtn:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X, -TOOL_TOP)
+    hideBtn:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X + cardW - HIDE_BTN_W, -TOOL_TOP)
+    hideBtn:SetShown(fits)
+    hideBtn.label:SetText(wanted and "Hide preview" or "Show preview")
+    nameHdr:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X + 8, -(HEAD_TOP + 5))
 
     headerBG:ClearAllPoints()
     headerBG:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X, -HEAD_TOP)
-    headerBG:SetPoint("BOTTOMRIGHT", panel, "TOPLEFT", PAD_X + gridW, -ROW_TOP)
+    headerBG:SetPoint("BOTTOMRIGHT", panel, "TOPLEFT", PAD_X + bodyW, -ROW_TOP)
     headerBG:SetColorTexture(AltStable.SkinCardHeaderColor())
     headerSep:ClearAllPoints()
     headerSep:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X, -ROW_TOP)
-    headerSep:SetPoint("TOPRIGHT", panel, "TOPLEFT", PAD_X + gridW, -ROW_TOP)
+    headerSep:SetPoint("TOPRIGHT", panel, "TOPLEFT", PAD_X + bodyW, -ROW_TOP)
     emptyFS:ClearAllPoints()
-    if nCols == 0 then emptyFS:SetPoint("LEFT", panel, "TOPLEFT", PAD_X + NAME_COL_W + 10, -(HEAD_TOP + HEADER_H / 2))
+    if nCols == 0 then emptyFS:SetPoint("LEFT", panel, "TOPLEFT", PAD_X + nameW + 10, -(HEAD_TOP + HEADER_H / 2))
     else emptyFS:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X + 8, -(ROW_TOP + 9)) end
 
     hdrScroll:ClearAllPoints()
-    hdrScroll:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X + NAME_COL_W, -HEAD_TOP)
+    hdrScroll:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X + nameW, -HEAD_TOP)
     hdrScroll:SetSize(math.max(viewportW, 1), HEADER_H)
     hdrChild:SetSize(math.max(fullW, 1), HEADER_H)
-    local names = SI.headerNames(cols, 9)
+    local names = SI.headerNames(cols, math.floor(9 * colW / COL_W))
     for i, c in ipairs(cols) do
         local h = GetHead(i)
         h:ClearAllPoints()
-        h:SetPoint("TOPLEFT", hdrChild, "TOPLEFT", (i - 1) * COL_W, 0)
+        h:SetPoint("TOPLEFT", hdrChild, "TOPLEFT", (i - 1) * colW, 0)
+        h:SetSize(colW, HEADER_H)
         h.text:SetText(names[i])
         h.text:SetTextColor(AltStable.GetClassRGB(c.class))
         h.line:SetColorTexture(unpack(C.ACCENT))
@@ -660,19 +890,12 @@ function V.Refresh()
 
     body:ClearAllPoints()
     body:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X, -ROW_TOP)
-    body:SetSize(math.max(math.min(gridW, roomW), 1), bodyViewH)
-    bodyChild:SetSize(math.max(gridW, 1), bodyH)
+    body:SetSize(bodyW, bodyViewH)
+    bodyChild:SetSize(math.max(gridW, bodyW), bodyH)
     colScroll:ClearAllPoints()
-    colScroll:SetPoint("TOPLEFT", bodyChild, "TOPLEFT", NAME_COL_W, 0)
+    colScroll:SetPoint("TOPLEFT", bodyChild, "TOPLEFT", nameW, 0)
     colScroll:SetSize(math.max(viewportW, 1), contentH)
     colChild:SetSize(math.max(fullW, 1), contentH)
-    local locked
-    for _, c in ipairs(cols) do
-        for _, r in ipairs(rows) do if R.Access(r, c.v) == "locked" then locked = true end end
-    end
-    legend:SetText(LEGEND .. (locked and "     |cff8c8c8c" .. DASH .. "|r Level too low" or ""))
-    legend:ClearAllPoints()
-    legend:SetPoint("TOPLEFT", bodyChild, "TOPLEFT", 8, -(contentH + 7))
 
     local y = 0
     for j, d in ipairs(display) do
@@ -680,23 +903,41 @@ function V.Refresh()
         local picked = not d.boss and d.row == row
         r:ClearAllPoints()
         r:SetPoint("TOPLEFT", bodyChild, "TOPLEFT", 0, -y)
-        r:SetSize(NAME_COL_W, h - ROW_GAP)
+        r:SetSize(nameW, h - ROW_GAP)
+        local scene = not d.boss and SI.LoadTexture(r.art, ArtPath(d.row)) and true or false
+        if scene then SI.fitBand(r.art, nameW, h - ROW_GAP) end
+        r.art:SetShown(scene)
+        r.shade:SetShown(scene)
+        r.pick:SetColorTexture(unpack(C.ACCENT))
+        r.pick:SetShown(picked)
         r.band:ClearAllPoints()
         r.band:SetPoint("TOPLEFT", bodyChild, "TOPLEFT", 0, -y)
-        r.band:SetPoint("BOTTOMRIGHT", bodyChild, "TOPLEFT", gridW, -(y + h - ROW_GAP))
+        r.band:SetPoint("BOTTOMRIGHT", bodyChild, "TOPLEFT", bodyW, -(y + h - ROW_GAP))
         if picked then r.band:SetColorTexture(C.ACCENT[1], C.ACCENT[2], C.ACCENT[3], 0.16)
-        elseif d.boss then r.band:SetColorTexture(AltStable.SkinCardGroupColor())
+        elseif d.boss then
+            local cr, cg, cb, ca = AltStable.SkinCardColor()
+            r.band:SetColorTexture(cr * 0.7, cg * 0.7, cb * 0.7, ca)
         else r.band:SetColorTexture(AltStable.SkinCardColor()) end
         r.band:Show()
         r.label:ClearAllPoints()
-        r.label:SetPoint("LEFT", r, "LEFT", d.boss and 20 or 8, 0)
-        r.label:SetWidth(NAME_COL_W - (d.boss and 24 or 34))
+        r.label:SetPoint("LEFT", r, "LEFT", d.boss and 26 or 10, 0)
+        r.label:SetWidth(nameW - (d.boss and 30 or 40))
         r.label:SetFontObject(d.boss and "GameFontHighlightSmall" or "GameFontNormal")
         r.label:SetText((d.boss or d.row).name)
         r.label:SetTextColor(unpack(d.boss and C.TEXT_NORM or picked and C.ACCENT or C.TEXT_BRIGHT))
-        r.mark:SetTexture(st.expanded[d.row.key] and "Interface\\Buttons\\UI-MinusButton-Up"
-                          or "Interface\\Buttons\\UI-PlusButton-Up")
         r.mark:SetShown(not d.boss)
+        r.mark.bg:SetColorTexture(AltStable.SkinWellColor())
+        r.mark.h:SetColorTexture(unpack(C.ACCENT))
+        r.mark.v:SetColorTexture(unpack(C.ACCENT))
+        r.mark.v:SetShown(not st.expanded[d.row.key])
+        W.ShowBorder(r.mark.edges, true, 0.55)
+        -- The last boss ends it, at its own tick.
+        local last = d.boss and d.boss == d.row.bosses[#d.row.bosses]
+        r.guide:SetHeight(last and math.floor(h / 2) + ROW_GAP or h)
+        for _, t in ipairs({ r.guide, r.tick }) do
+            t:SetColorTexture(C.TEXT_DIM[1], C.TEXT_DIM[2], C.TEXT_DIM[3], 0.45)
+            t:SetShown(d.boss ~= nil)
+        end
         r.row = not d.boss and d.row or nil
         r:EnableMouse(not d.boss)
         r:Show()
@@ -705,8 +946,8 @@ function V.Refresh()
         for i, c in ipairs(cols) do
             local cell = GetCell(j, i)
             cell:ClearAllPoints()
-            cell:SetPoint("TOPLEFT", colChild, "TOPLEFT", (i - 1) * COL_W, -y)
-            cell:SetSize(COL_W, h - ROW_GAP)
+            cell:SetPoint("TOPLEFT", colChild, "TOPLEFT", (i - 1) * colW, -y)
+            cell:SetSize(colW, h - ROW_GAP)
             local text, tint
             if d.boss then text, tint = V.BossText(R.Boss(d.row, d.boss, c.v), d.boss.reals)
             else text, tint = V.RowText(R.Row(d.row, c.v)) end
@@ -734,8 +975,8 @@ function V.Refresh()
             pool.vlines[i] = t
         end
         t:ClearAllPoints()
-        t:SetPoint("TOPLEFT", colChild, "TOPLEFT", (i - 1) * COL_W, 0)
-        t:SetPoint("BOTTOMLEFT", colChild, "TOPLEFT", (i - 1) * COL_W, -contentH)
+        t:SetPoint("TOPLEFT", colChild, "TOPLEFT", (i - 1) * colW, 0)
+        t:SetPoint("BOTTOMLEFT", colChild, "TOPLEFT", (i - 1) * colW, -contentH)
         t:SetShown(i <= nCols and #rows > 0)
     end
 
@@ -745,7 +986,7 @@ function V.Refresh()
     if hbar:GetValue() > maxH then hbar:SetValue(maxH) end
     SetSideways(hbar:GetValue())
     hbar:ClearAllPoints()
-    hbar:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X + NAME_COL_W, -(ROW_TOP + bodyViewH + 3))
+    hbar:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X + nameW, -(ROW_TOP + bodyViewH + 3))
     hbar:SetWidth(math.max(viewportW, 1))
     hbar:SetShown(maxH > 0)
     local maxV = math.max(0, bodyH - bodyViewH)
@@ -753,7 +994,7 @@ function V.Refresh()
     if vbar:GetValue() > maxV then vbar:SetValue(maxV) end
     body:SetVerticalScroll(vbar:GetValue())
     vbar:ClearAllPoints()
-    vbar:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X + math.min(gridW, roomW - VBAR_W) + 2, -ROW_TOP)
+    vbar:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X + bodyW + 2, -ROW_TOP)
     vbar:SetHeight(bodyViewH)
     vbar:SetShown(maxV > 0)
 end
@@ -765,6 +1006,8 @@ V._test = {
     View = function() return view end, Card = function() return card end, Pool = pool,
     HBar = function() return hbar end, VBar = function() return vbar end,
     Filter = function() return filterBtn end, Reset = function() return resetFS end,
+    Preview = function() return preview end, HideButton = function() return hideBtn end,
+    Legend = function() return legend end, ForgetMaps = function() for k in pairs(mapArts) do mapArts[k] = nil end end,
     Empty = function() return emptyFS:IsShown() and emptyFS:GetText() or nil end,
     Body = function() return body end, HeaderScroll = function() return hdrScroll end,
 }

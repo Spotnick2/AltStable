@@ -92,6 +92,7 @@ ignore:
   - README.curseforge.md
   - CHANGELOG.md
   - Media/Raids/README.md
+  - Media/Dungeons/README.md
   # Scene documentation. The .tga files beside these DO ship - they are what the
   # client loads - but how the art was made is repository business, not a
   # download. The PNG masters and the reference screenshots are gitignored
