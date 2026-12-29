@@ -6,7 +6,10 @@
 ## Version: @project-version@
 ## Dependencies: AltStable
 ## LoadOnDemand: 1
+## SavedVariables: AltStableInstancesDB
 
 AltStableInstances.lua
 Performance.lua
 Hourly.lua
+RealsData.lua
+Reals.lua

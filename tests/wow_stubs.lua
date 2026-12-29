@@ -1907,6 +1907,17 @@ end
 -- GetServerTime() -> time:number (forever-api-1.60.1.70245.md). The same
 -- clock: LibAccountSync stamps keys and stream ids with it.
 function GetServerTime() return WoW.now end
+-- C_DateAndTime.GetSecondsUntilDailyReset() -> seconds:number and
+-- C_QuestLog.IsQuestFlaggedCompleted(questID) -> isCompleted:bool (the 71619
+-- dump). The reset falls on WoW.dailyReset and each 86400 s from it; the quests
+-- done are WoW.questsDone[id] = true.
+WoW.dailyReset, WoW.questsDone = 1700000000, {}
+C_DateAndTime = {
+    GetSecondsUntilDailyReset = function() return 86400 - (WoW.now - WoW.dailyReset) % 86400 end,
+}
+C_QuestLog = {
+    IsQuestFlaggedCompleted = function(id) return WoW.questsDone[id] or false end,
+}
 -- debugprofilestop() -> elapsedMilliseconds:number (the 70245 dump): a
 -- high-resolution clock LibAccountSync mixes into its entropy.
 function debugprofilestop() return os.clock() * 1000 end
@@ -2278,7 +2289,7 @@ local allowNil = {}
 -- addon, its plugins and probe, the frames it looks up by name before making
 -- them, and the Companion's manifest (a separate addon folder).
 for _, n in ipairs({ "AltStable", "AltStableDB", "AltStableConfig", "AltStablePortraits", "AltStableAltsDB", "AltStableRosterDB" }) do allowNil[n] = true end
-for _, n in ipairs({ "AltStableWarbandDB", "AltStableWarbandModel", "AltStableProfessionsDB", "AltStableProfessionsReagents", "AltStableLegacyDB", "AltStableLoremasterDB", "AltStableCutoutManifest", "AltStableSheet", "AltStableBodyScrollScrollBar" }) do allowNil[n] = true end
+for _, n in ipairs({ "AltStableWarbandDB", "AltStableWarbandModel", "AltStableProfessionsDB", "AltStableProfessionsReagents", "AltStableLegacyDB", "AltStableLoremasterDB", "AltStableInstancesDB", "AltStableCutoutManifest", "AltStableSheet", "AltStableBodyScrollScrollBar" }) do allowNil[n] = true end
 for _, n in ipairs({ "AltStableCopyPrompt", "AltStableForgetPrompt", "AltStableSyncAskPrompt", "AltStableProbe", "AltStableProbeCharDB", "AltStableProbeMachineDB" }) do allowNil[n] = true end
 -- Libraries, before their file creates them.
 for _, n in ipairs({ "LibStub", "ChatThrottleLib" }) do allowNil[n] = true end

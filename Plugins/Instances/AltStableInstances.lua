@@ -1,7 +1,7 @@
 ------------------------------------------------------------
 -- AltStableInstances — cross-alt raid-lockout matrix (P2).
 --
--- Pure display. The lockout data is captured + synced by the AltStable core
+-- The lockout data is captured + synced by the AltStable core
 -- (Core.lua ScanSavedInstances) into flat fields on each character record:
 --   si_<name>@<diff>      = "expiresAt|progress|total|maxPlayers|diffName"
 --   si_boss_<name>@<diff> = "<killmask>"  (bit e-1 set = encounter e dead)
@@ -27,6 +27,9 @@
 -- lockout's boss count; otherwise it shows "X/Y", which cannot be wrong.
 -- The `listed` names in RAIDS (from the achievements) only feed the raid
 -- name's tooltip, which says who is in the raid and nothing about who is dead.
+--
+-- The raid grid is pure display; the plugin's own data is the daily Reals'
+-- (Reals.lua, #771): read here, stored in AltStableInstancesDB and synced.
 --
 -- The title line switches to a second view, Performance (#661): each alt's
 -- Warcraft Logs rankings, drawn by Performance.lua on this same panel.
@@ -1532,6 +1535,14 @@ function AT_SI._Bootstrap()
         -- Its columns are fixed widths: no resize grip, no dragged size (#222).
         fixedSize    = true,
         OnDeactivate = function(mainFrame) AT_SI.Deactivate(mainFrame) end,
+        -- The daily Reals (#771, Reals.lua) travel with each character, on
+        -- their own stamp: a store switched on later still fills up.
+        independentStamp     = true,
+        OnSerialize          = function(guid) return AT_SI.Reals and AT_SI.Reals.Serialize(guid) end,
+        OnDeserialize        = function(guid, blob) return AT_SI.Reals and AT_SI.Reals.Deserialize(guid, blob) end,
+        OnForget             = function(guid) if AT_SI.Reals then AT_SI.Reals.Forget(guid) end end,
+        OnCleanup            = function(keep) if AT_SI.Reals then AT_SI.Reals.Cleanup(keep) end end,
+        DropForgottenOrphans = function() return AT_SI.Reals and AT_SI.Reals.DropForgottenOrphans() end,
         _test        = {
             parseLockout = parseLockout, gather = gather, shortName = shortName,
             fmtDur = fmtDur, resetLabel = resetLabel, resetColor = resetColor,
@@ -1561,6 +1572,7 @@ function AT_SI._Bootstrap()
             LockView = function() return lockView end,
         },
     })
+    if AT_SI.Reals then AT_SI.Reals.Start() end
 end
 
 local eventFrame = CreateFrame("Frame")
