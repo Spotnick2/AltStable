@@ -190,7 +190,75 @@ do
     go(nil)
     event("PLAYER_ENTERING_WORLD", false, false)
     fire(2)
-    eq("  and read again outside", state(ME, DRAKK), "open")
+    eq("  out of the dungeon too", state(ME, DRAKK), nil)
+    session()
+    eq("  and after a /reload", state(ME, DRAKK), nil)
+    eq("  the other dungeons are known", row(ME, "brd").left, 11)
+    pass(R.OWED_MAX)
+    eq("  a minute on, it wasn't a boss's", fire(61), 1)
+    eq("  and the flags are taken as they read", state(ME, DRAKK), "open")
+    check("  nothing is left pending", not AltStableInstancesDB.reals[ME].owed)
+
+    -- Out at once, the flag late: it settles there.
+    go(UBRS); gain(); go(nil)
+    event("PLAYER_ENTERING_WORLD", false, false)
+    fire(2)
+    eq("portalled out at once: unknown", state(ME, DRAKK), nil)
+    flags[DRAKK] = true
+    fire(5)
+    eq("  then claimed, once the flag shows", state(ME, DRAKK), "got")
+end
+
+-- The first scan failed with a boss already done: its flag isn't the new one.
+fresh()
+AltStableInstancesDB = nil
+flags[BEAST] = true
+fail = "error"
+session()
+fail = nil
+do
+    go(UBRS); gain()                       -- Rend, whose flag is late
+    fire(2)
+    eq("an older claim doesn't settle a gain with no baseline", state(ME, REND), nil)
+    eq("  the claim itself shows", state(ME, BEAST), "got")
+    gain()
+    fire(2)
+    eq("  nor two gains", state(ME, REND), nil)
+    flags[REND], flags[EMBER] = true, true
+    pass(R.OWED_MAX)
+    fire(61)
+    eq("  the time does", state(ME, DRAKK), "open")
+    eq("  with the flags as they are", state(ME, REND), "got")
+end
+
+-- What a pending gain has to outlive.
+fresh()
+do
+    go(UBRS); gain(); gain()
+    flags[REND] = true
+    fire(2); fire(5)
+    eq("one flag of two: pending through the change it brought", state(ME, DRAKK), nil)
+    -- A /reload: a peer's line comes before the first read.
+    session(false)
+    R.Deserialize(ME, ("v1|s=%d|r=%d|g=83956,83957|o=83955,83958"):format(WoW.now + 50, RESET + DAY))
+    R.Start()
+    eq("  a peer's line doesn't settle it: the game's own flags do", state(ME, EMBER), nil)
+    gain()
+    session(false)
+    R.Deserialize(ME, ("v1|s=%d|r=%d|g=83956|o=83955,83957,83958"):format(WoW.now + 60, RESET + DAY))
+    flags = { [REND] = true }
+    R.Start()
+    eq("  nor loses it", state(ME, DRAKK), nil)
+end
+fresh()
+do
+    WoW.now = RESET + DAY - 5
+    R.Read()
+    go(UBRS); gain()
+    R.OWED_MAX = 1e6                        -- only the reset ends it here
+    WoW.now = RESET + DAY + R.SETTLE + 1
+    R.Read()
+    eq("a gain of the day before says nothing about the new day", state(ME, DRAKK), "open")
 end
 
 -- Logged out in the second after the loot.
@@ -221,7 +289,7 @@ end
 fresh()
 fail = "error"
 session()
-fire(5); fire(15)
+fire(5); fire(15); fire(61)
 fail = nil
 event("PLAYER_ENTERING_WORLD", false, false)
 fire(2)
@@ -245,7 +313,8 @@ do
     -- The countdown has rolled over, the old flags are still set.
     WoW.now = RESET + DAY + 1
     check("just after the reset nothing is read", R.Read() == false)
-    eq("  the day before's claim is over", state(ME, DRAKK), "open")
+    eq("  the character playing is unknown", state(ME, DRAKK), nil)
+    eq("  every boss, not only the claimed one", R.Totals(R.Evidence(ME)).left, 0)
     flags = {}
     WoW.now = RESET + DAY + R.SETTLE + 1
     check("  after the settle time it is", R.Read())

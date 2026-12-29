@@ -7,11 +7,15 @@
 -- source: nothing is inferred from loot or kills, so a boss done before the
 -- addon was installed counts, and one killed but not looted doesn't.
 --
--- AltStableInstancesDB.reals[guid] = { stamp, reset, got, open }
+-- AltStableInstancesDB.reals[guid] = { stamp, reset, got, open, owed }
 --   got, open  sets of flag IDs. In neither: not known, shown as "?"
 --   reset      server time the day of this evidence ends
 --   stamp      the character's Last Online (Core's lastUpdate) this evidence
 --              holds for, never a clock of our own
+--
+--   owed       [map] = { at, need }: a Real gained there whose flag hasn't
+--              shown yet. Saved, so a portal or a /reload doesn't lose it;
+--              never synced: its bosses are simply not in `open`
 --
 -- An alt's evidence is trusted only while its record says it hasn't been
 -- played since: lastUpdate == stamp. Core moves lastUpdate at every logout,
@@ -31,8 +35,12 @@ local R = {
     -- countdown isn't measured (/fp as reals), and yesterday's claims read as
     -- today's would hide a whole day's Reals.
     SETTLE = 120,
-    AFTER_GAIN = { 2, 5, 15 },      -- the flag comes a moment after the currency
-    RETRY = { 5, 15 },
+    -- The flag comes a moment after the currency. After OWED_MAX seconds with
+    -- none, the Real wasn't a boss's (a satchel opened in there), and the flags
+    -- are right as they read.
+    OWED_MAX = 60,
+    AFTER_GAIN = { 2, 5, 15, 61 },
+    RETRY = { 5, 15, 61 },
 }
 SI.Reals = R
 
@@ -75,7 +83,6 @@ end
 ------------------------------------------------------------
 
 local baseline      -- a full read succeeded this session: from then on we see everything
-local owed          -- after a gain: { map, need }, how many claims there explain it
 local started       -- Start ran
 
 local function UntilReset()
@@ -136,14 +143,14 @@ function R.Read()
 
     -- The Real just looted isn't in the flags yet: what it left unknown stays
     -- unknown, or a boss just done would read as available.
-    local settled = true
-    if owed then
-        if GotOn(owed.map, got) >= owed.need then
-            owed = nil
-        else
-            settled = false
+    local owed
+    for map, o in pairs(today and held.owed or {}) do
+        local shown = o.need and GotOn(map, got) >= o.need
+        if not shown and now - o.at < R.OWED_MAX then
+            owed = owed or {}
+            owed[map] = o
             for flag in pairs(open) do
-                if ALL[flag].map == owed.map then open[flag] = nil end
+                if ALL[flag].map == map then open[flag] = nil end
             end
         end
     end
@@ -154,16 +161,16 @@ function R.Read()
 
     baseline = true
     if today and SameSet(held.got, got) and SameSet(held.open, open) then
-        held.reset = reset
+        held.reset, held.owed = reset, owed
         Cover(guid, held)
-        return settled
+        return not owed
     end
     if AltStable.TouchCharacter then AltStable.TouchCharacter(guid) end
-    local e = { stamp = held and held.stamp, reset = reset, got = got, open = open }
+    local e = { stamp = held and held.stamp, reset = reset, got = got, open = open, owed = owed }
     Cover(guid, e)
     db[guid] = e
     Changed()
-    return settled
+    return not owed
 end
 
 -- One run of reads at a time: a later cause replaces what is left of it.
@@ -208,35 +215,36 @@ end
 -- dungeon can be called available. Written at once, so a logout in the next
 -- second keeps "?".
 function R.Gained()
+    ReadAt(R.AFTER_GAIN)
     local guid = Me()
-    local e = guid and R.DB()[guid]
     local map = select(8, GetInstanceInfo())
     local listed = false
     for _, row in ipairs(R.ROWS) do listed = listed or row.map == map end
-    if listed then
-        -- One more claim than before, and one per gain: two bosses looted
-        -- seconds apart are not settled by the first one's flag.
-        local before = owed and owed.map == map and owed.need or e and GetServerTime() < e.reset and GotOn(map, e.got) or 0
-        owed = { map = map, need = before + 1 }
+    if not guid or not listed then return end
+    local e, now, left = R.DB()[guid], GetServerTime(), UntilReset()
+    if not e or now >= e.reset then
+        -- Never read, or yesterday's. Emptying yesterday's `open` would leave
+        -- it saying "the rest are available again": today starts with nothing
+        -- known.
+        if not e and not left then return end
+        e = { stamp = e and e.stamp or 0, got = {}, open = {},
+              reset = left and now + left or e.reset + DAY * math.ceil((now - e.reset + 1) / DAY) }
+        R.DB()[guid] = e
     end
-    if e and listed then
-        local now = GetServerTime()
-        if now >= e.reset then
-            -- Yesterday's evidence. Emptying its `open` would leave it saying
-            -- "the rest are available again": today starts with nothing known.
-            local left = UntilReset()
-            e = { stamp = e.stamp, reset = left and now + left or e.reset + DAY * math.ceil((now - e.reset + 1) / DAY),
-                  got = {}, open = {} }
-            R.DB()[guid] = e
-        end
-        for flag in pairs(e.open) do
-            if ALL[flag] and ALL[flag].map == map then e.open[flag] = nil end
-        end
-        if AltStable.TouchCharacter then AltStable.TouchCharacter(guid) end
-        Cover(guid, e)
-        Changed()
+    -- How many claims there explain it: one more than before, and one per gain,
+    -- so two bosses looted seconds apart aren't settled by the first one's
+    -- flag. Without a baseline "before" isn't known, and an older claim would
+    -- pass for this one: only the time settles it then.
+    e.owed = e.owed or {}
+    local o = e.owed[map]
+    local before = o and o.need or not o and baseline and GotOn(map, e.got) or nil
+    e.owed[map] = { at = now, need = before and before + 1 }
+    for flag in pairs(e.open) do
+        if ALL[flag] and ALL[flag].map == map then e.open[flag] = nil end
     end
-    ReadAt(R.AFTER_GAIN)
+    if AltStable.TouchCharacter then AltStable.TouchCharacter(guid) end
+    Cover(guid, e)
+    Changed()
 end
 
 ------------------------------------------------------------
@@ -259,6 +267,10 @@ function R.Evidence(guid)
     if v.today then
         for flag in pairs(e.got) do v.state[flag] = "got" end
         if v.trusted then for flag in pairs(e.open) do v.state[flag] = "open" end end
+    elseif guid == Me() then
+        -- In game over the reset: whether the old flags are gone yet isn't
+        -- known, so nothing is until the day's first reading.
+        v.trusted = false
     elseif v.trusted then
         -- Not played since the reset: every boss it knew pays again.
         for flag in pairs(e.got) do v.state[flag] = "open" end
@@ -356,7 +368,7 @@ function R.Merge(held, e)
     if not held then return e end
     if not SameDay(held.reset, e.reset) then return e.reset > held.reset and e or held end
     local newer = e.stamp > held.stamp and e or held
-    local out = { stamp = newer.stamp, reset = newer.reset, got = {}, open = {} }
+    local out = { stamp = newer.stamp, reset = newer.reset, got = {}, open = {}, owed = held.owed }
     for flag in pairs(held.got) do out.got[flag] = true end
     for flag in pairs(e.got) do out.got[flag] = true end
     for flag in pairs(newer.open) do
@@ -427,7 +439,6 @@ frame:SetScript("OnEvent", function(_, event, id, _, change)
         R.Gained()
     elseif event == "PLAYER_ENTERING_WORLD" then
         if not started then return end                 -- Start reads first
-        owed = nil                                     -- out of the dungeon: the flags have had their time
         ReadAt(R.AFTER_GAIN)
     else
         -- Core's own handler came first (registered at login), so this is the
