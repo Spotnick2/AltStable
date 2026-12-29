@@ -838,10 +838,11 @@ local function hideBand(b)
 end
 
 -- Wake up when the soonest displayed lockout expires, so a tab left open drops
--- it instead of showing a stale save until the next scan or sync.
+-- it instead of showing a stale save until the next scan or sync. Or when a
+-- dungeon run stops counting (#502).
 local function ScheduleExpiryRefresh(lookup)
     if AT_SI._expiryTimer then AT_SI._expiryTimer:Cancel(); AT_SI._expiryTimer = nil end
-    local soonest
+    local soonest = AT_SI.Hourly and AT_SI.Hourly.NextEnd()
     for _, mine in pairs(lookup or {}) do
         for _, lk in pairs(mine) do
             if not soonest or lk.expires < soonest then soonest = lk.expires end
@@ -1014,13 +1015,16 @@ function AT_SI.Refresh()
         and (" (%d eligible%s)"):format(eligible, nCols < eligible and (", " .. nCols .. " shown") or "") or ""
     AT_SI.footerRule = shownNote ~= "" and (("A column for each character at level %d, and for any with a raid lockout.")
         :format(COL_LEVEL_MIN)) or nil
+    -- The dungeons entered this hour (#502), only while one counts or the game refuses.
+    local runs = AT_SI.Hourly and AT_SI.Hourly.Recent() or {}
+    AT_SI.footerRuns = (#runs > 0 or runs.full) and runs or nil
     -- Under a resting mouse: the rule changed, went, or came back (Codex on
     -- #712). A tooltip something else put up meanwhile stays (on #722).
     local tip = AT_SI.footerTip
-    if tip.over and AT_SI.footerRule and (GameTooltip:IsOwned(tip) or not GameTooltip:IsShown()) then
+    if tip.over and tip.Says() and (GameTooltip:IsOwned(tip) or not GameTooltip:IsShown()) then
         tip:Draw()
     else
-        AltStable.RefreshHover(tip, tip.Draw, AT_SI.footerRule)
+        AltStable.RefreshHover(tip, tip.Draw, tip.Says())
     end
     -- Nobody saved anywhere: say so in words rather than "0" and "-" (#534).
     if activeSaves == 0 then
@@ -1029,6 +1033,9 @@ function AT_SI.Refresh()
     else
         statsFS:SetText(("|cffffd100Active saves:|r %d       |cffffd100Bosses defeated:|r %s       |cffffd100Characters tracked:|r %d%s")
             :format(activeSaves, defeated, #allChars, shownNote))
+    end
+    if AT_SI.footerRuns then
+        statsFS:SetText(statsFS:GetText() .. "       " .. AT_SI.Hourly.Text(runs))
     end
     statsBar:Show()
 
@@ -1412,15 +1419,22 @@ local function BuildPanel(mainFrame)
     local rule = CreateFrame("Frame", nil, statsBar)
     rule:SetAllPoints(statsFS)
     rule:EnableMouse(true)
+    function rule.Says() return (AT_SI.footerRule or AT_SI.footerRuns) and true or nil end
     function rule.Draw(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:AddLine("Characters tracked", 1, 1, 1)
-        GameTooltip:AddLine(AT_SI.footerRule, 0.8, 0.8, 0.8, true)
+        if AT_SI.footerRule then
+            GameTooltip:AddLine("Characters tracked", 1, 1, 1)
+            GameTooltip:AddLine(AT_SI.footerRule, 0.8, 0.8, 0.8, true)
+        end
+        if AT_SI.footerRuns then
+            if AT_SI.footerRule then GameTooltip:AddLine(" ") end
+            AT_SI.Hourly.AddTip(GameTooltip, AT_SI.footerRuns)
+        end
         GameTooltip:Show()
     end
     rule:SetScript("OnEnter", function(self)
         self.over = true
-        if AT_SI.footerRule then self:Draw() end
+        if self.Says() then self:Draw() end
     end)
     rule:SetScript("OnLeave", function(self) self.over = nil; AltStable.RefreshHover(self) end)
     rule:SetScript("OnHide", function(self) self.over = nil; AltStable.RefreshHover(self) end)
