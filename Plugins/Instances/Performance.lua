@@ -1,7 +1,7 @@
 ------------------------------------------------------------
 -- Performance.lua - Warcraft Logs rankings in the Raids tab (#661)
 --
--- The Raids tab's second view, behind the Lockouts | Performance switch: a
+-- The Raids tab's second view, behind the view switch: a
 -- raid x character grid of Warcraft Logs scores in their percentile colours.
 -- The data is AltStableLogsData, which AltStable Companion writes into its
 -- own generated addon (AltStableLogs\LogsData.lua): docs/LOGS-CONTRACT.md is
@@ -297,14 +297,7 @@ function P.ScoreText(v, metric)
     return tostring(math.floor(v)), P.ParseColor(v)
 end
 
-function P.Ago(ts, now)
-    if not ts then return nil end
-    local d = math.max(0, (now or time()) - ts)
-    if d < 60 then return "just now" end
-    if d < 3600 then return math.floor(d / 60) .. "m ago" end
-    if d < 86400 then return math.floor(d / 3600) .. "h ago" end
-    return math.floor(d / 86400) .. "d ago"
-end
+P.Ago = SI.Widgets.Ago
 
 function P.Thousands(n)
     if not n then return nil end
@@ -483,11 +476,10 @@ local ROW_H, ROW_GAP, PAD_X, PAD_Y = LAY.ROW_H, LAY.ROW_GAP, LAY.PAD_X, LAY.PAD_
 local TITLE_H, HBAR_H, MAX_VIEW_COLS = LAY.TITLE_H, LAY.HBAR_H, LAY.MAX_VIEW_COLS
 local STATS_H = LAY.STATS_H or 30
 local BOSS_H = 22
-local VBAR_W = 12
-local TOOLBAR_W = 560            -- the switch and both menus on the title line
+local VBAR_W = SI.Widgets.VBAR_W
+local MENUS_W = 310               -- both menus on the title line, beside the switch
 local PANE_W = 640
 local PANE_HEAD_H, PANE_STATS_H, PANE_THEAD_H, PANE_ROW_H = 28, 40, 20, 20
-local ARROW = "Interface\\ChatFrame\\ChatFrameExpandArrow"
 -- A boss's portrait: the client draws it from a creature display id, as its
 -- own Encounter Journal does, so no image ships (#739). By Warcraft Logs
 -- encounter id, never by name: the client names some of these fights
@@ -540,102 +532,9 @@ local W = { headers = {}, rows = {}, cells = {}, cvlines = {}, hlines = {}, pane
 P._W = W
 
 local function C() return AltStable.C end
-
-local function FS(parent, template, justify)
-    local f = parent:CreateFontString(nil, "OVERLAY", template or "GameFontHighlightSmall")
-    f:SetJustifyH(justify or "LEFT")
-    return f
-end
-
--- Four 1px edges: the gold selection border (the cell keeps its colour).
-local function Border(frame, layer)
-    local edges = {}
-    for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
-        local e = frame:CreateTexture(nil, layer or "OVERLAY")
-        if side == "TOP" or side == "BOTTOM" then
-            e:SetHeight(1)
-            e:SetPoint(side .. "LEFT", frame, side .. "LEFT", 0, 0)
-            e:SetPoint(side .. "RIGHT", frame, side .. "RIGHT", 0, 0)
-        else
-            e:SetWidth(1)
-            e:SetPoint("TOP" .. side, frame, "TOP" .. side, 0, 0)
-            e:SetPoint("BOTTOM" .. side, frame, "BOTTOM" .. side, 0, 0)
-        end
-        edges[#edges + 1] = e
-    end
-    return edges
-end
-
-local function ShowBorder(edges, on, alpha)
-    local a = C().ACCENT
-    for _, e in ipairs(edges) do
-        e:SetColorTexture(a[1], a[2], a[3], alpha or 0.85)
-        if on then e:Show() else e:Hide() end
-    end
-end
-
--- The menus' buttons: a dark well, a thin accent edge, the choice and an arrow.
-local function DropButton(parent, w, onClick)
-    local b = CreateFrame("Button", nil, parent)
-    b:SetSize(w, 20)
-    b.bg = b:CreateTexture(nil, "BACKGROUND")
-    b.bg:SetAllPoints()
-    b.edges = Border(b, "BORDER")
-    b.label = FS(b, "GameFontHighlightSmall")
-    b.label:SetPoint("LEFT", b, "LEFT", 8, 0)
-    b.label:SetPoint("RIGHT", b, "RIGHT", -20, 0)
-    b.arrow = b:CreateTexture(nil, "OVERLAY")
-    b.arrow:SetSize(12, 12)
-    b.arrow:SetTexture(ARROW)
-    if b.arrow.SetRotation then b.arrow:SetRotation(-math.pi / 2) end
-    b.arrow:SetPoint("RIGHT", b, "RIGHT", -6, 0)
-    function b.Paint(self, hover)
-        local r, g, bl, a = 0.03, 0.03, 0.04, 1
-        if AltStable.SkinWellColor then r, g, bl, a = AltStable.SkinWellColor() end
-        if hover then r, g, bl = r + 0.08, g + 0.08, bl + 0.08 end
-        self.bg:SetColorTexture(r, g, bl, a)
-        local ac = C().ACCENT
-        for _, e in ipairs(self.edges) do e:SetColorTexture(ac[1], ac[2], ac[3], 0.55) end
-        self.arrow:SetVertexColor(ac[1], ac[2], ac[3], 1)
-        local t = C().TEXT_NORM
-        self.label:SetTextColor(t[1], t[2], t[3])
-    end
-    b:SetScript("OnEnter", function(self) self:Paint(true) end)
-    b:SetScript("OnLeave", function(self) self:Paint(false) end)
-    b:SetScript("OnClick", onClick)
-    b:Paint(false)
-    return b
-end
-
--- A thin bar: the thumb in the accent colour on a dark track.
-local function ScrollBar(parent, orientation, length)
-    local bar = CreateFrame("Slider", nil, parent)
-    bar:SetOrientation(orientation)
-    if orientation == "HORIZONTAL" then bar:SetHeight(HBAR_H) else bar:SetWidth(VBAR_W - 2) end
-    bar:SetValueStep(1)
-    local track = bar:CreateTexture(nil, "BACKGROUND")
-    track:SetAllPoints(bar)
-    track:SetColorTexture(0, 0, 0, 0.40)
-    bar.thumb = bar:CreateTexture(nil, "OVERLAY")
-    if orientation == "HORIZONTAL" then bar.thumb:SetSize(length, HBAR_H)
-    else bar.thumb:SetSize(VBAR_W - 2, length) end
-    bar:SetThumbTexture(bar.thumb)
-    bar:Hide()
-    return bar
-end
-
-local CHECK_ON  = "|TInterface\\Buttons\\UI-CheckBox-Check:14:14:0:0:32:32:0:32:0:32:255:255:255|t "
-local CHECK_OFF = "|TInterface\\Buttons\\UI-CheckBox-Check:14:14:0:0:32:32:0:32:0:32:60:60:60|t "
-
--- The entries of a menu, the current choice checked.
-function P.MenuEntries(list, current, icons)
-    local out = {}
-    for _, c in ipairs(list) do
-        local icon = icons and icons[c.id] and (icons[c.id] .. " ") or ""
-        out[#out + 1] = { id = c.id, text = ((c.id == current) and CHECK_ON or CHECK_OFF) .. icon .. c.text }
-    end
-    return out
-end
+local FS, Border, ShowBorder = SI.Widgets.FS, SI.Widgets.Border, SI.Widgets.ShowBorder
+local DropButton, ScrollBar = SI.Widgets.DropButton, SI.Widgets.ScrollBar
+P.MenuEntries = SI.Widgets.MenuEntries
 
 local function OpenRoleMenu(btn)
     if not AltStable.ShowMenu then return end
@@ -1224,7 +1123,7 @@ function P.Refresh()
         if newest then text = text .. dot .. "Updated " .. P.Ago(newest) end
     end
     statsFS:SetText(text)
-    SI.footerRule, SI.footerRuns = nil, nil   -- Raid Lockouts' own
+    SI.footerRule, SI.footerRuns = nil, nil   -- the other views' own
     statsBar:Show()
 
     if nCols == 0 then
@@ -1244,7 +1143,7 @@ function P.Refresh()
     local wantCols = math.min(nCols, MAX_VIEW_COLS)
     local wantGridW = NAME_COL_W + math.max(wantCols * COL_W, emptyW)
     local wantBodyH = contentH + ((nCols > wantCols) and (HBAR_H + 4) or 0) + paneH
-    SI.SizeWindow(math.max(wantGridW, st.sel and PANE_W or 0, TOOLBAR_W), wantBodyH)
+    SI.SizeWindow(math.max(wantGridW, st.sel and PANE_W or 0, SI.SwitchWidth() + MENUS_W), wantBodyH)
 
     -- ...then lay out in what it got: fewer columns, the rest sideways, the
     -- pane sideways in its own bar, and the body scrolling up and down when

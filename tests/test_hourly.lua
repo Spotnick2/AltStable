@@ -27,6 +27,7 @@ dofile("Config.lua")
 dofile("tests/libglass.lua"); LoadGlass("AltStable")
 dofile("Skin.lua")
 dofile("Plugins/Instances/AltStableInstances.lua")
+dofile("Plugins/Instances/Widgets.lua")
 dofile("Plugins/Instances/Performance.lua")
 WoW.flushTimers()
 local SI = AltStable.RaidsPlugin

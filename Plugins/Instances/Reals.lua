@@ -92,6 +92,7 @@ local function UntilReset()
     left = ok and AltStable.API.PlainNumber(left)
     return left and left > 0 and left <= DAY + SAME_DAY and left or nil
 end
+R.UntilReset = UntilReset
 
 -- Every flag of the catalogue, or nil when one can't be read: a failed or
 -- secret answer is not a "no".

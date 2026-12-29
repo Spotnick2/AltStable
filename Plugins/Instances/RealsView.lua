@@ -1,0 +1,743 @@
+------------------------------------------------------------
+-- RealsView.lua - Instances' Daily Reals view (#771): one row per dungeon or
+-- wing, one column per alt, what each boss still pays today.
+--
+-- It only draws. What is known, and what isn't, is Reals.lua's answer: "?"
+-- here always means "not known", never "none left".
+--
+-- Selection and expansion are separate: `sel` is the dungeon and alt the
+-- summary talks about, `expanded` the dungeons showing their bosses.
+------------------------------------------------------------
+
+local SI = AltStable and AltStable.RaidsPlugin
+if not SI or not SI.Reals or not SI.Widgets then return end
+
+local R, W = SI.Reals, SI.Widgets
+local V = {}
+SI.RealsView = V
+
+local LAY = SI.LAYOUT
+local NAME_COL_W, COL_W, HEADER_H = LAY.NAME_COL_W, LAY.COL_W, LAY.HEADER_H
+local ROW_GAP, PAD_X, PAD_Y, TITLE_H = LAY.ROW_GAP, LAY.PAD_X, LAY.PAD_Y, LAY.TITLE_H
+local HBAR_H, STATS_H, MAX_COLS, MAX_VIEW_COLS = LAY.HBAR_H, LAY.STATS_H, LAY.MAX_COLS, LAY.MAX_VIEW_COLS
+local ROW_H, BOSS_H, VBAR_W = 30, 22, W.VBAR_W
+local CARD_H, TOOL_H, LEGEND_H = 66, 28, 24
+local MIN_W = 560                -- the summary and the title line
+local MIN_LEVEL = 50             -- the lowest of these dungeons starts about there
+local CARD_TOP = PAD_Y + TITLE_H + 2
+local TOOL_TOP = CARD_TOP + CARD_H + 6
+local HEAD_TOP = TOOL_TOP + TOOL_H
+local ROW_TOP = HEAD_TOP + HEADER_H
+
+local GREEN, AMBER, GREY = { 0.45, 0.90, 0.45 }, { 1.00, 0.76, 0.15 }, { 0.55, 0.55, 0.55 }
+
+V.FILTERS = {
+    { id = "all",      text = "All dungeons" },
+    { id = "ek",       text = "Eastern Kingdoms" },
+    { id = "kalimdor", text = "Kalimdor" },
+    { id = "left",     text = "Reals left" },
+    { id = "progress", text = "In progress" },
+}
+V.state = { sel = nil, expanded = {}, filter = "all" }     -- this session's
+
+------------------------------------------------------------
+-- What the grid shows
+------------------------------------------------------------
+
+local function Me() return UnitGUID and UnitGUID("player") end
+
+local function Claimed(v)
+    for _, s in pairs(v and v.state or {}) do if s == "got" then return true end end
+    return false
+end
+
+-- The columns: each alt of a level these dungeons take, and any that took a
+-- Real today. Ranked like the raid grid's.
+function V.Columns()
+    local cols = {}
+    for guid, c in pairs(AltStableDB or {}) do
+        if type(c) == "table" and c.name
+           and not (AltStable.IsCharacterOnOtherRuleset and AltStable.IsCharacterOnOtherRuleset(guid, c)) then
+            local v, level = R.Evidence(guid), tonumber(c.level) or 0
+            if level >= MIN_LEVEL or (v and v.today and Claimed(v)) then
+                cols[#cols + 1] = { guid = guid, name = c.name, class = c.class, level = level,
+                                    ilvl = tonumber(c.ilvl) or 0, v = v }
+            end
+        end
+    end
+    table.sort(cols, function(a, b)
+        if a.level ~= b.level then return a.level > b.level end
+        if a.ilvl ~= b.ilvl then return a.ilvl > b.ilvl end
+        if a.name ~= b.name then return a.name < b.name end
+        return a.guid < b.guid
+    end)
+    local eligible = #cols
+    while #cols > MAX_COLS do cols[#cols] = nil end
+    return cols, eligible
+end
+
+-- The rows the filter keeps, by the selected alt for the last two.
+function V.Rows(filter, col)
+    local out = {}
+    for _, row in ipairs(R.ROWS) do
+        local r = R.Row(row, col and col.v)
+        local keep = filter == "all"
+            or filter == "ek" and row.continent == "Eastern Kingdoms"
+            or filter == "kalimdor" and row.continent == "Kalimdor"
+            or filter == "left" and r.left > 0
+            or filter == "progress" and r.left > 0 and r.left + r.unknown < r.max
+        if keep then out[#out + 1] = row end
+    end
+    return out
+end
+
+-- A dungeon's cell: the fraction only when every boss of it is known.
+function V.RowText(r)
+    if r.unknown > 0 then return "?", GREY end
+    return r.left .. "/" .. r.max, r.left == 0 and GREY or r.left == r.max and GREEN or AMBER
+end
+
+function V.BossText(state, reals)
+    if state == "open" then return "+" .. reals, GREEN end
+    return state == "got" and "0" or "?", GREY
+end
+
+-- Why a column has "?", in words. Nil when nothing in the row is unknown.
+function V.Why(col, r)
+    if r.unknown == 0 then return nil end
+    if col.guid == Me() then
+        return "Not known yet. AltStable reads it again in a moment."
+    end
+    if not col.v then return "Never read. Log in on this character once with Instances on." end
+    if not col.v.trusted then
+        return "Played since AltStable last read its Reals, so what is left isn't known. Log in on it to read them."
+    end
+    return "Not known when it logged out. Log in on it to read it."
+end
+
+function V.Countdown(left)
+    if not left then return nil end
+    if left < 60 then return "<1m" end
+    local h, m = math.floor(left / 3600), math.floor(left % 3600 / 60)
+    return h > 0 and ("%dh %dm"):format(h, m) or m .. "m"
+end
+
+local function Plural(n, one, many) return n .. " " .. (n == 1 and one or many or one .. "s") end
+local function Hex(class)
+    local r, g, b = AltStable.GetClassRGB(class)
+    return ("|cff%02x%02x%02x"):format(r * 255, g * 255, b * 255)
+end
+
+-- The summary's second line: the one boss left by name, else how many.
+function V.Remaining(row, col)
+    local r = R.Row(row, col.v)
+    if r.unknown == r.max then return "No data for today" end
+    local open, last, unknown = 0, nil, false
+    for _, b in ipairs(row.bosses) do
+        local s = R.Boss(row, b, col.v)
+        if s == "open" then open, last = open + 1, b
+        elseif not s then unknown = true end
+    end
+    if r.unknown > 0 then
+        return open > 0 and Plural(open, "boss", "bosses") .. " known to be left, others not known"
+            or "What is left isn't known"
+    end
+    if r.left == 0 then return "Done for today" end
+    if open == 1 and not unknown then return last.name .. "  \194\183  +" .. last.reals end
+    -- A group whose bosses can't be told apart still has an exact total.
+    if unknown then return Plural(r.left, "Real") .. " left, on bosses AltStable can't tell apart yet" end
+    return open .. " bosses left"
+end
+
+-- The footer's totals for an alt: a "+" where unknown bosses may add to them.
+function V.FooterText(col)
+    local t = R.Totals(col.v)
+    local more = t.unknown > 0
+    if t.unknown > 0 and t.left == 0 and not Claimed(col.v) then
+        return Hex(col.class) .. col.name .. "|r  |cff888888\194\183|r  no data for today"
+    end
+    return ("%s%s|r  |cff888888\194\183|r  %d%s/%d dungeons  |cff888888\194\183|r  %d%s Reals left"):format(
+        Hex(col.class), col.name, t.rowsLeft, t.rowsUnknown > 0 and "+" or "", t.rows,
+        t.left, more and "+" or "")
+end
+
+-- The footer's hover: what the totals leave out.
+function V.FooterRule(col, eligible, shown)
+    local out = { ("A column for each character at level %d or above, and for any that took a Real today.")
+        :format(MIN_LEVEL) }
+    if shown < eligible then out[#out + 1] = ("%d eligible, %d shown."):format(eligible, shown) end
+    if col then
+        local names = {}
+        for _, row in ipairs(R.ROWS) do
+            if R.Row(row, col.v).unknown > 0 then names[#names + 1] = row.name end
+        end
+        if #names == #R.ROWS then out[#out + 1] = "Not known for " .. col.name .. ": every dungeon."
+        elseif #names > 0 then
+            out[#out + 1] = "Not known in full for " .. col.name .. ": " .. table.concat(names, ", ") .. "."
+        end
+    end
+    return table.concat(out, " ")
+end
+
+------------------------------------------------------------
+-- Selection
+------------------------------------------------------------
+
+local function ColOf(cols, guid)
+    for _, c in ipairs(cols) do if c.guid == guid then return c end end
+end
+
+-- The selection made valid for what is on screen: the character playing, else
+-- the first column; its first dungeon with Reals left, else the first row. A
+-- dungeon the filter hides gives way to the first shown; with none shown it is
+-- kept, for when the filter opens again.
+local function Settle(cols)
+    local st = V.state
+    st.sel = st.sel or {}
+    local col = ColOf(cols, st.sel.guid) or ColOf(cols, Me()) or cols[1]
+    st.sel.guid = col and col.guid or st.sel.guid
+    local rows = V.Rows(st.filter, col)
+    local row
+    for _, r in ipairs(rows) do if r.key == st.sel.row then row = r end end
+    if not row and not st.sel.row then
+        for _, r in ipairs(rows) do
+            if not row and R.Row(r, col and col.v).left > 0 then row = r end
+        end
+    end
+    row = row or rows[1]
+    if row then st.sel.row = row.key end
+    return col, row, rows
+end
+
+local function Redraw() if SI.Refresh then SI.Refresh() end end
+
+function V.Toggle(key)
+    V.state.expanded[key] = not V.state.expanded[key] or nil
+    Redraw()
+end
+-- The banner: selects its dungeon and opens or closes it.
+function V.PickRow(key)
+    V.state.sel = V.state.sel or {}
+    V.state.sel.row = key
+    V.Toggle(key)
+end
+function V.PickCell(guid, key)
+    V.state.sel = { guid = guid, row = key }
+    Redraw()
+end
+function V.PickAlt(guid)
+    V.state.sel = V.state.sel or {}
+    V.state.sel.guid = guid
+    Redraw()
+end
+function V.SetFilter(id)
+    V.state.filter = id
+    Redraw()
+end
+
+------------------------------------------------------------
+-- Tooltips
+------------------------------------------------------------
+
+local function CellTip(self)
+    local d = self.info
+    if not d then return end
+    local col, row, boss = d.col, d.row, d.boss
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:ClearLines()
+    GameTooltip:AddLine(col.name, AltStable.GetClassRGB(col.class))
+    GameTooltip:AddLine(boss and boss.name or row.name, 0.6, 0.8, 1)
+    local r = R.Row(row, col.v)
+    if boss then
+        local s = R.Boss(row, boss, col.v)
+        if s == "open" then GameTooltip:AddLine("Pays " .. Plural(boss.reals, "Real") .. " today", unpack(GREEN))
+        elseif s == "got" then GameTooltip:AddLine("Taken today", unpack(GREY))
+        elseif r.unknown == 0 then
+            GameTooltip:AddLine("AltStable can't tell this wing's crystal bosses apart yet. The total is exact.",
+                0.8, 0.8, 0.8, true)
+        end
+    else
+        for _, b in ipairs(row.bosses) do
+            local text, c = V.BossText(R.Boss(row, b, col.v), b.reals)
+            GameTooltip:AddDoubleLine(b.name, text, 0.85, 0.85, 0.85, c[1], c[2], c[3])
+        end
+    end
+    local why = V.Why(col, r)
+    if why then GameTooltip:AddLine(why, 0.8, 0.8, 0.8, true) end
+    if col.v and col.guid ~= Me() then
+        GameTooltip:AddLine("As of its last session, " .. W.Ago(col.v.stamp), 0.5, 0.5, 0.5)
+    end
+    GameTooltip:Show()
+end
+
+local function RowTip(self)
+    local row = self.row
+    if not row then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:ClearLines()
+    GameTooltip:AddLine(row.name, 0.6, 0.8, 1)
+    GameTooltip:AddLine(row.zone .. ", " .. row.continent, 0.8, 0.8, 0.8)
+    GameTooltip:AddLine(V.state.expanded[row.key] and "Click to hide its bosses" or "Click to show every boss",
+        0.5, 0.5, 0.5)
+    GameTooltip:Show()
+end
+
+local function HeadTip(self)
+    local col = self.col
+    if not col then return end
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:ClearLines()
+    GameTooltip:AddLine(col.name, AltStable.GetClassRGB(col.class))
+    GameTooltip:AddLine("Level " .. col.level, 0.7, 0.7, 0.7)
+    GameTooltip:Show()
+end
+
+local function HideTip() GameTooltip:Hide() end
+
+------------------------------------------------------------
+-- Building
+------------------------------------------------------------
+
+local view, card, filterBtn, resetFS, hdrScroll, hdrChild, body, bodyChild, colScroll, colChild
+local hbar, vbar, headerBG, headerSep, nameHdr, emptyFS, legend
+local pool = { heads = {}, rows = {}, cells = {}, vlines = {} }
+local dayEnds           -- server time the day drawn ends
+local ticking
+
+-- One timer, only while the view is on screen: the countdown each minute, and
+-- a redraw when the day drawn is over.
+local function Tick()
+    local left = R.UntilReset()
+    local text = V.Countdown(left)
+    resetFS:SetText(text and ("Daily reset in |cff9ad8ff" .. text .. "|r") or "")
+    if ticking then return end
+    ticking = true
+    C_Timer.After(math.min(60, (left or 60) + 1), function()
+        ticking = nil
+        if not view:IsVisible() then return end
+        if dayEnds and GetServerTime() >= dayEnds then Redraw() else Tick() end
+    end)
+end
+
+local function SetSideways(val)
+    colScroll:SetHorizontalScroll(val)
+    hdrScroll:SetHorizontalScroll(val)
+end
+
+local function Wheel(_, delta)
+    if vbar:IsShown() and not (IsShiftKeyDown and IsShiftKeyDown()) then
+        vbar:SetValue(vbar:GetValue() - delta * ROW_H * 2)
+    elseif hbar:IsShown() then
+        hbar:SetValue(hbar:GetValue() - delta * COL_W)
+    end
+end
+
+local function BuildCard()
+    card = CreateFrame("Frame", nil, view)
+    card.bg = card:CreateTexture(nil, "BACKGROUND")
+    card.bg:SetAllPoints()
+    card.name = W.FS(card, "GameFontNormalLarge")
+    card.name:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -9)
+    card.place = W.FS(card, "GameFontHighlightSmall")
+    card.place:SetPoint("TOPLEFT", card.name, "BOTTOMLEFT", 0, -6)
+    card.alt = W.FS(card, "GameFontNormal")
+    card.alt:SetPoint("TOPLEFT", card, "TOPLEFT", 236, -8)
+    card.icon = card:CreateTexture(nil, "ARTWORK")
+    card.icon:SetSize(14, 14)
+    card.icon:SetPoint("TOPLEFT", card.alt, "BOTTOMLEFT", 0, -4)
+    card.count = W.FS(card, "GameFontHighlightSmall")
+    card.count:SetPoint("LEFT", card.icon, "RIGHT", 5, 0)
+    card.track = card:CreateTexture(nil, "BORDER")
+    card.track:SetSize(96, 6)
+    card.track:SetPoint("LEFT", card.icon, "RIGHT", 110, 0)
+    card.track:SetColorTexture(1, 1, 1, 0.12)
+    card.fill = card:CreateTexture(nil, "ARTWORK")
+    card.fill:SetPoint("LEFT", card.track, "LEFT", 0, 0)
+    card.fill:SetHeight(6)
+    card.left = W.FS(card, "GameFontHighlightSmall")
+    card.left:SetPoint("TOPLEFT", card.icon, "BOTTOMLEFT", 0, -5)
+    card.bosses = W.TextButton(card, 110, function()
+        if V.state.sel and V.state.sel.row then V.Toggle(V.state.sel.row) end
+    end)
+    card.bosses:SetPoint("TOPRIGHT", card, "TOPRIGHT", -8, -8)
+end
+
+local function OpenFilterMenu(btn)
+    if not AltStable.ShowMenu then return end
+    AltStable.ShowMenu(W.MenuEntries(V.FILTERS, V.state.filter), V.SetFilter, nil, { anchor = btn })
+end
+
+local function Build()
+    local panel = SI.Panel()
+    view = CreateFrame("Frame", nil, panel)
+    view:SetAllPoints(panel)
+    -- The sheet closed over the reset, or for a while: today's rows, the time.
+    view:SetScript("OnShow", function()
+        if dayEnds and GetServerTime() >= dayEnds then SI.RequestRefresh() end
+        Tick()
+    end)
+
+    resetFS = W.FS(view, "GameFontHighlightSmall", "RIGHT")
+    resetFS:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD_X, -PAD_Y)
+    BuildCard()
+    filterBtn = W.DropButton(view, 170, OpenFilterMenu)
+    filterBtn:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X, -TOOL_TOP)
+
+    hdrScroll = CreateFrame("ScrollFrame", nil, view)
+    hdrChild = CreateFrame("Frame", nil, hdrScroll)
+    hdrScroll:SetScrollChild(hdrChild)
+    body = CreateFrame("ScrollFrame", nil, view)
+    bodyChild = CreateFrame("Frame", nil, body)
+    body:SetScrollChild(bodyChild)
+    colScroll = CreateFrame("ScrollFrame", nil, bodyChild)
+    colChild = CreateFrame("Frame", nil, colScroll)
+    colScroll:SetScrollChild(colChild)
+    for _, s in ipairs({ body, colScroll }) do
+        s:EnableMouseWheel(true)
+        s:SetScript("OnMouseWheel", Wheel)
+    end
+    -- On the view, under the body: a sideways bar at the end of the rows would
+    -- be out of sight whenever they scroll.
+    hbar = W.ScrollBar(view, "HORIZONTAL", 48)
+    hbar:SetScript("OnValueChanged", function(_, val) SetSideways(val) end)
+    vbar = W.ScrollBar(view, "VERTICAL", 48)
+    vbar:SetScript("OnValueChanged", function(_, val) body:SetVerticalScroll(val) end)
+
+    headerBG = view:CreateTexture(nil, "BACKGROUND", nil, 2)
+    headerSep = view:CreateTexture(nil, "ARTWORK")
+    headerSep:SetHeight(1)
+    nameHdr = W.FS(view, "GameFontNormal")
+    nameHdr:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X + 8, -(HEAD_TOP + 5))
+    nameHdr:SetText("Dungeon")
+    emptyFS = W.FS(view, "GameFontHighlightSmall")
+    legend = W.FS(bodyChild, "GameFontHighlightSmall")
+    legend:SetText("|cff73e673" .. "6/6|r All left     |cffffc226" .. "3/6|r Some left     |cff8c8c8c"
+        .. "0/6|r Done today     |cff8c8c8c?|r Not known")
+    V.ApplyTheme()
+end
+
+function V.ApplyTheme()
+    if not view then return end
+    local C = AltStable.C
+    for _, bar in ipairs({ hbar, vbar }) do
+        bar.thumb:SetColorTexture(C.ACCENT[1], C.ACCENT[2], C.ACCENT[3], 0.85)
+    end
+    headerSep:SetColorTexture(unpack(C.ACCENT))
+    card.bg:SetColorTexture(AltStable.SkinCardColor())
+    card.fill:SetColorTexture(unpack(C.ACCENT))
+    card.name:SetTextColor(unpack(C.ACCENT))
+    for _, fs in ipairs({ card.place, card.left, emptyFS, legend }) do fs:SetTextColor(unpack(C.TEXT_DIM)) end
+    for _, fs in ipairs({ resetFS, nameHdr, card.count }) do fs:SetTextColor(unpack(C.TEXT_BRIGHT)) end
+    filterBtn:Paint(false)
+    card.bosses:Paint(false)
+end
+
+function V.Hide()
+    if view then view:Hide() end
+end
+
+local function GetHead(i)
+    local b = pool.heads[i]
+    if not b then
+        b = CreateFrame("Button", nil, hdrChild)
+        b:SetSize(COL_W, HEADER_H)
+        b.text = W.FS(b, "GameFontHighlightSmall", "CENTER")
+        b.text:SetAllPoints()
+        b.line = b:CreateTexture(nil, "OVERLAY")
+        b.line:SetHeight(2)
+        b.line:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 4, 0)
+        b.line:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -4, 0)
+        b:SetScript("OnClick", function(self) if self.col then V.PickAlt(self.col.guid) end end)
+        b:SetScript("OnEnter", HeadTip)
+        b:SetScript("OnLeave", HideTip)
+        pool.heads[i] = b
+    end
+    return b
+end
+
+local function GetRow(j)
+    local r = pool.rows[j]
+    if not r then
+        r = CreateFrame("Button", nil, bodyChild)
+        r.band = bodyChild:CreateTexture(nil, "BACKGROUND", nil, 1)
+        r.label = W.FS(r, "GameFontNormal")
+        r.mark = r:CreateTexture(nil, "ARTWORK")
+        r.mark:SetSize(14, 14)
+        r.mark:SetPoint("RIGHT", r, "RIGHT", -6, 0)
+        r:SetScript("OnClick", function(self) if self.row then V.PickRow(self.row.key) end end)
+        r:SetScript("OnEnter", RowTip)
+        r:SetScript("OnLeave", HideTip)
+        pool.rows[j] = r
+    end
+    return r
+end
+
+local function GetCell(j, i)
+    pool.cells[j] = pool.cells[j] or {}
+    local cell = pool.cells[j][i]
+    if not cell then
+        cell = CreateFrame("Button", nil, colChild)
+        cell.hl = cell:CreateTexture(nil, "BACKGROUND")
+        cell.hl:SetAllPoints()
+        cell.hl:SetColorTexture(1, 1, 1, 0.06)
+        cell.hl:Hide()
+        cell.text = W.FS(cell, "GameFontHighlightSmall", "CENTER")
+        cell.text:SetPoint("CENTER")
+        cell.edges = W.Border(cell)
+        cell:SetScript("OnClick", function(self)
+            local d = self.info
+            if d and not d.boss then V.PickCell(d.col.guid, d.row.key) end
+        end)
+        cell:SetScript("OnEnter", function(self)
+            if self.info and not self.info.boss then self.hl:Show() end
+            CellTip(self)
+        end)
+        cell:SetScript("OnLeave", function(self) self.hl:Hide(); GameTooltip:Hide() end)
+        pool.cells[j][i] = cell
+    end
+    return cell
+end
+
+------------------------------------------------------------
+-- Drawing
+------------------------------------------------------------
+
+local function RealIcon()
+    local ok, info = pcall(AltStable.API.GetCurrencyInfo, R.CURRENCY)
+    return ok and type(info) == "table" and AltStable.API.PlainNumber(info.iconFileID) or nil
+end
+
+local function DrawCard(col, row, width)
+    card:ClearAllPoints()
+    card:SetPoint("TOPLEFT", SI.Panel(), "TOPLEFT", PAD_X, -CARD_TOP)
+    card:SetSize(width, CARD_H)
+    for _, key in ipairs({ "name", "place", "alt", "icon", "count", "track", "fill", "left", "bosses" }) do
+        card[key]:SetShown(row ~= nil and (col ~= nil or key == "name" or key == "place" or key == "bosses"))
+    end
+    if not row then return end
+    card.name:SetText(row.name)
+    card.place:SetText(row.continent .. "  \194\183  " .. row.zone)
+    card.bosses.label:SetText(V.state.expanded[row.key] and "Collapse bosses" or "Show bosses")
+    if not col then return end
+    card.alt:SetText(col.name)
+    card.alt:SetTextColor(AltStable.GetClassRGB(col.class))
+    card.alt:SetWidth(math.max(60, width - 236 - 130))
+    card.left:SetWidth(math.max(60, width - 236 - 10))
+    local icon = RealIcon()
+    if icon then card.icon:SetTexture(icon) end
+    card.icon:SetShown(icon ~= nil)
+    local r = R.Row(row, col.v)
+    if r.unknown > 0 then
+        card.count:SetText(r.left > 0 and ("%d+ / %d Reals left"):format(r.left, r.max) or ("? / %d Reals left"):format(r.max))
+    else
+        card.count:SetText(("%d / %d Reals left"):format(r.left, r.max))
+    end
+    card.fill:SetWidth(math.max(1, 96 * r.left / r.max))
+    card.fill:SetShown(r.left > 0)
+    card.left:SetText(V.Remaining(row, col))
+end
+
+-- The room under the frozen lines, as the panel really got it (#703). A panel
+-- not laid out yet has no limit.
+local function Room(panel)
+    local pw, ph = panel:GetWidth() or 0, panel:GetHeight() or 0
+    local w = (pw > NAME_COL_W + COL_W + PAD_X) and (pw - PAD_X - 12) or math.huge
+    local h = (ph > ROW_TOP + STATS_H + BOSS_H) and (ph - ROW_TOP - STATS_H - 8) or math.huge
+    return w, h
+end
+
+function V.Refresh()
+    if not view then Build() end
+    local left = R.UntilReset()
+    dayEnds = left and GetServerTime() + left or nil
+    view:Show()
+    Tick()
+
+    local panel, st, C = SI.Panel(), V.state, AltStable.C
+    local cols, eligible = V.Columns()
+    local col, row, rows = Settle(cols)
+    local nCols = #cols
+    for _, f in ipairs(V.FILTERS) do if f.id == st.filter then filterBtn.label:SetText(f.text) end end
+
+    -- The footer first: the window's width counts it.
+    local statsBar, statsFS = SI.Footer()
+    statsFS:SetText(col and V.FooterText(col) or "No characters to show")
+    SI.SetFooter("Daily Reals", V.FooterRule(col, eligible, nCols))
+    statsBar:Show()
+    SI.ScheduleExpiryRefresh()       -- a dungeon run leaving the count
+
+    local display, contentH = {}, 0
+    for _, r in ipairs(rows) do
+        display[#display + 1] = { row = r }
+        contentH = contentH + ROW_H
+        if st.expanded[r.key] then
+            for _, b in ipairs(r.bosses) do display[#display + 1] = { row = r, boss = b } end
+            contentH = contentH + #r.bosses * BOSS_H
+        end
+    end
+    -- Nothing to list, or nobody to list it for: say so where it would be.
+    local empty
+    if nCols == 0 then empty = ("No character at level %d or above yet."):format(MIN_LEVEL)
+    elseif #rows == 0 then
+        empty = st.filter == "left" and (col.name .. " has no dungeon known to have Reals left today.")
+             or col.name .. " has no dungeon partly done today."
+    end
+    emptyFS:SetText(empty or "")
+    emptyFS:SetShown(empty ~= nil)
+    if #rows == 0 then contentH = ROW_H end
+
+    -- Ask for the room it all wants, then lay out in what it got.
+    local emptyW = nCols == 0 and ((emptyFS:GetStringWidth() or 0) + 20) or 0
+    local wantCols = math.min(nCols, MAX_VIEW_COLS)
+    local bodyH = contentH + LEGEND_H
+    SI.SizeWindow(math.max(NAME_COL_W + math.max(wantCols * COL_W, emptyW), MIN_W),
+                  ROW_TOP - (PAD_Y + TITLE_H + HEADER_H) + bodyH + (nCols > wantCols and HBAR_H + 4 or 0))
+    local roomW, roomH = Room(panel)
+    local function Fit(reserve)
+        local n = math.min(wantCols, math.max(1, math.floor((roomW - NAME_COL_W - reserve) / COL_W)))
+        return n, nCols > n and HBAR_H + 4 or 0
+    end
+    local viewCols, hbarH = Fit(0)
+    local vbarOn = bodyH + hbarH > roomH
+    if vbarOn then viewCols, hbarH = Fit(VBAR_W) end
+    local viewportW, fullW = viewCols * COL_W, nCols * COL_W
+    local gridW = NAME_COL_W + math.max(viewportW, emptyW)
+    local bodyViewH = math.max(1, math.min(bodyH, roomH - hbarH))
+
+    DrawCard(col, row, math.min(math.max(gridW, MIN_W), roomW))
+
+    headerBG:ClearAllPoints()
+    headerBG:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X, -HEAD_TOP)
+    headerBG:SetPoint("BOTTOMRIGHT", panel, "TOPLEFT", PAD_X + gridW, -ROW_TOP)
+    headerBG:SetColorTexture(AltStable.SkinCardHeaderColor())
+    headerSep:ClearAllPoints()
+    headerSep:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X, -ROW_TOP)
+    headerSep:SetPoint("TOPRIGHT", panel, "TOPLEFT", PAD_X + gridW, -ROW_TOP)
+    emptyFS:ClearAllPoints()
+    if nCols == 0 then emptyFS:SetPoint("LEFT", panel, "TOPLEFT", PAD_X + NAME_COL_W + 10, -(HEAD_TOP + HEADER_H / 2))
+    else emptyFS:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X + 8, -(ROW_TOP + 9)) end
+
+    hdrScroll:ClearAllPoints()
+    hdrScroll:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X + NAME_COL_W, -HEAD_TOP)
+    hdrScroll:SetSize(math.max(viewportW, 1), HEADER_H)
+    hdrChild:SetSize(math.max(fullW, 1), HEADER_H)
+    local names = SI.headerNames(cols, 9)
+    for i, c in ipairs(cols) do
+        local h = GetHead(i)
+        h:ClearAllPoints()
+        h:SetPoint("TOPLEFT", hdrChild, "TOPLEFT", (i - 1) * COL_W, 0)
+        h.text:SetText(names[i])
+        h.text:SetTextColor(AltStable.GetClassRGB(c.class))
+        h.line:SetColorTexture(unpack(C.ACCENT))
+        h.line:SetShown(c == col)
+        h.col = c
+        h:Show()
+        AltStable.RefreshHover(h, HeadTip, c)
+    end
+    for i = nCols + 1, #pool.heads do pool.heads[i].col = nil; pool.heads[i]:Hide() end
+
+    body:ClearAllPoints()
+    body:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X, -ROW_TOP)
+    body:SetSize(math.max(math.min(gridW, roomW), 1), bodyViewH)
+    bodyChild:SetSize(math.max(gridW, 1), bodyH)
+    colScroll:ClearAllPoints()
+    colScroll:SetPoint("TOPLEFT", bodyChild, "TOPLEFT", NAME_COL_W, 0)
+    colScroll:SetSize(math.max(viewportW, 1), contentH)
+    colChild:SetSize(math.max(fullW, 1), contentH)
+    legend:ClearAllPoints()
+    legend:SetPoint("TOPLEFT", bodyChild, "TOPLEFT", 8, -(contentH + 7))
+
+    local y = 0
+    for j, d in ipairs(display) do
+        local r, h = GetRow(j), d.boss and BOSS_H or ROW_H
+        local picked = not d.boss and d.row == row
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", bodyChild, "TOPLEFT", 0, -y)
+        r:SetSize(NAME_COL_W, h - ROW_GAP)
+        r.band:ClearAllPoints()
+        r.band:SetPoint("TOPLEFT", bodyChild, "TOPLEFT", 0, -y)
+        r.band:SetPoint("BOTTOMRIGHT", bodyChild, "TOPLEFT", gridW, -(y + h - ROW_GAP))
+        if picked then r.band:SetColorTexture(C.ACCENT[1], C.ACCENT[2], C.ACCENT[3], 0.16)
+        elseif d.boss then r.band:SetColorTexture(AltStable.SkinCardGroupColor())
+        else r.band:SetColorTexture(AltStable.SkinCardColor()) end
+        r.band:Show()
+        r.label:ClearAllPoints()
+        r.label:SetPoint("LEFT", r, "LEFT", d.boss and 20 or 8, 0)
+        r.label:SetWidth(NAME_COL_W - (d.boss and 24 or 34))
+        r.label:SetFontObject(d.boss and "GameFontHighlightSmall" or "GameFontNormal")
+        r.label:SetText((d.boss or d.row).name)
+        r.label:SetTextColor(unpack(d.boss and C.TEXT_NORM or picked and C.ACCENT or C.TEXT_BRIGHT))
+        r.mark:SetTexture(st.expanded[d.row.key] and "Interface\\Buttons\\UI-MinusButton-Up"
+                          or "Interface\\Buttons\\UI-PlusButton-Up")
+        r.mark:SetShown(not d.boss)
+        r.row = not d.boss and d.row or nil
+        r:EnableMouse(not d.boss)
+        r:Show()
+        AltStable.RefreshHover(r, RowTip, r.row)
+
+        for i, c in ipairs(cols) do
+            local cell = GetCell(j, i)
+            cell:ClearAllPoints()
+            cell:SetPoint("TOPLEFT", colChild, "TOPLEFT", (i - 1) * COL_W, -y)
+            cell:SetSize(COL_W, h - ROW_GAP)
+            local text, tint
+            if d.boss then text, tint = V.BossText(R.Boss(d.row, d.boss, c.v), d.boss.reals)
+            else text, tint = V.RowText(R.Row(d.row, c.v)) end
+            cell.text:SetText(text)
+            cell.text:SetTextColor(tint[1], tint[2], tint[3])
+            cell.info = { col = c, row = d.row, boss = d.boss }
+            W.ShowBorder(cell.edges, picked and c == col)
+            cell:Show()
+            AltStable.RefreshHover(cell, CellTip, cell.info)
+        end
+        for i = nCols + 1, #(pool.cells[j] or {}) do pool.cells[j][i].info = nil; pool.cells[j][i]:Hide() end
+        y = y + h
+    end
+    for j = #display + 1, #pool.rows do
+        pool.rows[j].row = nil
+        pool.rows[j].band:Hide(); pool.rows[j]:Hide()
+        for _, cell in ipairs(pool.cells[j] or {}) do cell.info = nil; cell:Hide() end
+    end
+    for i = 1, math.max(nCols, #pool.vlines) do
+        local t = pool.vlines[i]
+        if not t then
+            t = colChild:CreateTexture(nil, "ARTWORK")
+            t:SetColorTexture(0, 0, 0, 0.40)
+            t:SetWidth(1)
+            pool.vlines[i] = t
+        end
+        t:ClearAllPoints()
+        t:SetPoint("TOPLEFT", colChild, "TOPLEFT", (i - 1) * COL_W, 0)
+        t:SetPoint("BOTTOMLEFT", colChild, "TOPLEFT", (i - 1) * COL_W, -contentH)
+        t:SetShown(i <= nCols and #rows > 0)
+    end
+
+    -- The scroll positions are kept as far as the new size allows.
+    local maxH = math.max(0, fullW - viewportW)
+    hbar:SetMinMaxValues(0, maxH)
+    if hbar:GetValue() > maxH then hbar:SetValue(maxH) end
+    SetSideways(hbar:GetValue())
+    hbar:ClearAllPoints()
+    hbar:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X + NAME_COL_W, -(ROW_TOP + bodyViewH + 3))
+    hbar:SetWidth(math.max(viewportW, 1))
+    hbar:SetShown(maxH > 0)
+    local maxV = math.max(0, bodyH - bodyViewH)
+    vbar:SetMinMaxValues(0, maxV)
+    if vbar:GetValue() > maxV then vbar:SetValue(maxV) end
+    body:SetVerticalScroll(vbar:GetValue())
+    vbar:ClearAllPoints()
+    vbar:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X + math.min(gridW, roomW - VBAR_W) + 2, -ROW_TOP)
+    vbar:SetHeight(bodyViewH)
+    vbar:SetShown(maxV > 0)
+end
+
+-- A reading, a Real looted, a reset: drawn once, when the tab can show it.
+R.OnChanged = function() SI.RequestRefresh() end
+
+V._test = {
+    View = function() return view end, Card = function() return card end, Pool = pool,
+    HBar = function() return hbar end, VBar = function() return vbar end,
+    Filter = function() return filterBtn end, Reset = function() return resetFS end,
+    Empty = function() return emptyFS:IsShown() and emptyFS:GetText() or nil end,
+    Body = function() return body end, HeaderScroll = function() return hdrScroll end,
+}
