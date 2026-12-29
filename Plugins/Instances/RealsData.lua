@@ -12,7 +12,10 @@
 --           wowhead.com/forever/guide/dungeons-overview-locations-details, 2026-11-26)
 --   finder  that level isn't known: the group finder's suggested one instead
 --           (GroupFinderActivity.MinLevel, 71619), below which entry is unsure
---   uiMap, x, y  the entrance, in percent of the zone's map
+--   uiMap, x, y  the entrance, in percent of the zone's map: QuestieDB's; a
+--           wing with a door of its own has that door. Blackrock's three are
+--           inside the mountain, so theirs is the way into it
+--   way     what the map can't show, for its tooltip
 --   key     also the row's art: Media/Dungeons/scene-dungeon-<key>.tga
 -- The flags are AllTheThings' (MIT, github.com/ATTWoWAddon/AllTheThings),
 -- cross-checked with the client's tables: docs/forever-api-notes.md.
@@ -23,14 +26,16 @@ if not SI then return end
 
 SI.RealsData = {
     { key = "ubrs", level = 48, name = "Upper Blackrock Spire", map = 229, continent = "Eastern Kingdoms", zone = "Searing Gorge",
-      uiMap = 1427, x = 34.8, y = 85.3, bosses = {
+      uiMap = 1427, x = 34.8, y = 85.3,
+      way = "Go into Blackrock Mountain here, then up. Lower and Upper Blackrock Spire share one portal.", bosses = {
         { enc = 3062, name = "Pyroguard Emberseer", reals = 1, flag = 83955 },
         { enc = 3063, name = "Warchief Rend Blackhand", reals = 1, flag = 83956 },
         { enc = 3068, name = "The Beast", reals = 1, flag = 83957 },
         { enc = 3069, name = "General Drakkisath", reals = 3, flag = 83958 },
     } },
     { key = "lbrs", level = 48, name = "Lower Blackrock Spire", map = 229, continent = "Eastern Kingdoms", zone = "Searing Gorge",
-      uiMap = 1427, x = 34.8, y = 85.3, bosses = {
+      uiMap = 1427, x = 34.8, y = 85.3,
+      way = "Go into Blackrock Mountain here, then up. Lower and Upper Blackrock Spire share one portal.", bosses = {
         { enc = 267, name = "Highlord Omokk", reals = 1, flag = 83947 },
         { enc = 268, name = "Shadow Hunter Vosh'gajin", reals = 1, flag = 83948 },
         { enc = 269, name = "War Master Voone", reals = 1, flag = 83949 },
@@ -41,7 +46,8 @@ SI.RealsData = {
         { enc = 275, name = "Overlord Wyrmthalak", reals = 3, flag = 83954 },
     } },
     { key = "brd", level = 48, name = "Blackrock Depths", map = 230, continent = "Eastern Kingdoms", zone = "Searing Gorge",
-      uiMap = 1427, x = 34.8, y = 85.3, bosses = {
+      uiMap = 1427, x = 34.8, y = 85.3,
+      way = "Go into Blackrock Mountain here, then down: the Depths are at its foot.", bosses = {
         { enc = 235, name = "Bael'Gar", reals = 1, flag = 83945 },
         { enc = 232, name = "Lord Incendius", reals = 1, flag = 83940 },
         { enc = 234, name = "Fineous Darkvire", reals = 1, flag = 83946 },
@@ -70,7 +76,8 @@ SI.RealsData = {
         { enc = 2801, name = "Darkmaster Gandling", reals = 1, flag = 83983 },
     } },
     { key = "strat-living", level = 48, name = "Stratholme (Living)", map = 329, continent = "Eastern Kingdoms", zone = "Eastern Plaguelands",
-      uiMap = 1423, x = 26.5, y = 10.4, bosses = {
+      uiMap = 1423, x = 26.5, y = 10.4,
+      way = "The main gate.", bosses = {
         { enc = 2797, name = "Ezra Grimm", reals = 1, flag = 83984 },
         { enc = 472, name = "The Unforgiven", reals = 1, flag = 83985 },
         { enc = 2798, name = "Postmaster Malown", reals = 1, flag = 83986 },
@@ -81,7 +88,8 @@ SI.RealsData = {
         { enc = 478, name = "Balnazzar", reals = 1, flag = 83992 },
     } },
     { key = "strat-undead", level = 48, name = "Stratholme (Undead)", map = 329, continent = "Eastern Kingdoms", zone = "Eastern Plaguelands",
-      uiMap = 1423, x = 26.5, y = 10.4, bosses = {
+      uiMap = 1423, x = 41.5, y = 17.7,
+      way = "The service gate, east of the main one.", bosses = {
         { enc = 480, name = "Nerub'enkan", reals = 1, flag = 83994 },
         { enc = 479, name = "Baroness Anastari", reals = 1, flag = 83996 },
         { enc = 481, name = "Maleki the Pallid", reals = 1, flag = 83995 },
@@ -90,7 +98,8 @@ SI.RealsData = {
         { enc = 484, name = "Baron Rivendare", reals = 2, flag = 83998 },
     } },
     { key = "dme", level = 48, name = "Dire Maul (East)", map = 429, continent = "Kalimdor", zone = "Feralas",
-      uiMap = 1444, x = 59.2, y = 45.1, bosses = {
+      uiMap = 1444, x = 64.8, y = 30.0,
+      way = "The east wing's own door.", bosses = {
         { enc = 2792, name = "Pusillin", reals = 1, flag = 83959 },
         { enc = 343, name = "Zevrim Thornhoof", reals = 1, flag = 83962 },
         { enc = 344, name = "Hydrospawn", reals = 1, flag = 83961 },
@@ -98,7 +107,8 @@ SI.RealsData = {
         { enc = 346, name = "Alzzin the Wildshaper", reals = 1, flag = 83963 },
     } },
     { key = "dmw", level = 48, name = "Dire Maul (West)", map = 429, continent = "Kalimdor", zone = "Feralas",
-      uiMap = 1444, x = 59.2, y = 45.1, bosses = {
+      uiMap = 1444, x = 60.3, y = 30.1,
+      way = "The west wing's own door.", bosses = {
         { enc = 350, name = "Tendris Warpwood", reals = 1, flag = 83965 },
         { enc = 347, name = "Illyanna Ravenoak", reals = 1, flag = 83968 },
         { enc = 348, name = "Magister Kalendris", reals = 1, flag = 83966 },
@@ -106,7 +116,8 @@ SI.RealsData = {
         { enc = 361, name = "Prince Tortheldrin", reals = 1, flag = 83970 },
     } },
     { key = "dmn", level = 48, name = "Dire Maul (North)", map = 429, continent = "Kalimdor", zone = "Feralas",
-      uiMap = 1444, x = 59.2, y = 45.1, bosses = {
+      uiMap = 1444, x = 62.7, y = 24.9,
+      way = "The north wing's own door.", bosses = {
         { enc = 368, name = "King Gordok", reals = 3, flag = 83964 },
     } },
     { key = "sunken-temple", level = 45, name = "Sunken Temple", map = 109, continent = "Eastern Kingdoms", zone = "Swamp of Sorrows",
@@ -129,7 +140,7 @@ SI.RealsData = {
         { enc = 3336, name = "Unbound Spirit", reals = 1, flag = 96196 },
     } },
     { key = "shapers", finder = 58, name = "Shaper's Terrace", map = 3001, continent = "Kalimdor", zone = "Un'Goro Crater",
-      uiMap = 1449, x = 53, y = 7, group = { 100486, 100487, 100488, 100489 }, bosses = {
+      uiMap = 1449, x = 48, y = 6, group = { 100486, 100487, 100488, 100489 }, bosses = {
         { enc = 3503, name = "Cinder", reals = 1 },
         { enc = 3597, name = "Snowtalon", reals = 1 },
         { enc = 3505, name = "Bolt", reals = 1 },

@@ -2779,6 +2779,16 @@ read with `C_QuestLog.IsQuestFlaggedCompleted(id)` and cleared by the daily rese
   inside a dungeon, when the flags clear against `C_DateAndTime.GetSecondsUntilDailyReset()`, and the
   crystal bosses' order.
 
+## A zone's map art is bare parchment without its overlays (#771, 1.60.1.71619)
+
+- `C_Map.GetMapArtLayerTextures(uiMapID, 1)` gives only the base tiles. Seen in game on Searing
+  Gorge (1427), 2026-12-29: parchment and a few mountain lines, no road or name.
+- The world map adds the explored areas from `C_MapExplorationInfo.GetExploredMapTextures`, which
+  returns only what the **character** has explored.
+- The whole set is in the client's tables: `UiMapXMapArt` (the zone's art), `WorldMapOverlay` (each
+  piece's size and offset) and `WorldMapOverlayTile` (its 256-pixel files). The last file of a row
+  or a column is cut to the next power of two, as `MapExplorationDataProvider.lua` lays them.
+
 ## Guild, zone, durability, mail at expiry, XP lock — MEASURED (1.60.1.71139, #508 #395 #515 #517 #516)
 
 Measured with `/fp steps as synced` (probe branch `probe/synced-fields`) on 2026-11-28, on a guilded

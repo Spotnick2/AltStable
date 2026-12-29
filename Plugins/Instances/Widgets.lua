@@ -89,7 +89,12 @@ function W.ScrollBar(parent, orientation, length)
     bar.thumb = bar:CreateTexture(nil, "OVERLAY")
     if orientation == "HORIZONTAL" then bar.thumb:SetSize(length, HBAR_H)
     else bar.thumb:SetSize(VBAR_W - 2, length) end
+    -- Painted before the slider takes it, and the slider given a value: a bar
+    -- never scrolled showed its track without a thumb (in game, 2026-12-29).
+    bar.thumb:SetColorTexture(1, 1, 1, 0.5)
     bar:SetThumbTexture(bar.thumb)
+    bar:SetMinMaxValues(0, 0)
+    bar:SetValue(0)
     bar:Hide()
     return bar
 end

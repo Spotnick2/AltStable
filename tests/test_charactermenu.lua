@@ -941,6 +941,21 @@ do
     _, _, _, x, y = pnl:GetPoint(1)
     check("the next menu opens at the cursor", math.abs(x - 800 / pnl:GetEffectiveScale()) < 0.01, tostring(x))
     AltStable.CloseCharacterMenu()
+    -- `fit` (#771): a drop-down as wide as its button and at its scale, so
+    -- both edges line up, whatever the addon's scale; the next menu is itself.
+    for _, scale in ipairs({ 0.7, 1, 1.5 }) do
+        local btn = CreateFrame("Button", nil, UIParent)
+        btn:SetSize(170, 20); btn:SetScale(scale)
+        btn._GetRight, btn._GetBottom = 600, 500
+        AltStable.ShowMenu({ { id = "a", text = "A" } }, function() end, nil, { anchor = btn, fit = true })
+        local _, _, _, mx = pnl:GetPoint(1)
+        local ms, bs = pnl:GetEffectiveScale(), btn:GetEffectiveScale()
+        check("fit at " .. scale .. ": the button's scale", math.abs(ms - bs) < 0.001, ms .. " " .. bs)
+        check("  its width", math.abs(pnl:GetWidth() - 170) < 0.01, pnl:GetWidth())
+        check("  its left edge", math.abs(mx * ms - (600 - 170) * bs) < 0.1, mx)
+        AltStable.CloseCharacterMenu()
+        eq("  closed: its own scale again", pnl:GetScale(), 1)
+    end
     -- Opaque enough to read over the grid (#523, in game): the tooltip's backing.
     if AltStable.SkinIsGlass() then
         local b = pnl.backing

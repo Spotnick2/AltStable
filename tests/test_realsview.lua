@@ -25,7 +25,7 @@ assert(loadfile("Core.lua"))()
 dofile("Config.lua")
 dofile("tests/libglass.lua"); LoadGlass("AltStable")
 dofile("Skin.lua")
-for _, f in ipairs({ "AltStableInstances", "Widgets", "Performance", "Hourly", "RealsData", "Reals", "EntranceMap", "RealsView" }) do
+for _, f in ipairs({ "AltStableInstances", "Widgets", "Performance", "Hourly", "RealsData", "RealsMaps", "Reals", "EntranceMap", "RealsView" }) do
     dofile("Plugins/Instances/" .. f .. ".lua")
 end
 WoW.flushTimers()
@@ -227,7 +227,7 @@ local ek = shownRows()
 V.SetFilter("kalimdor")
 eq("the two continents make twelve", ek + shownRows(), 12)
 eq("  Upper Spire hidden, still the one selected", V.state.sel.row, "ubrs")
-eq("  and the summary's", card.name:GetText(), "Upper Blackrock Spire")
+eq("  the summary is about the first one listed", card.name:GetText(), "Dire Maul (East)")
 V.PickAlt(alt(4))
 V.SetFilter("left")
 eq("Reals left, by the alt selected", shownRows(), 1)
@@ -237,7 +237,7 @@ V.PickAlt(ME)
 V.PickCell(ME, "scholo")
 V.PickAlt(alt(4))
 eq("an alt whose rows lack it: the dungeon is kept", V.state.sel.row, "scholo")
-eq("  the summary is on it", card.name:GetText(), "Scholomance")
+eq("  the summary on one that is listed", card.name:GetText(), "Upper Blackrock Spire")
 check("  the grid isn't", find("scholo") == nil and find("ubrs") ~= nil)
 V.PickAlt(ME)
 check("  back to the first: there again", find("scholo", nil, ME).edges[1]:IsShown())
@@ -613,7 +613,7 @@ check("the map in its place", preview.map:IsShown() and not preview.art:IsShown(
 eq("  and back", preview.toggle.label:GetText(), "Dungeon art")
 for _, r in ipairs(R.ROWS) do
     V.state.sel.row = r.key; SI.Refresh()
-    local x, y, w, h = px(preview.map.pin), px(preview.map.pin, "y"), preview:GetWidth(), preview:GetHeight()
+    local x, y, w, h = px(preview.map.halo), px(preview.map.halo, "y"), preview:GetWidth(), preview:GetHeight()
     check("the entrance in sight: " .. r.key, x > 0 and x < w and y > 0 and y < h, x .. "," .. y)
     local left, right, top, bottom = math.huge, 0, math.huge, 0
     for _, t in ipairs(preview.map.tiles) do
@@ -626,10 +626,42 @@ for _, r in ipairs(R.ROWS) do
 end
 V.state.sel.row = "ubrs"; SI.Refresh()
 local tile = preview.map.tiles[1]
-eq("  the pin on the entrance, by the tiles", math.floor((px(preview.map.pin) - px(tile)) / (tile:GetWidth() / 256) + 0.5)
+eq("  the pin on the entrance, by the tiles", math.floor((px(preview.map.halo) - px(tile)) / (tile:GetWidth() / 256) + 0.5)
    % 256, math.floor(0.348 * 1002 + 0.5) % 256)
 -- The flight (the owner: "zoom animation on load and click like Loremaster").
 local E, map = SI.EntranceMap, preview.map
+eq("the entrance's coordinates by the zone", (preview.zone:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")), "Searing Gorge  34.8, 85.3")
+do  -- The explored art lies on the tiles, at their scale.
+    local t1, k = map.tiles[1], nil
+    local at = {}
+    for _, t in ipairs(map.over) do if t:IsShown() then at[t.file] = t end end
+    for _, o in ipairs(SI.RealsMaps[1427]) do k = k or at[o[5]] and o end
+    check("explored art over the parchment", k ~= nil)
+    local t, scale = at[k[5]], t1:GetWidth() / 256
+    local col, line = (t1.file - 142700 - 1) % 4, math.floor((t1.file - 142700 - 1) / 4)
+    check("  in its place", math.abs((px(t) - px(t1)) / scale - (k[3] - col * 256)) < 0.5
+          and math.abs((px(t, "y") - px(t1, "y")) / scale - (k[4] - line * 256)) < 0.5)
+    -- Every piece shown, the cut ones at the end of a row or a column too.
+    local seen, wrong, cut = 0, nil, 0
+    for _, o in ipairs(SI.RealsMaps[1427]) do
+        local cols = math.ceil(o[1] / 256)
+        for i = 5, #o do
+            local p = at[o[i]]
+            if p then
+                local oc, ol = (i - 5) % cols, math.floor((i - 5) / cols)
+                local uw, uh = math.min(256, o[1] - oc * 256), math.min(256, o[2] - ol * 256)
+                seen = seen + 1
+                if uw < 256 or uh < 256 then cut = cut + 1 end
+                if math.abs((px(p) - px(t1)) / scale - (o[3] + oc * 256 - col * 256)) > 0.5
+                   or math.abs((px(p, "y") - px(t1, "y")) / scale - (o[4] + ol * 256 - line * 256)) > 0.5
+                   or math.abs(p:GetWidth() / scale - uw) > 0.01 or math.abs(p:GetHeight() / scale - uh) > 0.01 then
+                    wrong = o[i]
+                end
+            end
+        end
+    end
+    check("  every piece of it, in place and at its size", seen > 6 and cut > 0 and not wrong, wrong or seen)
+end
 placed = true; E.Forget()
 local function step(sec) local f = map:GetScript("OnUpdate"); if f then f(map, sec) end end
 local function covers(pool)
@@ -646,13 +678,13 @@ click(preview.toggle); WoW.sounds = {}; click(preview.toggle)
 check("the map opens on the whole continent", map.cam.t == 0 and map.cam.zoom.map == 500 and map.zone:GetAlpha() == 0)
 eq("  with the map's sound", #WoW.sounds, 1)
 check("  the continent over the whole panel", covers(map.back))
-local fromX = px(map.pin)
+local fromX = px(map.halo)
 local whole, ends = true, nil
 for _ = 1, 40 do
     step(0.0137)
     if map.cam.t < 1 then
         whole = whole and covers(map.back)
-        ends = { px(map.pin), px(map.pin, "y") }
+        ends = { px(map.halo), px(map.halo, "y") }
     end
 end
 step(0.01)
@@ -660,8 +692,8 @@ check("  no gap on the way", whole)
 check("  then the zone, at rest", map.cam.t == 1 and map.zone:GetAlpha() == 1 and covers(map.tiles)
       and map:GetScript("OnUpdate") == nil)
 check("  the continent put away", not map.back[1]:IsShown())
-check("  no jump at the end", ends and math.abs(ends[1] - px(map.pin)) < 3 and math.abs(ends[2] - px(map.pin, "y")) < 3
-      and px(map.pin) ~= fromX)
+check("  no jump at the end", ends and math.abs(ends[1] - px(map.halo)) < 3 and math.abs(ends[2] - px(map.halo, "y")) < 3
+      and px(map.halo) ~= fromX)
 WoW.sounds = {}
 SI.Refresh(); V.PickAlt(alt(2)); V.PickRow("ubrs"); V.PickRow("lbrs")
 check("a redraw, an alt, its bosses, another wing: it stays", map.cam.t == 1 and not map:GetScript("OnUpdate") and #WoW.sounds == 0)
@@ -681,7 +713,15 @@ click(preview.toggle); step(1)
 view:Hide(); view:Show()
 check("the tab opened again: it flies in", map.cam and map.cam.t == 0 and map:GetScript("OnUpdate") ~= nil)
 step(1)
-placed = nil; E.Forget(); V.PickRow("dme"); step(1)
+V.PickRow("dme"); step(1); step(1)
+local doorX = px(map.halo)
+V.PickRow("dmw")
+check("another door of the zone: the camera stays down", map.cam.t == 1 and map.cam.next == nil and map:GetScript("OnUpdate") ~= nil)
+step(0.1); step(1)
+check("  and slides to it", map.cam.from == nil and not map:GetScript("OnUpdate")
+      and math.abs(px(map.halo) - map.w / 2) < 1 and math.abs(doorX - map.w / 2) < 1)
+V.PickRow("scholo"); step(1); step(1)
+placed = nil; E.Forget(); V.PickRow("dme"); step(1); step(1)
 check("a zone with no place on a continent: shown at once", map.cam.place.map == 1444 and map.cam.t == 1 and covers(map.tiles)
       and not map.back[1]:IsShown())
 V.state.sel.row = "ubrs"; V.state.expanded = {}; map.cam = nil; SI.Refresh()
@@ -689,8 +729,8 @@ V.state.sel.row = "ubrs"; V.state.expanded = {}; map.cam = nil; SI.Refresh()
 -- An entrance by the map's edge: the map stops there, the pin goes on.
 local ubrs = row("ubrs")
 local ux = ubrs.x
-ubrs.x = 5; SI.Refresh()
-check("  near the edge: no gap", px(preview.map.tiles[1]) == 0 and px(preview.map.pin) < preview:GetWidth() / 4)
+ubrs.x = 5; SI.Refresh(); map:GetScript("OnUpdate")(map, 1)
+check("  near the edge: no gap", px(preview.map.tiles[1]) == 0 and px(preview.map.halo) < preview:GetWidth() / 4)
 ubrs.x = ux
 answer = nil; SI.EntranceMap.Forget(); SI.Refresh()
 check("the map lost while it shows: the art", preview.art:IsShown() and not preview.map:IsShown())
@@ -712,7 +752,7 @@ eq("the button to hide it", hideBtn.label:GetText(), "Hide preview")
 local before, tall = px(V._test.Body(), "y"), requested.h
 click(hideBtn)
 check("hidden: the rows move up", not preview:IsShown() and px(V._test.Body(), "y") == before - 70)
-eq("  the window asks for that much less", tall - requested.h, 70)
+eq("  the window stays as it was", requested.h, tall)
 eq("  the summary at the left again", px(card), PAD)
 check("  saved", AltStableConfig.realsPreviewHidden == true)
 eq("  the button brings it back", hideBtn.label:GetText(), "Show preview")
@@ -720,6 +760,91 @@ click(hideBtn)
 check("shown again, nothing kept in the settings", preview:IsShown() and AltStableConfig.realsPreviewHidden == nil)
 layout(585, 380)
 check("a low panel: the rows win", not preview:IsShown() and not hideBtn:IsShown() and AltStableConfig.realsPreviewHidden == nil)
+panel._GetWidth, panel._GetHeight = nil, nil
+setup("reals"); SI.Refresh()
+
+-- One height: bosses, filters and the preview never move the window.
+roster(6); panel._GetWidth, panel._GetHeight = nil, nil; SI.Refresh()
+tall = requested.h
+V.PickRow("scholo"); V.PickRow("brd"); eq("bosses opened: the window keeps its height", requested.h, tall)
+V.SetFilter("kalimdor"); eq("  a filter too", requested.h, tall)
+click(card.bosses)
+check("the summary's button is about the dungeon it names", V.state.expanded.dme and V.state.expanded.brd)
+V.state.expanded = {}; V.SetFilter("all")
+check("  tall enough for every dungeon closed", tall > 12 * 30 + 136)
+
+-- The scroll follows an opening dungeon.
+roster(6); layout(585, 640)
+local viewH = V._test.Body():GetHeight()
+Toggle("shapers"); frame(0.09)
+check("opening the last one: it scrolls as they unroll", down > 0)
+frame(1)
+local r1 = find("shapers")
+local lastOne = #R.ROWS + #row("shapers").bosses
+check("  to its last boss", math.abs(px(rows[lastOne], "y") + 22 - down - viewH) < 1.5, down)
+Toggle("shapers"); frame(0.12)
+local bottomOf = px(r1, "y") + 30
+for j = #R.ROWS + 1, lastOne do bottomOf = math.max(bottomOf, px(rows[j], "y") + rows[j]:GetHeight() + 1) end
+check("  folding: no blank under the rows", down <= math.max(0, bottomOf - viewH) + 1.5, down .. " " .. bottomOf)
+frame(1); eq("  and back", down, math.max(0, 12 * 30 - viewH))
+V._test.VBar():SetValue(0)
+layout(585, 480); viewH = V._test.Body():GetHeight(); V._test.VBar():SetValue(0); SI.Refresh()
+Toggle("scholo"); frame(1)
+check("  more bosses than fit: its banner stays in view", down <= px(find("scholo"), "y") and down > 0, down)
+local thumb = V._test.VBar().thumb
+eq("  the thumb is as long as what shows", thumb:GetHeight(),
+   math.max(24, math.floor(viewH * viewH / (12 * 30 + 22 * #row("scholo").bosses))))
+V.state.expanded = {}; V._test.VBar():SetValue(0)
+
+-- A window too low for the preview still has the way back (Codex on #777).
+layout(585, 640); click(hideBtn); layout(585, 380)
+check("hidden, in a low panel: Show preview stays", hideBtn:IsShown() and hideBtn.label:GetText() == "Show preview")
+click(hideBtn); layout(585, 830)
+check("  and works once there is room", preview:IsShown())
+roster(1); layout(1900, 1000)
+eq("one alt, a wide panel: the bands go across", V._test.Body():GetWidth(), 1900 - 24)
+eq("  the preview keeps its shape", preview:GetWidth(), 600)
+
+-- A boss across the alts.
+roster(6); V.state.expanded = { ubrs = true }; layout(1100, 830)
+local cells = V._test.Pool.cells
+cells[3][4]:GetScript("OnEnter")(cells[3][4])
+check("a boss's cell lights its whole row", rows[3].hl:IsShown() and not rows[2].hl:IsShown())
+rows[2]:GetScript("OnEnter")(rows[2]); cells[3][4]:GetScript("OnLeave")(cells[3][4])
+check("  its name too, one at a time", rows[2].hl:IsShown() and not rows[3].hl:IsShown())
+SI.Refresh(); check("  a redraw under the mouse keeps it", rows[2].hl:IsShown())
+V.state.expanded = {}; SI.Refresh()
+check("  the row used for a dungeon: gone", not rows[2].hl:IsShown())
+rows[2]:GetScript("OnLeave")(rows[2])
+cells[1][1]:GetScript("OnEnter")(cells[1][1]); check("  not a dungeon's", not rows[1].hl:IsShown())
+cells[1][1]:GetScript("OnLeave")(cells[1][1])
+
+-- The bar in the cells' colours, what isn't known apart.
+local function bar(n, key)
+    V.PickCell(alt(n), key)
+    local v = card.fill._colorTexture or {}
+    return card.fill:IsShown() and (v[1] > 0.9 and "amber" or "green") or "none", card.unknown:IsShown()
+end
+for n = 3, 4 do AltStableInstancesDB.reals[alt(n)].reset = WoW.now + R.UntilReset() end
+local got, unk = bar(2, "ubrs"); check("all left: green", got == "green" and not unk, got)
+got, unk = bar(4, "ubrs"); check("some left: amber", got == "amber" and not unk, got)
+got, unk = bar(3, "ubrs"); check("done: an empty track", got == "none" and not unk and card.track:IsShown(), got)
+got, unk = bar(6, "ubrs"); check("nothing known: neither, marked", got == "none" and unk, got)
+eq("  all of it", card.unknown:GetWidth(), card.track:GetWidth())
+
+-- Every zone has its explored art, whole.
+for _, r in ipairs(R.ROWS) do
+    local ok = SI.RealsMaps[r.uiMap] and #SI.RealsMaps[r.uiMap] > 5
+    for _, o in ipairs(SI.RealsMaps[r.uiMap] or {}) do
+        ok = ok and #o - 4 == math.ceil(o[1] / 256) * math.ceil(o[2] / 256)
+    end
+    check("explored art: " .. r.key, ok)
+end
+local tipped = tip(preview)
+check("the preview's hover: where", tipped:find("Eastern", 1, true) or tipped:find(row("ubrs").zone, 1, true))
+V.PickCell(alt(2), "brd")
+check("  and what the map can't show", tip(preview):find("then down: the Depths are at its foot", 1, true))
+
 panel._GetWidth, panel._GetHeight = nil, nil
 setup("reals"); SI.Refresh()
 

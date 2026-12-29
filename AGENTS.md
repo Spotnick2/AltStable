@@ -112,6 +112,8 @@ gold text from `CharacterTotals`, the gold tooltip's lines, the minimap button's
   PR → Codex review → merge).
 
 The in-repo plugins are Warband, Instances (Raid Lockouts, Daily Reals, Performance), Roster and Professions (#14).
+Daily Reals' entrance map draws `Plugins/Instances/RealsMaps.lua`, which `Tools/RealsMaps/gen-maps.py`
+generates from the client's `WorldMapOverlay` tables (`--check` compares; #771).
 
 Best in slot (#16) is `Bis.lua` over `BisData.lua`, which `Tools/BisData/gen-bis.py` generates
 from the reference TSV in `References\Forever\bis\` (Wowhead's Forever class guides, saved by

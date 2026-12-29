@@ -271,9 +271,11 @@ local anchorTo, onClosed
 local placedX, placedY
 local function PlaceAt(x, y)
     -- Clamp so a right-click near an edge does not open the menu off-screen.
-    -- root spans UIParent and shares the panel's scale, so its size is the
-    -- screen in the same units the offsets are in.
-    local sw, sh = root:GetWidth() or 0, root:GetHeight() or 0
+    -- root spans UIParent: its size over the panel's own scale (1 unless the
+    -- menu fits a button) is the screen in the units the offsets are in.
+    local scale = panel:GetScale() or 1
+    if scale <= 0 then scale = 1 end
+    local sw, sh = (root:GetWidth() or 0) / scale, (root:GetHeight() or 0) / scale
     local pw, ph = panel:GetWidth() or 0, panel:GetHeight() or 0
     -- The material's drop shadow hangs OUTSIDE the panel - 12px right and 14px
     -- below for the small set - so a clamp that knows only the panel's own size
@@ -311,6 +313,7 @@ end
 -- Under a button (#523), right-aligned with it, and clamped like the rest: a
 -- narrow window by the screen's left edge would otherwise hang the menu off
 -- it (Codex review of #524). The button's edges are in its own scale.
+-- `fit`: at the button's own scale and width, so the two line up on both sides.
 local function PlaceUnder(anchor)
     local r, b = anchor:GetRight(), anchor:GetBottom()
     local as, ps = anchor:GetEffectiveScale(), panel:GetEffectiveScale()
@@ -322,6 +325,8 @@ local function PlaceUnder(anchor)
     end
     PlaceAt(r * as / ps - (panel:GetWidth() or 0), b * as / ps - 4)
 end
+
+local fitTo              -- the button the open menu matches in width and scale
 
 local Open
 
@@ -519,7 +524,8 @@ end
 
 function AltStable.CloseCharacterMenu()
     if not root then return end
-    pick, stay, anchorTo = nil, nil, nil
+    if fitTo then panel:SetScale(1) end
+    pick, stay, anchorTo, fitTo = nil, nil, nil, nil
     local closed = onClosed
     onClosed = nil
     if closed then pcall(closed) end
@@ -569,6 +575,7 @@ function AltStable.ShowMenu(list, onPick, again, opts)
     stay = type(again) == "function" and again or nil
     opts = type(opts) == "table" and opts or {}
     anchorTo = opts.anchor
+    fitTo = opts.fit and opts.anchor or nil
     onClosed = type(opts.onClose) == "function" and opts.onClose or nil
     return Open(list)
 end
@@ -590,7 +597,7 @@ end
 local MAX_SCREEN_SHARE = 0.85
 
 Open = function(list, inPlace)
-    local width = MIN_W
+    local width = fitTo and fitTo:GetWidth() or MIN_W
     for i, e in ipairs(list) do
         local b = EntryButton(i)
         b._id, b._disabled, b._why = e.id, e.disabled and true or false, e.why
@@ -627,7 +634,7 @@ Open = function(list, inPlace)
     -- list is taller than the screen allows. Anchors replaced, never added:
     -- the buttons are pooled.
     local colW = math.min(width, MAX_W) - PAD * 2
-    local maxH = ((root:GetHeight() or 0) * MAX_SCREEN_SHARE) - PAD * 2
+    local maxH = ((root:GetHeight() or 0) / panel:GetScale() * MAX_SCREEN_SHARE) - PAD * 2
     local col, y, lowest = 0, -PAD, -PAD
     for i = 1, #list do
         local b = entries[i]
@@ -657,6 +664,10 @@ Open = function(list, inPlace)
         AltStable.LiftAboveHiddenUI(root, AltStable.IsGameUIHidden())
     end
     root:Show()
+    if fitTo then
+        local as, rs = fitTo:GetEffectiveScale(), root:GetEffectiveScale()
+        if as and rs and as > 0 and rs > 0 then panel:SetScale(as / rs) end
+    end
     if anchorTo then PlaceUnder(anchorTo) else PlaceAtCursor() end
     -- The keyboard is taken OUT OF COMBAT ONLY.
     --

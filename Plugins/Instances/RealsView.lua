@@ -27,6 +27,7 @@ local HBAR_H, STATS_H, MAX_COLS, MAX_VIEW_COLS = LAY.HBAR_H, LAY.STATS_H, LAY.MA
 local ROW_H, BOSS_H, VBAR_W = 30, 22, W.VBAR_W
 local CARD_H, TOOL_H, LEGEND_H = 66, 28, 24
 local PREVIEW_H, PREVIEW_GAP = 136, 8   -- the summary is as tall beside it
+local PREVIEW_MAX_W = 600        -- wider, the 3:1 art would be cut to a slit
 local PREVIEW_MIN_W = 420        -- narrower, there is only the summary
 local NAME_MAX_W, COL_MAX_W = 300, 110  -- the columns take the room few alts leave
 local MIN_W = 560                -- the summary and the title line
@@ -216,8 +217,9 @@ end
 
 -- The selection: the character playing, else the first column, when it has
 -- none on screen; its first dungeon with Reals left, else the first, when none
--- was ever chosen. A dungeon the filter hides stays the one selected, and the
--- summary's: another alt's rows, or the filter opened again, bring it back.
+-- was ever chosen. A dungeon the filter hides stays the one chosen, for when
+-- its rows come back; meanwhile the preview and the summary are about the
+-- first one listed (`active`). An empty list keeps the chosen one there.
 local function Settle(cols)
     local st = V.state
     st.sel = st.sel or {}
@@ -230,7 +232,11 @@ local function Settle(cols)
     end
     picked = picked or first or R.ROWS[1]
     st.sel.row = picked.key
-    return col, picked, V.Rows(st.filter, col)
+    local rows = V.Rows(st.filter, col)
+    local active = rows[1] or picked
+    for _, r in ipairs(rows) do if r == picked then active = r end end
+    st.active = active.key
+    return col, active, rows
 end
 
 local function Redraw() if SI.Refresh then SI.Refresh() end end
@@ -394,9 +400,23 @@ local function ArtPath(row)
         .. "Dungeons\\scene-dungeon-" .. row.key .. ".tga"
 end
 
+local function PreviewTip(self)
+    local row = self.row
+    if not row then return end
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
+    GameTooltip:ClearLines()
+    GameTooltip:AddLine(row.name, 0.6, 0.8, 1)
+    GameTooltip:AddLine(("%s  %.1f, %.1f"):format(row.zone, row.x, row.y), 0.8, 0.8, 0.8)
+    if row.way then GameTooltip:AddLine(row.way, 0.8, 0.8, 0.8, true) end
+    GameTooltip:Show()
+end
+
 local function BuildPreview()
     preview = CreateFrame("Frame", nil, view)
     preview:SetClipsChildren(true)
+    preview:EnableMouse(true)
+    preview:SetScript("OnEnter", PreviewTip)
+    preview:SetScript("OnLeave", HideTip)
     preview.bg = preview:CreateTexture(nil, "BACKGROUND")
     preview.bg:SetAllPoints()
     preview.art = preview:CreateTexture(nil, "BORDER")
@@ -429,7 +449,8 @@ local function DrawPreview(row, w)
     local map = art ~= nil and V.state.map == true
     preview.toggle:SetShown(art ~= nil)
     preview.toggle.label:SetText(map and "Dungeon art" or "Entrance map")
-    preview.zone:SetText(row.zone)
+    preview.row = row
+    preview.zone:SetText(map and ("%s  |cffffffff%.1f, %.1f|r"):format(row.zone, row.x, row.y) or row.zone)
     preview.zone:SetWidth(w - 20 - (art and MAP_BTN_W + 5 or 0))
     preview.map.w, preview.map.h = w, PREVIEW_H
     if map then E.Show(preview.map, { map = row.uiMap, x = row.x / 100, y = row.y / 100 }) end
@@ -437,6 +458,7 @@ local function DrawPreview(row, w)
     local scene = not map and SI.LoadTexture(preview.art, ArtPath(row))
     if scene then SI.fitBand(preview.art, w, PREVIEW_H) end
     preview.art:SetShown(scene and true or false)
+    AltStable.RefreshHover(preview, PreviewTip, row)
 end
 
 local BTN_W, BAR_MAX = 110, 180                -- the button; the bar under the count
@@ -461,17 +483,27 @@ local function BuildCard()
     card.fill = card:CreateTexture(nil, "ARTWORK")
     card.fill:SetPoint("LEFT", card.track, "LEFT", 0, 0)
     card.fill:SetHeight(5)
+    -- What isn't known: neither left nor taken.
+    card.unknown = card:CreateTexture(nil, "ARTWORK")
+    card.unknown:SetHeight(5)
+    card.unknown:SetPoint("RIGHT", card.track, "RIGHT", 0, 0)
+    card.unknown:SetColorTexture(0.45, 0.50, 0.58, 0.55)
     card.left = W.FS(card, "GameFontHighlightSmall")
     card.left:SetPoint("TOPLEFT", card.track, "BOTTOMLEFT", 0, -4)
     card.bosses = W.TextButton(card, BTN_W, function()
-        if V.state.sel and V.state.sel.row then V.Toggle(V.state.sel.row) end
+        if V.state.active then V.PickRow(V.state.active) end
     end)
     for _, fs in ipairs({ card.name, card.place, card.alt, card.count, card.left }) do fs:SetWordWrap(false) end
 end
 
+local function ScrollTo(v)
+    vbar:SetValue(v)
+    body:SetVerticalScroll(v)
+end
+
 -- Puts the rows drawn one under the other, the unrolling ones as far as they are.
 local function Flow()
-    local y = 0
+    local y, top, bottom = 0, nil, nil
     for j, d in ipairs(flow.display) do
         local r, h, alpha = pool.rows[j], d.boss and BOSS_H or ROW_H, 1
         if d.boss and fold and fold.key == d.row.key then
@@ -494,8 +526,20 @@ local function Flow()
             cell:SetSize(colW, inside)
             cell:SetAlpha(alpha)
         end
+        if fold and fold.key == d.row.key then
+            top = top or y
+            bottom = y + h
+        end
         y = y + h
     end
+    -- An opening dungeon scrolls up as its bosses pass the end of the view,
+    -- never past its own banner; a closing one leaves no blank under the rows.
+    local at = vbar:GetValue()
+    if fold and top and V.state.expanded[fold.key] and bottom > at + flow.viewH then
+        at = math.min(top, bottom - flow.viewH)
+    end
+    at = math.max(0, math.min(at, y - flow.viewH))
+    if at ~= vbar:GetValue() then ScrollTo(at) end
     for i = 1, flow.nCols do
         pool.vlines[i]:SetPoint("BOTTOMLEFT", colChild, "TOPLEFT", (i - 1) * colW, -y)
     end
@@ -505,16 +549,17 @@ local function FoldTick(self, elapsed)
     local open = fold and V.state.expanded[fold.key]
     if fold then
         fold.t = math.max(0, math.min(1, fold.t + (open and 1 or -1) * elapsed / UNROLL))
-        if fold.t > 0 and fold.t < 1 then Flow(); return end
+        if open or fold.t > 0 then Flow() end
+        if fold.t > 0 and fold.t < 1 then return end
     end
     fold = nil
     self:SetScript("OnUpdate", nil)
-    if open then Flow() else Redraw() end      -- closed: its rows and their room go
+    if not open then Redraw() end      -- its rows and their room go
 end
 
 local function OpenFilterMenu(btn)
     if not AltStable.ShowMenu then return end
-    AltStable.ShowMenu(W.MenuEntries(V.FILTERS, V.state.filter), V.SetFilter, nil, { anchor = btn })
+    AltStable.ShowMenu(W.MenuEntries(V.FILTERS, V.state.filter), V.SetFilter, nil, { anchor = btn, fit = true })
 end
 
 local function Build()
@@ -576,7 +621,6 @@ function V.ApplyTheme()
     end
     headerSep:SetColorTexture(unpack(C.ACCENT))
     card.bg:SetColorTexture(AltStable.SkinCardColor())
-    card.fill:SetColorTexture(unpack(C.ACCENT))
     card.name:SetTextColor(unpack(C.ACCENT))
     for _, fs in ipairs({ card.place, card.left, emptyFS, legend }) do fs:SetTextColor(unpack(C.TEXT_DIM)) end
     for _, fs in ipairs({ resetFS, nameHdr, card.count, preview.zone }) do fs:SetTextColor(unpack(C.TEXT_BRIGHT)) end
@@ -585,7 +629,7 @@ function V.ApplyTheme()
     hideBtn:Paint(false)
     preview.toggle:Paint(false)
     preview.bg:SetColorTexture(AltStable.SkinCardColor())
-    preview.map.pin:SetVertexColor(C.ACCENT[1], C.ACCENT[2], C.ACCENT[3], 1)
+    E.Paint(preview.map, C.ACCENT[1], C.ACCENT[2], C.ACCENT[3])
 end
 
 function V.Hide()
@@ -610,6 +654,17 @@ local function GetHead(i)
     return b
 end
 
+-- The mouse on a boss's row, anywhere along it: lit from end to end.
+local hovered
+local function Over(j, on)
+    if on then
+        if hovered and hovered ~= j then pool.rows[hovered].hl:Hide() end
+        hovered = j
+    elseif hovered == j then hovered = nil end
+    local r = pool.rows[j]
+    r.hl:SetShown(on and r.boss == true)
+end
+
 local function GetRow(j)
     local r = pool.rows[j]
     if not r then
@@ -624,6 +679,10 @@ local function GetRow(j)
         r.pick:SetPoint("TOPLEFT")
         r.pick:SetPoint("BOTTOMLEFT")
         r.pick:SetWidth(3)
+        r.hl = bodyChild:CreateTexture(nil, "BACKGROUND", nil, 2)
+        r.hl:SetAllPoints(r.band)
+        r.hl:SetColorTexture(1, 1, 1, 0.07)
+        r.hl:Hide()
         r.label = W.FS(r, "GameFontNormal")
         -- + or -, drawn: the theme's accent on a dark square.
         r.mark = CreateFrame("Frame", nil, r)
@@ -646,8 +705,8 @@ local function GetRow(j)
         r.tick:SetSize(7, 1)
         r.tick:SetPoint("LEFT", r, "LEFT", 14, 0)
         r:SetScript("OnClick", function(self) if self.row then V.PickRow(self.row.key) end end)
-        r:SetScript("OnEnter", RowTip)
-        r:SetScript("OnLeave", HideTip)
+        r:SetScript("OnEnter", function(self) Over(j, true); RowTip(self) end)
+        r:SetScript("OnLeave", function() Over(j, false); HideTip() end)
         pool.rows[j] = r
     end
     return r
@@ -671,9 +730,10 @@ local function GetCell(j, i)
         end)
         cell:SetScript("OnEnter", function(self)
             if self.info and not self.info.boss then self.hl:Show() end
+            Over(j, true)
             CellTip(self)
         end)
-        cell:SetScript("OnLeave", function(self) self.hl:Hide(); GameTooltip:Hide() end)
+        cell:SetScript("OnLeave", function(self) self.hl:Hide(); Over(j, false); GameTooltip:Hide() end)
         pool.cells[j][i] = cell
     end
     return cell
@@ -692,7 +752,7 @@ local function DrawCard(col, row, left, width, stacked)
     card:ClearAllPoints()
     card:SetPoint("TOPLEFT", SI.Panel(), "TOPLEFT", PAD_X + left, -CARD_TOP)
     card:SetSize(width, stacked and PREVIEW_H or CARD_H)
-    for _, key in ipairs({ "alt", "icon", "count", "track", "fill", "left" }) do card[key]:SetShown(col ~= nil) end
+    for _, key in ipairs({ "alt", "icon", "count", "track", "fill", "unknown", "left" }) do card[key]:SetShown(col ~= nil) end
     -- Everything from the width it got (Codex on #774): the alt's half starts
     -- further left in a narrow card, the bar shrinks, then the button goes
     -- (the banner does the same).
@@ -734,6 +794,12 @@ local function DrawCard(col, row, left, width, stacked)
     card.track:SetWidth(bar)
     card.fill:SetWidth(math.max(1, bar * r.left / r.max))
     card.fill:SetShown(r.left > 0)
+    -- The cells' colours.
+    local tint = r.left == r.max and GREEN or AMBER
+    card.fill:SetColorTexture(tint[1], tint[2], tint[3], 0.9)
+    local unknown = r.access ~= "locked" and r.unknown or 0
+    card.unknown:SetWidth(math.max(1, bar * unknown / r.max))
+    card.unknown:SetShown(unknown > 0)
     card.left:SetText(V.Remaining(row, col))
 end
 
@@ -768,7 +834,7 @@ local function PreviewFits(panel)
 end
 
 -- What each row says; Flow puts them in their places.
-local function DrawRows(display, cols, col, row, nameW, bodyW)
+local function DrawRows(display, cols, col, row, nameW, bodyW, viewH)
     local st, C, nCols = V.state, AltStable.C, #cols
     for j, d in ipairs(display) do
         local r, h = GetRow(j), d.boss and BOSS_H or ROW_H
@@ -802,7 +868,8 @@ local function DrawRows(display, cols, col, row, nameW, bodyW)
             t:SetShown(d.boss ~= nil)
         end
         r.row = not d.boss and d.row or nil
-        r:EnableMouse(not d.boss)
+        r.boss = d.boss ~= nil
+        r.hl:SetShown(r.boss and hovered == j)     -- another row's now, or still its own
         r:Show()
         AltStable.RefreshHover(r, RowTip, r.row)
 
@@ -821,7 +888,8 @@ local function DrawRows(display, cols, col, row, nameW, bodyW)
         for i = nCols + 1, #(pool.cells[j] or {}) do pool.cells[j][i].info = nil; pool.cells[j][i]:Hide() end
     end
     for j = #display + 1, #pool.rows do
-        pool.rows[j].row = nil
+        pool.rows[j].row, pool.rows[j].boss = nil, nil
+        pool.rows[j].hl:Hide()
         pool.rows[j].band:Hide(); pool.rows[j]:Hide()
         for _, cell in ipairs(pool.cells[j] or {}) do cell.info = nil; cell:Hide() end
     end
@@ -837,9 +905,7 @@ local function DrawRows(display, cols, col, row, nameW, bodyW)
         t:SetPoint("TOPLEFT", colChild, "TOPLEFT", (i - 1) * colW, 0)
         t:SetShown(i <= nCols and #display > 0)
     end
-    flow = { display = display, nameW = nameW, bodyW = bodyW, nCols = nCols }
-    Flow()
-    view:SetScript("OnUpdate", fold and FoldTick or nil)
+    flow = { display = display, nameW = nameW, bodyW = bodyW, nCols = nCols, viewH = viewH }
 end
 
 function V.Refresh()
@@ -891,12 +957,13 @@ function V.Refresh()
     local emptyW = nCols == 0 and ((emptyFS:GetStringWidth() or 0) + 20) or 0
     local wantCols = math.min(nCols, MAX_VIEW_COLS)
     local bodyH = contentH
-    -- The window asked for has the preview, if it is wanted; the one it got
-    -- may be too small for it.
+    -- One height, for the preview and every dungeon closed: bosses opening, a
+    -- filter or the preview hidden never move the window, the rows scroll
+    -- instead. The window it got may be too small for the preview.
     local wanted = not V.PreviewHidden()
-    local _, _, askTop = Tops(wanted and PREVIEW_H or CARD_H)
+    local _, _, askTop = Tops(PREVIEW_H)
     SI.SizeWindow(math.max(NAME_COL_W + math.max(wantCols * COL_W, emptyW), MIN_W),
-                  askTop - (PAD_Y + TITLE_H + HEADER_H) + bodyH + legendH + (nCols > wantCols and HBAR_H + 4 or 0))
+                  askTop - (PAD_Y + TITLE_H + HEADER_H) + #R.ROWS * ROW_H + legendH + (nCols > wantCols and HBAR_H + 4 or 0))
     local fits = PreviewFits(panel)
     local previewOn = wanted and fits
     local TOOL_TOP, HEAD_TOP, ROW_TOP = Tops(previewOn and PREVIEW_H or CARD_H)
@@ -921,16 +988,17 @@ function V.Refresh()
     end
     local viewportW, fullW = viewCols * colW, nCols * colW
     local gridW = nameW + math.max(viewportW, emptyW)
-    local bodyW = math.max(1, math.min(math.max(gridW, MIN_W), width))
+    local bodyW = math.max(1, width)
     local bodyViewH = math.max(1, math.min(bodyH, roomH - hbarH))
 
     local cardW = bodyW + barW
-    local sceneW = previewOn and math.floor((cardW - PREVIEW_GAP) * 0.65) or nil
+    local sceneW = previewOn and math.min(PREVIEW_MAX_W, math.floor((cardW - PREVIEW_GAP) * 0.65)) or nil
     DrawPreview(row, sceneW)
     DrawCard(col, row, sceneW and sceneW + PREVIEW_GAP or 0, cardW - (sceneW and sceneW + PREVIEW_GAP or 0), previewOn)
     filterBtn:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X, -TOOL_TOP)
     hideBtn:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X + cardW - HIDE_BTN_W, -TOOL_TOP)
-    hideBtn:SetShown(fits)
+    -- Always there to bring it back: the click asks for the window it needs.
+    hideBtn:SetShown((fits or not wanted) and cardW >= 176 + HIDE_BTN_W)
     hideBtn.label:SetText(wanted and "Hide preview" or "Show preview")
     nameHdr:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X + 8, -(HEAD_TOP + 5))
 
@@ -974,7 +1042,7 @@ function V.Refresh()
     colScroll:SetSize(math.max(viewportW, 1), contentH)
     colChild:SetSize(math.max(fullW, 1), contentH)
 
-    DrawRows(display, cols, col, row, nameW, bodyW)
+    DrawRows(display, cols, col, row, nameW, bodyW, bodyViewH)
 
     -- The scroll positions are kept as far as the new size allows.
     local maxH = math.max(0, fullW - viewportW)
@@ -987,8 +1055,11 @@ function V.Refresh()
     hbar:SetShown(maxH > 0)
     local maxV = math.max(0, bodyH - bodyViewH)
     vbar:SetMinMaxValues(0, maxV)
-    if vbar:GetValue() > maxV then vbar:SetValue(maxV) end
-    body:SetVerticalScroll(vbar:GetValue())
+    ScrollTo(math.min(vbar:GetValue(), maxV))
+    -- The thumb as long as the part in view.
+    vbar.thumb:SetHeight(math.max(24, math.floor(bodyViewH * bodyViewH / math.max(bodyH, 1))))
+    Flow()
+    view:SetScript("OnUpdate", fold and FoldTick or nil)
     vbar:ClearAllPoints()
     vbar:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD_X + bodyW + 2, -ROW_TOP)
     vbar:SetHeight(bodyViewH)
