@@ -249,6 +249,15 @@ characters, plus anyone else who holds a lockout: up to 40, those with a lockout
 the footer reads "45 eligible, 40 shown"). Up to 12 show side by side, fewer when the screen has
 less room, and the rest of the 40 scroll sideways.
 
+**Dungeons this hour**, along the bottom of Raid Lockouts, counts your dungeon runs toward the game's
+limit of 5 new ones an hour, all dungeons together. At 5, it says when the next one opens. Hover it
+for each run, who made it and when it stops counting, an hour after you left it. Resetting a dungeon,
+or leaving your group outside it, makes the next time in a new run; running back to your body doesn't.
+Zul'Gurub and the Ruins of Ahn'Qiraj count like dungeons, other raids don't. When the game turns you
+away with "You have entered too many instances recently", a line under it in the chat says when you
+should be able to enter. The game gives no count, so this is an estimate, from this account's
+characters on this PC, and when in doubt it counts one more rather than one less.
+
 The tab's title switches to **Performance**: each character's **Warcraft Logs** scores per raid,
 in their percentile colours. Click a raid for its bosses, each with its portrait, or a score for that character's boss
 table; the menus choose the role (Automatic, Damage, Healing, Tank) and the metric (Best, Median,
@@ -392,7 +401,12 @@ Rank**, sorted in the guild's own rank order. Hover a name for its lowest durabi
 was left, or the guild for the rank. These are read when the character logs in and as you play, so
 a character not played since installing this version shows a dash.
 
-Two more are off until you tick them:
+Three more are off until you tick them:
+- **World Buffs**: the world buffs each character holds, with the time left, which stops while the
+  character is logged out. Sort by it to see who has the most. **Options** > **General** > **World
+  Buffs** picks which ones show: Rallying Cry of the Dragonslayer, Warchief's Blessing and Might of
+  Stormwind to start with, and Spirit of Zandalar, Songflower Serenade, the Dire Maul buffs and
+  Sayge's Dark Fortune if you tick them. A character shows a dash until you play it with this version.
 - **Mail**: how many mails with items or gold each character has waiting, as of its last mailbox
   visit. Yellow when one expires within 7 days, red when one will be deleted rather than returned.
   Hover it for when, and the gold in them.
@@ -434,7 +448,9 @@ at the bottom of AltStable's window stays account-wide.
 With **Titan Panel** or another LibDataBroker display, add AltStable to it: it shows the same
 total, and on hover the per-character list and the changes. Left-click opens AltStable,
 right-click its Options.
-The same entry is in the minimap's **AddOn Compartment**.
+The same entry is in the minimap's **AddOn Compartment**. **Options** > **General** > **Broker
+tooltip** > **Show rested XP in the broker tooltip**, off by default, adds each character below the
+level cap with its rested XP, the most rested first.
 
 ![The sheet's gear view: the item level of every equipped slot for each character, coloured by quality, with the BiS count and a check on a best-in-slot trinket](https://raw.githubusercontent.com/Spotnick2/AltStable/main/docs/images/sheet-gear.jpg)
 

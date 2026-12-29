@@ -1,5 +1,46 @@
 # Changelog
 
+## v1.31.0 - 2026-12-28
+
+**World buffs:** a new column shows which characters hold Rallying Cry of the Dragonslayer, Warchief's
+Blessing or Might of Stormwind, and how long is left. **Dungeons this hour:** the Raids tab counts the
+dungeons you've entered toward the game's hourly limit, and tells you when you can enter another.
+**Rested XP** can show in the broker tooltip. Built for client 1.60.1.71619, the live build. v1.31.0
+syncs with everything v1.30.0 does.
+
+### AltStable Companion
+
+The Armory's character portraits come from **AltStable Companion**, a free Windows app that turns
+your `/alts portrait` captures into the transparent cutouts the scene draws (and can enhance them).
+It can also keep your characters in a Google Sheet in your own Google Drive, and fetch your
+characters' Warcraft Logs rankings for the Raids tab's Performance view. Get it from
+[AltStable Companion releases](https://github.com/Spotnick2/AltStableCompanion/releases).
+**Companion v1.6.0** is still the current version: nothing in this release needs a newer one.
+
+### New
+
+- **World Buffs column** ([#764](https://github.com/Spotnick2/AltStable/issues/764)). In the Account
+  Summary: an icon for each world buff a character holds, with the time left. It's off until you tick
+  it in **Columns**.
+  - **The time stops while a character is logged out**, so the column shows what's left to play with.
+    Sort by it to find the alt with the most.
+  - **Options, General, World Buffs** picks which ones show. The three above are on. Spirit of
+    Zandalar, Songflower Serenade, the Dire Maul buffs and Sayge's Dark Fortune are there too.
+  - Each character shows a dash until you next play it. To see the buffs of another account's
+    characters, update both accounts.
+- **Dungeons this hour** ([#502](https://github.com/Spotnick2/AltStable/issues/502)). The game lets you
+  into 5 new dungeon runs an hour, all dungeons together.
+  - **The count** is along the bottom of Raid Lockouts, once you've entered a dungeon: "3 of 5", and at
+    5, when the next one opens. Hover it for each run, who made it and when it stops counting.
+  - **When the game turns you away** with "You have entered too many instances recently", a line under
+    it in the chat says when you should be able to enter.
+  - **It's an estimate**, from this account's characters on this PC. The game gives no count, so when
+    in doubt AltStable counts one more rather than one less. A run stops counting an hour after you
+    leave it.
+- **Rested XP in the broker tooltip** ([#766](https://github.com/Spotnick2/AltStable/issues/766)). Titan
+  Panel, other broker displays and the minimap's addon menu can list each character below the level
+  cap with its rested XP, the most rested first. Off by default: **Options, General, Broker tooltip**.
+
 ## v1.30.0 - 2026-12-27
 
 **The cooldown toast** now comes up while you play, above the chat, and you can move it, resize it
