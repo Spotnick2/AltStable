@@ -959,4 +959,203 @@ do
     d:Press("Stop")
 end
 
+------------------------------------------------------------
+-- /fp as reals (#771): the hidden daily flags, watched while the owner plays
+------------------------------------------------------------
+do
+    local R = ns.Reals
+    check("/fp as reals exists", P and P.commands.reals ~= nil and R ~= nil)
+    local n = 0
+    for _ in pairs(R.FLAGS) do n = n + 1 end
+    eq("  a flag for each of the 83 bosses", n, 83)
+
+    local savedNow, savedList = WoW.now, rawget(_G, "C_QuestLog")
+    local savedDate, savedInside = rawget(_G, "C_DateAndTime"), IsInInstance
+    local done, reset = { 7 }, 100000
+    WoW.now = 50000
+    rawset(_G, "C_QuestLog", { GetAllCompletedQuestIDs = function() return done end })
+    rawset(_G, "C_DateAndTime", { GetSecondsUntilDailyReset = function()
+        return WoW.now < reset and reset - WoW.now or reset + 86400 - WoW.now
+    end })
+    IsInInstance = function() return true, "party" end
+    AltStableProbeDB.reals = nil
+    local function fresh() P:ClearLog() end
+    local function said(text) return logText():find(text, 1, true) ~= nil end
+
+    fresh()
+    R.Login()
+    check("a first login says what is set", said("0 flags set"))
+    check("  and compares with nothing", not said("since the last read"))
+
+    -- A kill sets nothing, the loot sets the flag.
+    fireProbeEvent("ENCOUNTER_END", 3063, "Warchief Rend Blackhand", 1, 5, 1)
+    WoW.flushTimers()
+    check("a kill is read, with nothing set", said("Warchief Rend Blackhand (party): no difference"))
+    fireProbeEvent("ENCOUNTER_END", 3068, "The Beast", 1, 5, 0)
+    check("  a wipe is not a kill", not said("KILLED 3068"))
+    fireProbeEvent("CURRENCY_DISPLAY_UPDATE", 1, 5, 5)
+    check("  another currency is not a Real", not said("REAL"))
+    fireProbeEvent("CURRENCY_DISPLAY_UPDATE", 3469, 12, 1)
+    done = { 7, 83956 }
+    WoW.flushTimers()
+    check("the Real names its boss", said("REAL 1, now 12") and said("KILLED 3063 Warchief Rend Blackhand"))
+    check("  and the read after it names the flag", said("SET 83956 Warchief Rend Blackhand"))
+
+
+    -- Kill or loot: a verdict only from a flag seen to appear (Codex on #772).
+    local savedTime = GetTime
+    local clock = 1000
+    GetTime = function() return clock end
+    local function kill(id, name) fireProbeEvent("ENCOUNTER_END", id, name, 1, 5, 1) end
+    local function real(change) fireProbeEvent("CURRENCY_DISPLAY_UPDATE", 3469, 13, change or 1) end
+    local function start(set) done = set; fireProbeEvent("PLAYER_ENTERING_WORLD", false, false); WoW.timers = {}; R.Read("start"); clock = clock + 60; fresh() end
+    local function looted() clock = clock + 2; fireProbeEvent("LOOT_READY"); real() end
+
+    start({ 7 }); kill(3063, "Rend"); clock = clock + 0.4
+    fireProbeEvent("LOOT_READY"); real()
+    check("looted within a second: no verdict", said("INCONCLUSIVE, no read between the kill and the loot (0.4 s)"))
+
+    start({ 7 }); kill(3063, "Rend"); looted()
+    check("a Real alone is no verdict yet", not said("VERDICT"))
+    done = { 7, 83956 }
+    WoW.flushTimers()
+    check("its boss's flag after it: by the loot", said("SET BY THE LOOT: 83956 Warchief Rend Blackhand"))
+    check("  said once", not said("INCONCLUSIVE"))
+
+    start({ 7 }); kill(3063, "Rend"); looted()
+    WoW.flushTimers()
+    check("no flag ever: inconclusive", said("INCONCLUSIVE, no new flag 5 s after the Real") and not said("SET BY"))
+
+    start({ 7 }); kill(3063, "Rend"); looted()
+    local list = C_QuestLog.GetAllCompletedQuestIDs
+    C_QuestLog.GetAllCompletedQuestIDs = function() return nil end
+    WoW.flushTimers()
+    C_QuestLog.GetAllCompletedQuestIDs = list
+    check("  nor from reads that fail", said("INCONCLUSIVE, no new flag") and not said("SET BY"))
+
+    start({ 7 }); kill(3063, "Rend"); looted()
+    done = { 7, 83957 }
+    WoW.flushTimers()
+    check("another boss's flag: inconclusive", said("not this boss's flag alone: 83957") and not said("SET BY"))
+
+    start({ 7 }); kill(3063, "Rend")
+    done = { 7, 83956 }
+    looted()
+    check("there before the loot: by the kill", said("SET BY THE KILL: 83956"))
+    local errors
+    for _, t in ipairs(WoW.timers) do
+        local ok, err = pcall(t.fn)
+        if not ok then errors = err end
+    end
+    check("  the reads after it run", errors == nil, tostring(errors))
+    check("  and give no second verdict", not said("INCONCLUSIVE") and not said("BY THE LOOT"))
+
+    start({ 7 }); kill(3063, "Rend")
+    done = { 7, 83957 }
+    looted()
+    check("another boss's flag before the loot: inconclusive", said("set before the loot and not this boss's"))
+    errors = nil
+    for _, t in ipairs(WoW.timers) do
+        local ok, err = pcall(t.fn)
+        if not ok then errors = err end
+    end
+    check("  the reads after it run too", errors == nil, tostring(errors))
+
+    start({ 7 }); kill(3503, "Cinder"); looted()
+    done = { 7, 100488 }
+    WoW.flushTimers()
+    check("a crystal boss alone: its flag is learned", said("VERDICT 3503 Cinder: SET BY THE LOOT: 100488"))
+
+    start({ 7 }); kill(3503, "Cinder"); clock = clock + 2; kill(3505, "Bolt"); looted()
+    done = { 7, 100488 }
+    WoW.flushTimers()
+    check("two bosses open: inconclusive", said("INCONCLUSIVE, 2 bosses open") and not said("SET BY"))
+
+    start({ 7 }); kill(3063, "Rend"); looted(); real()
+    done = { 7, 83956 }
+    WoW.flushTimers()
+    check("two Reals together: inconclusive", said("another Real came before") and not said("SET BY"))
+
+    start({ 7 }); kill(3063, "Rend"); clock = clock + 2; fireProbeEvent("LOOT_READY"); real(-5)
+    check("Reals spent aren't a gain", said("currency update, not a gain: change -5") and not said("REAL"))
+    fireProbeEvent("CURRENCY_DISPLAY_UPDATE", 3469, 13, nil)
+    check("  nor an update with no change", said("not a gain: change nil"))
+
+    start({ 7 }); real()
+    check("a Real with no kill seen says so", said("INCONCLUSIVE, no single kill"))
+    WoW.flushTimers()
+    GetTime = savedTime
+    done = { 7, 83956 }
+    R.Read("test")
+
+    -- A flag the table doesn't know still shows.
+    done = { 7, 83956, 83967 }
+    R.Read("test")
+    check("an unlisted flag is shown as unknown", said("SET 83967 UNKNOWN"))
+
+    -- A failed read is not an empty list.
+    fresh()
+    local api = C_QuestLog.GetAllCompletedQuestIDs
+    C_QuestLog.GetAllCompletedQuestIDs = function() return nil end
+    R.Read("test")
+    check("a failed read says so", said("READ FAILED"))
+    C_QuestLog.GetAllCompletedQuestIDs = api
+    R.Read("test")
+    check("  and the next good one sees no change", said("test (party): no difference") and not said("CLEARED"))
+
+    -- Logging in again the same day, then after the reset.
+    fresh()
+    R.Login()
+    check("the same day: the flag is kept", said("the reset has NOT passed; 1 flags kept, 0 cleared"))
+    done, WoW.now = { 7 }, reset + 3600
+    fresh()
+    R.Login()
+    check("the day after: it is cleared", said("the reset has PASSED; 0 flags kept, 1 cleared"))
+
+    -- Online over the reset: silent before the window, then the two moments.
+    done, reset = { 7, 83956 }, reset + 86400
+    WoW.now = reset - 1000
+    R.Read("test")
+    fresh()
+    R.Watch()
+    check("the watch is silent far from the reset", not said("reset watch"))
+    WoW.now = reset - 60
+    R.Watch()
+    check("  reads near it", said("reset watch (party): no difference"))
+    WoW.now = reset + 5
+    R.Watch()
+    check("  the countdown rolling over is dated", said("5 s after the deadline"))
+    done, WoW.now = { 7 }, reset + 35
+    R.Watch()
+    check("  and so is the clearing, which came later", said("CLEARED 83956")
+        and said("1 Real flags cleared, seen 35 s after the deadline"))
+    WoW.now = reset + 700
+    fresh()
+    R.Watch()
+    check("  then silent again", not said("reset watch"))
+
+    -- Another daily expires while the Real flags stay; then both at once.
+    reset = reset + 86400
+    done = { 7, 42, 83956, 83957 }
+    WoW.now = reset - 30
+    R.Watch()
+    fresh()
+    done, WoW.now = { 7, 83956, 83957 }, reset - 10
+    R.Watch()
+    check("another daily expiring is not the Reals clearing", said("CLEARED 42") and not said("Real flags cleared"))
+    done, WoW.now = { 7 }, reset + 5
+    R.Watch()
+    check("both seen in one poll: the clearing", said("2 Real flags cleared, seen 5 s after"))
+    check("  and the rollover, at the same time", said("rolled over to 86395 s, seen 5 s after"))
+    fresh()
+    WoW.now = reset + 20
+    R.Watch()
+    check("  each said once", not said("rolled over") and not said("Real flags cleared"))
+
+    WoW.now = savedNow
+    rawset(_G, "C_QuestLog", savedList)
+    rawset(_G, "C_DateAndTime", savedDate)
+    IsInInstance = savedInside
+end
+
 WoW.finish("test_probe", passed, failed)
