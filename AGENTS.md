@@ -42,7 +42,8 @@ AltStable-specific.
 - **SavedVariables:** `AltStableDB` (character records keyed by GUID), `AltStableConfig`
   (user settings), `AltStablePortraits` (portrait capture records — a contract a converter
   parses, see `docs/PORTRAIT-CONTRACT.md`) and `AltStableGoldHistory` (each character's gold
-  over time, local and never synced, `GoldHistory.lua`, #507). Declared in `AltStable.toc`. They persist again as of client 1.60.1.70009
+  over time, local and never synced, `GoldHistory.lua`, #507). Declared in `AltStable.toc`. Plugins keep
+  their own in theirs: Raids has `AltStableInstancesDB` (each alt's daily Reals, `Reals.lua`, #771). They persist again as of client 1.60.1.70009
   (#23 is fixed), so the shape on disk now holds real data across sessions — and a load failure
   would still be invisible in `AltStableDB`, because `ScanCharacter` rewrites the current
   character every login. Verify persistence with a full client exit, never a `/reload`.
