@@ -89,7 +89,24 @@ function W.ScrollBar(parent, orientation, length)
     bar.thumb = bar:CreateTexture(nil, "OVERLAY")
     if orientation == "HORIZONTAL" then bar.thumb:SetSize(length, HBAR_H)
     else bar.thumb:SetSize(VBAR_W - 2, length) end
+    -- Painted before the slider takes it, and the slider given a value: a bar
+    -- never scrolled showed its track without a thumb (in game, 2026-12-29).
+    -- Muted at rest, the full accent under the mouse or while dragged.
+    function bar.Paint(self)
+        local a = AltStable.C.ACCENT
+        self.thumb:SetColorTexture(a[1], a[2], a[3], (self.over or self.held) and 1 or 0.5)
+    end
+    bar:Paint()
     bar:SetThumbTexture(bar.thumb)
+    bar:SetMinMaxValues(0, 0)
+    bar:SetValue(0)
+    for script, set in pairs({
+        OnEnter = function(b) b.over = true end, OnLeave = function(b) b.over = nil end,
+        OnMouseDown = function(b) b.held = true end, OnMouseUp = function(b) b.held = nil end,
+        OnHide = function(b) b.over, b.held = nil, nil end,
+    }) do
+        bar:SetScript(script, function(self) set(self); self:Paint() end)
+    end
     bar:Hide()
     return bar
 end

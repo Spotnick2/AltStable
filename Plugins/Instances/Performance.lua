@@ -1040,7 +1040,7 @@ function P.ApplyTheme()
     if not view then return end
     local c = C()
     for _, bar in ipairs({ hbar, vbar, paneBar }) do
-        bar.thumb:SetColorTexture(c.ACCENT[1], c.ACCENT[2], c.ACCENT[3], 0.85)
+        bar:Paint()
     end
     headerSep:SetColorTexture(unpack(c.ACCENT))
     raidHdr:SetTextColor(unpack(c.TEXT_BRIGHT))

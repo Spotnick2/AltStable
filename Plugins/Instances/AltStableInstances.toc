@@ -13,5 +13,7 @@ Widgets.lua
 Performance.lua
 Hourly.lua
 RealsData.lua
+RealsMaps.lua
 Reals.lua
+EntranceMap.lua
 RealsView.lua
