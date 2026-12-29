@@ -2780,8 +2780,9 @@ read with `C_QuestLog.IsQuestFlaggedCompleted(id)` and cleared by the daily rese
   - **The loot sets the flag, not the kill.** For 9 of 9 clean cases nothing changed at the kill or with
     the loot window open, and the flag was there 0.5 s after the Real (the first look).
   - **The crystal bosses:** Bolt 100486, Cinder 100487, Snowtalon 100488, Vitrix 100489.
-  - **A boss can pay nothing.** Morphaz (3586) was looted empty: no Real, and 96188 stayed clear, so it
-    still reads as available. Why isn't known.
+  - **A kill can end with no Real.** Morphaz (3586, with Hazzas) was looted empty and 96188 stayed clear,
+    so the pair still reads as available. Players say those dragons don't always drop loot. Whether
+    Hazzas's corpse was looted, or held the Real, isn't known.
   - Four Reals gained at once outside any dungeon set 96075, 96076, 96087 and 96088, which aren't boss
     flags of ours. Their source isn't known.
 - **Still to measure:** when the flags clear against `C_DateAndTime.GetSecondsUntilDailyReset()`.
