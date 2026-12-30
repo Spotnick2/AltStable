@@ -6779,11 +6779,11 @@ local function CreateFrameIfNeeded()
         -- The layout. Stored as tooltipScope: its values are older than these names.
         local LAYOUTS = {
             { id = "all",  label = "One list",
-              help = "Every character who has the item, together." },
+              help = "Every character together, on item counts and recipes." },
             { id = "both", label = "Separate groups",
               help = "Characters matching this one first, then the others, each group with its own count." },
             { id = "side", label = "Summarize other characters",
-              help = "Characters matching this one by name; the others as one line with their count." },
+              help = "Characters matching this one by name; the others only counted." },
         }
         local layoutLbl = SubLabel("Tooltip layout", Y)
         Y = Y - 22
@@ -6863,7 +6863,8 @@ local function CreateFrameIfNeeded()
             cb:SetScript("OnEnter", function(self)
                 GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
                 GameTooltip:AddLine("Match my current character by " .. self.label:GetText():lower(), 1, 1, 1)
-                GameTooltip:AddLine("Used by Separate groups and Summarize other characters. "
+                GameTooltip:AddLine("For item counts and recipe tooltips, with Separate groups or Summarize "
+                    .. "other characters. "
                     .. "With both ticked, a character must match both; with neither, everyone is together.",
                     nil, nil, nil, true)
                 GameTooltip:Show()
@@ -7131,6 +7132,8 @@ local function CreateFrameIfNeeded()
                                      class = "HUNTER", faction = "Horde", realm = "Preview PvE" },
             ["Preview-Cairne"] = { guid = "Preview-Cairne", name = "Cairne Bloodhoof", class = "WARRIOR",
                                    faction = "Horde", realm = "Preview PvE" },
+            ["Preview-Thrall"] = { guid = "Preview-Thrall", name = "Thrall", class = "SHAMAN",
+                                   faction = "Horde", realm = "Preview PvE" },
         }
         local PV_HOLDERS = {
             { guid = ME, name = "Jaina Proudmoore", class = "MAGE", bags = 21 },
@@ -7155,12 +7158,13 @@ local function CreateFrameIfNeeded()
             rtip:AddLine("Requires Tailoring (250)", 1, 1, 1)
             local function Who(name, class) return AltStable.ClassColor(class) .. name .. "|r" end
             AltStable.AppendRecipeGroups(rtip, {
-                { label = "Known by", names = { { name = Who("Jaina Proudmoore", "MAGE") } } },
-                { label = "Meets skill", names = { { name = Who("Sylvanas Windrunner", "HUNTER"), detail = "265" } } },
+                { label = "Known by", names = { { guid = ME, name = Who("Jaina Proudmoore", "MAGE") } } },
+                { label = "Meets skill", names = { { guid = "Preview-Sylvanas",
+                    name = Who("Sylvanas Windrunner", "HUNTER"), detail = "265" } } },
                 { label = "Skill too low", names = {
-                    { name = Who("Cairne Bloodhoof", "WARRIOR"), detail = "210, needs 250" },
-                    { name = Who("Thrall", "SHAMAN"), detail = "235, needs 250" } } },
-            }, AltStable.RecipeTooltipLayout())
+                    { guid = "Preview-Cairne", name = Who("Cairne Bloodhoof", "WARRIOR"), detail = "210, needs 250" },
+                    { guid = "Preview-Thrall", name = Who("Thrall", "SHAMAN"), detail = "235, needs 250" } } },
+            }, AltStable.RecipeTooltipLayout(), ME, PV_DB)
             rtip:Fit()
         end
 
@@ -7196,18 +7200,20 @@ local function CreateFrameIfNeeded()
         end
         page:HookScript("OnSizeChanged", Layout)
 
-        -- Every control from the settings: the main box gates them all, and
+        -- Every control from the settings: the main box gates its own, and
         -- One list leaves the match boxes unused (kept, greyed).
         refreshAll = function()
             local on = main:GetChecked() and true or false
             local scope = AltStable.TooltipScope()
             local ar, ag, ab = AltStable.GetAccentRGB()
-            layoutLbl:SetTextColor(unpack(on and AltStable.C.TEXT_NORM or AltStable.C.TEXT_DIM))
+            -- The layout and the match boxes are the recipe lines' too (#780).
+            local either = on or (recipes:GetChecked() and true or false)
+            layoutLbl:SetTextColor(unpack(either and AltStable.C.TEXT_NORM or AltStable.C.TEXT_DIM))
             for _, rb in ipairs(radios) do
                 local chosen = rb.layout.id == scope
                 rb:SetChecked(chosen)
-                rb:SetEnabled(on)
-                if not on then rb.label:SetTextColor(unpack(AltStable.C.TEXT_DIM))
+                rb:SetEnabled(either)
+                if not either then rb.label:SetTextColor(unpack(AltStable.C.TEXT_DIM))
                 elseif chosen then rb.label:SetTextColor(ar, ag, ab)
                 else rb.label:SetTextColor(unpack(AltStable.C.TEXT_NORM)) end
             end
@@ -7233,7 +7239,7 @@ local function CreateFrameIfNeeded()
                 elseif chosen then rb.label:SetTextColor(ar, ag, ab)
                 else rb.label:SetTextColor(unpack(AltStable.C.TEXT_NORM)) end
             end
-            local matchOn = on and scope ~= "all"
+            local matchOn = either and scope ~= "all"
             matchLbl:SetTextColor(unpack(matchOn and AltStable.C.TEXT_NORM or AltStable.C.TEXT_DIM))
             for _, cb in ipairs({ faction, ruleset }) do
                 cb:SetEnabled(matchOn)
