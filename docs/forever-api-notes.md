@@ -2108,8 +2108,13 @@ UnitXPMax("player")         ->  400
    progress, so an absent mask at 3/8 is "not known", not "nobody killed". The tooltip names bosses only from a stable list as long as the lockout's
    boss count, otherwise "X/Y".
 
-   **Still to see at launch:** the first real raid save, with `/dump GetSavedInstanceEncounterInfo(1, 1)`
-   to confirm the shape. The launch raids are Barrow Deeps (8 bosses, achievement 62035), Hyjal
+   **Measured 2026-12-30** (1.60.1.71619, `/fp as instances`, three raids). `GetSavedInstanceInfo`
+   returns 14 values: `name` (localized, seen by a koKR player), lockout id, `reset`, `difficulty`,
+   `locked`, `extended`, idMostSig, `isRaid`, `maxPlayers`, `difficultyName`, `numEncounters`,
+   `encounterProgress`, extendDisabled, **`mapID`**: 249 Onyxia's Lair, 2981 Hyjal Summit, 3052 The
+   Barrow Deeps. `ScanSavedInstances` stores known raids under their English name by that ID (#781).
+   A save past its reset stays listed with `reset` 0 and `locked` false.
+   `GetSavedInstanceEncounterInfo` returns `bossName, nil, isKilled, false`, the shape assumed. The launch raids are Barrow Deeps (8 bosses, achievement 62035), Hyjal
    Summit (13, 62034) and Onyxia's Lair (1, 684); the achievements' criteria order is not the
    encounter order and is not used.
 3. ~~**Professions** — re-run on a character that has some.~~ — **answered** on 70124, see
@@ -2785,7 +2790,8 @@ read with `C_QuestLog.IsQuestFlaggedCompleted(id)` and cleared by the daily rese
     Hazzas's corpse was looted, or held the Real, isn't known.
   - Four Reals gained at once outside any dungeon set 96075, 96076, 96087 and 96088, which aren't boss
     flags of ours. Their source isn't known.
-- **Still to measure:** when the flags clear against `C_DateAndTime.GetSecondsUntilDailyReset()`.
+- **The daily reset clears them** (measured 2026-12-30): the 10 flags that character set on the 29th were
+  all clear at its first login after the next reset. The minute they clear wasn't seen.
 
 ## A zone's map art is bare parchment without its overlays (#771, 1.60.1.71619)
 

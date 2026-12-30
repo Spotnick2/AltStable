@@ -3667,6 +3667,17 @@ function AltStable.LearnRaidEncounters(key, names)
     AltStable.OnConfigChanged("raidEncounters")
 end
 
+-- The raids we know, by map ID, under the client's own English names (its Map
+-- table, 1.60.1.71619). GetSavedInstanceInfo's name is in the client's language,
+-- so a Korean lockout matched no row and never met an English one (#781). Stored
+-- under these, it does, on older versions too; an English client's keys are the
+-- names it always wrote. Anything else keeps the name the client gave.
+local RAID_BY_MAP = {
+    [3052] = "The Barrow Deeps", [2981] = "Hyjal Summit", [249] = "Onyxia's Lair",
+    [409] = "Molten Core", [469] = "Blackwing Lair", [309] = "Zul'Gurub",
+    [509] = "Ruins of Ahn'Qiraj", [531] = "Ahn'Qiraj Temple", [533] = "Naxxramas",
+}
+
 local function ScanSavedInstances()
     local guid = UnitGUID("player")
     local char = guid and AltStableDB and AltStableDB[guid]
@@ -3676,7 +3687,8 @@ local function ScanSavedInstances()
     local newSet = {}
     for i = 1, GetNumSavedInstances() do
         local name, _, reset, difficulty, locked, extended, _, isRaid,
-              maxPlayers, difficultyName, numEncounters, encounterProgress = GetSavedInstanceInfo(i)
+              maxPlayers, difficultyName, numEncounters, encounterProgress, _, mapID = GetSavedInstanceInfo(i)
+        name = mapID and RAID_BY_MAP[mapID] or name
         -- Raids only. isRaid isn't always reliable on 2.5.5, so also accept any
         -- lockout with more than 5 max players (excludes 5-man heroics either way).
         local raidish = isRaid or (maxPlayers and maxPlayers > 5)

@@ -1503,8 +1503,9 @@ _G.GetSavedInstanceInfo = function(i)
     if not e then return end
     -- name, id, reset, difficulty, locked, extended, idMostSig, isRaid,
     -- maxPlayers, difficultyName, numEncounters, encounterProgress
+    -- extendDisabled, mapID (all 14 measured 2026-12-30, #781)
     return e.name, 1, e.reset, e.diff or 1, e.locked ~= false, false, 0,
-           e.isRaid ~= false, e.maxP or 10, "Normal", e.total or 0, e.prog or 0
+           e.isRaid ~= false, e.maxP or 10, "Normal", e.total or 0, e.prog or 0, true, e.map
 end
 
 savedList = {
@@ -1526,6 +1527,35 @@ savedList = { { name = "Karazhan", reset = 3600, prog = 8, total = 11, maxP = 10
 T.ScanSavedInstances()
 check(AltStableDB[sguid]["si_Gruul's Lair@1"] == nil, "a lockout no longer saved is cleared on re-scan")
 eq(AltStableDB[sguid]["si_Karazhan@1"], "103560|8|11|10|Normal", "boss-progress change is captured (7/11 -> 8/11)")
+-- A client in another language (#781): a known raid is stored under its English
+-- name, by map ID, with its killmask and boss names; the rest keep their own.
+do
+    local stubEnc = GetSavedInstanceEncounterInfo
+    _G.GetSavedInstanceEncounterInfo = function(i, e) return "보스" .. i .. e, nil, e == 1, false end
+    AltStableDB[sguid]["si_하이잘 정상@242"] = "103560|1|13|20|Normal"   -- an older version's
+    savedList = {
+        { name = "오닉시아의 둥지", map = 249, diff = 9, reset = 3600, prog = 1, total = 1, maxP = 40 },
+        { name = "하이잘 정상", map = 2981, diff = 242, reset = 3600, prog = 1, total = 2, maxP = 20 },
+        { name = "지하굴", map = 3052, diff = 243, reset = 3600, prog = 1, total = 2, maxP = 10 },
+        { name = "새 공격대", map = 9999, reset = 3600, prog = 1, total = 2, maxP = 20 },
+        { name = "이름만", reset = 3600, prog = 1, total = 2, maxP = 20 },
+    }
+    T.ScanSavedInstances()
+    local r = AltStableDB[sguid]
+    eq(r["si_Onyxia's Lair@9"], "103560|1|1|40|Normal", "koKR: Onyxia's Lair under its English name")
+    check(r["si_Hyjal Summit@242"] and r["si_The Barrow Deeps@243"], "  Hyjal Summit and The Barrow Deeps too")
+    eq(r["si_boss_Hyjal Summit@242"], "1", "  with the killmask")
+    eq(AltStableConfig.raidEncounters["Hyjal Summit@242"].names[2], "보스22", "  and the bosses in the client's language")
+    eq(r["si_하이잘 정상@242"], nil, "  the localized entry of an older version goes")
+    check(r["si_새 공격대@1"], "  a raid we don't know keeps the client's name")
+    check(r["si_이름만@1"], "  so does one with no map ID")
+    -- An English client writes the names it always did.
+    savedList = { { name = "The Barrow Deeps", map = 3052, diff = 243, reset = 3600, prog = 1, total = 2, maxP = 10 } }
+    T.ScanSavedInstances()
+    check(r["si_The Barrow Deeps@243"], "an English client's key is unchanged")
+    _G.GetSavedInstanceEncounterInfo = stubEnc
+    AltStableConfig.raidEncounters = nil
+end
 -- Boss names from the lockout itself (#17): each name read off the same API
 -- row as its kill flag, learned per raid@difficulty, and a list that comes
 -- back in another order marked unstable for good.
