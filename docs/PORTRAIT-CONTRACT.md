@@ -217,6 +217,12 @@ AltStableCutoutManifest = {
 }
 ```
 
+**An empty manifest counts** (AltStable#779): the Companion makes the addon at its first
+check, before any portrait. The global being there at all, or `AltStableLogsData`
+(`docs/LOGS-CONTRACT.md`), is how AltStable knows the player uses the Companion: without
+either, the capture button never glows, and a system the Companion has no version for shows
+nothing about it.
+
 **Identity is the GUID.** The Roster looks up `manifest[char.guid]` first, then
 falls back to `manifest[slug(char.name)]` for entries written before this
 contract. A slug-keyed entry that carries a `guid` field is only used for that
