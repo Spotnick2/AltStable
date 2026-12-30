@@ -40,6 +40,7 @@ end
 function AltStable.SetCompanionShown(on)
     AltStable.SetConfigValue("companionShown", on and true or false)
     if AltStable.ApplyCompanion then AltStable.ApplyCompanion() end
+    if AltStable.PaintPortraitHint then AltStable.PaintPortraitHint() end
     if AltStable.EvaluateAutoCapture then AltStable.EvaluateAutoCapture() end
     if AltStable.RefreshSheet then AltStable.RefreshSheet() end
 end

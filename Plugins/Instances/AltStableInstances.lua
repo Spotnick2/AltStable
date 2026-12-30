@@ -890,10 +890,11 @@ local function Loaded(id)
     if id == "reals" then return AT_SI.RealsView end
 end
 
--- One the player can open: Performance needs its data, or the Companion that
--- fetches it (#779).
+-- One the player can open: Performance needs data it can read, or the Companion
+-- that fetches it (#779).
 local function Other(id)
-    if id == "performance" and rawget(_G, "AltStableLogsData") == nil and not AltStable.CompanionShown() then
+    if id == "performance" and AT_SI.Perf and not AltStable.CompanionShown()
+       and not AT_SI.Perf.Readable(rawget(_G, "AltStableLogsData")) then
         return nil
     end
     return Loaded(id)

@@ -6440,18 +6440,25 @@ local function CreateFrameIfNeeded()
             AltStable.SetConfigValue("portraitAuto", checked)
             if AltStable.EvaluateAutoCapture then AltStable.EvaluateAutoCapture() end
         end,
-        function() return AltStableConfig and AltStableConfig.portraitAuto == true end)
+        function() return AltStableConfig and AltStableConfig.portraitAuto == true end, 20)
+    AltStable._test.optAutoPortrait = optAutoPortraitCheck
+    OptDependsOn(optAutoPortraitCheck, AltStable._test.optCompanion)
     Y = Y - 20
     -- Without the Companion this only takes screenshots nothing turns into a
     -- portrait: said under the option (owner's call, #124).
     local optAutoPortraitHint = optionsFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    optAutoPortraitHint:SetPoint("TOPLEFT", P + 22, Y)
+    optAutoPortraitHint:SetPoint("TOPLEFT", P + 42, Y)
     optAutoPortraitHint:SetPoint("TOPRIGHT", -P, Y)
     optAutoPortraitHint:SetJustifyH("LEFT")
     optAutoPortraitHint:SetWordWrap(true)
     optAutoPortraitHint:SetTextColor(unpack(AltStable.C.TEXT_HELP))
-    optAutoPortraitHint:SetText("A toast above the chat counts down 5 minutes; close it to skip that look. "
-        .. AltStable.COMPANION_NEEDED_PLAIN)
+    optAutoPortraitCheck.desc = optAutoPortraitHint   -- greys with its box
+    -- No word of the app while its features are off (Codex on #783).
+    function AltStable.PaintPortraitHint()
+        optAutoPortraitHint:SetText("A toast above the chat counts down 5 minutes; close it to skip that look."
+            .. (AltStable.CompanionShown() and " " .. AltStable.COMPANION_NEEDED_PLAIN or ""))
+    end
+    AltStable.PaintPortraitHint()
     AltStable._test = AltStable._test or {}
     AltStable._test.optAutoPortraitHint = optAutoPortraitHint
     Y = Y - 30

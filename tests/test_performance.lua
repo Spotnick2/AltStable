@@ -698,6 +698,10 @@ eq("a Mac with the file: the view", SI.View(), "performance")
 check("  and its name", switch[#switch]:IsShown())
 AltStableConfig.companionShown = false
 eq("Companion features off, with the data: still", SI.View(), "performance")
+AltStableLogsData = { version = 2, chars = {} }
+SI.Refresh()
+eq("  with a file it can't read: the lockouts", SI.View(), "lockouts")
+check("  and no name to open it by", not switch[#switch]:IsShown())
 AltStableConfig.companionShown = nil
 WoW.windows = true
 AltStableLogsData = { version = 2, chars = {} }

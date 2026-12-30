@@ -4327,6 +4327,20 @@ do
     check("the auto-portrait option says the Companion is needed",
           hint and (hint:GetText() or ""):find("Needs AltStable Companion", 1, true),
           hint and hint:GetText() or "no hint")
+    -- The Companion's features unticked (#779): the box under it can't be
+    -- chosen, and its text no longer names the app.
+    do
+        local box, auto = AltStable._test.optCompanion, AltStable._test.optAutoPortrait
+        local function click(on) box:SetChecked(on); box:GetScript("OnClick")(box) end
+        click(false)
+        eq("unticking the Companion's features saves it", AltStableConfig.companionShown, false)
+        check("  automatic portraits greyed", not auto:IsEnabled())
+        check("  the text without the app", hint:GetText():find("5 minutes", 1, true)
+              and not hint:GetText():find("Companion", 1, true), hint:GetText())
+        click(true)
+        check("  back on: both as before", auto:IsEnabled() and hint:GetText():find("Needs AltStable Companion", 1, true))
+        AltStableConfig.companionShown = nil
+    end
     if #offenders > 0 then print("    " .. table.concat(offenders, ", ")) end
 
     -- Answers arriving while Options is open move the page too.
