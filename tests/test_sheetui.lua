@@ -7307,6 +7307,19 @@ do
         local s = P(F.rtipText())
         check("Faction ticked: the preview counts the Horde", s:find("+2 Horde characters", 1, true)
               and s:find("Jaina", 1, true) and not s:find("Thrall", 1, true), s)
+        -- Ruleset alone: Thrall is on another one.
+        AltStableConfig.tooltipSameFaction, AltStableConfig.tooltipSameRuleset = nil, true
+        F.refresh()
+        s = P(F.rtipText())
+        check("Ruleset ticked: the preview counts the PvP one", s:find("+1 PvP character", 1, true)
+              and s:find("Cairne", 1, true) and not s:find("Thrall", 1, true), s)
+        AltStableConfig.tooltipScope = "both"
+        F.refresh()
+        s = P(F.rtipText())
+        check("  in a group of his own", s:find("Other ruleset \194\183 PvP", 1, true) and s:find("Thrall", 1, true), s)
+        AltStableConfig.tooltipSameFaction, AltStableConfig.tooltipSameRuleset = true, nil
+        AltStableConfig.tooltipScope = "side"
+        F.refresh()
         check("  the box stays usable with item counts off", F.faction:IsEnabled() and F.radios[1]:IsEnabled())
         F.recipes:SetChecked(false)
         F.refresh()

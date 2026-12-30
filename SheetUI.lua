@@ -7122,7 +7122,8 @@ local function CreateFrameIfNeeded()
             pv:SetSize(w, h)
         end
 
-        -- The example, fixed: three PvE characters from Warcraft lore, Jaina
+        -- The example, fixed: three PvE characters from Warcraft lore (a PvP one
+        -- too on the recipe, for the Ruleset box), Jaina
         -- the current one, so no player's names show in another's Options.
         local ME = "Preview-Jaina"
         local PV_DB = {
@@ -7133,7 +7134,7 @@ local function CreateFrameIfNeeded()
             ["Preview-Cairne"] = { guid = "Preview-Cairne", name = "Cairne Bloodhoof", class = "WARRIOR",
                                    faction = "Horde", realm = "Preview PvE" },
             ["Preview-Thrall"] = { guid = "Preview-Thrall", name = "Thrall", class = "SHAMAN",
-                                   faction = "Horde", realm = "Preview PvE" },
+                                   faction = "Horde", realm = "Preview PvP" },   -- so the Ruleset box shows
         }
         local PV_HOLDERS = {
             { guid = ME, name = "Jaina Proudmoore", class = "MAGE", bags = 21 },
