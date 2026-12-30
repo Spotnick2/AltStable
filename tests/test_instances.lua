@@ -120,6 +120,22 @@ eq("a prefixed name still binds", T.matchRaid("blackrock depths: blackwing lair"
 eq("an alias binds", T.matchRaid("ahn'qiraj temple") and T.matchRaid("ahn'qiraj temple").apiName,
    "Temple of Ahn'Qiraj")
 eq("an unknown raid matches nothing", T.matchRaid("karazhan"), nil)
+-- Every name the core stores a known raid under (RAID_BY_MAP, #781) has its row.
+do
+    local f = assert(io.open("Core.lua", "rb"))
+    local list = f:read("*a"):match("local RAID_BY_MAP = (%b{})")
+    f:close()
+    local n, rows = 0, {}
+    for name in list:gmatch('= "([^"]+)"') do
+        local r = T.matchRaid(name:lower())
+        check("a row for " .. name, r)
+        n = n + 1
+        if r then rows[r] = true end
+    end
+    local distinct = 0
+    for _ in pairs(rows) do distinct = distinct + 1 end
+    eq("each on its own, none left out", n .. " " .. distinct, #T.RAIDS .. " " .. #T.RAIDS)
+end
 
 ------------------------------------------------------------
 -- Parsing what the core stored
