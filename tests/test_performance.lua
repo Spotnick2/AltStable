@@ -685,6 +685,25 @@ do
     eq("  no cell", #CellsOf(ME), 0)
     check("  and the pane closes", not P._test.Pane():IsShown())
 end
+-- Without the data, and without the Companion that fetches it, no such view (#779).
+WoW.windows = false
+SI.Refresh()
+eq("a Mac without the file: the lockouts", SI.View(), "lockouts")
+check("  the Performance view hides", not P._test.View():IsShown())
+check("  and its name with it", not switch[#switch]:IsShown())
+eq("  the choice kept for when it is back", AltStableConfig.raidsView, "performance")
+AltStableLogsData = Fixture()
+SI.Refresh()
+eq("a Mac with the file: the view", SI.View(), "performance")
+check("  and its name", switch[#switch]:IsShown())
+AltStableConfig.companionShown = false
+eq("Companion features off, with the data: still", SI.View(), "performance")
+AltStableLogsData = { version = 2, chars = {} }
+SI.Refresh()
+eq("  with a file it can't read: the lockouts", SI.View(), "lockouts")
+check("  and no name to open it by", not switch[#switch]:IsShown())
+AltStableConfig.companionShown = nil
+WoW.windows = true
 AltStableLogsData = { version = 2, chars = {} }
 SI.Refresh()
 check("a newer file draws as none", (select(2, SI.Footer()):GetText() or ""):find("no data yet", 1, true) ~= nil)

@@ -973,6 +973,7 @@ end
 
 -- Export: one column per tracked faction, all of them, in table order - the
 -- layout can't depend on which factions anyone has met.
+AltStable.CompanionShown = AltStable.CompanionShown or function() return true end   -- Core's (#779)
 dofile("Export.lua")
 
 -- The export window comes up ABOVE the sheet. Both were DIALOG and toplevel, so
@@ -1072,6 +1073,13 @@ do
     f.info:GetScript("OnClick")(f.info)
     eq("  a click offers the download link", copied, AltStable.COMPANION_URL)
     AltStable.ShowCopyText, AltStable.COMPANION_URL = realCopy, realURL
+    check("  the icon is there", f.info:IsShown())
+    local realShown = AltStable.CompanionShown
+    AltStable.CompanionShown = function() return false end
+    f:GetScript("OnShow")(f)
+    check("  not where the Companion isn't shown (#779)", not f.info:IsShown())
+    AltStable.CompanionShown = realShown
+    f:GetScript("OnShow")(f)
     -- Only what the fonts draw: no tab, no arrow, in anything on screen.
     for _, s in ipairs({ f.status:GetText() or "", f.how:GetText() or "", tip, "Select again" }) do
         check("no tab or arrow on screen: " .. s:sub(1, 30),

@@ -745,9 +745,11 @@ local function Finish()
     ShowUI()
     RestoreFormat()
 
-    Out("portrait captured - |cffffff00/reload|r so it reaches AltStable Companion "
-        .. "(the record is only written on reload or logout)")
-    if not autoRun then ShowReloadPrompt() end
+    -- Asked for by hand where the Companion isn't shown (#779): no word of it.
+    local shown = AltStable.CompanionShown()
+    Out(shown and ("portrait captured - |cffffff00/reload|r so it reaches AltStable Companion "
+        .. "(the record is only written on reload or logout)") or "portrait captured")
+    if shown and not autoRun then ShowReloadPrompt() end
     autoRun = nil
     if AltStable.RefreshPortraitStatus then AltStable.RefreshPortraitStatus() end
 end
@@ -1196,6 +1198,12 @@ function AltStable.PortraitCommand(args)
         return
     end
     local auto = msg:match("^auto%s+(%a+)$")
+    if auto == "on" and not AltStable.CompanionShown() then
+        Out(AltStable.CompanionRunsHere()
+            and "automatic portraits need AltStable Companion, whose features are off in Options, Characters"
+            or "automatic portraits need AltStable Companion, which has no version for this system yet")
+        return
+    end
     if auto == "on" or auto == "off" then
         AltStable.SetConfigValue("portraitAuto", auto == "on")
         Out(auto == "on"

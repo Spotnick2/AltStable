@@ -4706,7 +4706,8 @@ local function CreateFrameIfNeeded()
         -- a fixed height cut off the reason the tooltip is there to give.
         local textH = refTipText.GetStringHeight and tonumber(refTipText:GetStringHeight())
         refTip:SetHeight(textH and textH > 0 and (textH + 18) or (line and 92 or 62))
-        local on = status.due
+        -- Only with the Companion there (#779): no reminder to who doesn't use it.
+        local on = status.due and AltStable.CompanionFound() and AltStable.CompanionShown()
             and not (AltStableConfig and AltStableConfig.portraitGlow == false)
             and not inCombat
         refBtn._glowing = on and true or false
@@ -4745,7 +4746,16 @@ local function CreateFrameIfNeeded()
     do
         local searchBtn = CreateFrame("Button", nil, titleBar, "BackdropTemplate")
         searchBtn:SetSize(18, 18)
-        searchBtn:SetPoint("RIGHT", refBtn, "LEFT", -6, 0)
+        -- The capture button, and the search button in its place without it (#779).
+        function AltStable.ApplyCompanion()
+            local on = AltStable.CompanionShown()
+            refBtn:SetShown(on)
+            if not on then refTip:Hide() end
+            searchBtn:ClearAllPoints()
+            searchBtn:SetPoint("RIGHT", on and refBtn or navBtn, "LEFT", on and -6 or -14, 0)
+            AltStable.UpdateCaptureGlow()
+        end
+        AltStable.ApplyCompanion()
         searchBtn:SetFrameLevel(titleBar:GetFrameLevel() + 5)
         AltStable.ApplyBackdrop(searchBtn, 0.12, 0.12, 0.12, 1)
         local icon = searchBtn:CreateTexture(nil, "OVERLAY")
@@ -6408,7 +6418,20 @@ local function CreateFrameIfNeeded()
     Y = AltStable.BuildAuditLevelOption(optionsFrame, P, Y - 6)
 
     Y = Y - 8
+    -- In a frame of its own, over the page: hidden whole where the Companion has
+    -- no version and no files (#779), its room given back below.
+    optionsFrame.portraits = CreateFrame("Frame", nil, optionsFrame)
+    optionsFrame.portraits:SetAllPoints()
+    optionsFrame.portraits.page, optionsFrame.portraits.top = optionsFrame, Y
+    optionsFrame = optionsFrame.portraits
+    AltStable._test.optPortraits = optionsFrame
     OptSection("PORTRAITS")
+
+    AltStable._test.optCompanion = MakeOptCheckRow("companionShown",
+        "Show AltStable Companion features", Y, AltStable.SetCompanionShown)
+    OptDesc(AltStable._test.optCompanion, "The capture button, its reminders and the portrait hints. "
+        .. "Untick it if you don't use the app.")
+    Y = Y - 40
 
     -- Off unless asked for (#124): it takes a picture on its own.
     local optAutoPortraitCheck = MakeOptCheckRow("portraitAuto",
@@ -6417,18 +6440,25 @@ local function CreateFrameIfNeeded()
             AltStable.SetConfigValue("portraitAuto", checked)
             if AltStable.EvaluateAutoCapture then AltStable.EvaluateAutoCapture() end
         end,
-        function() return AltStableConfig and AltStableConfig.portraitAuto == true end)
+        function() return AltStableConfig and AltStableConfig.portraitAuto == true end, 20)
+    AltStable._test.optAutoPortrait = optAutoPortraitCheck
+    OptDependsOn(optAutoPortraitCheck, AltStable._test.optCompanion)
     Y = Y - 20
     -- Without the Companion this only takes screenshots nothing turns into a
     -- portrait: said under the option (owner's call, #124).
     local optAutoPortraitHint = optionsFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    optAutoPortraitHint:SetPoint("TOPLEFT", P + 22, Y)
+    optAutoPortraitHint:SetPoint("TOPLEFT", P + 42, Y)
     optAutoPortraitHint:SetPoint("TOPRIGHT", -P, Y)
     optAutoPortraitHint:SetJustifyH("LEFT")
     optAutoPortraitHint:SetWordWrap(true)
     optAutoPortraitHint:SetTextColor(unpack(AltStable.C.TEXT_HELP))
-    optAutoPortraitHint:SetText("A toast above the chat counts down 5 minutes; close it to skip that look. "
-        .. AltStable.COMPANION_NEEDED_PLAIN)
+    optAutoPortraitCheck.desc = optAutoPortraitHint   -- greys with its box
+    -- No word of the app while its features are off (Codex on #783).
+    function AltStable.PaintPortraitHint()
+        optAutoPortraitHint:SetText("A toast above the chat counts down 5 minutes; close it to skip that look."
+            .. (AltStable.CompanionShown() and " " .. AltStable.COMPANION_NEEDED_PLAIN or ""))
+    end
+    AltStable.PaintPortraitHint()
     AltStable._test = AltStable._test or {}
     AltStable._test.optAutoPortraitHint = optAutoPortraitHint
     Y = Y - 30
@@ -6505,6 +6535,11 @@ local function CreateFrameIfNeeded()
     AltStable._test.FacingSlider = optFacingSlider
     AltStable._test.FacingReset = optFacingReset
     Y = Y - 44
+    if not (AltStable.CompanionFound() or AltStable.CompanionRunsHere()) then
+        optionsFrame:Hide()
+        Y = optionsFrame.top
+    end
+    optionsFrame = optionsFrame.page
 
     -- ── General page ──────────────────────────────────────
     OptPage("general")

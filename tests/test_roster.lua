@@ -5981,6 +5981,24 @@ do
               hint:find(RESTART, 1, true) ~= nil, hint)
         check(view .. ":   worded as a condition, not as fact",
               hint:find("If AltStable Companion has made a portrait", 1, true) ~= nil, hint)
+
+        -- A Mac without the Companion's files, or its features off (#779).
+        for label, off in pairs({ mac = function() WoW.windows = false end,
+                                  option = function() AltStableConfig.companionShown = false end }) do
+            off()
+            T.Refresh()
+            hint = T.HintShown() and T.HintText() or ""
+            check(view .. ", " .. label .. ": no word on how to add one",
+                  not hint:find("how to add", 1, true) and not hint:find("Companion", 1, true), hint)
+            check(view .. ", " .. label .. ":   no link", not T.HintLinkShown())
+            local asks = false
+            for _, card in ipairs(T.Cards()) do
+                if card:IsShown() and card.capture:IsShown() then asks = true end
+            end
+            check(view .. ", " .. label .. ":   no card asks for a capture", not asks)
+            WoW.windows, AltStableConfig.companionShown = true, nil
+        end
+        T.Refresh()
     end
 
     -- A hint of several lines pushes the cards down (#179 review): the cards

@@ -2282,6 +2282,10 @@ C_BarberShop = {
     ApplyCustomizationChoices = function() return WoW.barber ~= nil end,
 }
 
+-- The system the client runs on (#779): Windows unless a test says otherwise.
+WoW.windows = true
+function IsWindowsClient() return WoW.windows end
+
 -- Strict globals, last: reading any global nobody defined is an error.
 -- These may read as nil:
 local allowNil = {}

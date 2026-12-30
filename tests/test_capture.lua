@@ -1318,6 +1318,21 @@ check("  saying the Companion is needed",
       (WoW.chatOut[#WoW.chatOut] or ""):find("Needs AltStable Companion", 1, true), tostring(WoW.chatOut[#WoW.chatOut]))
 AltStable.PortraitCommand("auto off")
 eq("  and off", AltStableConfig.portraitAuto, false)
+-- Where the Companion can't be used (#779): refused, saying why.
+do
+    local function said() return WoW.chatOut[#WoW.chatOut] or "" end
+    local held = AltStableCutoutManifest
+    AltStableCutoutManifest = nil
+    WoW.windows = false
+    AltStable.PortraitCommand("auto on")
+    eq("a Mac: not turned on", AltStableConfig.portraitAuto, false)
+    check("  no version for this system", said():find("no version for this system", 1, true), said())
+    WoW.windows = true
+    AltStableConfig.companionShown = false
+    AltStable.PortraitCommand("auto on")
+    check("features off: where to turn them on", said():find("off in Options", 1, true), said())
+    AltStableConfig.companionShown, AltStableCutoutManifest = nil, held
+end
 
 -- The angle as a setting (#149): one setter behind the slider and the command,
 -- straight on by default, and never written into a newer AltStable's store.

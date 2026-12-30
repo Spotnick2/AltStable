@@ -134,16 +134,19 @@ local function RaidByName(name, nameIDs)
     return r and r.apiName or nil
 end
 
+-- Whether this reader can use the file: a newer one is as good as none.
+function P.Readable(d)
+    return type(d) == "table" and Num(d.version) and d.version <= P.CONTRACT_VERSION
+        and type(d.chars) == "table" or false
+end
+
 -- The whole file as the view uses it, or nil when there is none it can read:
 --   { written, chars = { [guid] = { wclID, borrowed, raids = { [apiName] = zone } } } }
 -- zone = { zoneID, name, size, auto, dps, hps, tank }, a role table nil when absent.
 function P.Read(data)
     local d = data
     if d == nil then d = rawget(_G, "AltStableLogsData") end
-    if type(d) ~= "table" or not Num(d.version) or d.version > P.CONTRACT_VERSION
-       or type(d.chars) ~= "table" then
-        return nil
-    end
+    if not P.Readable(d) then return nil end
 
     -- Every zone name in the file and which ids carry it, the known ids
     -- included: an older zone's name is not unique when another alt has the
