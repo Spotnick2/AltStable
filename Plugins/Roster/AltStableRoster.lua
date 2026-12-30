@@ -927,7 +927,7 @@ local function RenderCard(card, char, cardW, cardH)
         card.plate:Show()
         -- Room for the two lines under the icon: not on a compact card (#647).
         card.capture:SetWidth(math.max(24, cardW - 34))
-        card.capture:SetShown(card.plate:GetHeight() >= 96)
+        card.capture:SetShown(card.plate:GetHeight() >= 96 and AltStable.CompanionShown())
         -- The same icons the name column uses (RowRenderer's ClassIconText),
         -- by path rather than through a helper that does not exist.
         local cls = type(char.class) == "string" and char.class or ""
@@ -3425,10 +3425,12 @@ function Roster.Refresh()
         if withArt == 0 and #sceneChars > 0 then
             -- Nobody has a portrait, so nobody stands at the fire, whatever
             -- the camp holds. Say what is actually going on.
-            hintText:SetText(PortraitHint("No portraits yet - " .. AltStable.PortraitSourceText()
-                .. ". The grid shows characters without one as cards."))
+            local how = AltStable.CompanionShown()   -- (#779)
+            hintText:SetText(how and PortraitHint("No portraits yet - " .. AltStable.PortraitSourceText()
+                .. ". The grid shows characters without one as cards.")
+                or "No portraits here. The grid shows your characters as cards.")
             hintText:Show()
-            hintLink:Show()
+            hintLink:SetShown(how)
         elseif not camp then
             -- With the camp list open, it is the way; without it, the grid.
             hintText:SetText(inset > 0 and "No camp - make one with + in the list."
@@ -3499,7 +3501,7 @@ function Roster.Refresh()
     -- while the link is on (#180 review): it goes in moreText, its own string
     -- under the hint. With no portrait line there is no link, and it takes
     -- hintText's place.
-    local missingArt = withArt < #everyone
+    local missingArt = withArt < #everyone and AltStable.CompanionShown()
     local function Word()
         local more
         local notShown = #everyone - shown

@@ -624,4 +624,12 @@ eq("coming back to life waits for the world to settle", WoW.timers[1] and WoW.ti
 WoW.flushTimers()
 check("  then offers it", shown())
 
+-- On, but the Companion's features are off, or it has no version here (#779).
+local heldShown = AltStable.CompanionShown
+reset()
+AltStable.CompanionShown = function() return false end
+update(changed("9:1"))
+check("nothing is offered where the Companion isn't shown", not shown())
+AltStable.CompanionShown = heldShown
+
 WoW.finish("test_autocapture", passed, failed)

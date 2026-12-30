@@ -885,9 +885,18 @@ end
 
 -- The other views, each { Refresh, Hide, ApplyTheme }: only while its file
 -- loaded, so a missing one leaves the lockouts, never an empty panel.
-local function Other(id)
+local function Loaded(id)
     if id == "performance" then return AT_SI.Perf end
     if id == "reals" then return AT_SI.RealsView end
+end
+
+-- One the player can open: Performance needs its data, or the Companion that
+-- fetches it (#779).
+local function Other(id)
+    if id == "performance" and rawget(_G, "AltStableLogsData") == nil and not AltStable.CompanionShown() then
+        return nil
+    end
+    return Loaded(id)
 end
 
 -- The view shown, saved between sessions (nil: the lockouts, which is also
@@ -925,7 +934,7 @@ end
 local function BuildSwitch()
     local x = PAD_X
     for _, s in ipairs(SWITCH) do
-      if s.id == "lockouts" or Other(s.id) then
+      if s.id == "lockouts" or Loaded(s.id) then
         local b = CreateFrame("Button", nil, panel)
         b.view = s.id
         b.label = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -1006,7 +1015,7 @@ function AT_SI.Refresh()
     PaintSwitch()
     local shown = Other(AT_SI.View())
     for _, s in ipairs(SWITCH) do
-        local v = Other(s.id)
+        local v = Loaded(s.id)
         if v and v ~= shown then v.Hide() end
     end
     if shown then

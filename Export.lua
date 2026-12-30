@@ -267,6 +267,8 @@ local function CreateExportFrame()
                 .. "Copy the link (Ctrl+C) and open it in your browser:", AltStable.COMPANION_URL)
         end
     end)
+    exportFrame:HookScript("OnShow",function() info:SetShown(AltStable.CompanionShown()) end)
+    info:SetShown(AltStable.CompanionShown())
     exportFrame.info = info
 
     -- The TSV itself, never drawn (#470). Its columns are separated by tabs,

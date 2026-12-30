@@ -5069,6 +5069,18 @@ do
 
     slash("help")
     check(said("/alts portrait") and not said("is not an AltStable command"), "/alts help lists them, no complaint")
+    -- Who is shown the Companion's features (#779).
+    check(not AltStable.CompanionFound() and AltStable.CompanionShown(), "Windows, no files: shown, not found")
+    WoW.windows = false
+    check(not AltStable.CompanionShown(), "a Mac, no files: not shown")
+    AltStableLogsData = {}
+    check(AltStable.CompanionFound() and AltStable.CompanionShown(), "  its rankings alone: found and shown")
+    AltStableLogsData = nil
+    AltStableCutoutManifest = {}
+    check(AltStable.CompanionFound() and AltStable.CompanionShown(), "  so does a portraits folder with none yet")
+    AltStableConfig.companionShown = false
+    check(not AltStable.CompanionShown(), "  the player's choice goes first")
+    AltStableConfig.companionShown, AltStableCutoutManifest, WoW.windows = nil, nil, true
     check(not said("asprobe") and not said("apidump"), "  and never the developer-only commands")
 
     slash("")

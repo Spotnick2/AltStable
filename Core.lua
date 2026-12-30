@@ -13,6 +13,37 @@ AltStable.COMPANION_NEEDED_PLAIN = "Needs AltStable Companion, the free Windows 
     .. "the screenshots into portraits - without it, these are only screenshots."
 AltStable.COMPANION_NEEDED = "|cffffd100" .. AltStable.COMPANION_NEEDED_PLAIN .. "|r"
 
+-- Who is shown the Companion's features at all (#779): players who can't run it
+-- (a Mac), or don't want it, were still reminded of it.
+--
+-- Found: the client loaded a folder the Companion writes. Read when asked, not at
+-- load: both folders load after this addon. Never a mark in our SavedVariables:
+-- the client writes that file over at logout.
+function AltStable.CompanionFound()
+    return rawget(_G, "AltStableCutoutManifest") ~= nil or rawget(_G, "AltStableLogsData") ~= nil
+end
+
+-- Whether it has a version for this system. The one place to add a system
+-- (IsMacClient, once AltStableCompanion#115 ships).
+function AltStable.CompanionRunsHere()
+    return not IsWindowsClient or IsWindowsClient() == true
+end
+
+-- The capture button, the hints and mentions, automatic captures and an empty
+-- Performance view: all or none. The player's choice first (Options, on unless
+-- unticked), then its files, which count on any system: they may be a copy.
+function AltStable.CompanionShown()
+    if AltStableConfig and AltStableConfig.companionShown == false then return false end
+    return AltStable.CompanionFound() or AltStable.CompanionRunsHere()
+end
+
+function AltStable.SetCompanionShown(on)
+    AltStable.SetConfigValue("companionShown", on and true or false)
+    if AltStable.ApplyCompanion then AltStable.ApplyCompanion() end
+    if AltStable.EvaluateAutoCapture then AltStable.EvaluateAutoCapture() end
+    if AltStable.RefreshSheet then AltStable.RefreshSheet() end
+end
+
 ------------------------------------------------------------
 -- DB cleanup — wipes all entries except the current character,
 -- then rescans and requests fresh data from all peers.
@@ -5529,6 +5560,7 @@ AltStable.COMPANION_URL = "https://github.com/Spotnick2/AltStableCompanion/relea
 -- folder is only found at startup. The addon cannot tell which, so the line
 -- is a condition, never a statement that the Companion ran.
 function AltStable.PortraitRestartText()
+    if not AltStable.CompanionShown() then return nil end
     if AltStableCutoutManifest ~= nil then return nil end
     local renders = type(AltStablePortraits) == "table" and AltStablePortraits.renders
     if type(renders) ~= "table" or #renders == 0 then return nil end
@@ -6172,7 +6204,9 @@ SlashCmdList["ALTSTABLE"] = function(args)
         if cmd ~= "help" and cmd ~= "?" then
             Print(("|cffffff00%s|r is not an AltStable command. These are:"):format(cmd))
         end
-        for _, l in ipairs(AltStable.HELP_LINES) do Print(l) end
+        for _, l in ipairs(AltStable.HELP_LINES) do
+            if AltStable.CompanionShown() or not l:find("/alts portrait", 1, true) then Print(l) end
+        end
         return
     end
 

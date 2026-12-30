@@ -2874,8 +2874,30 @@ do
         local function tipText() return txt and txt:GetText() or "" end
         WoW.combat = false
         AltStableConfig.portraitGlow = nil
-        AltStable.UpdateCaptureGlow({ due = true, reason = "missing", changedSlots = {} })
+        local due = { due = true, reason = "missing", changedSlots = {} }
+        AltStable.UpdateCaptureGlow(due)
+        check("no Companion found: no glow (#779)", btn._glowing == false and not glow:IsShown())
+        check("  the button stays, on Windows", btn:IsShown())
+        AltStableCutoutManifest = {}
+        AltStable.UpdateCaptureGlow(due)
         check("a due capture makes the button glow", btn._glowing == true and glow:IsShown())
+        -- The option takes the button away, and the search button moves up.
+        local function nextTo() return select(2, AltStable._test.searchBtn:GetPoint(1)) end
+        AltStable.SetCompanionShown(false)
+        check("Companion features off: no button, no glow", not btn:IsShown() and btn._glowing == false)
+        eq("  the search button in its place", nextTo(), AltStable._test.navBtn)
+        AltStable.SetCompanionShown(true)
+        check("  on again: it is back", btn:IsShown())
+        eq("  beside the search button", nextTo(), btn)
+        -- A Mac: nothing without the Companion's files, everything with them.
+        WoW.windows, AltStableCutoutManifest = false, nil
+        AltStable.ApplyCompanion()
+        check("a Mac without its files: no button", not btn:IsShown())
+        AltStableCutoutManifest = {}
+        AltStable.ApplyCompanion()
+        check("  with them: the button", btn:IsShown())
+        WoW.windows = true
+        AltStable.UpdateCaptureGlow(due)
         -- Without the Companion a capture is two screenshots and nothing more,
         -- and the button gave no hint of it (owner's call, #124).
         check("the capture button says the Companion is needed",
@@ -2917,6 +2939,7 @@ do
         check("  the tooltip still says a capture is due", tipText():find("No portrait", 1, true))
         AltStableConfig.portraitGlow = nil
         AltStable.UpdateCaptureGlow({ due = false, reason = "none", changedSlots = {} })
+        AltStableCutoutManifest = nil
     end
 end
 
@@ -6680,8 +6703,12 @@ do
     eq("  and the game windows' tabs", On(T.OptDrawerTabs and T.OptDrawerTabs.character), pages.general)
     eq("the skin is on Appearance", On(T.skinBtns[1]), pages.appearance)
     eq("  with the accent's note", On(T.OptAccentFootnote), pages.appearance)
-    eq("the portrait angle is on Characters", On(T.FacingSlider), pages.characters)
-    eq("  with the portrait note", On(T.optAutoPortraitHint), pages.characters)
+    -- The portraits' settings are in a frame of their own on the page (#779).
+    eq("the portraits are on Characters", On(T.optPortraits), pages.characters)
+    check("  shown, on Windows", T.optPortraits:IsShown())
+    eq("  with the portrait angle", On(T.FacingSlider), T.optPortraits)
+    eq("  the portrait note", On(T.optAutoPortraitHint), T.optPortraits)
+    eq("  and the Companion's box", On(T.optCompanion), T.optPortraits)
     eq("  and old characters", On(T.OptStale.box), pages.characters)
     eq("profession toasts are on Notifications", On(T.OptProfChecks.Tailoring), pages.notifications)
     eq("settings sync is on Accounts & sync", On(T.OptSyncSettings), pages.sync)
@@ -6941,6 +6968,9 @@ do
     for id, n in pairs(want) do
         local got = 0
         for _, r in ipairs({ T.OptPages[id]:GetRegions() }) do if r.rule then got = got + 1 end end
+        if id == "characters" then
+            for _, r in ipairs({ T.optPortraits:GetRegions() }) do if r.rule then got = got + 1 end end
+        end
         check("every heading on " .. id .. " has its rule", got >= n, got .. " of " .. n)
     end
 

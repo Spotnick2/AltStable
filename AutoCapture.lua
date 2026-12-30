@@ -53,6 +53,7 @@ end
 
 local function On()
     return AltStableConfig and AltStableConfig.portraitAuto == true
+        and (not AltStable.CompanionShown or AltStable.CompanionShown())
 end
 
 local function Guid()
