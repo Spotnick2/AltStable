@@ -1916,6 +1916,44 @@ do
     AltStable.AppendRecipeGroups(fake, { { label = "Known by", names = exactly } }, "lines")
     eq("exactly eight: all of them, no 'more'", #out, 10)
     eq("the layout: one per line unless set to side", AltStable.RecipeTooltipLayout(), "lines")
+
+    -- The item counts' Faction and Ruleset boxes and their layout (#780).
+    local db = { me = { faction = "Alliance" }, ally = { faction = "Alliance" }, odd = {},
+                 orc = { faction = "Horde" }, troll = { faction = "Horde" } }
+    local who = { { name = "Ally", guid = "ally", detail = "150" }, { name = "Orc", guid = "orc", detail = "200" },
+                  { name = "Troll", guid = "troll" }, { name = "Odd", guid = "odd" } }
+    local held = { AltStableConfig.tooltipSameFaction, AltStableConfig.tooltipScope }
+    local function drawn(list, layout)
+        out = {}
+        AltStable.AppendRecipeGroups(fake, { { label = "Meets skill", names = list } }, layout, "me", db)
+        return (table.concat(out, " / ", 2):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+    end
+    local function set(same, scope) AltStableConfig.tooltipSameFaction, AltStableConfig.tooltipScope = same, scope end
+    local horde = { who[2], who[3] }
+    set(nil, "side")
+    eq("no box ticked: everyone, as before", drawn(who, "side"), "Meets skill|Ally (150), Orc (200), Troll, Odd")
+    set(true, "all")
+    eq("One list: everyone, whatever the boxes", drawn(who, "side"), "Meets skill|Ally (150), Orc (200), Troll, Odd")
+    set(true, "side")
+    eq("Summarize: ours by name (one not known is kept), the rest counted", drawn(who, "lines"),
+       "Meets skill /   Ally|150 /   Odd| /   +2 Horde characters")
+    eq("  side by side", drawn(who, "side"), "Meets skill|Ally (150), Odd, +2 Horde characters")
+    eq("  one", drawn({ who[2] }, "side"), "Meets skill|+1 Horde character")
+    eq("  nobody of ours: the group still says who", drawn(horde, "lines"), "Meets skill /   +2 Horde characters")
+    set(true, "both")
+    local label = "Other faction \194\183 Horde"
+    eq("Separate groups: ours, then the others under their name", drawn(who, "lines"),
+       "Meets skill /   Ally|150 /   Odd| /   " .. label .. " /   Orc|200 /   Troll|")
+    eq("  side by side", drawn(who, "side"), "Meets skill|Ally (150), Odd /   " .. label .. "|Orc (200), Troll")
+    eq("  nobody of ours, side by side", drawn(horde, "side"), "Meets skill /   " .. label .. "|Orc (200), Troll")
+    set(held[1], held[2])
+
+    -- What the plugin hands over says whose each name is.
+    local all = true
+    for _, g in ipairs(AT.TooltipGroups(3396)) do
+        for _, e in ipairs(g.names or {}) do if not e.guid then all = false end end
+    end
+    check("every name in the plugin's groups has its character", all)
 end
 
 AltStable.IsCharacterHidden = realHidden2

@@ -6486,7 +6486,7 @@ end
 ------------------------------------------------------------
 -- Recipe tooltips (#542): the Recipe Book's lines on a recipe item
 --
--- The plugin hands over groups, { label, names = { { name, detail } } } (a
+-- The plugin hands over groups, { label, names = { { name, detail, guid } } } (a
 -- class-coloured name, and "150, needs 225" or nil), or { label, text } for a
 -- line of its own. Drawn here, so the Options preview and the real tooltip
 -- are one piece of code. Like the other item tooltip settings, the layout is
@@ -6512,26 +6512,53 @@ function AltStable.RecipeSideText(names)
     return table.concat(parts, ", ")
 end
 
-function AltStable.AppendRecipeGroups(tt, groups, layout)
+-- Which characters, and how, as the item counts (#780): the Faction and Ruleset
+-- boxes and the layout chosen with them. A name with no `guid` matches. `playerGuid`
+-- and `db` as in SplitItemHolders.
+local function RecipeNameLines(tt, names, why)
+    for i, e in ipairs(names) do
+        if i > RECIPE_LINE_NAMES then
+            tt:AddLine("  and " .. (#names - RECIPE_LINE_NAMES) .. " more", 0.6, 0.6, 0.6)
+            break
+        end
+        local tag = why and why[e] and why[e] ~= "" and (" |cff888888(" .. why[e] .. ")|r") or ""
+        tt:AddDoubleLine("  " .. e.name .. tag, e.detail or "", 1, 1, 1, 0.8, 0.8, 0.8)
+    end
+end
+
+function AltStable.AppendRecipeGroups(tt, groups, layout, playerGuid, db)
     if not groups or #groups == 0 then return end
     layout = layout or AltStable.RecipeTooltipLayout()
+    local scope = AltStable.TooltipScope()
     tt:AddLine(" ")
     for _, g in ipairs(groups) do
         if g.text then
             tt:AddDoubleLine(g.label, g.text, 1, 0.82, 0, 1, 1, 1)
-        elseif layout == "side" then
-            tt:AddDoubleLine(g.label, AltStable.RecipeSideText(g.names), 1, 0.82, 0, 1, 1, 1)
         else
-            -- The group's name in gold, then a character per line, its detail
-            -- on the right: as the item counts above.
-            tt:AddLine(g.label, 1, 0.82, 0)
-            local names = g.names or {}
-            for i, e in ipairs(names) do
-                if i > RECIPE_LINE_NAMES then
-                    tt:AddLine("  and " .. (#names - RECIPE_LINE_NAMES) .. " more", 0.6, 0.6, 0.6)
-                    break
+            local split = scope ~= "all" and AltStable.SplitItemHolders(g.names, playerGuid, db) or nil
+            local side, away = split and split.side or g.names or {}, split and split.away or {}
+            local rest = #away > 0 and scope == "side"
+                and ("+%d %s character%s"):format(#away, split.awayWho, #away == 1 and "" or "s") or nil
+            if layout == "side" then
+                local text = AltStable.RecipeSideText(side)
+                if rest then text = text .. (text ~= "" and ", " or "") .. rest end
+                -- Nobody matching: the others beside the group's own name.
+                if text ~= "" or #away == 0 then tt:AddDoubleLine(g.label, text, 1, 0.82, 0, 1, 1, 1) end
+                if #away > 0 and not rest then
+                    if text == "" then tt:AddLine(g.label, 1, 0.82, 0) end
+                    tt:AddDoubleLine("  " .. split.awayLabel, AltStable.RecipeSideText(away), .55, .55, .55, 1, 1, 1)
                 end
-                tt:AddDoubleLine("  " .. e.name, e.detail or "", 1, 1, 1, 0.8, 0.8, 0.8)
+            else
+                -- The group's name in gold, then a character per line, its detail
+                -- on the right: as the item counts.
+                tt:AddLine(g.label, 1, 0.82, 0)
+                RecipeNameLines(tt, side)
+                if rest then
+                    tt:AddLine("  " .. rest, .55, .55, .55)
+                elseif #away > 0 then
+                    tt:AddLine("  " .. split.awayLabel, .55, .55, .55)
+                    RecipeNameLines(tt, away, split.why)
+                end
             end
         end
     end
@@ -6549,6 +6576,7 @@ local MIDDOT = " \194\183 "
 --                     is the whole reason ("Other faction \194\183 Horde"), else
 --                     "Other characters"
 --   awaySummary       the others as one line: "+39 on Horde characters"
+--   awayWho           the word in it: "Horde", "Horde PvP" or "other"
 --   why               per other character, its reason ("Horde"), only when
 --                     the header can't name one for all of them
 -- A record whose faction or ruleset can't be read matches: no claim from nothing.
@@ -6613,17 +6641,17 @@ function AltStable.SplitItemHolders(holders, playerGuid, db)
     if uniform and one and (one.f or one.r) then
         if one.f and one.r then
             r.awayLabel = one.f .. MIDDOT .. one.r
-            r.awaySummary = ("+%d on %s %s characters"):format(r.awayTotal, one.f, one.r)
+            r.awayWho = one.f .. " " .. one.r
         elseif one.f then
             r.awayLabel = "Other faction" .. MIDDOT .. one.f
-            r.awaySummary = ("+%d on %s characters"):format(r.awayTotal, one.f)
+            r.awayWho = one.f
         else
             r.awayLabel = "Other ruleset" .. MIDDOT .. one.r
-            r.awaySummary = ("+%d on %s characters"):format(r.awayTotal, one.r)
+            r.awayWho = one.r
         end
     else
         r.awayLabel = "Other characters"
-        r.awaySummary = ("+%d on other characters"):format(r.awayTotal)
+        r.awayWho = "other"
         for h, why in pairs(reasons) do
             local tags = {}
             if why.f then tags[#tags + 1] = why.f end
@@ -6631,6 +6659,7 @@ function AltStable.SplitItemHolders(holders, playerGuid, db)
             r.why[h] = table.concat(tags, ", ")
         end
     end
+    r.awaySummary = ("+%d on %s characters"):format(r.awayTotal, r.awayWho)
     return r
 end
 

@@ -5600,12 +5600,12 @@ do
         F.refresh()
 
         -- The main box off: the ordinary tooltip only, so the player sees what
-        -- AltStable adds; the layout and the boxes grey out.
+        -- AltStable adds; the order greys out (the layout is the recipes' too, #780).
         F.main:SetChecked(false); F.main:GetScript("OnClick")(F.main)
         t = F.tipText()
         check("main box off: the item's own lines, no counts",
               has(t, "Ice Cold Milk") and has(t, "Sell Price") and not has(t, "Total") and not has(t, "Jaina"), t)
-        check("  and the layout can't be chosen", not F.radios[1]:IsEnabled() and not F.faction:IsEnabled())
+        check("  the order can't be chosen: it is the counts' alone", not F.sortRadios[1]:IsEnabled())
         F.main:SetChecked(true); F.main:GetScript("OnClick")(F.main)
 
         -- Beside the controls when the page is wide, below them when narrow.
@@ -7342,6 +7342,37 @@ do
     check("the preview has a recipe", F.rtip:IsShown() and t:find("Pattern: Mooncloth", 1, true) ~= nil, t)
     check("  one per line: the group alone, then a character and its skill",
           t:find("/ Skill too low /", 1, true) ~= nil and t:find("  Cairne Bloodhoof|210, needs 250", 1, true) ~= nil, t)
+    -- The Faction box is the recipes' too (#780), item counts on or off.
+    do
+        local was = { AltStableConfig.tooltipSameFaction, AltStableConfig.tooltipScope, F.main:GetChecked() }
+        AltStableConfig.tooltipSameFaction, AltStableConfig.tooltipScope = true, "side"
+        F.main:SetChecked(false)
+        F.refresh()
+        local s = P(F.rtipText())
+        check("Faction ticked: the preview counts the Horde", s:find("+2 Horde characters", 1, true)
+              and s:find("Jaina", 1, true) and not s:find("Thrall", 1, true), s)
+        -- Ruleset alone: Thrall is on another one.
+        AltStableConfig.tooltipSameFaction, AltStableConfig.tooltipSameRuleset = nil, true
+        F.refresh()
+        s = P(F.rtipText())
+        check("Ruleset ticked: the preview counts the PvP one", s:find("+1 PvP character", 1, true)
+              and s:find("Cairne", 1, true) and not s:find("Thrall", 1, true), s)
+        AltStableConfig.tooltipScope = "both"
+        F.refresh()
+        s = P(F.rtipText())
+        check("  in a group of his own", s:find("Other ruleset \194\183 PvP", 1, true) and s:find("Thrall", 1, true), s)
+        AltStableConfig.tooltipSameFaction, AltStableConfig.tooltipSameRuleset = true, nil
+        AltStableConfig.tooltipScope = "side"
+        F.refresh()
+        check("  the box stays usable with item counts off", F.faction:IsEnabled() and F.radios[1]:IsEnabled())
+        F.recipes:SetChecked(false)
+        F.refresh()
+        check("  both off: greyed", not F.faction:IsEnabled() and not F.radios[1]:IsEnabled())
+        F.recipes:SetChecked(true)
+        AltStableConfig.tooltipSameFaction, AltStableConfig.tooltipScope = was[1], was[2]
+        F.main:SetChecked(was[3])
+        F.refresh()
+    end
     F.recipeRadios[2]:GetScript("OnClick")(F.recipeRadios[2])
     eq("side by side saves 'side'", AltStableConfig.professionsTooltipLayout, "side")
     t = P(F.rtipText())

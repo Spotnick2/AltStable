@@ -1837,7 +1837,7 @@ end
 local function Group(label, list, detail)
     local names = {}
     for i, o in ipairs(list) do
-        names[i] = { name = ColorName(o), detail = detail and detail(o) or nil }
+        names[i] = { name = ColorName(o), detail = detail and detail(o) or nil, guid = o.guid }
     end
     return { label = label, names = names }
 end
