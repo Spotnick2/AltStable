@@ -101,16 +101,16 @@ If your WoW accounts share a Battle.net account, they find each other and sync a
 whenever both are online with AltStable, even across factions and rulesets. Nothing to set up.
 Playing both at once? They can stay in step as you play.
 
-## New in 1.32
+## New in 1.33
 
-**Never waste a daily Real.** Dungeon bosses pay each of your characters Tarnished Undermine Reals once a
-day. The new Daily Reals view shows what every alt has left, dungeon by dungeon and boss by boss, so
-you know who to bring and where.
+**Who on your side can learn this recipe?** Recipe tooltips now follow your faction and ruleset choices, just
+like item counts. See the alts you can mail it to first, and the rest in their own group or as a
+simple count. Tick Faction or Ruleset in Options, under Item tooltips.
 
-**Don't know the way?** Every dungeon has a map showing where to head, down to the right wing of Dire Maul.
+**Not using the Companion app?** AltStable no longer reminds you about it, and one option hides everything
+that needs it. On a Mac, it's hidden from the start.
 
-Find it in the **Instances** tab (it was called Raids), beside your raid lockouts. Log in on each alt once to
-fill it in.
+**Playing in another language?** Every raid lockout now lands on its own raid.
 
 ## Getting started
 

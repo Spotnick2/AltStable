@@ -54,7 +54,8 @@ they show their own counts. **Show who has this item and how many**, in **Option
   that match the one you're on, then the others, each group with its own count. *Summarize other
   characters*: the matching ones by name, and the rest as one line ("+39 on Horde characters").
 - **Match my current character by** Faction and/or Ruleset. With both ticked, a character must
-  match both. With neither, everyone is together.
+  match both. With neither, everyone is together. The layout and these boxes shape the recipe
+  lines on tooltips too.
 - **Sort characters** by name or by count.
 - **Only while Shift is held:** the counts show only while you hold Shift.
 
@@ -177,7 +178,9 @@ Recipe items in the game (at a vendor, in the auction house) can also show who a
 them, who has the skill to learn them and whose skill is too low, one character per line with its
 skill. Crafted items show who can make them, under **Can craft**. **Options, General, Item
 tooltips** turns these lines on or off, and lays
-them out one per line or side by side, with a preview. **Show who can craft an item on its
+them out one per line or side by side, with a preview. They follow the **Tooltip layout** and
+**Match my current character by** choices above them: with **Faction** ticked, characters of the
+other faction get their own group, or only a count. **Show who can craft an item on its
 tooltip**, under it, turns off the Can craft lines alone.
 
 Click a recipe for its details in a pane on the right: what the recipe does (when the game
@@ -656,7 +659,11 @@ uses one.
 
 ### Your first portrait
 
-Clicking the Armory's hint in the game shows the Companion's link.
+Clicking the Armory's hint in the game shows the Companion's link. Not using it? Untick **Show
+AltStable Companion features** in **Options** > **Characters**, and AltStable stops mentioning it:
+the spyglass button, the hints and automatic captures go, and so does the Performance view until
+it has rankings. Portraits you already have stay. On a Mac, where the Companion doesn't run, that's
+how AltStable starts.
 
 1. Install and start **AltStable Companion** on your PC, and press **Start watching**.
 2. In the game, on the character you want, type `/alts portrait` (or press the spyglass
@@ -666,11 +673,12 @@ Clicking the Armory's hint in the game shows the Companion's link.
    on a reload or a logout.
 4. The Companion makes the portrait within seconds.
 5. **The very first time only: quit the game completely and start it again.** The
-   Companion creates a new addon folder, and WoW only finds new addon folders when it
-   starts. After that, a `/reload` is enough.
+   Companion adds a new addon folder to the game (at its first check since 1.6.1, with the first
+   portrait before that), and WoW only finds new addon folders when it starts. After that, a
+   `/reload` is enough.
 
-The spyglass button glows when the character you are on has no portrait yet, or its gear has
-changed since the last one.
+Once the game has loaded the Companion's folder, the spyglass button glows when the character you
+are on has no portrait yet, or its gear has changed since the last one.
 
 A portrait is the character exactly as the game draws it when you capture. With the client's
 SD (classic) character models switched on, your portraits will most likely come out in SD too.

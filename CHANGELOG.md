@@ -1,5 +1,48 @@
 # Changelog
 
+## v1.33.0 - 2026-12-30
+
+**Recipe tooltips** now follow your faction and ruleset options, as the item counts do. **No more
+Companion reminders** if you don't use the app, or can't. **Raid lockouts** land on the right raid in
+every language. Built for client 1.60.1.71619, the live build. v1.33.0 syncs with everything v1.32.0
+does.
+
+### AltStable Companion
+
+The Armory's character portraits come from **AltStable Companion**, a free Windows app that turns
+your `/alts portrait` captures into the transparent cutouts the scene draws (and can enhance them).
+It can also keep your characters in a Google Sheet in your own Google Drive, and fetch your
+characters' Warcraft Logs rankings for the Instances tab's Performance view. Get it from
+[AltStable Companion releases](https://github.com/Spotnick2/AltStableCompanion/releases).
+**Companion v1.6.1** goes with this release: AltStable now recognizes the app by the folder it adds to
+the game, and 1.6.1 adds it right away instead of with your first portrait. If you already have
+portraits, 1.6.0 works as well.
+
+### New
+
+- **Show AltStable Companion features** ([#779](https://github.com/Spotnick2/AltStable/issues/779)), in
+  Options, Characters. Untick it if you don't use the app: the capture button, the Armory's hints,
+  automatic captures and an empty Performance view all go. Portraits and rankings you already
+  have stay.
+
+### Changed
+
+- **Recipe tooltips follow Faction and Ruleset**
+  ([#780](https://github.com/Spotnick2/AltStable/issues/780)). Who knows a recipe, who can learn it and
+  who can craft an item now use the same **Match my current character by** boxes and **Tooltip
+  layout** as the item counts: your matching characters first, then the others in their own group or
+  as a count ("+2 Horde characters"). With neither box ticked, nothing changes. The preview in
+  Options, General shows the result.
+- **The capture button no longer glows unless you use the Companion**
+  ([#779](https://github.com/Spotnick2/AltStable/issues/779)). On a Mac, where the app doesn't run, the
+  button and the other mentions of it are gone.
+
+### Fixed
+
+- **Raids listed under "Other" when the game isn't in English**
+  ([#781](https://github.com/Spotnick2/AltStable/issues/781)). A save to Barrow Deeps, Hyjal Summit or
+  Onyxia's Lair now shows on its raid's row in every language.
+
 ## v1.32.0 - 2026-12-29
 
 **Daily Reals:** see which dungeon bosses still pay each of your alts a Tarnished Undermine Real today,

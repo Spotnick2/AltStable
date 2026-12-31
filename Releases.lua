@@ -5,6 +5,34 @@
 AltStable = AltStable or {}
 AltStable.RELEASES = {
     {
+        version = "1.33.0",
+        date = "2026-12-30",
+        summary = {
+            "Recipe tooltips now follow your faction and ruleset options, as the item counts do. No more Companion reminders if you don't use the app, or can't. Raid lockouts land on the right raid in every language.",
+        },
+        sections = {
+            {
+                title = "New",
+                items = {
+                    "• |cffffd100Show AltStable Companion features|r (#779), in Options, Characters. Untick it if you don't use the app: the capture button, the Armory's hints, automatic captures and an empty Performance view all go. Portraits and rankings you already have stay.",
+                },
+            },
+            {
+                title = "Changed",
+                items = {
+                    "• |cffffd100Recipe tooltips follow Faction and Ruleset|r (#780). Who knows a recipe, who can learn it and who can craft an item now use the same Match my current character by boxes and Tooltip layout as the item counts: your matching characters first, then the others in their own group or as a count (\"+2 Horde characters\"). With neither box ticked, nothing changes. The preview in Options, General shows the result.",
+                    "• |cffffd100The capture button no longer glows unless you use the Companion|r (#779). On a Mac, where the app doesn't run, the button and the other mentions of it are gone.",
+                },
+            },
+            {
+                title = "Fixed",
+                items = {
+                    "• |cffffd100Raids listed under \"Other\" when the game isn't in English|r (#781). A save to Barrow Deeps, Hyjal Summit or Onyxia's Lair now shows on its raid's row in every language.",
+                },
+            },
+        },
+    },
+    {
         version = "1.32.0",
         date = "2026-12-29",
         summary = {
@@ -303,35 +331,6 @@ AltStable.RELEASES = {
                 title = "Fixed",
                 items = {
                     "• |cffffd100A running Salt Shaker or Dedicated Study could show as ready after logging in|r (#653), and the login message said so. A cooldown the game doesn't report at login now keeps its time until it runs out. A time too far ahead to be real (the \"50 days\" from before v1.24.0) is still set right.",
-                },
-            },
-        },
-    },
-    {
-        version = "1.24.0",
-        date = "2026-12-08",
-        summary = {
-            "The Recipe Book now says where a recipe is made and with what: the station (Anvil, Loom, Alchemy Lab...), the tools, and what the recipe does. The Armory's cards are compact when you have no portraits, and the Gear tab's icons are the right way up.",
-        },
-        sections = {
-            {
-                title = "New",
-                items = {
-                    "• |cffffd100Station, tools and description in the Recipe Book|r (#642). Click a recipe and its pane starts with what the recipe does (an enchant's or a smelt's text, in your language), then where it's made and the tools it needs. Hovering a recipe shows the station and tools too. Forever has its own stations besides the Anvil and the Forge: the Sewing Machine, Spinning Wheel, Iron Oven, Anarchist's Workbench and Fermenter. Thanks to the guildmate who asked.",
-                    "    – Show a recipe's station, tools and description in the Recipe Book, in Options > General, turns them off.",
-                },
-            },
-            {
-                title = "Changed",
-                items = {
-                    "• |cffffd100Compact Armory cards|r (#647). When none of the cards shown has a portrait, they're short class plates instead of tall bars stretched to the window's height, and the card view opens at a normal width. A portrait on any card shown keeps the full-height cards and the wider window, and the scene always uses the wider window. Thanks to the player who asked on CurseForge.",
-                },
-            },
-            {
-                title = "Fixed",
-                items = {
-                    "• |cffffd100The Gear tab's column icons were upside down|r (#641): the helmet, boots, neck chain and bow, in every version so far. Thanks to the player who spotted it on CurseForge.",
-                    "• |cffffd100A Salt Shaker or Dedicated Study cooldown could read 50 days|r (#644) after the computer was restarted while it was running. It reads the real time left again, and a wrong one already saved is set right at the next read: Dedicated Study when the character logs in, the Salt Shaker when the character is played with the Shaker in its bags. Thanks to the player who reported it on CurseForge.",
                 },
             },
         },
