@@ -820,6 +820,118 @@ do
 end
 
 ------------------------------------------------------------
+-- A skin that hangs the side tabs another way (#786, a player report): ours
+-- never stands on one of them.
+------------------------------------------------------------
+do
+    local function Is(f, pt, rel, rp, x, y)
+        local a, b, c, dx, dy = f:GetPoint(1)
+        return f:GetNumPoints() == 1 and a == pt and b == rel and c == rp and dx == x and dy == y
+    end
+    local function At(f, l, r, b) f._GetLeft, f._GetRight, f._GetBottom = l, r, b end
+    local function Clear(f) At(f, nil, nil, nil) end
+    for _, k in ipairs(D.order) do D.Remember(k, false) end
+
+    -- Hung from the window's backdrop, a panel in it: they ride the drawer.
+    local function Backdrop(host, first, key, tab, top)
+        host._GetRight = 600
+        local bg = CreateFrame("Frame", nil, host)
+        bg._GetRight = 601
+        local home = { first:GetPoint(1) }
+        first:ClearAllPoints(); first:SetPoint("TOPLEFT", bg, "TOPRIGHT", 3, -1)
+        host:Show()
+        check(key .. ": tabs hung from a backdrop: ours under them, not at its own height",
+              select(3, tab:GetPoint(1)) == "BOTTOMLEFT" and Rel(tab) ~= host and Rel(tab) ~= bg, tostring(Rel(tab)))
+        check("  shut: never moved", Is(first, "TOPLEFT", bg, "TOPRIGHT", 3, -1))
+        Up(tab)
+        eq("  the drawer out of the backdrop's edge", lastOpts.edge, bg)
+        check("  out: they ride it", Is(first, "TOPLEFT", win, "TOPRIGHT", 3, -1), tostring(Rel(first)))
+        Up(tab); Undocked()
+        check("  in: home exactly", Is(first, "TOPLEFT", bg, "TOPRIGHT", 3, -1), tostring(Rel(first)))
+        host:Hide()
+        D.Remember(key, false)
+        first:ClearAllPoints(); first:SetPoint(unpack(home, 1, 5))
+        host._GetRight = nil
+    end
+    BankFrame:RefreshPageTabs(2)
+    Backdrop(BankFrame, pages[1], "bank", bankTab)
+    Backdrop(ProfessionsFrame, overview, "profession", profTab)
+    Backdrop(LegacySystemFrame, legacyTabs[1], "legacy", legTab)
+
+    -- Hung from something that tells nothing: by where they stand.
+    local far = CreateFrame("Frame", nil, UIParent)
+    LegacySystemFrame._GetRight = 600
+    legacyTabs[1]:ClearAllPoints(); legacyTabs[1]:SetPoint("CENTER", far, "CENTER", 0, 0)
+    At(legacyTabs[1], 603, 633, 500)
+    At(legacyTabs[2], 603, 633, 434)
+    At(legacyTabs[3], 603, 633, 467)   -- not in their order
+    LegacySystemFrame:Show()
+    check("tabs hung from elsewhere, beside the edge: ours under the lowest",
+          Is(legTab, "TOPLEFT", legacyTabs[2], "BOTTOMLEFT", 0, -2), tostring(Rel(legTab)))
+    legacyTabs[2]:SetAlpha(0)
+    D.Place("legacy")
+    eq("  one a skin keeps unseen doesn't count", Rel(legTab), legacyTabs[3])
+    legacyTabs[2]:SetAlpha(1)
+    legacyTabs[2]:Hide()
+    D.Place("legacy")
+    eq("  nor one hidden", Rel(legTab), legacyTabs[3])
+    legacyTabs[2]:Show()
+    legacyTabs[2]:SetScale(2)   -- 1206 on the screen: well clear of the window
+    legacyTabs[2]._GetBottom = 100   -- and the lowest
+    D.Place("legacy")
+    eq("  nor one far off, at its own scale", Rel(legTab), legacyTabs[3])
+    legacyTabs[2]:SetScale(1)
+    for i, t in ipairs(legacyTabs) do At(t, 100 + 40 * i, 130 + 40 * i, 80) end
+    D.Place("legacy")
+    check("  a row inside the window's width: ours at its own height",
+          Is(legTab, "TOPLEFT", LegacySystemFrame, "TOPRIGHT", 0, D.LEGACY_TOP), tostring(Rel(legTab)))
+    for _, t in ipairs(legacyTabs) do At(t, 603, 633, 467) end
+    Up(legTab)
+    check("  the drawer out: ours on its edge, not under tabs it covers",
+          Is(legTab, "TOPLEFT", win, "TOPRIGHT", 0, D.LEGACY_TOP), tostring(Rel(legTab)))
+    Up(legTab); Undocked()
+
+    -- The skin lays them out after us: seen a frame later.
+    for _, t in ipairs(legacyTabs) do Clear(t) end
+    LegacySystemFrame:Hide()
+    WoW.flushTimers()
+    LegacySystemFrame:Show()
+    eq("before the skin's layout: at its own height", Rel(legTab), LegacySystemFrame)
+    At(legacyTabs[1], 603, 633, 500)
+    WoW.flushTimers()
+    eq("  a frame later: under its tab", Rel(legTab), legacyTabs[1])
+    Clear(legacyTabs[1])
+    LegacySystemFrame:Hide()
+    LegacySystemFrame._GetRight = nil
+    legacyTabs[1]:ClearAllPoints(); legacyTabs[1]:SetPoint("TOPLEFT", LegacySystemFrame, "TOPRIGHT", 0, -60)
+    D.Remember("legacy", false)
+
+    -- The character window's tabs taken out of their box, hung from the window
+    -- by a hook that runs after ours: with the drawer out, on the drawer.
+    local tabs = box.Tabs
+    local function Skin()
+        CharacterFrame:UpdateTabLayout()
+        tabs[1]:ClearAllPoints(); tabs[1]:SetPoint("TOPLEFT", CharacterFrame, "TOPRIGHT", 3, -1)
+    end
+    CharacterFrame:Show()
+    Skin()
+    WoW.flushTimers()
+    check("the character window's tabs hung from it: left alone while shut", Is(tabs[1], "TOPLEFT", CharacterFrame, "TOPRIGHT", 3, -1))
+    eq("  ours under the last", Rel(charTab), tabs[6])
+    Up(charTab)
+    check("  out: they ride the drawer", Is(tabs[1], "TOPLEFT", win, "TOPRIGHT", 3, -1), tostring(Rel(tabs[1])))
+    Skin()
+    WoW.flushTimers()
+    check("  laid out again after us: back on it a frame later", Is(tabs[1], "TOPLEFT", win, "TOPRIGHT", 3, -1), tostring(Rel(tabs[1])))
+    Up(charTab); Undocked()
+    check("  in: home exactly", Is(tabs[1], "TOPLEFT", CharacterFrame, "TOPRIGHT", 3, -1), tostring(Rel(tabs[1])))
+    CharacterFrame:Hide()
+    CharacterFrame:UpdateTabLayout()
+    WoW.flushTimers()
+    D.Remember("character", false)
+end
+
+------------------------------------------------------------
 -- Loaded already at login: the profession window's tab then
 ------------------------------------------------------------
 do
