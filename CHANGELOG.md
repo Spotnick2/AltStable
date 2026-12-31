@@ -2,8 +2,8 @@
 
 ## v1.33.0 - 2026-12-30
 
-**Recipe tooltips** now follow your faction and ruleset options, as the item counts do. **No more
-Companion reminders** if you don't use the app, or can't. **Raid lockouts** land on the right raid in
+**Recipe tooltips** now follow your faction and ruleset options, as the item counts do. **The
+Companion's reminders** can be turned off, and the capture button glows only if you use the app. **Raid lockouts** land on the right raid in
 every language. Built for client 1.60.1.71619, the live build. v1.33.0 syncs with everything v1.32.0
 does.
 
@@ -34,8 +34,9 @@ portraits, 1.6.0 works as well.
   as a count ("+2 Horde characters"). With neither box ticked, nothing changes. The preview in
   Options, General shows the result.
 - **The capture button no longer glows unless you use the Companion**
-  ([#779](https://github.com/Spotnick2/AltStable/issues/779)). On a Mac, where the app doesn't run, the
-  button and the other mentions of it are gone.
+  ([#779](https://github.com/Spotnick2/AltStable/issues/779)). On Windows the button and the Armory's
+  hints are still there until you untick the option above. On a Mac, where the app doesn't run, they
+  start hidden, unless the game has loaded the Companion's files.
 
 ### Fixed
 

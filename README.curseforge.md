@@ -104,11 +104,12 @@ Playing both at once? They can stay in step as you play.
 ## New in 1.33
 
 **Who on your side can learn this recipe?** Recipe tooltips now follow your faction and ruleset choices, just
-like item counts. See the alts you can mail it to first, and the rest in their own group or as a
-simple count. Tick Faction or Ruleset in Options, under Item tooltips.
+like item counts. Tick Faction, Ruleset or both in Options, under Item tooltips: the alts that match
+the character you're on come first, and the rest are in their own group or a simple count.
 
-**Not using the Companion app?** AltStable no longer reminds you about it, and one option hides everything
-that needs it. On a Mac, it's hidden from the start.
+**Not using the Companion app?** The capture button no longer glows at you, and one option in Options,
+Characters hides the button and the other reminders. On a Mac without the app's files, they're
+hidden from the start.
 
 **Playing in another language?** Every raid lockout now lands on its own raid.
 

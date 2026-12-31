@@ -663,7 +663,7 @@ Clicking the Armory's hint in the game shows the Companion's link. Not using it?
 AltStable Companion features** in **Options** > **Characters**, and AltStable stops mentioning it:
 the spyglass button, the hints and automatic captures go, and so does the Performance view until
 it has rankings. Portraits you already have stay. On a Mac, where the Companion doesn't run, that's
-how AltStable starts.
+how AltStable starts, unless the game has loaded the Companion's files.
 
 1. Install and start **AltStable Companion** on your PC, and press **Start watching**.
 2. In the game, on the character you want, type `/alts portrait` (or press the spyglass
@@ -672,10 +672,10 @@ how AltStable starts.
 3. Accept the **reload** that AltStable offers. The capture only reaches the Companion
    on a reload or a logout.
 4. The Companion makes the portrait within seconds.
-5. **The very first time only: quit the game completely and start it again.** The
-   Companion adds a new addon folder to the game (at its first check since 1.6.1, with the first
-   portrait before that), and WoW only finds new addon folders when it starts. After that, a
-   `/reload` is enough.
+5. Type `/reload` to see it. **If you haven't restarted the game since the Companion added its
+   `AltStableCutouts` folder, quit the game completely and start it again instead, once:** WoW
+   only finds new addon folders when it starts. Companion 1.6.1 and later add the folder at
+   their first check, older versions with your first portrait.
 
 Once the game has loaded the Companion's folder, the spyglass button glows when the character you
 are on has no portrait yet, or its gear has changed since the last one.

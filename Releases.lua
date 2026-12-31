@@ -8,7 +8,7 @@ AltStable.RELEASES = {
         version = "1.33.0",
         date = "2026-12-30",
         summary = {
-            "Recipe tooltips now follow your faction and ruleset options, as the item counts do. No more Companion reminders if you don't use the app, or can't. Raid lockouts land on the right raid in every language.",
+            "Recipe tooltips now follow your faction and ruleset options, as the item counts do. The Companion's reminders can be turned off, and the capture button glows only if you use the app. Raid lockouts land on the right raid in every language.",
         },
         sections = {
             {
@@ -21,7 +21,7 @@ AltStable.RELEASES = {
                 title = "Changed",
                 items = {
                     "• |cffffd100Recipe tooltips follow Faction and Ruleset|r (#780). Who knows a recipe, who can learn it and who can craft an item now use the same Match my current character by boxes and Tooltip layout as the item counts: your matching characters first, then the others in their own group or as a count (\"+2 Horde characters\"). With neither box ticked, nothing changes. The preview in Options, General shows the result.",
-                    "• |cffffd100The capture button no longer glows unless you use the Companion|r (#779). On a Mac, where the app doesn't run, the button and the other mentions of it are gone.",
+                    "• |cffffd100The capture button no longer glows unless you use the Companion|r (#779). On Windows the button and the Armory's hints are still there until you untick the option above. On a Mac, where the app doesn't run, they start hidden, unless the game has loaded the Companion's files.",
                 },
             },
             {
