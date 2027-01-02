@@ -985,6 +985,15 @@ do
     sizes[5] = 20000
     AltStableConfig.syncScopeGeneration = (AltStableConfig.syncScopeGeneration or 0) + 1
     eq("  the scope changed: goes", serve(90000), nil)
+    -- Changed between the two levels' frames: the refusal is the old scope's,
+    -- and the reply owed for the new one gets its own try (Codex, #790).
+    setup(33000, 33500)
+    serve(90000)
+    AltStableConfig.syncScopeGeneration = (AltStableConfig.syncScopeGeneration or 0) + 1
+    flush()
+    eq("  refused at level 8 after the scope changed", table.concat(levels, ","), "5,8")
+    sizes[5] = 20000
+    eq("  the new scope's own reply goes", serve(90000), nil)
     setup(40000, 37000)
     serve(90000)
     sizes[5] = 20000

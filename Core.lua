@@ -2575,6 +2575,10 @@ local function ChunkAndSendPayload(payload, channel, target, onDone, quiet, noAt
     -- "BNET" there is no other way: nothing goes, as to any unreachable peer,
     -- and the requester's stall watch says so.
     local libPeer = LibSync.RouteFor(channel, target)
+    -- The scope this payload was built under, in this same frame: a refusal at
+    -- level 8 comes a frame later, and the scope may have changed by then
+    -- (Codex, #790).
+    local scope = ScopeGeneration()
     local why
     if libPeer and LibDeflate then
         -- Too large never gets better by asking again, and nothing else
@@ -2601,7 +2605,7 @@ local function ChunkAndSendPayload(payload, channel, target, onDone, quiet, noAt
         -- scope change, whose owed reply a refusal spends.
         local held = full and noAttribution and channel == "BNET" and LibSync.refusedFull[libPeer.guid]
         local since = held and time() - held.at
-        if held and held.scope == ScopeGeneration() and since >= 0 and since < LibSync.REFUSED_HOLD
+        if held and held.scope == scope and since >= 0 and since < LibSync.REFUSED_HOLD
            and held.bytes - math.max(0, held.raw - #(payload or "")) > held.cap then
             if not quiet then tooLarge(held.bytes) end
             return false, "too-large"
@@ -2609,7 +2613,7 @@ local function ChunkAndSendPayload(payload, channel, target, onDone, quiet, noAt
         local function noteRefused(bytes, cap)
             if not full then return end
             LibSync.refusedFull[libPeer.guid] = { raw = #(payload or ""), bytes = bytes, cap = cap,
-                                                  scope = ScopeGeneration(), at = time() }
+                                                  scope = scope, at = time() }
         end
         local msg = LibSync.MSG_DB .. "|" .. LibDeflate:CompressDeflate(payload or "", SYNC_DEFLATE)
         local sent
