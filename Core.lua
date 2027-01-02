@@ -2413,6 +2413,10 @@ end
 LibSync.MSG_DB  = "DB"  .. PROTOCOL_VERSION
 LibSync.MSG_CAP = "CAP" .. PROTOCOL_VERSION
 LibSync.PING_EVERY, LibSync.PING_TRIES = 30, 5
+-- A full database refused this session as too large (#789), by guid:
+-- { raw, bytes, cap }, its size before and after deflate and the cap it missed.
+-- And whether a refused answer was already said in chat.
+LibSync.refusedFull = {}
 LibSync.pinged = {}      -- guid -> { at, n }: our CAP8 questions to them
 LibSync.answered = {}    -- guid -> when our CAP8|1 last went, taken by the library
 
@@ -2559,7 +2563,9 @@ end
 -- not refused for good) no longer holds then, or it left the library. `narrower`,
 -- given for a delta, is called instead when level 8 is refused as too large: the
 -- caller's smaller payload, which then owns onDone.
-local function ChunkAndSendPayload(payload, channel, target, onDone, quiet, noAttribution, allowed, narrower)
+-- `full`: the whole database. One that can't fit, going by the last refusal, is
+-- refused without deflating it again (#789).
+local function ChunkAndSendPayload(payload, channel, target, onDone, quiet, noAttribution, allowed, narrower, full)
 
     -- Our own account on the library: the whole payload as one message. A
     -- refusal (no nonce yet, too large, switched off) falls through to the
@@ -2569,19 +2575,37 @@ local function ChunkAndSendPayload(payload, channel, target, onDone, quiet, noAt
     local libPeer = LibSync.RouteFor(channel, target)
     local why
     if libPeer and LibDeflate then
-        local msg = LibSync.MSG_DB .. "|" .. LibDeflate:CompressDeflate(payload or "", SYNC_DEFLATE)
-        local sent
-        sent, why = LibSync.SendGuid(libPeer.guid, msg, onDone, not noAttribution and target or nil)
-        if sent then return true end
         -- Too large never gets better by asking again, and nothing else
         -- carries it over Battle.net: say so, here, rather than leave the
         -- other side's stall watch to guess. Mostly a full database gets this
         -- big - about 9 KB deflated per 28 characters.
+        -- Once a session for an answer to a request: a peer that never got a
+        -- first reply asks for everything at each sync (#789). A sync the
+        -- player typed always gets its answer.
         local function tooLarge(bytes)
+            if noAttribution and LibSync.toldTooLarge then return end
+            LibSync.toldTooLarge = true
             Print(("|cffff8800Your character database is too large to send to %s over Battle.net|r "
-                .. "(%d KB compressed; the limit is 32 KB). A sync that only sends what changed since an earlier one still fits.")
+                .. "(%d KB compressed; the limit is 32 KB). To shrink it, turn off the modules you don't use "
+                .. "(Options > Modules, then /reload) or forget characters you don't need "
+                .. "(right-click one > Forget). Hiding a character doesn't shrink it.")
                 :format(tostring(target), math.ceil(bytes / 1024)))
         end
+        -- Taking n bytes out of a payload takes about n out of its deflated
+        -- form at most, so one that hasn't shrunk enough since it was refused
+        -- is refused again as it is.
+        local held = full and channel == "BNET" and LibSync.refusedFull[libPeer.guid]
+        if held and held.bytes - math.max(0, held.raw - #(payload or "")) > held.cap then
+            if not quiet then tooLarge(held.bytes) end
+            return false, "too-large"
+        end
+        local function noteRefused(bytes, cap)
+            if full then LibSync.refusedFull[libPeer.guid] = { raw = #(payload or ""), bytes = bytes, cap = cap } end
+        end
+        local msg = LibSync.MSG_DB .. "|" .. LibDeflate:CompressDeflate(payload or "", SYNC_DEFLATE)
+        local sent
+        sent, why = LibSync.SendGuid(libPeer.guid, msg, onDone, not noAttribution and target or nil)
+        if sent then return true end
         if why == "too-large" and channel == "BNET" then
             -- Just over at level 5: level 8 may fit, as it did before #669 -
             -- a delta too, before its narrower form drops relayed records.
@@ -2601,12 +2625,15 @@ local function ChunkAndSendPayload(payload, channel, target, onDone, quiet, noAt
                     local tight = LibSync.MSG_DB .. "|" .. LibDeflate:CompressDeflate(payload or "", SYNC_DEFLATE_TIGHT)
                     local sent8, again = LibSync.SendGuid(libPeer.guid, tight, onDone, not noAttribution and target or nil)
                     if sent8 then return end
+                    if again == "too-large" then noteRefused(#tight, LibSync.MAX_PAYLOAD) end
                     if again == "too-large" and narrower then return narrower() end
                     if again == "too-large" and not quiet then tooLarge(#tight) end
                     if onDone then onDone(false, again) end
                 end)
                 return true
             end
+            -- Held to the margin, not the cap: under it, level 8 gets its try.
+            noteRefused(#msg, LibSync.MAX_PAYLOAD * SYNC_TIGHT_MARGIN)
             if not quiet then tooLarge(#msg) end
         end
     end
@@ -2748,7 +2775,7 @@ local function SendFullDatabase(channel, target, sinceTS, onDone, noAttribution,
         end)
     end
     local went, why = ChunkAndSendPayload(build(false), channel, target, onDone, delta, noAttribution, allowed,
-                                          delta and narrowerLater or nil)
+                                          delta and narrowerLater or nil, not delta)
     if went == false and why == "too-large" and delta then
         went, why = ChunkAndSendPayload(build(true), channel, target, onDone, nil, noAttribution, allowed)
     end
@@ -6256,6 +6283,7 @@ local function ResetSyncState()
     pendingAuth = {}
     LibSync.Forget()
     LibSync.seen, LibSync.announced = {}, {}
+    LibSync.refusedFull, LibSync.toldTooLarge = {}, nil   -- #789
     bnetScanPending = false
     lastWhisperAt, syncAttempt, manualSyncAt, unreachableToldAt = {}, {}, {}, {}
     refusedStreams = {}
