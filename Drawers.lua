@@ -265,9 +265,13 @@ function D.Open(key, auto)
         D.Paint(key)
         return false
     end
-    spec.fitted = D.Edge(key)
+    -- Docked here already (sliding in, say), the drawer is only turned round,
+    -- still hung from the edge it has: that one stays the fitted one, or the
+    -- refit still due would be skipped (Codex on #787).
+    local edge = D.Edge(key)
+    if not D.Docked(key) then spec.fitted = edge end
     local ok = AltStable._DockWindow(host, {
-        edge       = spec.fitted,      -- the window's right edge, as seen (#689)
+        edge       = edge,             -- the window's right edge, as seen (#689)
         minPanelW  = spec.minPanelW,   -- checked before the sheet changes
         open       = spec.open,
         onClose    = function() D.Shut(key) end,   -- the window's x
