@@ -1849,7 +1849,7 @@ local function SerializeFullDB(accountOnly, sinceTS, also, ownMarksOnly)
         lines[#lines + 1] = CHAR_SEP
     end
 
-    return table.concat(lines, "\n")
+    return table.concat(lines, "\n"), entries
 
 end
 
@@ -2392,6 +2392,8 @@ end
 --   DB8|<deflated>      a reply or a push: the payload ChunkAndSendPayload
 --                       would chunk, deflated (no addon-channel encoding)
 --   CAP8, CAP8|1       "do you run AltStable on the library?" and "yes": the handshake
+-- and, for a database too large for one (#789, below): REQ8|+<watermark>, DB8 in
+-- parts, MORE8.
 -- An unknown command is dropped: a newer AltStable's, or nonsense.
 --
 -- A peer is on the library once an AltStable message came from it that way
@@ -2419,6 +2421,35 @@ LibSync.PING_EVERY, LibSync.PING_TRIES = 30, 5
 -- answer was already said in chat.
 LibSync.refusedFull = {}
 LibSync.REFUSED_HOLD = 600   -- seconds a refusal stands for the next answers
+
+-- A database too large for one message goes in parts (#789; the plan, agreed
+-- with Codex, is on the issue). The sender builds it once (a list of records,
+-- then the trailing lines) and sends the first part; the receiver merges each
+-- part as it lands and asks for the next:
+--   REQ8|+<watermark>   a request from a client that takes parts. An older one
+--                       reads the same number: tonumber("+5000") is 5000.
+--   DB8|<deflated>      a part, ending with ==PART==:<id>:<k>:<next>: the list,
+--                       this part's first entry, and the next one's (0: none).
+--   MORE8|<id>|<next>   the receiver's: send on; 0, all of it is here. An older
+--                       AltStable drops it.
+-- The watermark, the live sync's credit and "complete" wait for the last part,
+-- so a broken transfer starts over from where the last whole one ended.
+-- Resuming it instead lost data: a plugin's stamp can be older than its
+-- record's, and a moved watermark then filtered it out for good.
+LibSync.MSG_MORE   = "MORE" .. PROTOCOL_VERSION
+LibSync.PART       = "==PART=="
+-- The watermark a database was built from, said in the last part, and in a
+-- single message to an account that takes parts. See LibSync.Covers.
+LibSync.SINCE      = "==SINCE=="
+LibSync.SINGLE_RAW = 110 * 1024   -- over this, not even tried as one message
+LibSync.PART_RAW   = 64 * 1024    -- a part's size before deflate: 10 to 20 KB on
+                                  -- the wire, well inside the 45 s stall watch
+LibSync.LIST_HOLD  = 300          -- seconds a list waits for its next MORE8
+LibSync.CHAIN_HOLD = 120          -- a transfer with no part for this long is over
+LibSync.takesParts = {}   -- guid -> true: its last request said so
+LibSync.out        = {}   -- guid -> the list being sent to it
+LibSync.chain      = {}   -- AuthKey -> the transfer coming from it
+LibSync.starts     = {}   -- guid -> the sid of the last first part taken from it
 LibSync.pinged = {}      -- guid -> { at, n }: our CAP8 questions to them
 LibSync.answered = {}    -- guid -> when our CAP8|1 last went, taken by the library
 
@@ -2432,6 +2463,7 @@ end
 function LibSync.Forget()
     local had = next(LibSync.peers) ~= nil
     LibSync.peers, LibSync.pinged, LibSync.answered, LibSync.asked = {}, {}, {}, {}
+    LibSync.takesParts, LibSync.out, LibSync.chain = {}, {}, {}
     if had then LibSync.PeersChanged() end
 end
 
@@ -2510,7 +2542,10 @@ end
 -- skip its push. The caller's own onSent handles it.
 function LibSync.SendRequest(msg, channel, target, prio, onSent, quiet)
     local p = LibSync.RouteFor(channel, target)
-    if p and LibSync.SendGuid(p.guid, msg, onSent, not quiet and target or nil) then return end
+    -- Over the library it says that we take parts (#789); whispered, it doesn't.
+    local wm = p and msg:match("^" .. MSG_REQUEST_V .. "|(%d+)$")
+    local libMsg = wm and (MSG_REQUEST_V .. "|+" .. wm) or msg
+    if p and LibSync.SendGuid(p.guid, libMsg, onSent, not quiet and target or nil) then return end
     QueueWire(msg, channel, target, prio, onSent)
 end
 
@@ -2552,6 +2587,17 @@ function LibSync.Ping()
     end
 end
 
+function LibSync.TellTooLarge(target, bytes, noAttribution)
+    if noAttribution and LibSync.toldTooLarge then return end
+    LibSync.toldTooLarge = true
+    Print(("|cffff8800Your character database is too large to send to %s over Battle.net|r "
+        .. "(%d KB compressed; the limit is 32 KB). If that account runs an older AltStable, update it: "
+        .. "newer versions send it in parts. Or shrink it: turn off the modules you don't use "
+        .. "(Options > Modules, then /reload) or forget characters you don't need "
+        .. "(right-click one > Forget). Hiding a character doesn't shrink it.")
+        :format(tostring(target), math.ceil(bytes / 1024)))
+end
+
 -- True when the payload was taken: onDone(ok), optional, then runs once, when
 -- it has gone (over the library: the library's report; whispered: the last
 -- message, the DONE) or has failed. False, with the library's reason, when
@@ -2588,15 +2634,8 @@ local function ChunkAndSendPayload(payload, channel, target, onDone, quiet, noAt
         -- Once a session for an answer to a request: a peer that never got a
         -- first reply asks for everything at each sync (#789). A sync the
         -- player typed always gets its answer.
-        local function tooLarge(bytes)
-            if noAttribution and LibSync.toldTooLarge then return end
-            LibSync.toldTooLarge = true
-            Print(("|cffff8800Your character database is too large to send to %s over Battle.net|r "
-                .. "(%d KB compressed; the limit is 32 KB). To shrink it, turn off the modules you don't use "
-                .. "(Options > Modules, then /reload) or forget characters you don't need "
-                .. "(right-click one > Forget). Hiding a character doesn't shrink it.")
-                :format(tostring(target), math.ceil(bytes / 1024)))
-        end
+        -- Only an older AltStable gets here: a current one takes parts.
+        local function tooLarge(bytes) LibSync.TellTooLarge(target, bytes, noAttribution) end
         -- Answering requests, one just refused is refused again as it is, until
         -- it has shrunk enough that it could fit (n bytes less take about n
         -- off the deflated size at most). Its size is only an estimate: other
@@ -2719,6 +2758,170 @@ local function ReplyDelay(name, now)
     return 1 + ((seed + ((now or 0) % 1000)) % 30) / 10
 end
 
+-- The list being sent to this account, unless its MORE8 stopped coming.
+function LibSync.ListFor(guid)
+    local list = LibSync.out[guid]
+    if list and time() - list.at > LibSync.LIST_HOLD then
+        LibSync.out[guid] = nil
+        return nil
+    end
+    return list
+end
+
+-- The list's next part, sent. True when the library took it. Else false and:
+-- "smaller" (over the cap: the list's budget is cut, try again on a later
+-- frame), "too-large" with the bytes (one entry alone is over it: nothing to
+-- cut), or the library's reason.
+function LibSync.SendPart(guid, list)
+    local first, last, size = list.next, list.next, #list.entries[list.next]
+    while list.entries[last + 1] and size + 1 + #list.entries[last + 1] <= list.budget do
+        last = last + 1
+        size = size + 1 + #list.entries[last]
+    end
+    local nxt = list.entries[last + 1] and last + 1 or 0
+    local text = table.concat(list.entries, "\n", first, last)
+        .. (nxt == 0 and "\n" .. LibSync.SINCE .. ":" .. list.since or "")
+        .. "\n" .. LibSync.PART .. ":" .. list.id .. ":" .. first .. ":" .. nxt
+    -- The list's own time, and only once everything is in (the watermark).
+    if nxt == 0 then text = text .. "\n" .. SEND_TIME .. ":" .. list.now end
+    local msg = LibSync.MSG_DB .. "|" .. LibDeflate:CompressDeflate(text, SYNC_DEFLATE)
+    -- Gone isn't received (Codex, #791): what the list settles waits for the
+    -- receiver's own word, a MORE8 for 0 (SendMore).
+    local function report(ok)
+        if ok then return end
+        if LibSync.out[guid] == list then LibSync.out[guid] = nil end
+        for _, f in ipairs(list.done) do f(ok) end
+    end
+    local sent, why
+    if #msg > LibSync.MAX_PAYLOAD then
+        why = "too-large"
+    else
+        sent, why = LibSync.SendGuid(guid, msg, report, list.target)
+    end
+    if sent then
+        list.next, list.at = nxt, time()
+        if nxt == 0 then list.entries = nil end   -- kept for the receiver's word only
+        return true
+    end
+    if why ~= "too-large" then return false, why end
+    if first == last then return false, why, #msg end
+    -- Under what this one held, so it always holds less.
+    list.budget = math.min(size - 1, math.floor(size * LibSync.MAX_PAYLOAD / #msg * 0.9))
+    return false, "smaller"
+end
+
+-- A database to an account that takes parts: in one message when it fits, else
+-- the first part, and the list kept for its MORE8. build(sinceTS) gives the
+-- list's entries. Returns as ChunkAndSendPayload does; `whisper()` is the way
+-- left when the library refuses a push that came as a whisper.
+function LibSync.SendInParts(peer, target, sinceTS, build, onDone, noAttribution, allowed, whisper)
+    local guid = peer.guid
+    sinceTS = math.max(0, math.floor(tonumber(sinceTS) or 0))
+    local attribute = not noAttribution and target or nil
+    local attempt
+
+    -- Cutting smaller costs another deflate: on the next frame, if this may
+    -- still go then.
+    local function later(budget)
+        C_Timer.After(0, function()
+            local still, ok = LibSync.Peer(target), nil
+            if still and still.guid == guid then
+                if allowed then ok = allowed() else ok = SyncAuthFor(target) ~= AUTH_NEVER end
+            end
+            if not ok then
+                if onDone then onDone(false, "cancelled") end
+                return
+            end
+            local went, why = attempt(budget)
+            if not went and onDone then onDone(false, why) end
+        end)
+        return true
+    end
+
+    -- Each try builds the list afresh: the database and the message's sid must
+    -- be of the same frame, or a change announced between the two would count
+    -- as sent (Codex, #789).
+    function attempt(budget)
+        local entries = build(sinceTS)
+        if not budget then
+            local text = table.concat(entries, "\n") .. "\n" .. LibSync.SINCE .. ":" .. sinceTS
+                .. "\n" .. SEND_TIME .. ":" .. time()
+            if #text <= LibSync.SINGLE_RAW then
+                local msg = LibSync.MSG_DB .. "|" .. LibDeflate:CompressDeflate(text, SYNC_DEFLATE)
+                local sent, why = nil, "too-large"
+                if #msg <= LibSync.MAX_PAYLOAD then
+                    sent, why = LibSync.SendGuid(guid, msg, onDone, attribute)
+                end
+                if sent then return true end
+                if why ~= "too-large" then
+                    if whisper then return whisper() end
+                    return false, why
+                end
+                return later(LibSync.PART_RAW)
+            end
+            budget = LibSync.PART_RAW
+        end
+        -- Over a whole database still on its way, a delta would leave out what
+        -- had not arrived yet (Codex, #789): the new list is whole as well, and
+        -- settles what the old one owed.
+        local held = LibSync.ListFor(guid)
+        local full = sinceTS == 0
+        local done = { onDone }
+        if held and held.full then
+            if not full then entries, full = build(0), true end
+            for _, f in ipairs(held.done) do done[#done + 1] = f end
+        end
+        -- Never an id used before, a /reload included: a late MORE8 must not
+        -- fit a newer list.
+        LibSync.lastListId = math.max(time(), (LibSync.lastListId or 0) + 1)
+        local list = { id = LibSync.lastListId, entries = entries, next = 1, budget = budget, now = time(),
+                       at = time(), full = full, since = full and 0 or sinceTS, done = done, scope = ScopeGeneration(), target = attribute,
+                       noAttribution = noAttribution }
+        LibSync.out[guid] = list   -- before the send: its report can come at once
+        local sent, why, bytes = LibSync.SendPart(guid, list)
+        if sent then return true end
+        LibSync.out[guid] = held
+        if why == "smaller" then return later(list.budget) end
+        if why == "too-large" then
+            LibSync.TellTooLarge(target, bytes, noAttribution)
+        elseif whisper then
+            return whisper()
+        end
+        return false, why
+    end
+    return attempt()
+end
+
+-- A MORE8: the next part of the list it names, and only that. Anything else (a
+-- list replaced, a part asked twice, one built before the scope changed) is
+-- dropped; the next request starts over.
+function LibSync.SendMore(name, guid, body)
+    local id, k = body:match("^(%d+)|(%d+)$")
+    local list = LibSync.ListFor(guid)
+    if not id or not list or list.busy or tonumber(id) ~= list.id or tonumber(k) ~= list.next then return end
+    local function go()
+        if LibSync.out[guid] ~= list then return end
+        if list.next == 0 then   -- all of it is there
+            LibSync.out[guid] = nil
+            for _, f in ipairs(list.done) do f(true) end
+            return
+        end
+        local p = LibSync.Peer(name)
+        if not (p and p.guid == guid and MayServe(name)) or list.scope ~= ScopeGeneration() then
+            LibSync.out[guid] = nil
+            return
+        end
+        local sent, why, bytes = LibSync.SendPart(guid, list)
+        list.busy = (why == "smaller") or nil
+        if list.busy then C_Timer.After(0, go); return end
+        if sent then return end
+        LibSync.out[guid] = nil
+        if why == "too-large" then LibSync.TellTooLarge(name, bytes, list.noAttribution) end
+        for _, f in ipairs(list.done) do f(false, why) end
+    end
+    go()
+end
+
 -- onDone(ok) and the returns: ChunkAndSendPayload's. noAttribution: a reply
 -- to a request (ServeSyncRequest), see ChunkAndSendPayload. allowed: whether a
 -- send deferred to a later frame (#670) may still go, see ChunkAndSendPayload.
@@ -2729,7 +2932,9 @@ local function SendFullDatabase(channel, target, sinceTS, onDone, noAttribution,
     -- By default only send characters from the current account.
     -- If sendAllAccounts is enabled in config, send everything.
     AltStableConfig = AltStableConfig or {}
-    local accountOnly = not AltStableConfig.sendAllAccounts
+    -- Read at each build: one deferred to a later frame must not use the
+    -- setting of before (Codex, #791).
+    local function accountOnly() return not AltStableConfig.sendAllAccounts end
 
     -- A reply without Professions can't carry a star (#422), and the peer's
     -- watermark moves past it anyway: the one-time full reply its bootstrap
@@ -2743,24 +2948,44 @@ local function SendFullDatabase(channel, target, sinceTS, onDone, noAttribution,
     -- the records of everyone in a camp.
     local own = target and OwnBNetPeer(target)
     local toOwn = own and AltStable.CampSyncLines
-    local function build(ownMarksOnly)
-        local payload = SerializeFullDB(accountOnly, sinceTS, toOwn and AltStable.CampMemberGuids() or nil,
-                                        ownMarksOnly)
+    local function trailing()
+        local lines = {}
         if toOwn then
-            for _, line in ipairs(AltStable.CampSyncLines()) do
-                payload = payload .. "\n" .. line
-            end
+            for _, line in ipairs(AltStable.CampSyncLines()) do lines[#lines + 1] = line end
             -- And the settings, when the player chose to sync them.
             for _, line in ipairs(AltStable.PrefsSyncLines and AltStable.PrefsSyncLines() or {}) do
-                payload = payload .. "\n" .. line
+                lines[#lines + 1] = line
             end
         end
         -- Which characters we scan (#281), to our own account only: a friend
         -- has no use for it, and it is the word our own account trusts.
         local mine = own and Provenance.Line()
-        if mine then payload = payload .. "\n" .. mine end
+        if mine then lines[#lines + 1] = mine end
+        return lines
+    end
+    local function members() return toOwn and AltStable.CampMemberGuids() or nil end
+    local function build(ownMarksOnly)
+        local lines = trailing()
+        table.insert(lines, 1, (SerializeFullDB(accountOnly(), sinceTS, members(), ownMarksOnly)))
         -- Our clock, so the requester can keep its watermark in OUR frame.
-        return payload .. "\n" .. SEND_TIME .. ":" .. time()
+        lines[#lines + 1] = SEND_TIME .. ":" .. time()
+        return table.concat(lines, "\n")
+    end
+
+    -- To an account that takes parts (#789): the same records and lines, as a
+    -- list. The lines are its last entry, so they land once every record has:
+    -- a camp loses the members the receiver has no record of.
+    local libPeer = LibDeflate and LibSync.RouteFor(channel, target)
+    if libPeer and LibSync.takesParts[libPeer.guid] then
+        return LibSync.SendInParts(libPeer, target, sinceTS, function(since)
+            local _, entries = SerializeFullDB(accountOnly(), since, members())
+            for i, e in ipairs(entries) do entries[i] = e .. "\n" .. CHAR_SEP end
+            local lines = table.concat(trailing(), "\n")
+            if lines ~= "" or #entries == 0 then entries[#entries + 1] = lines end
+            return entries
+        end, onDone, noAttribution, allowed, channel == "WHISPER" and function()
+            return ChunkAndSendPayload(build(false), channel, target, onDone, nil, noAttribution, allowed)
+        end or nil)
     end
 
     -- A delta too large for Battle.net (Codex, #450): the records we relayed
@@ -3113,6 +3338,7 @@ function RequestCharacters(channel, target, force, onSent, wmOverride, manual, q
         if SyncAuthFor(target) == AUTH_NEVER then return false end
         local now = time()
         if not force and not wmOverride then
+            if LibSync.Receiving(target) then return false end   -- its parts are coming (#789)
             local last = lastRequestedAt[AuthKey(target) or target]
             if last and (now - last) < REQUEST_THROTTLE then
                 return false
@@ -3484,12 +3710,104 @@ end
 -- DONE's checksum stashed on the buffer as `buf.checksum`.
 ------------------------------------------------------------
 
+-- Parts are still coming from this account (#789).
+function LibSync.Receiving(name)
+    local c = LibSync.chain[AuthKey(name) or ""]
+    return c ~= nil and time() - c.at < LibSync.CHAIN_HOLD
+end
+
+-- The transfer this part belongs to, started by its first part; nil for a part
+-- of a list that was replaced, which is merged and no more.
+-- A first part counts only with a sid above the last one's: messages can land
+-- out of order, and the older list is gone on the sender's side.
+-- marks: the watermarks' own table as the transfer began. Whatever asks for
+-- everything again (a forgotten character back, /alts cleanup, a module
+-- switched on) replaces that table, and the transfer then moves no watermark:
+-- what its first parts brought may be gone again.
+function LibSync.ChainFor(peer, guid, sid, id, k)
+    local key = AuthKey(peer)
+    local c = key and LibSync.chain[key]
+    if c and c.guid ~= guid then c = nil end
+    if k ~= 1 then return c and c.id == id and c.want == k and c or nil end
+    if not key or sid <= (LibSync.starts[guid] or 0) then return nil end
+    LibSync.starts[guid] = sid
+    AltStableConfig.peerWatermarks = AltStableConfig.peerWatermarks or {}
+    c = { guid = guid, id = id, firstSid = sid, maxTS = 0, at = time(),
+          marks = AltStableConfig.peerWatermarks }
+    LibSync.chain[key] = c
+    return c
+end
+
+-- Whether a database holds everything changed since our watermark for its
+-- sender, so the watermark may move to its end. One built from a later one
+-- doesn't: ours was reset since that request, and moving it would skip for good
+-- what the reset was to bring back (Codex, #791). Nothing said: an older
+-- AltStable, or a whisper, trusted as ever.
+function LibSync.Covers(peer, buffer)
+    local since = buffer:match("\n" .. LibSync.SINCE .. ":(%d+)\n" .. SEND_TIME .. ":%d+$")
+        or buffer:match("\n" .. LibSync.SINCE .. ":(%d+)\n" .. LibSync.PART .. ":[^\n]*\n" .. SEND_TIME .. ":%d+$")
+    local marks = AltStableConfig and AltStableConfig.peerWatermarks or {}
+    return not since or tonumber(since) <= (marks[PeerShort(peer)] or 0)
+end
+
+-- The next part, asked for; the stall watch waits for it, longer than for a
+-- first answer.
+function LibSync.AskMore(peer, c)
+    if not LibSync.Peer(peer) or SyncAuthFor(peer) == AUTH_NEVER then return end
+    GrantConsent(peer, false, true)
+    WatchSyncPeer(peer)   -- a typed sync's stays one
+    NoteSyncActivity(peer)
+    syncWatch[PeerShort(peer)].deadline = time() + LibSync.CHAIN_HOLD
+    LibSync.SendGuid(c.guid, LibSync.MSG_MORE .. "|" .. c.id .. "|" .. c.want)
+end
+
+-- A part (#789), merged. Nothing but the last one's end counts as a sync.
+function LibSync.ApplyPart(peer, buffer, guid, sid, id, k, nxt)
+    local typed = SaySyncProblem(peer) == Print
+    local c = LibSync.ChainFor(peer, guid, sid, id, k)
+    local maxTS, peerNow = DeserializeFullDB(buffer, peer)
+    if not c then
+        if LibSync.LiveApplied then LibSync.LiveApplied(peer, guid, sid, true) end
+        return
+    end
+    c.maxTS, c.at = math.max(c.maxTS, maxTS), time()
+    if nxt ~= 0 then
+        c.want = nxt
+        local known = 0
+        for _ in pairs(AltStableDB) do known = known + 1 end
+        SyncLog("Part of " .. peer .. "'s data received. " .. known .. " characters known so far.")
+        if LibSync.LiveApplied then LibSync.LiveApplied(peer, guid, c.firstSid, true, true) end
+        LibSync.AskMore(peer, c)
+        return
+    end
+    LibSync.chain[AuthKey(peer)] = nil
+    ClearSyncWatch(peer)
+    LibSync.SendGuid(guid, LibSync.MSG_MORE .. "|" .. id .. "|0")
+    if AltStableConfig.peerWatermarks == c.marks and LibSync.Covers(peer, buffer) then
+        AdvancePeerWatermark(peer, c.maxTS, peerNow)
+    end
+    local known = 0
+    for _ in pairs(AltStableDB) do known = known + 1 end
+    SyncLog("Sync with " .. peer .. " complete. " .. known .. " characters known.", typed)
+    -- Only what changed before the list was built is in it: the first sid's.
+    if LibSync.LiveApplied then LibSync.LiveApplied(peer, guid, c.firstSid, false, true) end
+    if autoRetryCounts then autoRetryCounts[AuthKey(peer) or peer] = nil end
+end
+
 -- A complete, decoded payload from a peer, by either transport: a character
 -- record or a whole (delta) database. The chunked stream's end (CompleteStream)
 -- and a library message (LibSync.Receive) both land here. guid and sid (#603):
 -- the library's sender and stream id, for the live sync's bookkeeping; a
 -- whispered stream has neither.
 function LibSync.Apply(peer, buffer, guid, sid)
+    if guid and sid then
+        local tail = buffer:match("\n(" .. LibSync.PART .. ":[^\n]*)$")
+            or buffer:match("\n(" .. LibSync.PART .. ":[^\n]*)\n" .. SEND_TIME .. ":%d+$")
+        local id, k, nxt = (tail or ""):match(":(%d+):(%d+):(%d+)$")
+        if id then
+            return LibSync.ApplyPart(peer, buffer, guid, sid, tonumber(id), tonumber(k), tonumber(nxt))
+        end
+    end
     -- A sync the player typed is told it finished, in chat (Codex, review of
     -- #605): its watch says so, read before it is cleared.
     local typed = SaySyncProblem(peer) == Print
@@ -3511,7 +3829,7 @@ function LibSync.Apply(peer, buffer, guid, sid)
         local maxTS, peerNow = DeserializeFullDB(buffer, peer)
         -- Advance our delta watermark for this peer so the next request only
         -- pulls what changes after this point.
-        AdvancePeerWatermark(peer, maxTS, peerNow)
+        if LibSync.Covers(peer, buffer) then AdvancePeerWatermark(peer, maxTS, peerNow) end
         local after = 0
         for _ in pairs(AltStableDB) do after = after + 1 end
         local newChars = after - before
@@ -4422,6 +4740,10 @@ function LibSync.OnMessage(payload, sender, sid)
         local removed = was ~= nil and was.guid == guid
         if removed then LibSync.peers[key] = nil end
         LibSync.pinged[guid], LibSync.asked[key] = nil, nil
+        -- Its parts end here (#789), both ways. The transfer is kept, over:
+        -- one that replaces it still needs its marks.
+        LibSync.takesParts[guid], LibSync.out[guid] = nil, nil
+        if LibSync.chain[key] then LibSync.chain[key].at = 0 end
         -- Off the own-account list: said, as any departure is (Codex, #338).
         -- LibSync.Peer cannot say it later - the entry is already gone.
         if removed then LibSync.PeersChanged() end
@@ -4481,7 +4803,11 @@ function LibSync.OnMessage(payload, sender, sid)
     elseif cmd == MSG_REQUEST_V then
         -- Every gate of the whisper path (never, consent, a pending request);
         -- the reply goes back as "BNET", which is the library to them now.
+        -- "+": it takes parts (#789).
+        LibSync.takesParts[guid] = body:sub(1, 1) == "+" or nil
         HandleAddonMessage(PREFIX, payload, "WHISPER", name, "BNET")
+    elseif cmd == LibSync.MSG_MORE then
+        LibSync.SendMore(name, guid, body)
     elseif cmd == LibSync.MSG_DB then
         LibSync.Receive(name, body, guid, tonumber(sid))
     elseif cmd == LibSync.MSG_CHG then
@@ -4617,18 +4943,32 @@ end
 -- one clears what is owed; an older one landing after a newer one may have
 -- put an older record back (the merge takes an equal stamp), so it is owed
 -- once more, until a database newer than every one seen.
-function LibSync.LiveApplied(peer, guid, sid)
+-- partial (#789): a part that isn't the last brings only some of the records,
+-- so it credits nothing. inChain: of the transfer coming in now, whose sid is
+-- its first part's; anything else is also older than that transfer's parts.
+function LibSync.LiveApplied(peer, guid, sid, partial, inChain)
     local r = LiveRecv(peer, guid)
     if not r then return end
     r.freshAt = time()
-    if r.served and sid < r.served then
-        r.owed = math.max(r.owed or 0, r.served)
+    local newest = r.served or 0
+    local c = not inChain and LibSync.chain[AuthKey(peer)]
+    if c and c.guid == guid then newest = math.max(newest, c.firstSid) end
+    if sid < newest then
+        r.owed = math.max(r.owed or 0, newest)
         r.tries, r.nextAt = 0, nil
+        return
+    end
+    if partial then
+        -- The pull is being answered: its time runs from this part, so one that
+        -- stops halfway is a failed try (Codex, #791).
+        if inChain and r.req then r.req.at = time() end
         return
     end
     r.served = math.max(r.served or 0, sid)
     if r.owed and sid > r.owed then
         r.owed, r.req, r.tries, r.nextAt = nil, nil, 0, nil
+    elseif inChain then
+        r.req = nil   -- answered, by a list older than the change: ask again
     end
 end
 
@@ -4680,7 +5020,9 @@ local function LivePull(now)
             local p = LibSync.Peer(r.name)
             if not p or p.guid ~= r.guid or SyncAuthFor(r.name) == AUTH_NEVER then
                 Live.recv[key] = nil
-            else
+            elseif not LibSync.Receiving(r.name) then
+                -- (Not while its parts are coming, #789: asking would start them
+                -- over. Still owed when the last one is in and doesn't cover it.)
                 if r.req and now - r.req.at > LibSync.LIVE_REPLY then LiveFailed(r) end
                 if not r.req and (r.tries or 0) < LibSync.LIVE_TRIES and now >= (r.nextAt or 0) then
                     local res = { at = now }
@@ -5467,12 +5809,18 @@ end
 -- it counts a try on those entries. `reachable`: the peer has just shown it
 -- is (come online, found), so a request that could not reach it earlier this
 -- session is tried again.
-local function RecoverPeer(t, reachable)
+local RecoverPeer
+function RecoverPeer(t, reachable)
     local key = AuthKey(t.target)
     if not key then return end
     if recoveryDone[key] and not (reachable and recoveryDone[key] == "unreachable") then return end
     local pending = PendingEntries(key)
     if #pending == 0 then return end
+    -- After the parts already coming from it (#789), which may bring them.
+    if LibSync.Receiving(t.target) then
+        C_Timer.After(RECOVERY_DELAY, function() RecoverPeer(t, reachable) end)
+        return
+    end
     recoveryDone[key] = true
     RequestCharacters(t.channel, t.target, true, function(didSend)
         -- Refused at send: it never left, so the peer stays eligible.
@@ -6296,7 +6644,7 @@ local function ResetSyncState()
     pendingAuth = {}
     LibSync.Forget()
     LibSync.seen, LibSync.announced = {}, {}
-    LibSync.refusedFull, LibSync.toldTooLarge = {}, nil   -- #789
+    LibSync.refusedFull, LibSync.toldTooLarge, LibSync.starts = {}, nil, {}   -- #789
     bnetScanPending = false
     lastWhisperAt, syncAttempt, manualSyncAt, unreachableToldAt = {}, {}, {}, {}
     refusedStreams = {}
