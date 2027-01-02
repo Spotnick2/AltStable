@@ -204,7 +204,9 @@ function D.Place(key)
 end
 
 -- Placed now, and once more a frame later: a skin that hooked the same layout
--- after us moves the tabs once we are done (#786).
+-- after us moves the tabs once we are done (#786). The edge it settles on may
+-- be another than the one the drawer came out of: refitted then (Codex on
+-- #787), and only then, since the bank lays its tabs out at every refresh.
 function D.Relaid(key)
     D.Place(key)
     local spec = D.hosts[key]
@@ -213,14 +215,19 @@ function D.Relaid(key)
     C_Timer.After(0, function()
         spec.settling = nil
         local host = D.Host(key)
-        if host and host:IsShown() then D.Place(key) end
+        if not (host and host:IsShown()) then return end
+        D.Place(key)
+        if spec.home ~= spec.fitted then D.Refit(key) end
     end)
 end
 
 -- The drawer fitted again to the window as it is now: its edge, its height
 -- and the room left. Out of room, it leaves the dock.
 function D.Refit(key)
-    if D.Docked(key) and AltStable._DockRecheck then AltStable._DockRecheck(D.Edge(key)) end
+    if not (D.Docked(key) and AltStable._DockRecheck) then return end
+    local spec = D.hosts[key]
+    spec.fitted = D.Edge(key)   -- the edge the drawer hangs from
+    AltStable._DockRecheck(spec.fitted)
 end
 
 -- A skin's panel resized without the window (Chonky's padding sliders move
@@ -258,8 +265,9 @@ function D.Open(key, auto)
         D.Paint(key)
         return false
     end
+    spec.fitted = D.Edge(key)
     local ok = AltStable._DockWindow(host, {
-        edge       = D.Edge(key),      -- the window's right edge, as seen (#689)
+        edge       = spec.fitted,      -- the window's right edge, as seen (#689)
         minPanelW  = spec.minPanelW,   -- checked before the sheet changes
         open       = spec.open,
         onClose    = function() D.Shut(key) end,   -- the window's x

@@ -858,6 +858,47 @@ do
     Backdrop(ProfessionsFrame, overview, "profession", profTab)
     Backdrop(LegacySystemFrame, legacyTabs[1], "legacy", legTab)
 
+    -- The backdrop put on with the drawer already out (Codex on #787): the
+    -- bank's tabs are laid out by Blizzard, then by the skin after us.
+    do
+        BankFrame._GetRight = 600
+        local bg = CreateFrame("Frame", nil, BankFrame)
+        bg._GetRight = 640
+        local function SkinnedRefresh(rel)
+            BankFrame:RefreshPageTabs(2)
+            pages[1]:ClearAllPoints(); pages[1]:SetPoint("TOPLEFT", rel, "TOPRIGHT", 3, -1)
+        end
+        BankFrame:RefreshPageTabs(2)
+        BankFrame:Show()
+        WoW.flushTimers()
+        Up(bankTab)
+        eq("the drawer out of the bank's own edge", lastOpts.edge, BankFrame)
+        Reset(); recheckEdge = nil
+        SkinnedRefresh(bg)
+        WoW.flushTimers()
+        eq("a backdrop put on under it: the drawer refitted, once", table.concat(calls, ","), "recheck")
+        eq("  to the backdrop's edge", recheckEdge, bg)
+        check("  the tabs on the drawer", Is(pages[1], "TOPLEFT", win, "TOPRIGHT", 3, -1), tostring(Rel(pages[1])))
+        Reset()
+        SkinnedRefresh(bg)
+        WoW.flushTimers()
+        eq("  the next refresh, the same edge: not refitted", #calls, 0)
+        Reset(); recheckEdge = nil
+        BankFrame:RefreshPageTabs(2)
+        WoW.flushTimers()
+        eq("  the backdrop gone: refitted to the window", recheckEdge, BankFrame)
+        Up(bankTab); Undocked()
+        Reset()
+        SkinnedRefresh(bg)
+        WoW.flushTimers()
+        eq("  the drawer in: nothing to fit", #calls, 0)
+        BankFrame:Hide()
+        BankFrame:RefreshPageTabs(2)
+        WoW.flushTimers()
+        BankFrame._GetRight = nil
+        D.Remember("bank", false)
+    end
+
     -- Hung from something that tells nothing: by where they stand.
     local far = CreateFrame("Frame", nil, UIParent)
     LegacySystemFrame._GetRight = 600
