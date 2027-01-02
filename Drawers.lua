@@ -32,9 +32,10 @@ local function Cfg() return AltStableConfig or {} end
 
 -- A host: key, frame() (nil until its window exists: the profession window
 -- loads on demand), setting, title, line, icon, open() (puts our tab up),
--- place(host, edge, tab), hook(host) (re-place after Blizzard lays its tabs
--- out), allowed() (optional), box(host) (optional: the frame holding the
--- window's own tabs, which tells D.Edge where a skin put the window's edge).
+-- place(host, edge, tab, carry, lowest), hook(host) (re-place after Blizzard
+-- lays its tabs out), allowed() (optional), box(host) (the window's first tab,
+-- or the frame holding its tabs, which tells D.Edge where a skin put the
+-- window's edge).
 function D.Define(spec)
     if not D.hosts[spec.key] then D.order[#D.order + 1] = spec.key end
     D.hosts[spec.key] = spec
@@ -164,6 +165,24 @@ function D.Edge(key)
     return host
 end
 
+-- The lowest of the window's own tabs standing beside its right edge, by
+-- where they are on the screen: a skin can hang them from anything, and ours
+-- at its fixed height would land on one of them (#786). A row along the bottom
+-- isn't beside the edge, and a tab a skin keeps at alpha 0 isn't seen.
+local function Lowest(tabs, home)
+    local r = RightOf(home)
+    local last, low
+    for _, t in ipairs(r and tabs or {}) do
+        local left, right, bottom = t:GetLeft(), t:GetRight(), t:GetBottom()
+        if t:IsShown() and t:GetAlpha() > 0 and left and right and bottom then
+            local s = t:GetEffectiveScale()
+            local beside = (left + right) / 2 * s > r and left * s < r + (right - left) * s
+            if beside and (not low or bottom * s < low) then last, low = t, bottom * s end
+        end
+    end
+    return last
+end
+
 -- Blizzard's side tabs and ours on the drawer's outer edge, or the window's
 -- with the drawer shut. Blizzard's are only moved while the drawer is out,
 -- and back once it is in: with it shut, or our tab switched off, they stay
@@ -177,16 +196,38 @@ function D.Place(key)
     local from = { [home] = true }
     if spec.carried then from[spec.carried] = true end
     spec.placing = true
-    spec.place(host, edge, spec.tab, function(region) return Carry(region, from, edge) end)
+    spec.place(host, edge, spec.tab, function(region) return Carry(region, from, edge) end,
+        function(tabs) return edge == home and Lowest(tabs, home) or nil end)
     spec.placing = nil
     spec.home, spec.carried = home, edge ~= home and edge or nil
     D.Watch(key, home)
 end
 
+-- Placed now, and once more a frame later: a skin that hooked the same layout
+-- after us moves the tabs once we are done (#786). The edge it settles on may
+-- be another than the one the drawer came out of: refitted then (Codex on
+-- #787), and only then, since the bank lays its tabs out at every refresh.
+function D.Relaid(key)
+    D.Place(key)
+    local spec = D.hosts[key]
+    if spec.settling or not (C_Timer and C_Timer.After) then return end
+    spec.settling = true
+    C_Timer.After(0, function()
+        spec.settling = nil
+        local host = D.Host(key)
+        if not (host and host:IsShown()) then return end
+        D.Place(key)
+        if spec.home ~= spec.fitted then D.Refit(key) end
+    end)
+end
+
 -- The drawer fitted again to the window as it is now: its edge, its height
 -- and the room left. Out of room, it leaves the dock.
 function D.Refit(key)
-    if D.Docked(key) and AltStable._DockRecheck then AltStable._DockRecheck(D.Edge(key)) end
+    if not (D.Docked(key) and AltStable._DockRecheck) then return end
+    local spec = D.hosts[key]
+    spec.fitted = D.Edge(key)   -- the edge the drawer hangs from
+    AltStable._DockRecheck(spec.fitted)
 end
 
 -- A skin's panel resized without the window (Chonky's padding sliders move
@@ -224,8 +265,13 @@ function D.Open(key, auto)
         D.Paint(key)
         return false
     end
+    -- Docked here already (sliding in, say), the drawer is only turned round,
+    -- still hung from the edge it has: that one stays the fitted one, or the
+    -- refit still due would be skipped (Codex on #787).
+    local edge = D.Edge(key)
+    if not D.Docked(key) then spec.fitted = edge end
     local ok = AltStable._DockWindow(host, {
-        edge       = D.Edge(key),      -- the window's right edge, as seen (#689)
+        edge       = edge,             -- the window's right edge, as seen (#689)
         minPanelW  = spec.minPanelW,   -- checked before the sheet changes
         open       = spec.open,
         onClose    = function() D.Shut(key) end,   -- the window's x
@@ -259,7 +305,7 @@ function D.Shown(key)
     if not (spec and spec.tab and host and host:IsShown()) then return end
     local allowed = D.Allowed(key)
     spec.tab:SetShown(allowed)
-    D.Place(key)
+    D.Relaid(key)
     local win = AltStable._DockedWindow and AltStable._DockedWindow()
     if win and not D.Docked(key) and D.Others(key) and AltStable._UndockWindow then
         AltStable._UndockWindow(false)
@@ -357,8 +403,9 @@ function D.Ensure(key)
         -- A skin moving the window's tabs with the window open (Chonky's Skin
         -- Character Tabs, side or bottom), which Blizzard's own layout never
         -- hears of: ours placed again, and the drawer (Codex on #737). Not
-        -- for the moves D.Place makes itself.
-        local box = spec.box and spec.box(host)
+        -- for the moves D.Place makes itself, nor the bank's tabs, from a pool
+        -- and laid out at every refresh, which its own hook hears.
+        local box = spec.box and not spec.pooled and spec.box(host)
         if box then
             hooksecurefunc(box, "SetPoint", function()
                 if spec.placing then return end
@@ -402,6 +449,22 @@ end
 -- the corner, the rest hang from it. Only the first is moved; ours goes under
 -- the one nothing hangs from.
 D.BANK_TOP = -60
+local function BankTabs(bf)
+    local pool, active, from, isTab = bf.bankPageTabPool, {}, {}, {}
+    if pool and pool.EnumerateActive then
+        for t in pool:EnumerateActive() do active[#active + 1] = t end
+    end
+    for _, t in ipairs(active) do isTab[t] = true end
+    local first, last
+    for _, t in ipairs(active) do
+        local _, rel = t:GetPoint(1)
+        if isTab[rel] then from[rel] = true else first = t end
+    end
+    for _, t in ipairs(active) do
+        if not from[t] then last = t end
+    end
+    return first, last, active
+end
 D.Define({
     key = "bank", setting = "drawerBank",
     frame = function() return rawget(_G, "BankFrame") end,
@@ -409,6 +472,8 @@ D.Define({
     line  = "Every character's bags, bank and mail.",
     icon  = Icon("warband"),
     minPanelW = 740,   -- Warband's MIN_PANEL_W (its toolbar), checked by test_warband
+    box   = function(bf) return (BankTabs(bf)) end,
+    pooled = true,
     allowed = function()
         return not AltStable.IsPluginEnabled or AltStable.IsPluginEnabled("warband")
     end,
@@ -417,25 +482,13 @@ D.Define({
             AltStable.OpenSheetOn("warband", { keepGameUI = true, args = { "bank" } })
         end
     end,
-    place = function(bf, edge, tab, carry)
-        local pool, active, from, isTab = bf.bankPageTabPool, {}, {}, {}
-        if pool and pool.EnumerateActive then
-            for t in pool:EnumerateActive() do active[#active + 1] = t end
-        end
-        for _, t in ipairs(active) do isTab[t] = true end
-        local first, last
-        for _, t in ipairs(active) do
-            local _, rel = t:GetPoint(1)
-            if isTab[rel] then from[rel] = true else first = t end
-        end
-        for _, t in ipairs(active) do
-            if not from[t] then last = t end
-        end
-        Under(tab, carry(first) and last or nil, edge, D.BANK_TOP)
+    place = function(bf, edge, tab, carry, lowest)
+        local first, last, active = BankTabs(bf)
+        Under(tab, carry(first) and last or lowest(active), edge, D.BANK_TOP)
     end,
     hook = function(bf)
         if type(bf.RefreshPageTabs) == "function" then
-            hooksecurefunc(bf, "RefreshPageTabs", function() D.Place("bank") end)
+            hooksecurefunc(bf, "RefreshPageTabs", function() D.Relaid("bank") end)
         end
     end,
 })
@@ -445,6 +498,8 @@ D.Define({
 -- inside it. The container rides the drawer; ours goes under the last shown
 -- tab. A skin's row along the window's bottom stays there, ours on its own at
 -- the right edge (#607), the skin's own where it draws the window wider (#689).
+-- A skin that hangs the tabs from the window instead of the container (ElvUI):
+-- they ride the drawer too, or it would cover them.
 D.CHARACTER_TOP = -30
 D.Define({
     key = "character", setting = "drawerCharacter",
@@ -456,19 +511,22 @@ D.Define({
     open = function()
         if AltStable._OpenSection then AltStable._OpenSection("summary", { keepGameUI = true }) end
     end,
-    place = function(cf, edge, tab, carry)
+    place = function(cf, edge, tab, carry, lowest)
         local box = cf.ModeTabs
-        local last
-        if carry(box) then
-            for _, t in ipairs(box.Tabs or {}) do
-                if t:IsShown() then last = t end
-            end
+        local tabs = box and box.Tabs or {}
+        local beside = carry(box)
+        for _, t in ipairs(tabs) do
+            if t:IsShown() and carry(t) then beside = true end
         end
-        Under(tab, last, edge, D.CHARACTER_TOP)
+        local last
+        for _, t in ipairs(beside and tabs or {}) do
+            if t:IsShown() then last = t end
+        end
+        Under(tab, last or lowest(tabs), edge, D.CHARACTER_TOP)
     end,
     hook = function(cf)
         if type(cf.UpdateTabLayout) == "function" then
-            hooksecurefunc(cf, "UpdateTabLayout", function() D.Place("character") end)
+            hooksecurefunc(cf, "UpdateTabLayout", function() D.Relaid("character") end)
         end
     end,
 })
@@ -484,23 +542,25 @@ D.Define({
     title = "AltStable: Skills",
     line  = "Every character's professions and skill levels, side by side.",
     icon  = Icon("skills"),
+    box   = function(pf) return pf.ProfessionsOverviewTab end,
     open = function()
         if AltStable._OpenSection then AltStable._OpenSection("skills", { keepGameUI = true }) end
     end,
-    place = function(pf, edge, tab, carry)
+    place = function(pf, edge, tab, carry, lowest)
         local overview = pf.ProfessionsOverviewTab
+        local tabs = { overview }
+        for _, t in ipairs(pf.rightProfessionTabs or {}) do tabs[#tabs + 1] = t end
         local last
         if carry(overview) then
-            if overview:IsShown() then last = overview end
-            for _, t in ipairs(pf.rightProfessionTabs or {}) do
+            for _, t in ipairs(tabs) do
                 if t:IsShown() then last = t end
             end
         end
-        Under(tab, last, edge, D.PROFESSION_TOP)
+        Under(tab, last or lowest(tabs), edge, D.PROFESSION_TOP)
     end,
     hook = function(pf)
         if type(pf.RefreshRightTabs) == "function" then
-            hooksecurefunc(pf, "RefreshRightTabs", function() D.Place("profession") end)
+            hooksecurefunc(pf, "RefreshRightTabs", function() D.Relaid("profession") end)
         end
     end,
 })
@@ -516,6 +576,7 @@ D.Define({
     title = "AltStable: Legacy Challenges",
     line  = "Every character's Legacy challenges and points, side by side.",
     icon  = Icon("legacy"),
+    box   = function(lf) return lf.Tabs and lf.Tabs[1] end,
     minPanelW = 460,   -- the Legacy tab's MIN_PANEL_W, checked by test_legacy
     allowed = function()
         return not AltStable.IsPluginEnabled or AltStable.IsPluginEnabled("legacy")
@@ -525,7 +586,7 @@ D.Define({
             AltStable.OpenSheetOn("legacy", { keepGameUI = true, args = { "drawer" } })
         end
     end,
-    place = function(lf, edge, tab, carry)
+    place = function(lf, edge, tab, carry, lowest)
         local tabs = lf.Tabs or {}
         local last
         if carry(tabs[1]) then
@@ -533,7 +594,7 @@ D.Define({
                 if t:IsShown() then last = t end
             end
         end
-        Under(tab, last, edge, D.LEGACY_TOP)
+        Under(tab, last or lowest(tabs), edge, D.LEGACY_TOP)
     end,
 })
 
