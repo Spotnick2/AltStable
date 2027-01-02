@@ -965,11 +965,33 @@ do
     check("  and what to do about it", table.concat(WoW.chatOut, " "):find("Options > Modules", 1, true) ~= nil)
     eq("  a typed sync is refused too", serve(90000, true), "too-large")
     eq("  and always says why", told(), 2)
+    eq("  after a real try", table.concat(levels, ","), "5,5")
+    levels = {}
     -- 40000 less 2400 is under the margin: level 8 could fit.
     sizes[5], sizes[8] = 33000, 30000
     eq("  shrunk enough: taken", serve(87600), nil)
     flush()
-    eq("  deflated again, at both levels", table.concat(levels, ","), "5,5,8")
+    eq("  deflated again, at both levels", table.concat(levels, ","), "5,8")
+
+    -- The same length, other content that deflates better (Codex, #790): a
+    -- typed sync, a scope change and time each get a real try.
+    setup(40000, 37000)
+    serve(90000)
+    sizes[5] = 20000
+    eq("  same length, now fits: held for the next answer", serve(90000), "too-large")
+    eq("  a typed sync goes", serve(90000, true), nil)
+    setup(40000, 37000)
+    serve(90000)
+    sizes[5] = 20000
+    AltStableConfig.syncScopeGeneration = (AltStableConfig.syncScopeGeneration or 0) + 1
+    eq("  the scope changed: goes", serve(90000), nil)
+    setup(40000, 37000)
+    serve(90000)
+    sizes[5] = 20000
+    WoW.now = WoW.now + L.REFUSED_HOLD - 1
+    eq("  just short of ten minutes: held", serve(90000), "too-large")
+    WoW.now = WoW.now + 1
+    eq("  ten minutes on: goes", serve(90000), nil)
 
     -- Refused at level 8: held to the cap itself.
     setup(33000, 33500)
@@ -995,7 +1017,7 @@ do
     for _ = 1, 3 do
         fromBee(T.MSG_REQUEST_V .. "|0")
         flush()
-        WoW.now = WoW.now + 600
+        WoW.now = WoW.now + 120
     end
     eq("  three requests for everything: deflated once", table.concat(levels, ","), "5")
     eq("  and told once", told(), 1)

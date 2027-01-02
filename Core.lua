@@ -2414,9 +2414,11 @@ LibSync.MSG_DB  = "DB"  .. PROTOCOL_VERSION
 LibSync.MSG_CAP = "CAP" .. PROTOCOL_VERSION
 LibSync.PING_EVERY, LibSync.PING_TRIES = 30, 5
 -- A full database refused this session as too large (#789), by guid:
--- { raw, bytes, cap }, its size before and after deflate and the cap it missed.
--- And whether a refused answer was already said in chat.
+-- { raw, bytes, cap, scope, at }, its size before and after deflate, the cap it
+-- missed, and the sync scope and time it was refused at. And whether a refused
+-- answer was already said in chat.
 LibSync.refusedFull = {}
+LibSync.REFUSED_HOLD = 600   -- seconds a refusal stands for the next answers
 LibSync.pinged = {}      -- guid -> { at, n }: our CAP8 questions to them
 LibSync.answered = {}    -- guid -> when our CAP8|1 last went, taken by the library
 
@@ -2563,8 +2565,8 @@ end
 -- not refused for good) no longer holds then, or it left the library. `narrower`,
 -- given for a delta, is called instead when level 8 is refused as too large: the
 -- caller's smaller payload, which then owns onDone.
--- `full`: the whole database. One that can't fit, going by the last refusal, is
--- refused without deflating it again (#789).
+-- `full`: the whole database. As an answer to a request, one just refused is
+-- refused again without deflating it (#789).
 local function ChunkAndSendPayload(payload, channel, target, onDone, quiet, noAttribution, allowed, narrower, full)
 
     -- Our own account on the library: the whole payload as one message. A
@@ -2591,16 +2593,23 @@ local function ChunkAndSendPayload(payload, channel, target, onDone, quiet, noAt
                 .. "(right-click one > Forget). Hiding a character doesn't shrink it.")
                 :format(tostring(target), math.ceil(bytes / 1024)))
         end
-        -- Taking n bytes out of a payload takes about n out of its deflated
-        -- form at most, so one that hasn't shrunk enough since it was refused
-        -- is refused again as it is.
-        local held = full and channel == "BNET" and LibSync.refusedFull[libPeer.guid]
-        if held and held.bytes - math.max(0, held.raw - #(payload or "")) > held.cap then
+        -- Answering requests, one just refused is refused again as it is, until
+        -- it has shrunk enough that it could fit (n bytes less take about n
+        -- off the deflated size at most). Its size is only an estimate: other
+        -- content can deflate better (Codex, #790), so this holds for a few
+        -- minutes, never for a sync the player typed, and never across a
+        -- scope change, whose owed reply a refusal spends.
+        local held = full and noAttribution and channel == "BNET" and LibSync.refusedFull[libPeer.guid]
+        local since = held and time() - held.at
+        if held and held.scope == ScopeGeneration() and since >= 0 and since < LibSync.REFUSED_HOLD
+           and held.bytes - math.max(0, held.raw - #(payload or "")) > held.cap then
             if not quiet then tooLarge(held.bytes) end
             return false, "too-large"
         end
         local function noteRefused(bytes, cap)
-            if full then LibSync.refusedFull[libPeer.guid] = { raw = #(payload or ""), bytes = bytes, cap = cap } end
+            if not full then return end
+            LibSync.refusedFull[libPeer.guid] = { raw = #(payload or ""), bytes = bytes, cap = cap,
+                                                  scope = ScopeGeneration(), at = time() }
         end
         local msg = LibSync.MSG_DB .. "|" .. LibDeflate:CompressDeflate(payload or "", SYNC_DEFLATE)
         local sent
