@@ -461,7 +461,7 @@ local sentResults = {}
 L.SendRequest(REQ, "BNET", BEE, "ALERT", function(ok) sentResults[#sentResults + 1] = ok end)
 eq("on the library: one SendTo", #fake.sent, 1)
 eq("  to their GUID", fake.sent[1] and fake.sent[1].guid, BEE_GUID)
-eq("  carrying the whisper command unchanged", fake.sent[1] and fake.sent[1].msg, REQ)
+eq("  the same number, marked as taking parts (#789)", fake.sent[1] and fake.sent[1].msg, T.MSG_REQUEST_V .. "|+0")
 eq("  and no whisper", #wire(), 0)
 eq("  onSent waits for the library", #sentResults, 0)
 fake.sent[1].onResult({ guid = BEE_GUID }, "sent")
