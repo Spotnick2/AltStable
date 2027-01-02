@@ -317,6 +317,37 @@ on("R", AltStable.ResetPeerWatermarks)   -- what /alts cleanup does, midway
 run()
 eq("the watermarks reset midway: the end moves none", W(), nil)
 
+-- A one-message reply that was on its way when they were reset (Codex, #791).
+local function late()
+    give("R", DB .. LD:CompressDeflate(T.SerializeChar({ guid = "Player-1-0042", name = "Late Surname",
+        class = "MAGE", level = 9, lastUpdate = 50790 }) .. "\n" .. T.CHAR_SEP .. "\n==NOW==:" .. WoW.now), sid + 1)
+    sid = sid + 1
+end
+for _, pushed in ipairs({ false, true }) do
+    reset()
+    if pushed then
+        L.takesParts[BEE_GUID] = true
+        on("S", T.SendFullDatabase, "BNET", BEE)
+    else
+        ask(1)
+    end
+    run(1)
+    on("R", AltStable.ResetPeerWatermarks)
+    late()
+    eq("reset midway, then an older one-message reply" .. (pushed and ", in a push" or "") .. ": no watermark", W(), nil)
+    check("  though its record is in", sides.R.db["Player-1-0042"] ~= nil)
+    run()
+    eq("  nor at the end", W(), nil)
+    if not pushed then
+        late()
+        eq("  nor after it", W(), nil)
+    end
+    L.SINGLE_RAW = 1e6
+    ask()
+    run()
+    eq("  the next request's reply moves it, in one message too", W(), 50800)
+end
+
 reset()
 forget(FIRST, FIRST_TS - 50)
 ask(1)
@@ -379,6 +410,40 @@ WoW.now = WoW.now + 30
 on("R", L.LiveTick)
 check("  two minutes without a part: over, and asked", take(REQ) ~= nil)
 
+-- Changed again while a pull is being answered: asked again as soon as it ends.
+liveReset()
+give("R", L.MSG_CHG .. "|" .. BEE_GUID, sid + 1)
+sid = sid + 1
+on("R", L.LiveTick)
+carry(take(REQ))
+carry(take(DB))
+give("R", L.MSG_CHG .. "|" .. BEE_GUID, sid + 1)
+sid = sid + 1
+run()
+on("R", L.LiveTick)
+check("a change during a pull's answer is pulled right after it", take(REQ) ~= nil)
+eq("  no try counted", recv().tries, 0)
+
+-- A pull whose answer always stops after its first part: a failed try each time,
+-- and no more after five (Codex, #791).
+liveReset()
+give("R", L.MSG_CHG .. "|" .. BEE_GUID, sid + 1)
+sid = sid + 1
+local pulls = 0
+for _ = 1, 400 do
+    on("R", L.LiveTick)
+    local q = take(REQ)
+    if q then
+        pulls = pulls + 1
+        carry(q)
+        carry(take(DB))
+        wire = {}
+    end
+    WoW.now = WoW.now + 10
+end
+eq("a transfer that always stops halfway: five pulls, then it waits", pulls, 5)
+eq("  each counted once", recv().tries, 5)
+
 -- An older database after a newer first part: its balance may have gone back.
 liveReset()
 ask(0)
@@ -408,6 +473,24 @@ sides.S.db[FIRST].money = 4321
 settle()
 run()
 eq("a change between two tries of the first part is in it", sides.R.db[FIRST].money, 4321)
+
+-- "Send all accounts" switched off between the two (Codex, #791).
+reset()
+L.PART_RAW = 1500
+sides.S.config.accountNumber = "1"
+for g, c in pairs(sides.S.db) do c.account = (g == FIRST) and "2" or "1" end
+refuse = function(msg) return msg:sub(1, #DB) == DB and #inflate(msg) > 500 and "too-large" or nil end
+on("R", T.RequestCharacters, "BNET", BEE, true, nil, 0)
+m = take(REQ)
+give("S", m.msg, m.sid)
+tickOnce()
+eq("(the first try was too large)", take(DB), nil)
+sides.S.config.sendAllAccounts = false
+sides.S.config.syncScopeGeneration = (sides.S.config.syncScopeGeneration or 0) + 1
+settle()
+run()
+check("the account filter switched on between two tries holds", sides.R.db[FIRST] == nil and count(sides.R.db) == 7,
+      count(sides.R.db))
 
 ------------------------------------------------------------
 -- F5: overlaps and order
@@ -516,6 +599,22 @@ while true do
     carry(take(MORE))
 end
 check("the last part failing on the way settles nothing", not spent())
+
+-- The last part on the wire, and lost there (Codex, #791).
+owed()
+ask()
+while true do
+    local d = take(DB)
+    if inflate(d.msg):find(":0\n==NOW==", 1, true) then sent(d); break end
+    carry(d)
+    carry(take(MORE))
+end
+check("the last part lost on the way settles nothing", not spent())
+WoW.now = WoW.now + 400
+ask()
+run()
+check("  the next sync is whole again, and settles it", spent() and same(sides.S.db, sides.R.db))
+eq("  the list is gone", L.out[BEE_GUID], nil)
 
 owed()
 ask()

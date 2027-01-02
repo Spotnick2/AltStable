@@ -2430,7 +2430,8 @@ LibSync.REFUSED_HOLD = 600   -- seconds a refusal stands for the next answers
 --                       reads the same number: tonumber("+5000") is 5000.
 --   DB8|<deflated>      a part, ending with ==PART==:<id>:<k>:<next>: the list,
 --                       this part's first entry, and the next one's (0: none).
---   MORE8|<id>|<next>   the receiver's: send on. An older AltStable drops it.
+--   MORE8|<id>|<next>   the receiver's: send on; 0, all of it is here. An older
+--                       AltStable drops it.
 -- The watermark, the live sync's credit and "complete" wait for the last part,
 -- so a broken transfer starts over from where the last whole one ended.
 -- Resuming it instead lost data: a plugin's stamp can be older than its
@@ -2446,6 +2447,7 @@ LibSync.takesParts = {}   -- guid -> true: its last request said so
 LibSync.out        = {}   -- guid -> the list being sent to it
 LibSync.chain      = {}   -- AuthKey -> the transfer coming from it
 LibSync.starts     = {}   -- guid -> the sid of the last first part taken from it
+LibSync.askedMarks = {}   -- AuthKey -> the watermarks' table at our last request
 LibSync.pinged = {}      -- guid -> { at, n }: our CAP8 questions to them
 LibSync.answered = {}    -- guid -> when our CAP8|1 last went, taken by the library
 
@@ -2780,8 +2782,10 @@ function LibSync.SendPart(guid, list)
     -- The list's own time, and only once everything is in (the watermark).
     if nxt == 0 then text = text .. "\n" .. SEND_TIME .. ":" .. list.now end
     local msg = LibSync.MSG_DB .. "|" .. LibDeflate:CompressDeflate(text, SYNC_DEFLATE)
+    -- Gone isn't received (Codex, #791): what the list settles waits for the
+    -- receiver's own word, a MORE8 for 0 (SendMore).
     local function report(ok)
-        if ok and nxt ~= 0 then return end
+        if ok then return end
         if LibSync.out[guid] == list then LibSync.out[guid] = nil end
         for _, f in ipairs(list.done) do f(ok) end
     end
@@ -2793,7 +2797,7 @@ function LibSync.SendPart(guid, list)
     end
     if sent then
         list.next, list.at = nxt, time()
-        if nxt == 0 and LibSync.out[guid] == list then LibSync.out[guid] = nil end
+        if nxt == 0 then list.entries = nil end   -- kept for the receiver's word only
         return true
     end
     if why ~= "too-large" then return false, why end
@@ -2892,6 +2896,11 @@ function LibSync.SendMore(name, guid, body)
     if not id or not list or list.busy or tonumber(id) ~= list.id or tonumber(k) ~= list.next then return end
     local function go()
         if LibSync.out[guid] ~= list then return end
+        if list.next == 0 then   -- all of it is there
+            LibSync.out[guid] = nil
+            for _, f in ipairs(list.done) do f(true) end
+            return
+        end
         local p = LibSync.Peer(name)
         if not (p and p.guid == guid and MayServe(name)) or list.scope ~= ScopeGeneration() then
             LibSync.out[guid] = nil
@@ -2918,7 +2927,9 @@ local function SendFullDatabase(channel, target, sinceTS, onDone, noAttribution,
     -- By default only send characters from the current account.
     -- If sendAllAccounts is enabled in config, send everything.
     AltStableConfig = AltStableConfig or {}
-    local accountOnly = not AltStableConfig.sendAllAccounts
+    -- Read at each build: one deferred to a later frame must not use the
+    -- setting of before (Codex, #791).
+    local function accountOnly() return not AltStableConfig.sendAllAccounts end
 
     -- A reply without Professions can't carry a star (#422), and the peer's
     -- watermark moves past it anyway: the one-time full reply its bootstrap
@@ -2950,7 +2961,7 @@ local function SendFullDatabase(channel, target, sinceTS, onDone, noAttribution,
     local function members() return toOwn and AltStable.CampMemberGuids() or nil end
     local function build(ownMarksOnly)
         local lines = trailing()
-        table.insert(lines, 1, (SerializeFullDB(accountOnly, sinceTS, members(), ownMarksOnly)))
+        table.insert(lines, 1, (SerializeFullDB(accountOnly(), sinceTS, members(), ownMarksOnly)))
         -- Our clock, so the requester can keep its watermark in OUR frame.
         lines[#lines + 1] = SEND_TIME .. ":" .. time()
         return table.concat(lines, "\n")
@@ -2962,7 +2973,7 @@ local function SendFullDatabase(channel, target, sinceTS, onDone, noAttribution,
     local libPeer = LibDeflate and LibSync.RouteFor(channel, target)
     if libPeer and LibSync.takesParts[libPeer.guid] then
         return LibSync.SendInParts(libPeer, target, sinceTS, function(since)
-            local _, entries = SerializeFullDB(accountOnly, since, members())
+            local _, entries = SerializeFullDB(accountOnly(), since, members())
             for i, e in ipairs(entries) do entries[i] = e .. "\n" .. CHAR_SEP end
             local lines = table.concat(trailing(), "\n")
             if lines ~= "" or #entries == 0 then entries[#entries + 1] = lines end
@@ -3342,6 +3353,7 @@ function RequestCharacters(channel, target, force, onSent, wmOverride, manual, q
     -- server-side drop. ALERT also puts it ahead of that queue - which
     -- /alts sync relies on, since its request is the reachability check that
     -- decides whether the push goes out at all.
+    if target then LibSync.askedMarks[AuthKey(target) or target] = (AltStableConfig or {}).peerWatermarks end
     LibSync.SendRequest(MSG_REQUEST_V .. "|" .. wm, channel, target, "ALERT", onSent, quiet)
     WatchSyncPeer(target, manual)
     -- We asked, so their answer may come in (#61) - if it starts in time.
@@ -3754,6 +3766,7 @@ function LibSync.ApplyPart(peer, buffer, guid, sid, id, k, nxt)
     end
     LibSync.chain[AuthKey(peer)] = nil
     ClearSyncWatch(peer)
+    LibSync.SendGuid(guid, LibSync.MSG_MORE .. "|" .. id .. "|0")
     if AltStableConfig.peerWatermarks == c.marks then AdvancePeerWatermark(peer, c.maxTS, peerNow) end
     local known = 0
     for _ in pairs(AltStableDB) do known = known + 1 end
@@ -3769,6 +3782,12 @@ end
 -- the library's sender and stream id, for the live sync's bookkeeping; a
 -- whispered stream has neither.
 function LibSync.Apply(peer, buffer, guid, sid)
+    -- The watermarks were reset since we last asked this peer: this reply was
+    -- on its way, and would put the old one back (Codex, #791). The next
+    -- request asks for everything, and its reply counts again.
+    local key = AuthKey(peer) or ""
+    local marks = LibSync.askedMarks[key] or (LibSync.chain[key] and LibSync.chain[key].marks)
+    local wasReset = marks ~= nil and marks ~= (AltStableConfig or {}).peerWatermarks
     if guid and sid then
         local tail = buffer:match("\n(" .. LibSync.PART .. ":[^\n]*)$")
             or buffer:match("\n(" .. LibSync.PART .. ":[^\n]*)\n" .. SEND_TIME .. ":%d+$")
@@ -3798,7 +3817,7 @@ function LibSync.Apply(peer, buffer, guid, sid)
         local maxTS, peerNow = DeserializeFullDB(buffer, peer)
         -- Advance our delta watermark for this peer so the next request only
         -- pulls what changes after this point.
-        AdvancePeerWatermark(peer, maxTS, peerNow)
+        if not wasReset then AdvancePeerWatermark(peer, maxTS, peerNow) end
         local after = 0
         for _ in pairs(AltStableDB) do after = after + 1 end
         local newChars = after - before
@@ -4927,10 +4946,17 @@ function LibSync.LiveApplied(peer, guid, sid, partial, inChain)
         r.tries, r.nextAt = 0, nil
         return
     end
-    if partial then return end
+    if partial then
+        -- The pull is being answered: its time runs from this part, so one that
+        -- stops halfway is a failed try (Codex, #791).
+        if inChain and r.req then r.req.at = time() end
+        return
+    end
     r.served = math.max(r.served or 0, sid)
     if r.owed and sid > r.owed then
         r.owed, r.req, r.tries, r.nextAt = nil, nil, 0, nil
+    elseif inChain then
+        r.req = nil   -- answered, by a list older than the change: ask again
     end
 end
 
@@ -4982,11 +5008,9 @@ local function LivePull(now)
             local p = LibSync.Peer(r.name)
             if not p or p.guid ~= r.guid or SyncAuthFor(r.name) == AUTH_NEVER then
                 Live.recv[key] = nil
-            elseif LibSync.Receiving(r.name) then
-                -- Its parts are coming (#789): asking now would start them over.
-                -- Still owed when the last one is in and doesn't cover it.
-                r.req = nil
-            else
+            elseif not LibSync.Receiving(r.name) then
+                -- (Not while its parts are coming, #789: asking would start them
+                -- over. Still owed when the last one is in and doesn't cover it.)
                 if r.req and now - r.req.at > LibSync.LIVE_REPLY then LiveFailed(r) end
                 if not r.req and (r.tries or 0) < LibSync.LIVE_TRIES and now >= (r.nextAt or 0) then
                     local res = { at = now }
@@ -6608,7 +6632,7 @@ local function ResetSyncState()
     pendingAuth = {}
     LibSync.Forget()
     LibSync.seen, LibSync.announced = {}, {}
-    LibSync.refusedFull, LibSync.toldTooLarge, LibSync.starts = {}, nil, {}   -- #789
+    LibSync.refusedFull, LibSync.toldTooLarge, LibSync.starts, LibSync.askedMarks = {}, nil, {}, {}   -- #789
     bnetScanPending = false
     lastWhisperAt, syncAttempt, manualSyncAt, unreachableToldAt = {}, {}, {}, {}
     refusedStreams = {}
