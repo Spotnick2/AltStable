@@ -46,6 +46,7 @@ if F and F.ownAccountChannel then ... end
 | `gear` | #281 (AS-003) | `GetCharacterGear`, `"GearChanged"` |
 | `ruleset` | #405 | The `ruleset` and `rulesetName` fields on `GetCharacters` |
 | `openOnTab` | #440 | `OpenSheetOn` |
+| `bankGear` | #792 | `GetCharacterBankGear`, `"BankGearChanged"` |
 
 An older AltStable has no table, or no flag. Treat that as "not available", not as an error.
 
@@ -154,6 +155,106 @@ About the item string:
 - **It drops what follows the modifiers,** such as a crafter's GUID.
 - **Whether `GetItemStats` and `GetItemInfo` read such a trimmed string the same as the full link is not measured yet.** Glass Gear's GG-103 probe covers it.
 
+## `AltStable.GetCharacterBankGear([guid])` → table
+
+The equippable items in the **personal bank of the character being played**, one entry per physical
+copy (#792; flag `bankGear`). It answers from the last complete bank scan, so it works away from the
+bank, and a call never scans anything. It always returns a table, and each call builds a new one:
+change it however you like.
+
+`guid` is optional. Any other character's GUID answers `"unavailable"`: this API covers no alts, and
+neither shared or guild banks, mail nor auctions. Nothing in it is synced to other accounts.
+
+```lua
+local F = AltStable and AltStable.PUBLIC_API_FEATURES
+if F and F.bankGear then
+    local bank = AltStable.GetCharacterBankGear()
+    if bank.status == "complete" then ... end
+end
+```
+
+The flag says this AltStable has the function. Whether there is data is `status`: the player can
+switch the Warband Bank module off, and it loads about a second after login.
+
+| `status` | Means | `copies` |
+|---|---|---|
+| `"unavailable"` | No answer: see `reason`. | nil |
+| `"never-scanned"` | The module runs, and this character's bank was never read with this detail. Also right after updating AltStable, until the next bank visit. | nil |
+| `"partial"` | A scan started and none was ever completed. What it saw is not given. | nil |
+| `"complete"` | The last scan read every slot of the main bank and of every bought bag slot, and nothing is known to have changed since. | list |
+| `"stale"` | The last complete scan still stands, but the bank may have changed since: see `reason`. Don't count on a copy being there. | list |
+
+| `reason` | With | Means |
+|---|---|---|
+| `"disabled"` | `unavailable` | The player switched the Warband Bank module off. |
+| `"not-loaded"` | `unavailable` | The module isn't loaded: just after login, or its addon is missing or off. |
+| `"not-ready"` | `unavailable` | The client doesn't know the player yet. |
+| `"not-current-character"` | `unavailable` | `guid` is not the character being played. |
+| `"scanning"` | `partial`, `stale` | The bank is open and a change in it isn't read yet. Usually over within a second. |
+| `"interrupted"` | `partial`, `stale` | The last visit ended before its last change could be read whole. |
+| `"missed-visit"` | `stale` | The bank was read later without this detail: with the module off, by an older AltStable, or on another PC. |
+
+Age alone never makes a snapshot stale. Show `capturedAt`.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `guid` | string or nil | The owner: the character being played. nil when `"not-ready"`. |
+| `status`, `reason` | string, string or nil | Above. |
+| `capturedAt` | number or nil | `time()` of the last complete scan. A visit where nothing changed moves it too. |
+| `gearAt` | number or nil | When the set of items last changed (`contentKey`). |
+| `locationAt` | number or nil | When a copy last changed place, or one came or went. |
+| `attemptedAt` | number or nil | With `"scanning"` or `"interrupted"`: when the unread change or scan began. |
+| `empty` | boolean or nil | With `copies`: `true` when the bank holds **nothing at all**. `false` with `copies` empty is a bank with items and no gear in it. |
+| `contentKey` | string or nil | With `copies`: what the bank's gear is, whatever its place. |
+| `copies` | list or nil | Sorted by container, then slot. |
+
+Each copy:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `state` | string | `"resolved"`: `itemID`, `itemString` and `equipLoc` are all there. `"unresolved"`: an occupied slot the client didn't describe fully. It may or may not be gear, so never treat it as absent. |
+| `itemID` | number or nil | |
+| `itemString` | string or nil | The same trimmed form as `GetCharacterGear`'s, so the two compare with `==`. The enchant, gems, random suffix (bonus IDs) and modifiers are kept. |
+| `equipLoc` | string or nil | `"INVTYPE_2HWEAPON"`, ...: what decides the hands. |
+| `itemGUID` | string or nil | The client's ID for this one physical copy, when it gives one. nil means "can't tell identical copies apart", so use the place. |
+| `bound` | boolean or nil | Soulbound. |
+| `bag`, `slot` | number | The container ID and slot, as `C_Container` takes them while the bank is open. |
+| `tab` | number | 1 for the main bank, 2 and up for the bought bag slots in order. |
+
+Shirts, tabards, ammunition, bags and quivers are left out, as they are no gear slot of
+`GetCharacterGear`.
+
+A bank with two copies of one sword, one enchanted:
+
+```lua
+{
+    guid = "Player-1-00000001", status = "complete",
+    capturedAt = 1798900000, gearAt = 1798800000, locationAt = 1798900000,
+    empty = false,
+    contentKey = "1;item:1000;item:1000:1900",
+    copies = {
+        { state = "resolved", itemID = 1000, itemString = "item:1000", equipLoc = "INVTYPE_WEAPON",
+          itemGUID = "Item-1-0-0000000000000001", bound = true, tab = 1, bag = 6, slot = 3 },
+        { state = "resolved", itemID = 1000, itemString = "item:1000:1900", equipLoc = "INVTYPE_WEAPON",
+          itemGUID = "Item-1-0-0000000000000002", bound = true, tab = 2, bag = 7, slot = 14 },
+    },
+}
+```
+
+**What an item is, and where it is, are separate:**
+
+- **Tie a simulation to `contentKey`** (or to the `itemString`s it used). It is opaque: compare it
+  with `==`, and don't parse it. It changes when a copy comes, goes, or has another enchant, gem,
+  suffix or modifier. It doesn't change when a copy moves, or when two identical ones swap.
+- **Tie pickup directions to `bag`, `slot` and `itemGUID`,** and read the slot again with the bank
+  open before moving anything. This is a snapshot, not a lock on the item.
+- **A withdrawn copy leaves the list** at the next complete scan, normally in the same frame as the
+  move. Under `"stale"` it may still be listed while it is already in the bags: with the same
+  `itemGUID` in both, it is one item.
+- **`itemGUID` is not verified in game yet:** whether it survives a move within the bank, a
+  withdrawal and a relog. Nothing here relies on it. See "Bank gear" in
+  `docs/forever-api-notes.md`.
+
 ## `AltStable.ToggleSheet()` / `AltStable.OpenSheet()`
 
 `ToggleSheet` is what a click on an info-bar block should do: open the sheet, or close it if
@@ -211,7 +312,7 @@ the callback carries nothing else.
   from inside a callback is called from the next change on. One unregistered from inside a
   callback may still receive the call already in progress.
 - The events are `"CharactersChanged"`, `"PortraitStatusChanged"`, `"ProvenanceChanged"`,
-  `"OwnAccountPeersChanged"` and `"GearChanged"` (below). Registering anything else is an
+  `"OwnAccountPeersChanged"`, `"GearChanged"` and `"BankGearChanged"` (below). Registering anything else is an
   error.
 
 ## `AltStable.RegisterCallback("PortraitStatusChanged", fn)`
@@ -239,6 +340,24 @@ client's own scan, or a sync that brings a record whose gear differs from the on
 - The first scan after updating AltStable also reports one, with nothing changed.
 - Changes made while nobody is registered are not collected.
 - Otherwise it follows the same rules as the other callbacks.
+
+## `AltStable.RegisterCallback("BankGearChanged", fn)`
+
+`fn("BankGearChanged", change)` is called when `GetCharacterBankGear()` would answer differently
+(flag `bankGear`). `change` is each listener's own table:
+
+| Field | |
+|---|---|
+| `guid` | The character being played. |
+| `content` | `true`: `contentKey` changed. Simulation inputs from the bank are out of date. |
+| `location` | `true`: a copy moved, came or went. Only the pickup directions are, if `content` is `false`. |
+| `status` | `true`: `status` or `reason` changed. |
+
+- A scan that only moves `capturedAt` doesn't call you: read it when you show it.
+- A bank opened and read in one go doesn't report the moment in between.
+- The module switched on or off in Options, and its load after login, are `status` changes.
+- Changes made while nobody is registered are not collected, so read once when you register.
+- Otherwise it follows the same rules as the other callbacks: one call per burst, on the next frame.
 
 ## The own-account channel
 
