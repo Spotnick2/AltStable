@@ -2438,6 +2438,9 @@ LibSync.REFUSED_HOLD = 600   -- seconds a refusal stands for the next answers
 -- record's, and a moved watermark then filtered it out for good.
 LibSync.MSG_MORE   = "MORE" .. PROTOCOL_VERSION
 LibSync.PART       = "==PART=="
+-- The watermark a database was built from, said in the last part, and in a
+-- single message to an account that takes parts. See LibSync.Covers.
+LibSync.SINCE      = "==SINCE=="
 LibSync.SINGLE_RAW = 110 * 1024   -- over this, not even tried as one message
 LibSync.PART_RAW   = 64 * 1024    -- a part's size before deflate: 10 to 20 KB on
                                   -- the wire, well inside the 45 s stall watch
@@ -2447,7 +2450,6 @@ LibSync.takesParts = {}   -- guid -> true: its last request said so
 LibSync.out        = {}   -- guid -> the list being sent to it
 LibSync.chain      = {}   -- AuthKey -> the transfer coming from it
 LibSync.starts     = {}   -- guid -> the sid of the last first part taken from it
-LibSync.askedMarks = {}   -- AuthKey -> the watermarks' table at our last request
 LibSync.pinged = {}      -- guid -> { at, n }: our CAP8 questions to them
 LibSync.answered = {}    -- guid -> when our CAP8|1 last went, taken by the library
 
@@ -2778,6 +2780,7 @@ function LibSync.SendPart(guid, list)
     end
     local nxt = list.entries[last + 1] and last + 1 or 0
     local text = table.concat(list.entries, "\n", first, last)
+        .. (nxt == 0 and "\n" .. LibSync.SINCE .. ":" .. list.since or "")
         .. "\n" .. LibSync.PART .. ":" .. list.id .. ":" .. first .. ":" .. nxt
     -- The list's own time, and only once everything is in (the watermark).
     if nxt == 0 then text = text .. "\n" .. SEND_TIME .. ":" .. list.now end
@@ -2813,6 +2816,7 @@ end
 -- left when the library refuses a push that came as a whisper.
 function LibSync.SendInParts(peer, target, sinceTS, build, onDone, noAttribution, allowed, whisper)
     local guid = peer.guid
+    sinceTS = math.max(0, math.floor(tonumber(sinceTS) or 0))
     local attribute = not noAttribution and target or nil
     local attempt
 
@@ -2840,7 +2844,8 @@ function LibSync.SendInParts(peer, target, sinceTS, build, onDone, noAttribution
     function attempt(budget)
         local entries = build(sinceTS)
         if not budget then
-            local text = table.concat(entries, "\n") .. "\n" .. SEND_TIME .. ":" .. time()
+            local text = table.concat(entries, "\n") .. "\n" .. LibSync.SINCE .. ":" .. sinceTS
+                .. "\n" .. SEND_TIME .. ":" .. time()
             if #text <= LibSync.SINGLE_RAW then
                 local msg = LibSync.MSG_DB .. "|" .. LibDeflate:CompressDeflate(text, SYNC_DEFLATE)
                 local sent, why = nil, "too-large"
@@ -2860,7 +2865,7 @@ function LibSync.SendInParts(peer, target, sinceTS, build, onDone, noAttribution
         -- had not arrived yet (Codex, #789): the new list is whole as well, and
         -- settles what the old one owed.
         local held = LibSync.ListFor(guid)
-        local full = (tonumber(sinceTS) or 0) <= 0
+        local full = sinceTS == 0
         local done = { onDone }
         if held and held.full then
             if not full then entries, full = build(0), true end
@@ -2870,7 +2875,7 @@ function LibSync.SendInParts(peer, target, sinceTS, build, onDone, noAttribution
         -- fit a newer list.
         LibSync.lastListId = math.max(time(), (LibSync.lastListId or 0) + 1)
         local list = { id = LibSync.lastListId, entries = entries, next = 1, budget = budget, now = time(),
-                       at = time(), full = full, done = done, scope = ScopeGeneration(), target = attribute,
+                       at = time(), full = full, since = full and 0 or sinceTS, done = done, scope = ScopeGeneration(), target = attribute,
                        noAttribution = noAttribution }
         LibSync.out[guid] = list   -- before the send: its report can come at once
         local sent, why, bytes = LibSync.SendPart(guid, list)
@@ -3353,7 +3358,6 @@ function RequestCharacters(channel, target, force, onSent, wmOverride, manual, q
     -- server-side drop. ALERT also puts it ahead of that queue - which
     -- /alts sync relies on, since its request is the reachability check that
     -- decides whether the push goes out at all.
-    if target then LibSync.askedMarks[AuthKey(target) or target] = (AltStableConfig or {}).peerWatermarks end
     LibSync.SendRequest(MSG_REQUEST_V .. "|" .. wm, channel, target, "ALERT", onSent, quiet)
     WatchSyncPeer(target, manual)
     -- We asked, so their answer may come in (#61) - if it starts in time.
@@ -3718,8 +3722,8 @@ end
 -- out of order, and the older list is gone on the sender's side.
 -- marks: the watermarks' own table as the transfer began. Whatever asks for
 -- everything again (a forgotten character back, /alts cleanup, a module
--- switched on) replaces that table, and the transfer then moves no watermark.
--- One that replaces an unfinished one keeps its marks: a reset still counts.
+-- switched on) replaces that table, and the transfer then moves no watermark:
+-- what its first parts brought may be gone again.
 function LibSync.ChainFor(peer, guid, sid, id, k)
     local key = AuthKey(peer)
     local c = key and LibSync.chain[key]
@@ -3729,9 +3733,21 @@ function LibSync.ChainFor(peer, guid, sid, id, k)
     LibSync.starts[guid] = sid
     AltStableConfig.peerWatermarks = AltStableConfig.peerWatermarks or {}
     c = { guid = guid, id = id, firstSid = sid, maxTS = 0, at = time(),
-          marks = c and c.marks or AltStableConfig.peerWatermarks }
+          marks = AltStableConfig.peerWatermarks }
     LibSync.chain[key] = c
     return c
+end
+
+-- Whether a database holds everything changed since our watermark for its
+-- sender, so the watermark may move to its end. One built from a later one
+-- doesn't: ours was reset since that request, and moving it would skip for good
+-- what the reset was to bring back (Codex, #791). Nothing said: an older
+-- AltStable, or a whisper, trusted as ever.
+function LibSync.Covers(peer, buffer)
+    local since = buffer:match("\n" .. LibSync.SINCE .. ":(%d+)\n" .. SEND_TIME .. ":%d+$")
+        or buffer:match("\n" .. LibSync.SINCE .. ":(%d+)\n" .. LibSync.PART .. ":[^\n]*\n" .. SEND_TIME .. ":%d+$")
+    local marks = AltStableConfig and AltStableConfig.peerWatermarks or {}
+    return not since or tonumber(since) <= (marks[PeerShort(peer)] or 0)
 end
 
 -- The next part, asked for; the stall watch waits for it, longer than for a
@@ -3767,7 +3783,9 @@ function LibSync.ApplyPart(peer, buffer, guid, sid, id, k, nxt)
     LibSync.chain[AuthKey(peer)] = nil
     ClearSyncWatch(peer)
     LibSync.SendGuid(guid, LibSync.MSG_MORE .. "|" .. id .. "|0")
-    if AltStableConfig.peerWatermarks == c.marks then AdvancePeerWatermark(peer, c.maxTS, peerNow) end
+    if AltStableConfig.peerWatermarks == c.marks and LibSync.Covers(peer, buffer) then
+        AdvancePeerWatermark(peer, c.maxTS, peerNow)
+    end
     local known = 0
     for _ in pairs(AltStableDB) do known = known + 1 end
     SyncLog("Sync with " .. peer .. " complete. " .. known .. " characters known.", typed)
@@ -3782,12 +3800,6 @@ end
 -- the library's sender and stream id, for the live sync's bookkeeping; a
 -- whispered stream has neither.
 function LibSync.Apply(peer, buffer, guid, sid)
-    -- The watermarks were reset since we last asked this peer: this reply was
-    -- on its way, and would put the old one back (Codex, #791). The next
-    -- request asks for everything, and its reply counts again.
-    local key = AuthKey(peer) or ""
-    local marks = LibSync.askedMarks[key] or (LibSync.chain[key] and LibSync.chain[key].marks)
-    local wasReset = marks ~= nil and marks ~= (AltStableConfig or {}).peerWatermarks
     if guid and sid then
         local tail = buffer:match("\n(" .. LibSync.PART .. ":[^\n]*)$")
             or buffer:match("\n(" .. LibSync.PART .. ":[^\n]*)\n" .. SEND_TIME .. ":%d+$")
@@ -3817,7 +3829,7 @@ function LibSync.Apply(peer, buffer, guid, sid)
         local maxTS, peerNow = DeserializeFullDB(buffer, peer)
         -- Advance our delta watermark for this peer so the next request only
         -- pulls what changes after this point.
-        if not wasReset then AdvancePeerWatermark(peer, maxTS, peerNow) end
+        if LibSync.Covers(peer, buffer) then AdvancePeerWatermark(peer, maxTS, peerNow) end
         local after = 0
         for _ in pairs(AltStableDB) do after = after + 1 end
         local newChars = after - before
@@ -6632,7 +6644,7 @@ local function ResetSyncState()
     pendingAuth = {}
     LibSync.Forget()
     LibSync.seen, LibSync.announced = {}, {}
-    LibSync.refusedFull, LibSync.toldTooLarge, LibSync.starts, LibSync.askedMarks = {}, nil, {}, {}   -- #789
+    LibSync.refusedFull, LibSync.toldTooLarge, LibSync.starts = {}, nil, {}   -- #789
     bnetScanPending = false
     lastWhisperAt, syncAttempt, manualSyncAt, unreachableToldAt = {}, {}, {}, {}
     refusedStreams = {}

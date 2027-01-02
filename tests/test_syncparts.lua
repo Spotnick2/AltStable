@@ -317,36 +317,65 @@ on("R", AltStable.ResetPeerWatermarks)   -- what /alts cleanup does, midway
 run()
 eq("the watermarks reset midway: the end moves none", W(), nil)
 
--- A one-message reply that was on its way when they were reset (Codex, #791).
-local function late()
-    give("R", DB .. LD:CompressDeflate(T.SerializeChar({ guid = "Player-1-0042", name = "Late Surname",
-        class = "MAGE", level = 9, lastUpdate = 50790 }) .. "\n" .. T.CHAR_SEP .. "\n==NOW==:" .. WoW.now), sid + 1)
-    sid = sid + 1
+-- Replies on their way when they were reset (Codex, #791). The requester holds
+-- 50750, and one character older than that is missing: forgotten, and now back.
+local function pull(single)
+    L.SINGLE_RAW = single and 1e6 or 600
+    on("R", T.RequestCharacters, "BNET", BEE, true)
+    sent(wire[#wire])
+    give("S", table.remove(wire).msg)
+    settle()
+    return take(DB)
 end
-for _, pushed in ipairs({ false, true }) do
-    reset()
-    if pushed then
-        L.takesParts[BEE_GUID] = true
-        on("S", T.SendFullDatabase, "BNET", BEE)
-    else
-        ask(1)
+for _, parts in ipairs({ false, true }) do
+    local what = parts and "in parts" or "in one message"
+    local function start()
+        reset()
+        sides.R.config.peerWatermarks[BEE] = 50750
+        for i = 1, 8 do sides.S.db[("Player-1-%04d"):format(i)].lastUpdate = 50760 + i end
+        sides.S.db[LAST].lastUpdate = 50100
     end
-    run(1)
+    -- Reset before any of it lands.
+    start()
+    local d = pull(not parts)
     on("R", AltStable.ResetPeerWatermarks)
-    late()
-    eq("reset midway, then an older one-message reply" .. (pushed and ", in a push" or "") .. ": no watermark", W(), nil)
-    check("  though its record is in", sides.R.db["Player-1-0042"] ~= nil)
+    carry(d)
     run()
-    eq("  nor at the end", W(), nil)
-    if not pushed then
-        late()
-        eq("  nor after it", W(), nil)
-    end
-    L.SINGLE_RAW = 1e6
-    ask()
+    eq("reset before a delta " .. what .. " lands: no watermark", W(), nil)
+    check("  its records are in, and the older one isn't", count(sides.R.db) == 7 and not sides.R.db[LAST])
+    -- The same, landing after a fresh request, whose answer is then lost.
+    start()
+    d = pull(not parts)
+    on("R", AltStable.ResetPeerWatermarks)
+    local lost = pull(true)
+    carry(d)
     run()
-    eq("  the next request's reply moves it, in one message too", W(), 50800)
+    check("  nor after a fresh request", lost ~= nil and W() == nil, W())
+    carry(pull(true))
+    check("  the next answer brings it, and moves the watermark", sides.R.db[LAST] ~= nil and W() ~= nil)
+    -- An ordinary delta does.
+    start()
+    carry(pull(not parts))
+    run()
+    check("  (never reset: the delta moves it)", (W() or 0) > 50750, W())
 end
+-- One message landing in the middle of a transfer, after a reset.
+reset()
+sides.R.config.peerWatermarks[BEE] = 50050
+local d1 = pull(true)
+L.SINGLE_RAW = 600
+ask(0)
+run(1)
+on("R", AltStable.ResetPeerWatermarks)
+carry(d1)
+eq("reset midway, then an older delta in one message: no watermark", W(), nil)
+run()
+eq("  nor at the end", W(), nil)
+-- An account that says nothing of it (older): as ever.
+reset()
+give("R", DB .. LD:CompressDeflate(T.SerializeChar({ guid = "Player-1-0042", name = "Old Surname", class = "MAGE",
+    level = 9, lastUpdate = 50790 }) .. "\n" .. T.CHAR_SEP .. "\n==NOW==:" .. WoW.now), 5)
+eq("a reply from an older AltStable moves it as before", W(), 50790)
 
 reset()
 forget(FIRST, FIRST_TS - 50)
@@ -536,6 +565,7 @@ ask(50050)
 run()
 check("a delta in parts replacing a whole database still brings all of it",
       same(sides.S.db, sides.R.db) and sides.R.bags[LAST] ~= nil)
+eq("  and says it is whole: the watermark moves", W(), 50800)
 
 -- The recovery of missed plugin data (#449) waits its turn, uncounted.
 reset()
