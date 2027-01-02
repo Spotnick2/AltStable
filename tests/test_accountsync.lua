@@ -945,6 +945,92 @@ do
     eq("  and the player is told once", told(), 1)
     LD.CompressDeflate = realStub
 
+    -- #789: a full database that can't fit is deflated once, not at every
+    -- request, and an answer says so once a session.
+    LD.CompressDeflate = function(_, _, configs)
+        levels[#levels + 1] = configs.level
+        return string.rep("z", sizes[configs.level])
+    end
+    local function serve(raw, typed)
+        return select(2, T.ChunkAndSendPayload(string.rep("p", raw), "BNET", BEE, nil, nil, not typed, nil, nil, true))
+    end
+    setup(40000, 37000)
+    eq("#789: a full database far over the cap: refused", serve(90000), "too-large")
+    eq("  asked again: refused again", serve(90000), "too-large")
+    eq("  grown since: the same", serve(95000), "too-large")
+    eq("  a little smaller: the same", serve(89000), "too-large")
+    eq("  deflated only the first time", table.concat(levels, ","), "5")
+    eq("  sent to the library only the first time", #fake.sent, 1)
+    eq("  the player is told once", told(), 1)
+    check("  and what to do about it", table.concat(WoW.chatOut, " "):find("Options > Modules", 1, true) ~= nil)
+    eq("  a typed sync is refused too", serve(90000, true), "too-large")
+    eq("  and always says why", told(), 2)
+    eq("  after a real try", table.concat(levels, ","), "5,5")
+    levels = {}
+    -- 40000 less 2400 is under the margin: level 8 could fit.
+    sizes[5], sizes[8] = 33000, 30000
+    eq("  shrunk enough: taken", serve(87600), nil)
+    flush()
+    eq("  deflated again, at both levels", table.concat(levels, ","), "5,8")
+
+    -- The same length, other content that deflates better (Codex, #790): a
+    -- typed sync, a scope change and time each get a real try.
+    setup(40000, 37000)
+    serve(90000)
+    sizes[5] = 20000
+    eq("  same length, now fits: held for the next answer", serve(90000), "too-large")
+    eq("  a typed sync goes", serve(90000, true), nil)
+    setup(40000, 37000)
+    serve(90000)
+    sizes[5] = 20000
+    AltStableConfig.syncScopeGeneration = (AltStableConfig.syncScopeGeneration or 0) + 1
+    eq("  the scope changed: goes", serve(90000), nil)
+    -- Changed between the two levels' frames: the refusal is the old scope's,
+    -- and the reply owed for the new one gets its own try (Codex, #790).
+    setup(33000, 33500)
+    serve(90000)
+    AltStableConfig.syncScopeGeneration = (AltStableConfig.syncScopeGeneration or 0) + 1
+    flush()
+    eq("  refused at level 8 after the scope changed", table.concat(levels, ","), "5,8")
+    sizes[5] = 20000
+    eq("  the new scope's own reply goes", serve(90000), nil)
+    setup(40000, 37000)
+    serve(90000)
+    sizes[5] = 20000
+    WoW.now = WoW.now + L.REFUSED_HOLD - 1
+    eq("  just short of ten minutes: held", serve(90000), "too-large")
+    WoW.now = WoW.now + 1
+    eq("  ten minutes on: goes", serve(90000), nil)
+
+    -- Refused at level 8: held to the cap itself.
+    setup(33000, 33500)
+    serve(90000)
+    flush()
+    eq("  refused at level 8 as well", table.concat(levels, ","), "5,8")
+    eq("  then refused without deflating", serve(89500), "too-large")
+    eq("  neither level again", table.concat(levels, ","), "5,8")
+    serve(89200)
+    eq("  until it could fit", table.concat(levels, ","), "5,8,5")
+    flush()
+
+    -- A delta is another payload: a refused full database says nothing of it.
+    setup(40000, 37000)
+    serve(90000)
+    T.ChunkAndSendPayload(string.rep("p", 90000), "BNET", BEE, nil, nil, true)
+    eq("  a delta is always deflated", table.concat(levels, ","), "5,5")
+
+    -- Through the request itself, as an account that never got a first reply
+    -- asks: everything, each time.
+    setup(40000, 37000)
+    AltStableConfig.syncAuth = { [BEE:lower()] = "auto" }
+    for _ = 1, 3 do
+        fromBee(T.MSG_REQUEST_V .. "|0")
+        flush()
+        WoW.now = WoW.now + 120
+    end
+    eq("  three requests for everything: deflated once", table.concat(levels, ","), "5")
+    eq("  and told once", told(), 1)
+
     LD.CompressDeflate = realCompress
     fake.tooLarge = nil
     AltStableConfig.syncScopeGeneration = nil
